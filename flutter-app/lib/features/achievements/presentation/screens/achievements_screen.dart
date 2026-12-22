@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/achievements/presentation/theme/achievement_palette.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/features/achievements/presentation/widgets/badge_rarity.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page/recent_badges_section.dart';
@@ -52,10 +53,13 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      floatingActionButton: _pinButton(),
       appBar: AppBar(
-        title: Text('achievements.title'.tr()),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('achievements.title'.tr(), maxLines: 1),
+        ),
         actions: [
+          _pinButton(),
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _loadData,
@@ -106,30 +110,24 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               );
             }
 
-            final categories = provider.achievementsByCategory;
-
             return RefreshIndicator(
               onRefresh: _loadData,
-              child: CustomScrollView(
-                slivers: [
-                  // Progress header
-                  SliverToBoxAdapter(
-                    child: _buildProgressHeader(provider, theme),
-                  ),
-
-                  // Category sections (skip 'xp' — covered by Level Milestones)
-                  for (final entry in categories.entries)
-                    if (entry.key.toLowerCase() != 'xp')
-                      ..._buildCategorySection(
-                        context,
-                        provider,
-                        entry.key,
-                        entry.value,
+              child: LayoutBuilder(
+                builder: (context, box) => CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: _buildProgressHeader(provider, theme),
+                    ),
+                    ..._categorySlivers(context, provider, box.maxWidth),
+                    SliverPadding(
+                      padding: EdgeInsets.only(
+                        bottom:
+                            AppSpacing.lg +
+                            MediaQuery.paddingOf(context).bottom,
                       ),
-
-                  // Room to scroll the last row clear of the pin button.
-                  const SliverPadding(padding: EdgeInsets.only(bottom: 88)),
-                ],
+                    ),
+                  ],
+                ),
               ),
             );
           },
@@ -146,89 +144,85 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
           return const SizedBox.shrink();
         }
         final colors = Theme.of(context).colorScheme;
-        return FloatingActionButton(
+        return IconButton(
           key: const ValueKey('edit-pins'),
           tooltip: 'profile.pinBadges'.tr(),
-          backgroundColor: colors.primary,
-          foregroundColor: colors.onPrimary,
+          color: colors.primary,
           onPressed: () => _pickPins(userId),
-          child: const Icon(Icons.push_pin_outlined),
+          icon: const Icon(Icons.push_pin_outlined),
         );
       },
     );
   }
 
   Widget _buildProgressHeader(AchievementProvider provider, ThemeData theme) {
-    final percentage = provider.completionPercentage;
-    final unlocked = provider.unlockedCount;
+    final colors = theme.colorScheme;
+    // Count the same catalog entries as the category headers. The unlock
+    // history can include duplicate awards or achievements no longer listed.
+    final unlocked = provider.allAchievements
+        .where((a) => provider.isUnlocked(a.id))
+        .length;
     final total = provider.totalCount;
+    final progress = total == 0 ? 0.0 : unlocked / total;
 
-    final isDark = theme.brightness == Brightness.dark;
-    final headerColors = isDark
-        ? const [Color(0xFF1B3A5C), Color(0xFF14263C)]
-        : const [AppColors.primary, AppColors.primaryDark];
-
-    return Container(
-      margin: const EdgeInsets.all(AppSpacing.lg),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: headerColors,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: colors.outlineVariant),
+          borderRadius: BorderRadius.circular(20),
         ),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: [
-          BoxShadow(
-            color: headerColors.first.withValues(alpha: 0.3),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Row(
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'achievements.yourProgress'.tr(),
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: AppColors.surfaceLight,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'achievements.unlockedCount'.tr(
-                      namedArgs: {'unlocked': '$unlocked', 'total': '$total'},
-                    ),
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: AppColors.textInverted.withValues(alpha: 0.7),
-                    ),
-                  ),
-                ],
-              ),
               AnimatedProgressRing(
-                progress: percentage / 100,
-                size: 70,
-                strokeWidth: 8,
-                backgroundColor: AppColors.textInverted.withValues(alpha: 0.24),
-                progressColor: AppColors.textInverted,
-                child: Text(
-                  '${percentage.toStringAsFixed(0)}%',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: AppColors.surfaceLight,
-                    fontWeight: FontWeight.bold,
+                progress: progress,
+                size: 68,
+                strokeWidth: 7,
+                backgroundColor: colors.primaryContainer,
+                progressColor: colors.primary,
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${(progress * 100).round()}%',
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: colors.onSurface,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'achievements.yourProgress'.tr(),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'achievements.unlockedCount'.tr(
+                        namedArgs: {'unlocked': '$unlocked', 'total': '$total'},
+                      ),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -247,11 +241,61 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     );
   }
 
+  // Keep short categories side by side on desktop, without nesting
+  // scroll views or eagerly building off-screen badges.
+  List<Widget> _categorySlivers(
+    BuildContext context,
+    AchievementProvider provider,
+    double width,
+  ) {
+    final categories = provider.achievementsByCategory;
+    final scaler = MediaQuery.textScalerOf(context);
+    // Allow two groups only if each can fit a row of three legible cards.
+    final textScale = (scaler.scale(12) / 12).clamp(1.0, 2.0);
+    final split = categories.length > 1 && width >= 760 * textScale;
+    final laneWidth = split ? width / 2 : width;
+    // Most groups contain three or six badges. Avoid a lone sixth badge
+    // when two categories share a desktop row.
+    final minWidth = 100 * textScale;
+    final columns = ((laneWidth - 16) / minWidth).floor().clamp(
+      2,
+      split || laneWidth < 480 ? 3 : 6,
+    );
+    final lanes = [<Widget>[], if (split) <Widget>[]];
+    final rows = [0, 0];
+    for (final entry in categories.entries) {
+      final lane = split && rows[1] < rows[0] ? 1 : 0;
+      lanes[lane].addAll(
+        _buildCategorySection(
+          context,
+          provider,
+          entry.key,
+          entry.value,
+          columns,
+        ),
+      );
+      rows[lane] += (entry.value.length / columns).ceil();
+    }
+    if (!split) return lanes.first;
+    return [
+      SliverCrossAxisGroup(
+        slivers: [
+          for (final lane in lanes)
+            SliverCrossAxisExpanded(
+              flex: 1,
+              sliver: SliverMainAxisGroup(slivers: lane),
+            ),
+        ],
+      ),
+    ];
+  }
+
   List<Widget> _buildCategorySection(
     BuildContext context,
     AchievementProvider provider,
     String category,
     List<AchievementEntity> achievements,
+    int columns,
   ) {
     final theme = Theme.of(context);
     final categoryName = _getCategoryDisplayName(category);
@@ -270,17 +314,19 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             children: [
               Icon(categoryIcon, size: 24),
               const SizedBox(width: AppSpacing.sm),
-              Text(
-                categoryName,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Text(
+                  categoryName,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: AppSpacing.sm),
               Text(
                 '${achievements.where((a) => provider.isUnlocked(a.id)).length}/${achievements.length}',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.outline,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -290,9 +336,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
         sliver: SliverGrid(
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 132,
-            childAspectRatio: 0.72,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisExtent: BadgeRarityTile.heightFor(context, artworkSize: 96),
             crossAxisSpacing: 8,
             mainAxisSpacing: 8,
           ),
@@ -312,6 +358,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   }
 
   String _getCategoryDisplayName(String category) {
+    if (category.isEmpty) return 'achievements.badges'.tr();
     switch (category.toLowerCase()) {
       case 'lesson':
       case 'lessons':
@@ -392,74 +439,65 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     bool isUnlocked,
   ) {
     final theme = Theme.of(context);
-    final Color rarityColor = Color(achievement.rarityColorValue);
+    final colors = theme.colorScheme;
 
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (context) => Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: colors.surface,
+      constraints: const BoxConstraints(maxWidth: 520),
+      builder: (context) => SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xl,
+          vertical: AppSpacing.lg,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Handle bar
-            Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 20),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.outline,
-                borderRadius: BorderRadius.circular(2),
-              ),
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                if (isUnlocked && achievement.rarity == 'legendary')
+                  const Positioned.fill(child: LegendaryGlow()),
+                SizedBox(
+                  width: 148,
+                  child: Center(
+                    child: AchievementBadge(
+                      achievement: achievement,
+                      isUnlocked: isUnlocked,
+                      size: 112,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            // Badge
-            AchievementBadge(
-              achievement: achievement,
-              isUnlocked: isUnlocked,
-              size: 100,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            // Name
+            const SizedBox(height: AppSpacing.md),
             Text(
               achievement.localizedName(),
+              textAlign: TextAlign.center,
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            // Rarity badge
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.xs,
-              ),
-              decoration: BoxDecoration(
-                color: rarityColor.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Text(
-                achievement.rarityDisplayName,
-                style: TextStyle(
-                  color: rarityColor,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+            BadgeRarityLabel(achievement: achievement, compact: true),
             const SizedBox(height: AppSpacing.md),
             // Description
             Text(
               achievement.localizedDescription(),
               style: theme.textTheme.bodyLarge?.copyWith(
-                color: Theme.of(context).colorScheme.outline,
+                color: colors.onSurfaceVariant,
               ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.lg),
             // Rewards
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.sm,
               children: [
                 if (achievement.xpReward > 0)
                   _buildRewardBadge(
@@ -467,8 +505,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     '${achievement.xpReward} XP',
                     AppColors.warning,
                   ),
-                if (achievement.xpReward > 0 && achievement.gemsReward > 0)
-                  const SizedBox(width: AppSpacing.md),
                 if (achievement.gemsReward > 0)
                   _buildRewardBadge(
                     Icons.diamond,
@@ -483,21 +519,16 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.lock,
-                    size: 16,
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
+                  Icon(Icons.lock, size: 16, color: colors.onSurfaceVariant),
                   const SizedBox(width: AppSpacing.xs),
                   Flexible(
                     child: Text(
                       'achievements.completeToUnlock'.tr(),
                       style: TextStyle(
-                        color: Theme.of(context).colorScheme.outline,
+                        color: colors.onSurfaceVariant,
                         fontStyle: FontStyle.italic,
                       ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
                     ),
                   ),
                 ],
@@ -519,8 +550,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                         color: context.status.success,
                         fontWeight: FontWeight.bold,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
                     ),
                   ),
                 ],
@@ -565,9 +595,14 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         children: [
           Icon(icon, size: 16, color: color),
           const SizedBox(width: AppSpacing.xs),
-          Text(
-            text,
-            style: TextStyle(fontWeight: FontWeight.bold, color: color),
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
           ),
         ],
       ),
