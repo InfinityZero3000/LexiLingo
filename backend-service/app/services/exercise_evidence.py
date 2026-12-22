@@ -157,14 +157,14 @@ async def record_exercise_results_best_effort(
     every caller that swallowed the error had to roll back and reload what it
     still reads. One caller forgot, and the rest of its batch failed with it.
     """
+    # Read before the write: after a failed flush any attribute load raises.
+    user_id = current_user.id
     try:
         await record_exercise_results_for_user(db, current_user, results)
         return True
     except Exception:
-        logger.warning(
-            "Skill evidence failed for user=%s", getattr(current_user, "id", None), exc_info=True
-        )
         await db.rollback()
+        logger.warning("Skill evidence failed for user=%s", user_id, exc_info=True)
         for instance in (current_user, *refresh):
             await db.refresh(instance)
         return False

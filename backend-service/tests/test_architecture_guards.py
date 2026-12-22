@@ -24,6 +24,7 @@ GUARDED_MODELS = frozenset({
 GUARDED_ATTRIBUTES = frozenset({"total_xp", "level", "certified_level", "rank", "assessed_level"})
 LEARNER_NAMES = frozenset({"user", "current_user", "target_user", "profile", "learner", "db_user"})
 INSERT_CALLS = frozenset({"insert", "pg_insert", "sqlite_insert"})
+LEARNER_TABLES = frozenset({"User", "UserProficiencyProfile"})
 
 # file -> {write: reason}. A write is "new <Model>", "insert <Model>", "update <Model>"
 # or "<name>.<attribute>".
@@ -74,6 +75,19 @@ def _root_name(node: ast.AST) -> str | None:
     return node.id if isinstance(node, ast.Name) else None
 
 
+def _updated_table(node: ast.AST) -> str | None:
+    """The model of an `update(Model)....` chain, if the chain starts with one."""
+    while isinstance(node, (ast.Call, ast.Attribute)):
+        if isinstance(node, ast.Call):
+            func = node.func
+            if getattr(func, "id", getattr(func, "attr", None)) == "update" and node.args:
+                return _root_name(node.args[0])
+            node = func
+        else:
+            node = node.value
+    return None
+
+
 def guarded_writes(source: str) -> set[str]:
     writes: set[str] = set()
     for node in ast.walk(ast.parse(source)):
@@ -89,6 +103,12 @@ def guarded_writes(source: str) -> set[str]:
                 writes.add(f"update {first}")
             elif name == "insert" and isinstance(func, ast.Attribute) and _root_name(func.value) in GUARDED_MODELS:
                 writes.add(f"insert {_root_name(func.value)}")
+            elif name == "values" and _updated_table(func) in LEARNER_TABLES:
+                writes |= {
+                    f"update {_updated_table(func)}.{kw.arg}"
+                    for kw in node.keywords
+                    if kw.arg in GUARDED_ATTRIBUTES
+                }
             continue
         if isinstance(node, ast.Assign):
             targets = node.targets
@@ -148,6 +168,8 @@ def _imports_a_route(source: str) -> bool:
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.ImportFrom):
             names = [node.module or ""]
+            if node.module == "app":
+                names += [f"app.{alias.name}" for alias in node.names]
         elif isinstance(node, ast.Import):
             names = [alias.name for alias in node.names]
         else:
@@ -181,3 +203,7 @@ def test_the_write_detector_sees_each_form() -> None:
     assert _imports_a_route("from app.routes.youtube import X")
     assert _imports_a_route("def f():\n    import app.routes.games\n")
     assert not _imports_a_route("# Bumped by app.routes.product_events")
+    assert _imports_a_route("from app import routes")
+    assert not _imports_a_route("from app import services")
+    assert guarded_writes("update(User).where(x).values(total_xp=1)") == {"update User.total_xp"}
+    assert guarded_writes("update(Course).values(level='A1')") == set()

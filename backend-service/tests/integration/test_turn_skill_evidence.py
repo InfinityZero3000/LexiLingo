@@ -237,6 +237,34 @@ async def test_one_failing_turn_does_not_take_the_batch_or_the_streak_down(
     assert streak is not None and streak.current_streak == 1
 
 
+@pytest.mark.asyncio
+async def test_an_out_of_range_score_skips_that_turn_only(db_session: AsyncSession, test_user):
+    """The payload allowlist does not bound the score; ExerciseResult does."""
+    observations = []
+    for i, score in enumerate((100.0, 101.0, 100.0)):
+        event_id = f"r{i}".ljust(64, "x")
+        payload = {"error_count": 0, "skill": "writing", "score": score}
+        db_session.add(
+            LearnerObservationEvent(
+                event_id=event_id,
+                user_id=test_user.id,
+                concept_id="grammar:present_perfect",
+                outcome="correct",
+                confidence=0.6,
+                observed_at=datetime.now(UTC),
+                payload=payload,
+            )
+        )
+        observations.append(_observation(test_user.id, event_id=event_id, payload=payload))
+    await db_session.commit()
+
+    await _record_turn_skill_evidence(
+        db_session, observations, {o.event_id for o in observations}
+    )
+
+    assert await _turns_counted(db_session, test_user.id) == 2
+
+
 def test_skill_payload_keys_are_accepted_by_the_contract():
     """ai-service sends these; an unlisted key fails the whole batch."""
     assert {"skill", "score", "difficulty_level"} <= ALLOWED_OBSERVATION_PAYLOAD_KEYS

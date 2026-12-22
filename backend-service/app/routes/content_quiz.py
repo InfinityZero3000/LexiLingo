@@ -177,6 +177,9 @@ async def complete_quiz(
         await invalidate_reward_caches(current_user.id)
         await unlock_after_activity(db, current_user.id)
         await _record_skill_evidence(db, current_user, award, questions, answers, body.cefr_level)
+        # A failed evidence write rolls back and expires the attempt; read the
+        # committed value from the row again.
+        await db.refresh(attempt)
 
     return {
         "score": correct,

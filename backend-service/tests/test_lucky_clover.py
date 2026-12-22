@@ -18,9 +18,9 @@ from app.services.item_effects_service import ItemEffectsService
 def _no_other_sessions():
     """Completion reads the learner's other sessions (overlap, decay); a mock db has none."""
     with patch("app.routes.games.lock_reward_user", new_callable=AsyncMock), patch(
-        "app.services.game_completion_service.overlaps_a_paid_session", new_callable=AsyncMock, return_value=False,
+        "app.services.game_completion_service.overlaps_a_paid_session", autospec=True, return_value=False,
     ), patch(
-        "app.services.game_completion_service.reward_keys_paid_since", new_callable=AsyncMock, return_value=Counter(),
+        "app.services.game_completion_service.reward_keys_paid_since", autospec=True, return_value=Counter(),
     ):
         yield
 
@@ -218,11 +218,11 @@ async def _complete(session, user_id, rescued_ids, *, answers=None):
         "app.routes.games.award_xp_transaction",
         new_callable=AsyncMock, return_value=xp_result,
     ) as award, patch(
-        "app.services.game_completion_service.record_learner_error", new_callable=AsyncMock
+        "app.services.game_completion_service.record_learner_error", autospec=True
     ) as lapse, patch(
-        "app.services.game_completion_service.record_game_grammar_lapse", new_callable=AsyncMock
+        "app.services.game_completion_service.record_game_grammar_lapse", autospec=True
     ), patch(
-        "app.services.game_completion_service.record_game_vocab_lapse", new_callable=AsyncMock
+        "app.services.game_completion_service.record_game_vocab_lapse", autospec=True
     ), patch(
         "app.routes.games.ItemEffectsService.get_xp_multiplier",
         new_callable=AsyncMock, return_value=1.0,

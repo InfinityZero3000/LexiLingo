@@ -44,6 +44,7 @@ from app.services.game_scoring_service import (
 )
 from app.services.item_effects_service import ItemEffectsService
 from app.services.xp_service import (
+    XP_SOURCE_CAPS,
     award_xp_transaction,
     get_existing_xp_award,
     invalidate_reward_caches,
@@ -1998,7 +1999,10 @@ async def complete_game_session(
             base_xp=base_xp,
             completed_at=completed_at,
         )
-        base_xp, paid_keys, xp_reduced_by_repeats = decay.base_xp, decay.paid_keys, decay.lost_xp
+        # What the learner actually lost is measured after the per-award cap.
+        cap = XP_SOURCE_CAPS["game"]
+        xp_reduced_by_repeats = min(base_xp, cap) - min(decay.base_xp, cap)
+        base_xp, paid_keys = decay.base_xp, decay.paid_keys
 
     item_multiplier = combined_item_multiplier(
         await ItemEffectsService(db).get_xp_multiplier(current_user.id),
