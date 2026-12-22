@@ -31,6 +31,7 @@ const LEVEL_OPTIONS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
 export const VocabularyPage = () => {
   const { t, locale } = useI18n();
+  const vp = t.vocabularyPage;
   const confirm = useConfirm();
   const [items, setItems] = useState<VocabItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -152,7 +153,7 @@ export const VocabularyPage = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > MAX_UPLOAD_BYTES) {
-      setError("File vượt quá 5 MB.");
+      setError(vp.fileTooLarge);
       if (fileRef.current) fileRef.current.value = "";
       return;
     }
@@ -164,7 +165,7 @@ export const VocabularyPage = () => {
       setImportResult(res.data || null);
       await loadItems();
     } catch (err: any) {
-      setError(err?.message || "Import thất bại");
+      setError(err?.message || vp.importFailed);
     } finally {
       setImporting(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -200,7 +201,7 @@ export const VocabularyPage = () => {
           <>
             <input type="file" accept=".csv,.pdf" ref={fileRef} onChange={handleBulkImport} hidden />
             <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={() => fileRef.current?.click()} disabled={importing}>
-              {importing ? "Đang import..." : "Import CSV/PDF"}
+              {importing ? vp.importing : vp.importCsvPdf}
             </button>
             <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={handleExport} disabled={items.length === 0}>
               Export CSV
@@ -231,7 +232,7 @@ export const VocabularyPage = () => {
             borderRadius: 14,
           }}
         >
-          <strong>Import hoàn tất:</strong> {importResult.created} tạo mới, {importResult.skipped} bỏ qua
+          <strong>{vp.importDone}</strong> {vp.importCounts.replace("{created}", String(importResult.created)).replace("{skipped}", String(importResult.skipped))}
           {importResult.errors.length > 0 && (
             <ul style={{ margin: "4px 0 0", paddingLeft: 20, color: "var(--danger, #DC2626)" }}>
               {importResult.errors.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}
@@ -345,12 +346,12 @@ export const VocabularyPage = () => {
                 ),
               },
               {
-                header: "Định nghĩa",
+                header: vp.definition,
                 sortValue: (row) => row.definition,
                 render: (row) => <span>{row.definition || "—"}</span>,
               },
               {
-                header: "Dịch nghĩa",
+                header: vp.translation,
                 render: (row) => {
                   if (!row.translation) return "—";
                   if (typeof row.translation === "string") return row.translation;
@@ -358,7 +359,7 @@ export const VocabularyPage = () => {
                 },
               },
               {
-                header: "Loại từ",
+                header: t.vocabulary.partOfSpeech,
                 sortValue: (row) => row.part_of_speech,
                 render: (row) => <span className="table-meta">{row.part_of_speech || "—"}</span>,
                 align: "center",
@@ -404,32 +405,32 @@ export const VocabularyPage = () => {
           <h3>{editingId ? t.vocabulary.editWord : t.vocabulary.createNew}</h3>
           <form className="form" onSubmit={handleSave}>
             <label>
-              Từ *
+              {t.vocabulary.word} *
               <input value={form.word} onChange={(e) => setForm({ ...form, word: e.target.value })} required />
             </label>
             <label>
-              Định nghĩa *
+              {vp.definition} *
               <textarea rows={3} value={form.definition} onChange={(e) => setForm({ ...form, definition: e.target.value })} required />
             </label>
             <div className="form-row">
               <label>
-                Dịch nghĩa (Tiếng Việt)
+                {vp.translationVi}
                 <input value={form.translation} onChange={(e) => setForm({ ...form, translation: e.target.value })} />
               </label>
               <label>
-                Phát âm
+                {t.vocabulary.pronunciation}
                 <input value={form.pronunciation} onChange={(e) => setForm({ ...form, pronunciation: e.target.value })} placeholder="/prəˌnʌnsiˈeɪʃn/" />
               </label>
             </div>
             <div className="form-row">
               <label>
-                Loại từ
+                {t.vocabulary.partOfSpeech}
                 <select value={form.part_of_speech} onChange={(e) => setForm({ ...form, part_of_speech: e.target.value })}>
                   {POS_OPTIONS.map((p) => <option key={p} value={p}>{p}</option>)}
                 </select>
               </label>
               <label>
-                Cấp độ
+                {t.vocabulary.level}
                 <select value={form.difficulty_level} onChange={(e) => setForm({ ...form, difficulty_level: e.target.value })}>
                   {LEVEL_OPTIONS.map((l) => <option key={l} value={l}>{l}</option>)}
                 </select>

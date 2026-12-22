@@ -1136,7 +1136,7 @@ export async function listOpenCourses() {
   const res = await apiFetch<AdminResponse<OpenCourse[]>>(
     `${ENV.backendUrl}/admin/courses/open/catalog`,
   );
-  if (!res.data) throw new Error(res.message || "Không tải được kho học liệu.");
+  if (!res.data) throw new Error(res.message || "Could not load the open courseware catalog.");
   return res.data;
 }
 
@@ -1145,6 +1145,6 @@ export async function importOpenCourse(key: string) {
     `${ENV.backendUrl}/admin/courses/open/${encodeURIComponent(key)}/import`,
     { method: "POST" },
   );
-  if (!res.data?.id) throw new Error(res.message || "Không tạo được bản nháp.");
+  if (!res.data?.id) throw new Error(res.message || "Could not create the draft.");
   return res.data.id;
 }

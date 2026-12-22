@@ -1,18 +1,28 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { CourseImportModal } from "./CourseImportModal";
+import { I18nProvider } from "../lib/i18n";
 import * as api from "../lib/practiceApi";
 
 vi.mock("../lib/practiceApi", () => ({
   parsePractice: vi.fn(), checkPractice: vi.fn(), savePractice: vi.fn(),
 }));
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+// Rendered in Vietnamese: the strings below are the vi copy, checked word for word.
+beforeEach(() => {
+  const store = new Map<string, string>([["lexi_admin_locale", "vi"]]);
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  });
+});
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 async function mount() {
   const imported = vi.fn();
-  render(<MemoryRouter><CourseImportModal onImported={imported} onClose={vi.fn()} /></MemoryRouter>);
+  render(<I18nProvider><MemoryRouter><CourseImportModal onImported={imported} onClose={vi.fn()} /></MemoryRouter></I18nProvider>);
   fireEvent.click(screen.getByText("Tệp bài tập"));
   vi.mocked(api.parsePractice).mockResolvedValue([{
     unit: "Unit", lesson: "Lesson", question: "I {blank} happy.", answer: "am",

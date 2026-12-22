@@ -4,6 +4,8 @@ import { authStore, resolveRole, Role, UserProfile } from "../lib/auth";
 import { getCurrentUser, googleLoginRequest, logoutRequest } from "../lib/authApi";
 import { endsSession, NoAdminRoleError } from "../lib/api";
 
+const NO_ADMIN_ROLE = "This account has no access to the Admin Dashboard.";
+
 type AuthContextValue = {
   user: UserProfile | null;
   role: Role | null;
@@ -43,7 +45,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (!resolvedRole) {
       endServerSession();
       dropCachedData();
-      throw new Error("Tài khoản không có quyền truy cập Admin Dashboard.");
+      throw new NoAdminRoleError(NO_ADMIN_ROLE);
     }
 
     authStore.user = profile;
@@ -86,7 +88,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         dropCachedData();
         setUser(null);
         setRole(null);
-        throw new Error("Tài khoản không có quyền truy cập Admin Dashboard.");
+        throw new NoAdminRoleError(NO_ADMIN_ROLE);
       }
       authStore.user = profile;
       authStore.role = resolvedRole;
@@ -112,7 +114,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const resolvedRole = resolveRole(profile);
 
         if (!resolvedRole) {
-          throw new NoAdminRoleError("Tài khoản không có quyền truy cập Admin Dashboard.");
+          throw new NoAdminRoleError(NO_ADMIN_ROLE);
         }
 
         authStore.user = profile;
