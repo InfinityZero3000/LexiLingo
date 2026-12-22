@@ -40,7 +40,7 @@ from app.schemas.level import (
     WeeklyActivityResponse,
 )
 from app.services.level_service import LevelService, get_numeric_level_progress
-from app.services.rank_service import apply_rank_info_to_user, calculate_rank as calc_rank, rank_proficiency_level
+from app.services.rank_service import apply_rank_info_to_user, rank_for_user, rank_proficiency_level
 from app.services.user_stats_service import (
     get_user_stats,
     get_weekly_activity,
@@ -80,7 +80,11 @@ async def _heal_stored_rank(db: AsyncSession, user: User, rank_info) -> None:
         and float(user.rank_proficiency_score or 0) == float(rank_info.proficiency_score)
     ):
         return
-    apply_rank_info_to_user(user, rank_info)
+    from app.services.xp_service import lock_reward_user
+
+    # Refreshed under the lock: a promotion committed since this row was read wins.
+    locked = await lock_reward_user(db, user)
+    apply_rank_info_to_user(locked, rank_for_user(locked))
     await db.commit()
 
 
@@ -145,10 +149,7 @@ async def get_current_user_profile(
     
     Requires authentication.
     """
-    rank_info = calc_rank(
-        numeric_level=current_user.numeric_level or 1,
-        proficiency_level=rank_proficiency_level(current_user)
-    )
+    rank_info = rank_for_user(current_user)
     await _heal_stored_rank(db, current_user, rank_info)
     return _serialize_user_response(
         current_user, await count_completed_lessons(db, current_user.id), rank_info=rank_info
@@ -189,10 +190,10 @@ async def update_current_user_profile(
     if {"goal", "interest", "onboarding_profile"} & update_dict.keys():
         await bump_learner_state_epoch(db, current_user.id, datetime.now(UTC))
 
-    rank_info = calc_rank(
-        numeric_level=current_user.numeric_level or 1,
-        proficiency_level=rank_proficiency_level(current_user)
-    )
+    from app.services.xp_service import lock_reward_user
+
+    current_user = await lock_reward_user(db, current_user)
+    rank_info = rank_for_user(current_user)
     apply_rank_info_to_user(current_user, rank_info)
     
     await db.commit()
@@ -356,10 +357,7 @@ async def get_user_level_full(
     xp_derived_status = LevelService.calculate_level_status(current_user.total_xp)
     
     # Rank info
-    rank_info = calc_rank(
-        numeric_level=level_info.numeric_level,
-        proficiency_level=rank_proficiency_level(current_user)
-    )
+    rank_info = rank_for_user(current_user, numeric_level=level_info.numeric_level)
     await _heal_stored_rank(db, current_user, rank_info)
     return ApiResponse(
         success=True,

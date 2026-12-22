@@ -212,7 +212,13 @@ class UserLeagueStatusResponse(BaseModel):
     is_in_demotion_zone: bool = False
     week_ends_in_hours: int
     rank_icon_url: str = ""
-    
+    # The next tier and what stands between: XP still to earn, or the certified
+    # CEFR level it needs (blocked_by_cefr: the XP is already there).
+    next_rank: Optional[str] = None
+    xp_to_next_rank: Optional[int] = None
+    cefr_required: Optional[str] = None
+    blocked_by_cefr: bool = False
+
     model_config = ConfigDict(from_attributes=True)
 
 

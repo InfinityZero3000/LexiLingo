@@ -40,7 +40,7 @@ from app.schemas.gamification import (
 )
 from app.schemas.response import ApiResponse
 from app.core.shop_catalog import BUNDLE_PACKS
-from app.services.rank_service import apply_rank_info_to_user, calculate_rank, rank_proficiency_level
+from app.services.rank_service import apply_rank_info_to_user, rank_for_user, rank_proficiency_level
 from app.services.starter_reward_service import StarterRewardService
 from app.services import level_rewards as level_rewards_service
 
@@ -530,10 +530,10 @@ async def get_my_league_status(
     
     Returns league, rank, and promotion/demotion zone status.
     """
-    rank_info = calculate_rank(
-        numeric_level=current_user.numeric_level or 1,
-        proficiency_level=rank_proficiency_level(current_user),
-    )
+    from app.services.xp_service import lock_reward_user
+
+    current_user = await lock_reward_user(db, current_user)
+    rank_info = rank_for_user(current_user)
     apply_rank_info_to_user(current_user, rank_info)
     await db.commit()
 
@@ -565,7 +565,15 @@ async def get_my_league_status(
             is_in_promotion_zone=is_in_promotion_zone(rank, total_participants),
             is_in_demotion_zone=is_in_demotion_zone(rank, total_participants),
             week_ends_in_hours=max(0, hours_remaining),
-            rank_icon_url=rank_info.icon_url
+            rank_icon_url=rank_info.icon_url,
+            next_rank=rank_info.next_rank,
+            xp_to_next_rank=(
+                max(0, rank_info.next_rank_xp - (current_user.total_xp or 0))
+                if rank_info.next_rank_xp is not None
+                else None
+            ),
+            cefr_required=rank_info.cefr_required,
+            blocked_by_cefr=rank_info.blocked_by_cefr,
         )
     )
 

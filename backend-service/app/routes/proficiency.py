@@ -38,7 +38,7 @@ from app.services.proficiency_service import (
 )
 from app.services.exercise_evidence import roll_up_daily_stats
 from app.services.rank_service import (
-    calculate_rank,
+    rank_for_user,
     rank_proficiency_level,
 )
 from app.services.achievement_checker_service import unlock_after_activity
@@ -660,9 +660,6 @@ async def submit_placement_test(
         "level_changed": change is not None,
         "previous_level": old_level,
         "test_level": assessed_level,
-        "rank": current_user.rank,
-        "rank_name": calculate_rank(
-            numeric_level=current_user.numeric_level or 1,
-            proficiency_level=rank_proficiency_level(current_user),
-        ).name,
+        "rank": rank_for_user(current_user).rank.value,
+        "rank_name": rank_for_user(current_user).name,
     }

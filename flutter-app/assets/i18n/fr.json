@@ -1593,6 +1593,7 @@
     "reachedRank": "Vous avez atteint {rank}",
     "rankUpMessage": "Félicitations ! Vous passez de {from} à {to}. Continuez comme ça !",
     "league": {
+      "needsCefr": "Certifiez",
       "claimSpot": "Prenez votre place !",
       "fightBack": "Ripostez !",
       "promoted": "Vous êtes promu en ligue {to} !\nGardez le rythme cette semaine.",

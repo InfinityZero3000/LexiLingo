@@ -10,7 +10,7 @@ from app.models.vocabulary import UserVocabulary, VocabularyItem
 from app.services.exercise_evidence import record_exercise_results_for_user
 from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 from app.services.proficiency_service import ProficiencyService
-from app.services.rank_service import calculate_rank
+from app.services.rank_service import rank_for_user
 
 
 def _overall(floor):
@@ -114,7 +114,7 @@ async def test_a_drifted_users_level_is_settled_without_moving_rank(db_session, 
     await db_session.commit()
     rank_before = test_user.rank_proficiency_score
 
-    with patch("app.routes.proficiency.calculate_rank", wraps=calculate_rank) as spy:
+    with patch("app.routes.proficiency.rank_for_user", wraps=rank_for_user) as spy:
         await record_exercise_results_for_user(
             db_session,
             test_user,

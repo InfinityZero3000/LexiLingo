@@ -467,7 +467,7 @@ class TestSubmitPlacementTest:
         mock_rank = MagicMock()
         mock_rank.rank.value = "bronze"
         mock_rank.name = "Bronze I"
-        with patch("app.routes.proficiency.calculate_rank", return_value=mock_rank):
+        with patch("app.routes.proficiency.rank_for_user", return_value=mock_rank):
             response = await auth_client.post(
                 f"{BASE}/placement-test/submit",
                 json={"answers": self._all_correct_answers()},
@@ -479,7 +479,7 @@ class TestSubmitPlacementTest:
         mock_rank = MagicMock()
         mock_rank.rank.value = "gold"
         mock_rank.name = "Gold I"
-        with patch("app.routes.proficiency.calculate_rank", return_value=mock_rank):
+        with patch("app.routes.proficiency.rank_for_user", return_value=mock_rank):
             response = await auth_client.post(
                 f"{BASE}/placement-test/submit",
                 json={"answers": self._all_correct_answers()},
@@ -492,7 +492,7 @@ class TestSubmitPlacementTest:
         mock_rank = MagicMock()
         mock_rank.rank.value = "bronze"
         mock_rank.name = "Bronze I"
-        with patch("app.routes.proficiency.calculate_rank", return_value=mock_rank):
+        with patch("app.routes.proficiency.rank_for_user", return_value=mock_rank):
             response = await auth_client.post(
                 f"{BASE}/placement-test/submit",
                 json={"answers": self._all_wrong_answers()},
@@ -505,7 +505,7 @@ class TestSubmitPlacementTest:
         mock_rank = MagicMock()
         mock_rank.rank.value = "bronze"
         mock_rank.name = "Bronze I"
-        with patch("app.routes.proficiency.calculate_rank", return_value=mock_rank):
+        with patch("app.routes.proficiency.rank_for_user", return_value=mock_rank):
             response = await auth_client.post(
                 f"{BASE}/placement-test/submit",
                 json={"answers": self._all_wrong_answers()},
@@ -519,7 +519,7 @@ class TestSubmitPlacementTest:
         mock_rank = MagicMock()
         mock_rank.rank.value = "bronze"
         mock_rank.name = "Bronze I"
-        with patch("app.routes.proficiency.calculate_rank", return_value=mock_rank):
+        with patch("app.routes.proficiency.rank_for_user", return_value=mock_rank):
             response = await auth_client.post(
                 f"{BASE}/placement-test/submit",
                 json={"answers": []},

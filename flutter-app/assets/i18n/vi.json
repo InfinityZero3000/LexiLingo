@@ -1593,6 +1593,7 @@
     "reachedRank": "Bạn đã đạt hạng {rank}",
     "rankUpMessage": "Chúc mừng! Bạn đã vượt từ {from} lên {to}. Tiếp tục phát huy nhé!",
     "league": {
+      "needsCefr": "Cần chứng nhận",
       "claimSpot": "Giữ vững vị trí!",
       "fightBack": "Phản công!",
       "promoted": "Bạn đã được thăng lên giải {to}!\nHãy giữ phong độ trong tuần này.",

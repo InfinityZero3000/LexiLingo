@@ -1593,6 +1593,7 @@
     "reachedRank": "{rank}に到達しました",
     "rankUpMessage": "おめでとう！{from} から {to} へランクアップしました。この調子で頑張りましょう！",
     "league": {
+      "needsCefr": "認定が必要",
       "claimSpot": "ポジションを獲得！",
       "fightBack": "巻き返そう！",
       "promoted": "{to} リーグに昇格しました！\n今週もこの勢いを保ちましょう。",

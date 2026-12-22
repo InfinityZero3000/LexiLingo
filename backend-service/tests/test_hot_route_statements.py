@@ -26,6 +26,7 @@ from app.models.progress import DailyActivity, LessonAttempt, Streak, UserCourse
 from app.models.rbac import Permission, Role, RolePermission
 from app.models.user import User
 from app.models.vocabulary import VocabularyItem
+from app.services.rank_service import apply_rank_info_to_user, rank_for_user
 from app.services.recommendation_client import RecommendationClient
 
 _BASELINE_RESPONSES = {
@@ -95,7 +96,7 @@ _BASELINE_RESPONSES = {
                 "proficiency_name": "Beginner",
                 "rank": "bronze",
                 "rank_name": "Bronze",
-                "rank_score": 7.27,
+                "rank_score": 0.0,
                 "rank_color": "#CD7F32",
                 "rank_icon": "🥉",
                 "rank_icon_url": "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/ranking/1-bronze.png",
@@ -166,19 +167,22 @@ async def _measure_routes(engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) 
         role = Role(name="Learner", slug="user", level=0)
         db.add(role)
         await db.flush()
+        learner = User(
+            id=user_id,
+            email="budget@example.com",
+            username="budget",
+            hashed_password="hash",
+            level="A1",
+            certified_level="A1",
+            is_active=True,
+            is_verified=True,
+            role_id=role.id,
+        )
+        # Steady state: the stored rank already matches, so a read has nothing to heal.
+        apply_rank_info_to_user(learner, rank_for_user(learner))
         db.add_all(
             [
-                User(
-                    id=user_id,
-                    email="budget@example.com",
-                    username="budget",
-                    hashed_password="hash",
-                    level="A1",
-                    certified_level="A1",
-                    is_active=True,
-                    is_verified=True,
-                    role_id=role.id,
-                ),
+                learner,
                 Course(
                     id=course_id,
                     title="Budget course",

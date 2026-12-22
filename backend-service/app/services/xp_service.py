@@ -20,7 +20,7 @@ from app.services.level_service import (
     check_numeric_level_up,
     get_numeric_level_progress,
 )
-from app.services.rank_service import apply_rank_info_to_user, calculate_rank, rank_proficiency_level
+from app.services.rank_service import apply_rank_info_to_user, rank_for_user
 
 
 MAX_SINGLE_AWARD = 200
@@ -256,7 +256,7 @@ async def record_xp_reward(
     leveled_up, old_level, new_level = check_numeric_level_up(old_xp, new_xp)
     user.total_xp = new_xp
     user.numeric_level = new_level
-    rank_info = calculate_rank(new_level, rank_proficiency_level(user))
+    rank_info = rank_for_user(user, numeric_level=new_level)
     apply_rank_info_to_user(user, rank_info)
     transaction = XPTransaction(
         user_id=user.id, amount=amount,
