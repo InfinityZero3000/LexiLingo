@@ -17,6 +17,7 @@ import 'package:lexilingo_app/core/services/background_sync_queue_service.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'package:lexilingo_app/core/utils/app_logger.dart';
 import 'package:lexilingo_app/core/utils/constants.dart';
+import 'package:lexilingo_app/features/chat/domain/chat_blocks.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_stream_event.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_session.dart';
@@ -81,6 +82,52 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     notifyListeners();
   }
 
+  static const _maxVisualizeChars = 1500;
+
+  /// A visual card for [text] (about [focus] when given), or null when none
+  /// could be made. Not a chat turn: nothing is sent to Lexi or stored.
+  Future<String?> fetchVisualCard(String text, {String? focus}) async {
+    try {
+      final json = await _aiClient.post(
+        '/lexi/visualize',
+        body: {
+          'text': _clip(text, _maxVisualizeChars),
+          'level': _learnerLevel,
+          if (focus != null) 'focus': _clip(focus, 100),
+        },
+        timeout: AppConstants.aiOperationTimeout,
+      );
+      final data = json['data'] ?? json;
+      final card = data is Map ? data['card'] : null;
+      return card is String && hasVisualChatBlock(card) ? card : null;
+    } catch (e) {
+      logWarn(_tag, 'Visual card failed: $e');
+      return null;
+    }
+  }
+
+  // Clips by code point so an emoji is never cut into a lone surrogate.
+  static String _clip(String text, int max) => text.runes.length <= max
+      ? text
+      : String.fromCharCodes(text.runes.take(max));
+
+  String? visualCardFor(String messageId) => _visualCards[messageId];
+  bool isVisualizing(String messageId) => _visualizing.contains(messageId);
+
+  /// Shows a card under [message]. False only when it could not be made.
+  Future<bool> visualizeMessage(LexiMessage message) async {
+    final id = message.id;
+    if (_visualCards.containsKey(id) || !_visualizing.add(id)) return true;
+    final epoch = resetEpoch;
+    notifyListeners();
+    final card = await fetchVisualCard(message.content);
+    if (isStale(epoch)) return true;
+    _visualizing.remove(id);
+    if (card != null) _visualCards[id] = card;
+    notifyListeners();
+    return card != null;
+  }
+
   // ── State ──────────────────────────────────────────────────────────────────
   LexiSession? _session;
   final List<LexiSessionSummary> _sessions = [];
@@ -101,6 +148,8 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
   bool _captionsVisible = true;
   bool _voiceTurnActive = false;
   final Set<String> _revealedCaptions = {};
+  final Map<String, String> _visualCards = {};
+  final Set<String> _visualizing = {};
   static const _captionsKey = 'lexi_voice_captions';
   String _learnerLevel = 'B1';
   String _nativeLanguage = 'vi';
@@ -539,6 +588,8 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     _clearConversation();
     _sessions.clear();
     _revealedCaptions.clear();
+    _visualCards.clear();
+    _visualizing.clear();
     _isLoading = false;
     _isSending = false;
     _isLoadingSessions = false;

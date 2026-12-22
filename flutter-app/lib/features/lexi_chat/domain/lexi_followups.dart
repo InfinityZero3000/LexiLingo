@@ -2,13 +2,11 @@ import 'package:lexilingo_app/features/chat/domain/chat_blocks.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
 
 /// [i18nKey] is what the learner reads (their app language); [prompt] is what
-/// Lexi receives — always English, since Lexi only works in English.
+/// Lexi receives — always English, since Lexi only works in English. A null
+/// [prompt] is an action on Lexi's message, not something to send.
 enum LexiFollowup {
   explainMistake('lexiChat.followupExplainMistake', 'Explain my mistake'),
-  visualize(
-    'lexiChat.followupVisualize',
-    'Visualize that with a clear grammar formula or comparison card and examples',
-  ),
+  visualize('lexiChat.followupVisualize', null),
   useInSentence(
     'lexiChat.followupUseInSentence',
     'Use that word in a sentence',
@@ -24,7 +22,7 @@ enum LexiFollowup {
 
   const LexiFollowup(this.i18nKey, this.prompt);
   final String i18nKey;
-  final String prompt;
+  final String? prompt;
 }
 
 /// Full-width marks included so ja/zh/ko questions count. Mirrors the server's

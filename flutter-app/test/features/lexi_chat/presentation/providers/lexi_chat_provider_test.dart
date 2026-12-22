@@ -151,6 +151,20 @@ class _FakeLexiChatRepository implements LexiChatRepository {
 
 class _CapturingAiApiClient extends AiApiClient {
   String? path;
+  Object? body;
+  Future<Map<String, dynamic>> Function()? onPost;
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path, {
+    Map<String, String>? headers,
+    Object? body,
+    Duration? timeout,
+  }) {
+    this.path = path;
+    this.body = body;
+    return onPost!();
+  }
 
   @override
   Future<Map<String, dynamic>> postMultipart(
@@ -316,6 +330,60 @@ void main() {
         expect(transcript, 'xin chào');
       },
     );
+
+    group('visualizeMessage', () {
+      const card =
+          '```grammar\nformula: [She] + [likes]\nright: She likes tea.\n```';
+      final message = LexiMessage(
+        id: 'm-1',
+        role: 'assistant',
+        content: 'She **likes** tea.',
+        timestamp: DateTime(2026),
+      );
+      late _CapturingAiApiClient client;
+      late LexiChatProvider provider;
+
+      setUp(() {
+        client = _CapturingAiApiClient();
+        provider = LexiChatProvider(
+          repository: _FakeLexiChatRepository(),
+          aiClient: client,
+        );
+        addTearDown(provider.dispose);
+      });
+
+      test('attaches the card without adding a chat message', () async {
+        client.onPost = () async => {'card': card};
+
+        final done = provider.visualizeMessage(message);
+        expect(provider.isVisualizing('m-1'), isTrue);
+        expect(await done, isTrue);
+
+        expect(client.path, '/lexi/visualize');
+        expect(provider.visualCardFor('m-1'), card);
+        expect(provider.isVisualizing('m-1'), isFalse);
+        expect(provider.messages, isEmpty);
+      });
+
+      test('a missing card or a failed request can be retried', () async {
+        client.onPost = () async => {'card': null};
+        expect(await provider.visualizeMessage(message), isFalse);
+        client.onPost = () async => throw Exception('offline');
+        expect(await provider.visualizeMessage(message), isFalse);
+        client.onPost = () async => {'card': card};
+        expect(await provider.visualizeMessage(message), isTrue);
+      });
+
+      test('a card landing after reset is dropped', () async {
+        final reply = Completer<Map<String, dynamic>>();
+        client.onPost = () => reply.future;
+        final done = provider.visualizeMessage(message);
+        provider.reset();
+        reply.complete({'card': card});
+        await done;
+        expect(provider.visualCardFor('m-1'), isNull);
+      });
+    });
 
     test('builds web-safe request ids without crypto random', () async {
       final repo = _FakeLexiChatRepository();

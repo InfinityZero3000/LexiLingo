@@ -2312,6 +2312,7 @@
     "voiceMessagePlaceholder": "ボイスメッセージ...",
     "followupVisualize": "図解で説明して",
     "visualizeButton": "図解",
+    "visualizeFailed": "図解を作成できませんでした。もう一度お試しください。",
     "highlightKeyTermBadge": "重要語句",
     "highlightPhraseBadge": "重要フレーズ",
     "highlightCopyTooltip": "コピー",

@@ -2448,6 +2448,7 @@
     "voiceMessagePlaceholder": "Tin nhắn thoại...",
     "followupVisualize": "Minh hoạ trực quan",
     "visualizeButton": "Minh hoạ",
+    "visualizeFailed": "Chưa tạo được minh hoạ. Bạn thử lại nhé.",
     "highlightKeyTermBadge": "Từ khoá nổi bật",
     "highlightPhraseBadge": "Cụm từ trọng tâm",
     "highlightCopyTooltip": "Sao chép",

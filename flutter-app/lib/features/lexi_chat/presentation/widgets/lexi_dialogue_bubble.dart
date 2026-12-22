@@ -26,6 +26,11 @@ class LexiDialogueBubble extends StatelessWidget {
   final ValueChanged<String>? onAskLexi;
   final ValueChanged<String>? onHighlightTap;
   final VoidCallback? onVisualizeTap;
+  final VisualCardLoader? onVisualizeTerm;
+
+  /// Card drawn under the message after the visualize chip was tapped.
+  final String? visualCard;
+  final bool isVisualizing;
   final String? lexiAvatarUrl;
 
   /// Listening-practice mode: a voice reply stays covered until tapped.
@@ -43,6 +48,9 @@ class LexiDialogueBubble extends StatelessWidget {
     this.onAskLexi,
     this.onHighlightTap,
     this.onVisualizeTap,
+    this.onVisualizeTerm,
+    this.visualCard,
+    this.isVisualizing = false,
     this.lexiAvatarUrl,
     this.captionHidden = false,
     this.onRevealCaption,
@@ -145,6 +153,14 @@ class LexiDialogueBubble extends StatelessWidget {
                 _buildHiddenCaption(context, isDark)
               else
                 _buildLexiMessageContent(context, isDark),
+              if (visualCard != null && !captionHidden)
+                MarkdownMessageContent(
+                  content: visualCard!,
+                  isDark: isDark,
+                  selectable: false,
+                  saveSourceType: 'lexi_chat',
+                  saveSourceReference: message.id,
+                ),
               // Real catalog rows, attached by the server when the learner
               // asked what to study — see LexiCourseSuggestions.
               LexiCourseSuggestions(courses: message.suggestedCourses),
@@ -171,7 +187,8 @@ class LexiDialogueBubble extends StatelessWidget {
                           context,
                           icon: Icons.auto_awesome_mosaic_rounded,
                           label: 'lexiChat.visualizeButton'.tr(),
-                          onTap: () => _handleVisualizeTap(),
+                          onTap: isVisualizing ? null : onVisualizeTap,
+                          busy: isVisualizing,
                           color: isDark
                               ? AppColors.primaryDarkMode
                               : AppColors.cefrC,
@@ -244,30 +261,11 @@ class LexiDialogueBubble extends StatelessWidget {
 
   bool _shouldShowVisualizeAction() {
     if (captionHidden) return false;
-    if (onVisualizeTap == null && onAskLexi == null) return false;
+    if (onVisualizeTap == null || visualCard != null) return false;
     if (message.id == 'greeting' || message.syncStatus == 'streaming') {
       return false;
     }
     return canVisualizeExplanation(message);
-  }
-
-  void _handleVisualizeTap() {
-    if (onVisualizeTap != null) {
-      onVisualizeTap!();
-      return;
-    }
-    final plain = message.content
-        .replaceAll(RegExp(r'```[\s\S]*?```'), ' ')
-        .replaceAll('**', '')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    final excerpt = plain.length > 220
-        ? '${plain.substring(0, 220)}...'
-        : plain;
-    onAskLexi?.call(
-      'Break down and visualize this explanation using a clear grammar formula '
-      'or comparison card with examples: "$excerpt"',
-    );
   }
 
   Widget _buildLexiMessageContent(BuildContext context, bool isDark) {
@@ -301,6 +299,7 @@ class LexiDialogueBubble extends StatelessWidget {
             term: term,
             message: message,
             onAskLexi: onAskLexi,
+            onVisualize: onVisualizeTerm,
           );
         },
         saveSourceType: 'lexi_chat',
@@ -470,6 +469,7 @@ class LexiDialogueBubble extends StatelessWidget {
     VoidCallback? onTap,
     Color? color,
     Color? labelColor,
+    bool busy = false,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final chipColor = color ?? AppColorRoles.primary(isDark);
@@ -491,7 +491,16 @@ class LexiDialogueBubble extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 14, color: chipColor),
+              if (busy)
+                SizedBox.square(
+                  dimension: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: chipColor,
+                  ),
+                )
+              else
+                Icon(icon, size: 14, color: chipColor),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(

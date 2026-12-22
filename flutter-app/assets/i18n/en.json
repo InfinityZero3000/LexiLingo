@@ -2448,6 +2448,7 @@
     "voiceMessagePlaceholder": "Voice message...",
     "followupVisualize": "Visualize this rule",
     "visualizeButton": "Visualize",
+    "visualizeFailed": "Couldn't create the visual. Please try again.",
     "highlightKeyTermBadge": "Highlighted Term",
     "highlightPhraseBadge": "Key Phrase",
     "highlightCopyTooltip": "Copy term",
