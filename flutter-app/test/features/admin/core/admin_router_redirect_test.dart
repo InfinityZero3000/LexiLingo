@@ -31,6 +31,34 @@ String? _go(
 );
 
 void main() {
+  for (final entry in const {
+    '/shop': 'shop:read',
+    '/achievements': 'achievements:read',
+    '/kg/prerequisites': 'knowledge_graph:read',
+    '/ai-monitoring': 'ops:read',
+    '/activation': 'analytics:read',
+    '/content-analytics': 'analytics:read',
+  }.entries) {
+    test('${entry.key} requires ${entry.value} on direct entry', () {
+      expect(_go(entry.key, perms: _perms([entry.value])), isNull);
+      expect(_go(entry.key, perms: _perms(['users:read'])), '/dashboard');
+    });
+  }
+
+  for (final location in [
+    '/super/partner-keys',
+    '/super/db',
+    '/super/ai-models',
+  ]) {
+    test(
+      '$location requires the super admin role even with full permissions',
+      () {
+        expect(_go(location, perms: _perms([], all: true)), '/dashboard');
+        expect(_go(location, user: _user(level: 2)), isNull);
+      },
+    );
+  }
+
   test(
     'while the account is checked, or there is no session, wait on splash',
     () {
@@ -93,8 +121,8 @@ void main() {
     expect(_go('/users/42'), isNull);
   });
 
-  test('permissions that have not loaded do not block', () {
-    expect(_go('/users', perms: AdminPermissions()), isNull);
+  test('protected routes wait for permission checks', () {
+    expect(_go('/users', perms: AdminPermissions()), '/dashboard');
   });
 
   test('routes without a permission stay open', () {

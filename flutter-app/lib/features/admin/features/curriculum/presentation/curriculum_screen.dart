@@ -1,3 +1,4 @@
+import '../../../shared/widgets/admin_delete_action.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -301,6 +302,15 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
           ],
         ),
         itemBuilder: (context, course, _) => AdminItemCard(
+          secondary: course.isPublished
+              ? null
+              : AdminDeleteAction(
+                  key: ValueKey(course.id),
+                  kind: AdminContent.course,
+                  id: course.id,
+                  title: course.title,
+                  refresh: _pager.controller.refresh,
+                ),
           title: course.title,
           subtitle: course.description,
           badges: [

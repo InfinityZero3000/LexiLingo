@@ -1,3 +1,4 @@
+import '../../../shared/widgets/admin_delete_action.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
@@ -147,6 +148,13 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
           child: AdminWebOnlyTile(),
         ),
         itemBuilder: (context, word, _) => AdminItemCard(
+          secondary: AdminDeleteAction(
+            key: ValueKey(word.id),
+            kind: AdminContent.word,
+            id: word.id,
+            title: word.word,
+            refresh: _pager.controller.refresh,
+          ),
           title: word.word,
           subtitle: [
             word.definition,

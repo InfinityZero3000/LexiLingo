@@ -1,3 +1,6 @@
+import '../../features/console/monitor_screen.dart';
+import '../../features/console/partner_screen.dart';
+import '../../features/console/prerequisite_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/admin_gate_screens.dart';
@@ -111,6 +114,38 @@ GoRouter createRouter(AuthProvider authProvider, AdminPermissions permissions) {
         navigatorKey: _shellNavigatorKey,
         builder: (context, state, child) => AdminShell(child: child),
         routes: [
+          GoRoute(
+            path: '/shop',
+            builder: (_, __) => const AchievementsShopScreen(startShop: true),
+          ),
+          GoRoute(
+            path: '/kg/prerequisites',
+            builder: (_, __) => const PrerequisiteScreen(),
+          ),
+          GoRoute(
+            path: '/content-analytics',
+            builder: (_, __) => AnalyticsScreen(initialTab: 1),
+          ),
+          GoRoute(
+            path: '/activation',
+            builder: (_, __) => AnalyticsScreen(initialTab: 2),
+          ),
+          GoRoute(
+            path: '/ai-monitoring',
+            builder: (_, __) => const MonitorScreen(MonitorMode.chat),
+          ),
+          GoRoute(
+            path: '/super/partner-keys',
+            builder: (_, __) => const PartnerScreen(),
+          ),
+          GoRoute(
+            path: '/super/ai-models',
+            builder: (_, __) => const MonitorScreen(MonitorMode.models),
+          ),
+          GoRoute(
+            path: '/super/db',
+            builder: (_, __) => const MonitorScreen(MonitorMode.database),
+          ),
           // ── Overview ──────────────────────────────────────────────────────
           GoRoute(
             path: '/dashboard',

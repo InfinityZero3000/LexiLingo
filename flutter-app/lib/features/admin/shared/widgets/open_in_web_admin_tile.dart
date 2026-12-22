@@ -1,12 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
-import 'package:url_launcher/url_launcher.dart';
-
-/// Where the web admin lives. Actions the phone app deliberately leaves out
-/// (deleting accounts, role changes, wallet and premium corrections, bulk work)
-/// point here.
-const adminWebUrl = 'https://admin.lexilingo.me';
+import 'admin_web_action.dart';
+export 'admin_web_action.dart' show adminWebUrl;
 
 /// A note that [body] is done on the web admin, with a button to open it.
 class OpenInWebAdminTile extends StatelessWidget {
@@ -25,11 +21,12 @@ class OpenInWebAdminTile extends StatelessWidget {
   /// Replaces the real launcher in tests.
   final Future<bool> Function(Uri uri)? launch;
 
-  Future<void> _open() async {
-    final uri = Uri.parse('$adminWebUrl$path');
-    await (launch ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication))(
-      uri,
-    );
+  Future<void> _open(BuildContext context) async {
+    if (launch != null) {
+      await launch!(Uri.parse('$adminWebUrl$path'));
+      return;
+    }
+    await AdminWebAction.open(context, path.isEmpty ? '/dashboard' : path);
   }
 
   @override
@@ -68,7 +65,7 @@ class OpenInWebAdminTile extends StatelessWidget {
                     minimumSize: const Size(kMinTapTarget, kMinTapTarget),
                     padding: EdgeInsets.zero,
                   ),
-                  onPressed: _open,
+                  onPressed: () => _open(context),
                   icon: const Icon(Icons.open_in_new, size: 18),
                   label: Text('admin.webOnly.open'.tr()),
                 ),

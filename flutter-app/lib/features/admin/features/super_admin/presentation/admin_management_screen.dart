@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -7,8 +8,6 @@ import '../../../shared/widgets/admin_async_body.dart';
 import '../../system/data/system_repository.dart';
 import '../../system/presentation/widgets/system_widgets.dart';
 
-/// Who holds an admin role. Granting or removing a role is deliberately not
-/// possible from the phone; it stays on the web admin.
 class AdminManagementScreen extends StatelessWidget {
   AdminManagementScreen({super.key, SystemRepository? repository})
     : repository = repository ?? SystemRepository();
@@ -29,9 +28,10 @@ class AdminManagementScreen extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: systemPagePadding,
             children: [
-              Text(
-                'admin.sys.admins.webOnly'.tr(),
-                style: theme.textTheme.bodySmall,
+              FilledButton.tonalIcon(
+                onPressed: () => context.go('/users'),
+                icon: const Icon(Icons.manage_accounts_outlined),
+                label: Text('adminDesk.users'.tr()),
               ),
               const SizedBox(height: AppSpacing.md),
               for (final a in admins)
@@ -61,13 +61,23 @@ class AdminManagementScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),
-                        StatusPill(
-                          label: _isSuper(a)
-                              ? 'admin.shell.roleSuper'.tr()
-                              : 'admin.shell.roleAdmin'.tr(),
-                          tone: _isSuper(a)
-                              ? StatusTone.info
-                              : StatusTone.neutral,
+                        if (a['id'] != null)
+                          IconButton(
+                            tooltip: 'adminDesk.role'.tr(),
+                            onPressed: () => context.push(
+                              '/users/${Uri.encodeComponent(a['id'].toString())}',
+                            ),
+                            icon: const Icon(Icons.manage_accounts_outlined),
+                          ),
+                        Flexible(
+                          child: StatusPill(
+                            label: _isSuper(a)
+                                ? 'admin.shell.roleSuper'.tr()
+                                : 'admin.shell.roleAdmin'.tr(),
+                            tone: _isSuper(a)
+                                ? StatusTone.info
+                                : StatusTone.neutral,
+                          ),
                         ),
                       ],
                     ),

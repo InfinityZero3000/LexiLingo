@@ -9,18 +9,25 @@ import '../../system/presentation/widgets/system_widgets.dart';
 
 /// KPIs, content performance and funnels; all reads.
 class AnalyticsScreen extends StatelessWidget {
-  AnalyticsScreen({super.key, SystemRepository? repository})
-    : repository = repository ?? SystemRepository();
+  AnalyticsScreen({
+    super.key,
+    this.initialTab = 0,
+    SystemRepository? repository,
+  }) : repository = repository ?? SystemRepository();
 
+  final int initialTab;
   final SystemRepository repository;
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 3,
+      initialIndex: initialTab,
       child: SystemPage(
         title: 'admin.nav.analytics'.tr(),
         bottom: TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           tabs: [
             Tab(text: 'admin.sys.analytics.overview'.tr()),
             Tab(text: 'admin.sys.analytics.content'.tr()),

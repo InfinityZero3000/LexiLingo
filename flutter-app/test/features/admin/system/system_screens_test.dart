@@ -80,6 +80,9 @@ class _Repo implements SystemRepository {
 }
 
 class _Logs implements LogsRepository {
+  @override
+  Future<String> exportCsv(Map<String, Object?> filters) async =>
+      'created_at,actor,actor_email';
   _Logs({this.empty = false, this.facetError});
   final bool empty;
   final Object? facetError;
@@ -237,6 +240,8 @@ void main() {
     await _pump(tester, AnalyticsScreen(repository: _Repo()));
     expect(find.text('Total users'), findsOneWidget);
     expect(find.text('1.5K'), findsOneWidget);
+    await tester.ensureVisible(find.text('admin.sys.analytics.funnels'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('admin.sys.analytics.funnels'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Signed up'), findsOneWidget);

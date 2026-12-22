@@ -1,3 +1,4 @@
+import '../../core/network/admin_api_error.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
@@ -50,6 +51,11 @@ class AdminAsyncBodyState<T> extends State<AdminAsyncBody<T>> {
     } catch (e) {
       if (!mounted || generation != _generation) return;
       setState(() {
+        final kind = AdminApiError.from(e).kind;
+        if (kind == AdminErrorKind.unauthorized ||
+            kind == AdminErrorKind.forbidden) {
+          _data = null;
+        }
         _error = e;
         _loading = false;
       });

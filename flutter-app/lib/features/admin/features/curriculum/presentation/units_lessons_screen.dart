@@ -1,3 +1,4 @@
+import '../../../shared/widgets/admin_delete_action.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -203,6 +204,13 @@ class _UnitsLessonsScreenState extends State<UnitsLessonsScreen> {
         emptyTitle: 'admin.lessons.empty'.tr(),
         emptyIcon: Icons.school_outlined,
         itemBuilder: (context, lesson, _) => AdminItemCard(
+          secondary: AdminDeleteAction(
+            key: ValueKey(lesson.id),
+            kind: AdminContent.lesson,
+            id: lesson.id,
+            title: lesson.title,
+            refresh: _pager.controller.refresh,
+          ),
           title: '${lesson.orderIndex + 1}. ${lesson.title}',
           subtitle: lesson.outcome ?? lesson.description,
           badges: [

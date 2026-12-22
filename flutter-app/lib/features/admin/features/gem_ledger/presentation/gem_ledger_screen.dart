@@ -175,7 +175,7 @@ class _LimitsCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             OpenInWebAdminTile(
               body: 'admin.gems.webOnlyBody'.tr(),
-              path: '/admin/gem-ledger',
+              path: '/admin/settings',
             ),
           ],
         ],

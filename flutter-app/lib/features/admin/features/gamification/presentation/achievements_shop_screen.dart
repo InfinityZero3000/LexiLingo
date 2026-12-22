@@ -15,7 +15,12 @@ import 'shop_form.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class AchievementsShopScreen extends StatefulWidget {
-  const AchievementsShopScreen({super.key, this.repository});
+  const AchievementsShopScreen({
+    super.key,
+    this.repository,
+    this.startShop = false,
+  });
+  final bool startShop;
 
   final GamificationRepository? repository;
 
@@ -28,46 +33,68 @@ class _AchievementsShopScreenState extends State<AchievementsShopScreen> {
       widget.repository ?? GamificationRepository();
   List<AchievementItem> _achievements = const [];
   List<ShopItem> _shop = const [];
-  bool _loading = true;
-  Object? _error;
   String? _category;
+  final _requests = <bool, int>{};
+  final _loading = <bool>{};
+  final _errors = <bool, Object>{};
+  List<bool> _tabs = const [];
 
   @override
-  void initState() {
-    super.initState();
-    _load();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final permissions = context.watch<AdminPermissions>();
+    final next = [
+      if (permissions.can('achievements:read')) false,
+      if (permissions.can('shop:read')) true,
+    ];
+    final added = next.where((tab) => !_tabs.contains(tab)).toList();
+    for (final removed in _tabs.where((tab) => !next.contains(tab))) {
+      _requests[removed] = (_requests[removed] ?? 0) + 1;
+      _loading.remove(removed);
+      _errors.remove(removed);
+    }
+    _tabs = next;
+    if (!next.contains(false)) _achievements = const [];
+    if (!next.contains(true)) _shop = const [];
+    for (final tab in added) {
+      _fetch(tab);
+    }
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    await Future.wait(_tabs.map(_fetch));
+  }
+
+  Future<void> _fetch(bool shop) async {
+    if (!_loading.add(shop)) return;
+    final request = _requests[shop] = (_requests[shop] ?? 0) + 1;
+    bool current() => mounted && _requests[shop] == request;
+    setState(() => _errors.remove(shop));
     try {
-      final results = await Future.wait([
-        _repo.listAchievements(),
-        _repo.listShop(),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _achievements = results[0] as List<AchievementItem>;
-        _shop = results[1] as List<ShopItem>;
-      });
+      if (shop) {
+        final list = await _repo.listShop();
+        if (current()) _shop = list;
+      } else {
+        final list = await _repo.listAchievements();
+        if (current()) _achievements = list;
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (current()) _errors[shop] = e;
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (current()) setState(() => _loading.remove(shop));
     }
   }
 
   Future<void> _write(Future<void> Function() action) async {
     try {
       await action();
-      await _load();
+      if (mounted) await _load();
     } catch (e) {
       final api = AdminApiError.from(e);
       if (!mounted) return;
-      AppNotifier.error(
+      AppNotifier.local(
+        context,
+        AppNoticeKind.error,
         api.isForbidden
             ? api.message.resolve()
             : 'adminGrowth.common.actionFailed'.tr(),
@@ -80,9 +107,20 @@ class _AchievementsShopScreenState extends State<AchievementsShopScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => AchievementForm(item: item, repository: _repo),
+      builder: (_) => AchievementForm(
+        item: item,
+        repository: _repo,
+        canSave: () {
+          if (!mounted) return false;
+          final p = context.read<AdminPermissions>();
+          return p.can('achievements:read') &&
+              p.can(
+                item == null ? 'achievements:create' : 'achievements:update',
+              );
+        },
+      ),
     );
-    if (saved == true) await _load();
+    if (mounted && saved == true) await _load();
   }
 
   Future<void> _openShopForm([ShopItem? item]) async {
@@ -90,16 +128,28 @@ class _AchievementsShopScreenState extends State<AchievementsShopScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => ShopForm(item: item, repository: _repo),
+      builder: (_) => ShopForm(
+        item: item,
+        repository: _repo,
+        canSave: () {
+          if (!mounted) return false;
+          final p = context.read<AdminPermissions>();
+          return p.can('shop:read') &&
+              p.can(item == null ? 'shop:create' : 'shop:update');
+        },
+      ),
     );
-    if (saved == true) await _load();
+    if (mounted && saved == true) await _load();
   }
 
   @override
   Widget build(BuildContext context) {
     final perms = context.watch<AdminPermissions>();
+    if (_tabs.isEmpty) return const SizedBox.shrink();
     return DefaultTabController(
-      length: 2,
+      key: ValueKey((_tabs.length, _tabs.first, widget.startShop)),
+      initialIndex: widget.startShop ? _tabs.length - 1 : 0,
+      length: _tabs.length,
       child: Scaffold(
         appBar: AppBar(
           leading: IconButton(
@@ -117,32 +167,39 @@ class _AchievementsShopScreenState extends State<AchievementsShopScreen> {
           ],
           bottom: TabBar(
             tabs: [
-              Tab(text: 'adminGrowth.gamify.tabAchievements'.tr()),
-              Tab(text: 'adminGrowth.gamify.tabShop'.tr()),
+              if (_tabs.contains(false))
+                Tab(text: 'adminGrowth.gamify.tabAchievements'.tr()),
+              if (_tabs.contains(true))
+                Tab(text: 'adminGrowth.gamify.tabShop'.tr()),
             ],
           ),
         ),
         body: TabBarView(
           children: [
-            _tab(
-              hasData: _achievements.isNotEmpty,
-              child: _achievementsList(perms),
-            ),
-            _tab(hasData: _shop.isNotEmpty, child: _shopList(perms)),
+            if (_tabs.contains(false))
+              _tab(
+                false,
+                hasData: _achievements.isNotEmpty,
+                child: _achievementsList(perms),
+              ),
+            if (_tabs.contains(true))
+              _tab(true, hasData: _shop.isNotEmpty, child: _shopList(perms)),
           ],
         ),
       ),
     );
   }
 
-  Widget _tab({required bool hasData, required Widget child}) =>
+  Widget _tab(bool shop, {required bool hasData, required Widget child}) =>
       RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _fetch(shop),
         child: GrowthStateBody(
-          isLoading: _loading,
-          hasData: hasData || (!_loading && _error == null),
-          error: _error,
-          onRetry: _load,
+          isLoading: _loading.contains(shop),
+          hasData:
+              hasData ||
+              (!_loading.contains(shop) && !_errors.containsKey(shop)),
+          error: _errors[shop],
+          onRetry: () => _fetch(shop),
           builder: (_) => child,
         ),
       );
@@ -221,7 +278,9 @@ class _AchievementsShopScreenState extends State<AchievementsShopScreen> {
               ),
             ),
           ),
-        const SliverToBoxAdapter(child: GrowthWebOnlyNote()),
+        const SliverToBoxAdapter(
+          child: GrowthWebOnlyNote(route: '/achievements'),
+        ),
       ],
     );
   }
@@ -294,7 +353,7 @@ class _AchievementsShopScreenState extends State<AchievementsShopScreen> {
               ),
             ),
           ),
-        const SliverToBoxAdapter(child: GrowthWebOnlyNote()),
+        const SliverToBoxAdapter(child: GrowthWebOnlyNote(route: '/shop')),
       ],
     );
   }

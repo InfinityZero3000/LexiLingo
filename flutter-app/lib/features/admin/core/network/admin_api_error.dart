@@ -54,6 +54,16 @@ class AdminApiError implements Exception {
           status: 401,
         );
       case 403:
+        final body = e.response?.data;
+        final error = body is Map ? body['error'] : null;
+        final details = error is Map ? error['details'] : null;
+        if (details is Map && details['reason'] == 'recent_sign_in_required') {
+          return const AdminApiError(
+            AdminErrorKind.forbidden,
+            UiText.key('adminDesk.reauth'),
+            status: 403,
+          );
+        }
         return const AdminApiError(
           AdminErrorKind.forbidden,
           UiText.key('admin.errors.forbidden'),

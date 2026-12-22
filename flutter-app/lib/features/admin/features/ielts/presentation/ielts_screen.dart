@@ -1,3 +1,4 @@
+import '../../../shared/widgets/admin_delete_action.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' as intl;
@@ -92,6 +93,13 @@ class _IeltsScreenState extends State<IeltsScreen>
               child: AdminWebOnlyTile(),
             ),
             itemBuilder: (context, t, _) => AdminItemCard(
+              secondary: AdminDeleteAction(
+                key: ValueKey(t.id),
+                kind: AdminContent.ielts,
+                id: t.id,
+                title: t.title,
+                refresh: _tests.controller.refresh,
+              ),
               title: t.title,
               subtitle: 'admin.ielts.meta'.tr(
                 namedArgs: {

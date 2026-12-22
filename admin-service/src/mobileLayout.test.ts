@@ -8,6 +8,11 @@ import { readFileSync } from "node:fs";
 const css: string = readFileSync(`${process.cwd()}/src/styles.css`, "utf8");
 
 describe("narrow-screen styles", () => {
+  it("keeps phone dialogs within the available viewport and enlarges row controls", () => {
+    expect(css).toMatch(/\.modal-content\s*\{[^}]*margin: 0 !important;[^}]*100dvh/);
+    expect(css).toMatch(/\.table-actions \.row-action,[^{]+\{[^}]*min-width: 44px;[^}]*min-height: 44px;/);
+  });
+
   it("never breaks table cells letter by letter", () => {
     expect(css).not.toMatch(/\.panel t[dh][^{}]*\{[^}]*word-break:\s*break-all/);
   });

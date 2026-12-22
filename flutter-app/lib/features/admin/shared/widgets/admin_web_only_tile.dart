@@ -1,3 +1,4 @@
+import 'admin_web_action.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -20,11 +21,7 @@ class AdminWebOnlyTile extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(
-            Icons.open_in_new_rounded,
-            size: 18,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          AdminWebAction.current(context),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(

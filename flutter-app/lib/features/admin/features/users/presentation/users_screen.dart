@@ -1,3 +1,8 @@
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:provider/provider.dart';
+import '../../auth/presentation/auth_provider.dart';
+import '../../console/console_widgets.dart';
+import '../../../core/permissions/admin_permissions.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -38,6 +43,59 @@ class _UsersScreenState extends State<UsersScreen> {
   late final PaginatedListController<AdminUserItem> _controller =
       PaginatedListController(fetcher: _fetcher);
 
+  final _selected = <String, String>{};
+  bool _selecting = false;
+  String? _owner;
+
+  void _resetSelection() {
+    _selected.clear();
+    _selecting = false;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.watch<AuthProvider?>();
+    final actor = auth?.isAuthenticated == true ? auth?.user?.id : null;
+    if (!context.watch<AdminPermissions>().can('users:update') ||
+        _owner != actor) {
+      _resetSelection();
+    }
+    _owner = actor;
+  }
+
+  Future<void> _bulk(bool activate) async {
+    if (_selected.isEmpty || _owner == null) return;
+    final owner = _owner;
+    final ids = _selected.keys.toSet();
+    int updated = 0;
+    final done = await deskAction(
+      context,
+      title: (activate ? 'adminDesk.bulkEnable' : 'adminDesk.bulkDisable').tr(),
+      subject: _selected.values.join(' · '),
+      confirm: ids.length.toString(),
+      danger: !activate,
+      submit: (_) async {
+        if (!mounted ||
+            owner != _owner ||
+            context.read<AuthProvider?>()?.isAuthenticated != true ||
+            !_selecting ||
+            !context.read<AdminPermissions>().can('users:update')) {
+          throw DeskProblem('adminDesk.denied'.tr());
+        }
+        updated = await _repo.bulkStatus(ids, activate);
+      },
+    );
+    if (!mounted || !done || owner != _owner) return;
+    setState(_resetSelection);
+    AppNotifier.local(
+      context,
+      AppNoticeKind.success,
+      'adminDesk.updated'.tr(args: [updated.toString()]),
+    );
+    await _controller.refresh();
+  }
+
   int _role = _anyRole;
   String _status = _anyStatus;
   UserSort _sort = UserSort.newest;
@@ -73,7 +131,28 @@ class _UsersScreenState extends State<UsersScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final actor = context.watch<AuthProvider?>()?.user;
+    final canBulk =
+        context.watch<AdminPermissions>().can('users:update') &&
+        actor != null &&
+        _owner != null;
     return AdminScreenScaffold(
+      actions: [
+        if (canBulk)
+          IconButton(
+            tooltip: _selecting
+                ? 'common.cancel'.tr()
+                : 'adminDesk.select'.tr(),
+            onPressed: () => setState(() {
+              if (_selecting) {
+                _resetSelection();
+              } else {
+                _selecting = true;
+              }
+            }),
+            icon: Icon(_selecting ? Icons.close : Icons.checklist_rounded),
+          ),
+      ],
       title: 'admin.users.title'.tr(),
       body: Column(
         children: [
@@ -156,28 +235,56 @@ class _UsersScreenState extends State<UsersScreen> {
               _apply();
             },
           ),
-          ValueListenableBuilder<int?>(
-            valueListenable: _fetcher.total,
-            builder: (context, total, _) => total == null
-                ? const SizedBox(height: AppSpacing.sm)
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.xs,
-                      AppSpacing.lg,
-                      AppSpacing.xs,
-                    ),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        'admin.users.total'.tr(namedArgs: {'count': '$total'}),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+          if (_selecting)
+            Row(
+              children: [
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    '${_selected.length} / 100',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'adminDesk.bulkEnable'.tr(),
+                  onPressed: _selected.isEmpty ? null : () => _bulk(true),
+                  icon: const Icon(Icons.person_add_alt_1_outlined),
+                ),
+                IconButton(
+                  tooltip: 'adminDesk.bulkDisable'.tr(),
+                  onPressed: _selected.isEmpty ? null : () => _bulk(false),
+                  icon: Icon(
+                    Icons.person_off_outlined,
+                    color: _selected.isEmpty ? null : theme.colorScheme.error,
+                  ),
+                ),
+              ],
+            )
+          else
+            ValueListenableBuilder<int?>(
+              valueListenable: _fetcher.total,
+              builder: (context, total, _) => total == null
+                  ? const SizedBox(height: AppSpacing.sm)
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.xs,
+                        AppSpacing.lg,
+                        AppSpacing.xs,
+                      ),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          'admin.users.total'.tr(
+                            namedArgs: {'count': '$total'},
+                          ),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-          ),
+            ),
           Expanded(
             child: AdminPagedListView<AdminUserItem>(
               controller: _controller,
@@ -185,12 +292,34 @@ class _UsersScreenState extends State<UsersScreen> {
               emptyIcon: Icons.people_outline,
               emptyTitle: 'admin.users.emptyTitle'.tr(),
               emptyDescription: 'admin.users.emptyBody'.tr(),
-              itemBuilder: (context, user, _) => UserTile(
-                user: user,
-                onTap: () => context.push('/users/${user.id}').then((_) {
-                  if (mounted) _controller.refresh();
-                }),
-              ),
+              itemBuilder: (context, user, _) => _selecting && actor != null
+                  ? CheckboxListTile(
+                      value: _selected.containsKey(user.id),
+                      title: Text(user.shownName),
+                      subtitle: Text(user.email),
+                      onChanged:
+                          user.id.isEmpty ||
+                              user.id == actor.id ||
+                              user.roleLevel >= actor.roleLevel ||
+                              (_selected.length >= 100 &&
+                                  !_selected.containsKey(user.id))
+                          ? null
+                          : (selected) => setState(() {
+                              if (selected == true) {
+                                _selected[user.id] = user.email.isEmpty
+                                    ? user.id
+                                    : user.email;
+                              } else {
+                                _selected.remove(user.id);
+                              }
+                            }),
+                    )
+                  : UserTile(
+                      user: user,
+                      onTap: () => context.push('/users/${user.id}').then((_) {
+                        if (mounted) _controller.refresh();
+                      }),
+                    ),
             ),
           ),
         ],
@@ -280,7 +409,15 @@ class UserTile extends StatelessWidget {
                           ),
                           if (user.roleLevel > 0)
                             StatusPill(
-                              label: adminRoleLabelKey(user.roleLevel).tr(),
+                              label:
+                                  const {
+                                    'admin',
+                                    'user',
+                                    'super_admin',
+                                    'test',
+                                  }.contains(user.roleSlug)
+                                  ? adminRoleLabelKey(user.roleLevel).tr()
+                                  : user.roleSlug,
                               tone: StatusTone.info,
                             ),
                         ],

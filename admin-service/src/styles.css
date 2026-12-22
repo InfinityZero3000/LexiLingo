@@ -2957,13 +2957,23 @@ textarea:focus {
 /* ─── Responsive Modals ──────────────────────── */
 
 @media (max-width: 768px) {
+  .modal-overlay {
+    padding: 12px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
   .modal-content {
-    width: 95vw !important;
-    max-width: 95vw !important;
-    padding: 20px !important;
-    margin: 20px !important;
-    max-height: calc(100vh - 40px);
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: clamp(14px, 4vw, 20px) !important;
+    margin: 0 !important;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
     overflow-y: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
   }
   
   .modal-header h3 {
@@ -5982,3 +5992,47 @@ td.table-meta {
 .gift-preview { border: 1px dashed var(--line); border-radius: var(--radius-inner); padding: 10px 12px; background: var(--panel-soft-2); display: flex; flex-direction: column; gap: 2px; }
 .gift-preview strong { font-size: 13px; }
 .gift-preview p { margin: 0; font-size: 13px; color: var(--muted); word-break: break-word; }
+
+
+/* Shared mobile targets for operations launched from the Flutter directory. */
+@media (max-width: 768px) {
+  .sidebar {
+    height: 100dvh;
+    max-width: calc(100vw - 40px);
+    overscroll-behavior: contain;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .nav-group-toggle,
+  .nav-link,
+  .nav-filter-input,
+  .modal-content button,
+  .form select,
+  .form input:not([type="checkbox"]):not([type="radio"]) {
+    min-height: 44px;
+  }
+
+  .table-actions .row-action,
+  .table-actions .row-action:has(.row-action__badge),
+  .modal-content .icon-button {
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+
+  .nav-filter-input,
+  .search-input,
+  .form :is(input, select, textarea),
+  .modal-content :is(input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .sidebar.mobile-open, .mobile-overlay, .modal-overlay, .modal-content {
+    transition: none;
+    animation: none;
+  }
+}

@@ -1,3 +1,6 @@
+import 'package:lexilingo_app/core/l10n/ui_text.dart';
+import '../../auth/presentation/auth_provider.dart';
+import 'user_actions.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
@@ -45,16 +48,14 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
       widget.gemRepository ?? GemLedgerRepository();
 
   late Future<AdminUserDetail> _user = _repo.getUser(widget.userId);
-  late Future<List<UserActivityEntry>> _activity = _repo.getActivity(
-    widget.userId,
-  );
+  Future<List<UserActivityEntry>>? _activity;
   Future<ItemsAndPremium>? _items;
   _UserTab _tab = _UserTab.overview;
   bool _acting = false;
 
   void _reload() => setState(() {
     _user = _repo.getUser(widget.userId);
-    _activity = _repo.getActivity(widget.userId);
+    _activity = null;
     _items = null;
   });
 
@@ -68,10 +69,35 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
 
   void _notice(String text, {bool error = false}) {
     if (!mounted) return;
-    (error ? AppNotifier.error : AppNotifier.info)(text);
+    AppNotifier.local(
+      context,
+      error ? AppNoticeKind.error : AppNoticeKind.info,
+      text,
+    );
+  }
+
+  String? get _actor => context.read<AuthProvider?>()?.user?.id;
+
+  bool _allowed(AdminUserDetail user, {bool gift = false}) {
+    final auth = context.read<AuthProvider?>();
+    final permissions = context.read<AdminPermissions>();
+    if (!permissions.isReady ||
+        user.id.isEmpty ||
+        user.id != widget.userId ||
+        (auth != null && !auth.isAuthenticated)) {
+      return false;
+    }
+    final self = _actor == user.id;
+    final superAdmin = auth?.isSuperAdmin == true;
+    if (gift) return permissions.can('gifts:grant') && (!self || superAdmin);
+    return permissions.can('users:update') &&
+        !self &&
+        (user.roleLevel == 0 || superAdmin);
   }
 
   Future<void> _toggleActive(AdminUserDetail user) async {
+    if (_acting || !_allowed(user)) return;
+    final actor = _actor;
     final next = !user.isActive;
     final ok = await showConfirm(
       context,
@@ -90,10 +116,11 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
               .tr(),
       danger: !next,
     );
-    if (!ok || !mounted) return;
+    if (!ok || !mounted || actor != _actor || !_allowed(user)) return;
     setState(() => _acting = true);
     try {
       await _repo.setActive(user.id, next);
+      if (!mounted || _actor != actor) return;
       _notice(
         (next ? 'admin.users.detail.activated' : 'admin.users.detail.suspended')
             .tr(),
@@ -106,19 +133,30 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
   }
 
   Future<void> _gift(AdminUserDetail user) async {
+    if (_acting || !_allowed(user, gift: true)) return;
+    final actor = _actor;
     final sent = await showGiftGemsSheet(
       context,
       recipientName: user.shownName,
       loadUsage: () async => (await _gems.getLimits()).usage,
-      send: (amount, reason) =>
-          _repo.giftGems(user.id, amount: amount, reason: reason),
+      send: (amount, reason) async {
+        if (!mounted || actor != _actor || !_allowed(user, gift: true)) {
+          throw const AdminApiError(
+            AdminErrorKind.forbidden,
+            UiText.key('adminDesk.denied'),
+          );
+        }
+        await _repo.giftGems(user.id, amount: amount, reason: reason);
+      },
     );
+    if (sent && mounted) _reload();
     if (sent) _notice('admin.users.gift.sent'.tr());
   }
 
   @override
   Widget build(BuildContext context) {
-    final permissions = context.watch<AdminPermissions>();
+    context.watch<AdminPermissions>();
+    context.watch<AuthProvider?>();
     return AdminScreenScaffold(
       pushed: true,
       title: 'admin.users.detail.title'.tr(),
@@ -161,14 +199,19 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
               child: switch (_tab) {
                 _UserTab.overview => _Overview(
                   user: user,
-                  activity: _activity,
+                  activity: _activity ??= _repo.getActivity(widget.userId),
                   acting: _acting,
-                  canSuspend: permissions.can('users:update'),
-                  canGift: permissions.can('gifts:grant'),
+                  canSuspend: _allowed(user),
+                  canGift: _allowed(user, gift: true),
+                  actions: UserActions(
+                    user: user,
+                    repository: _repo,
+                    onChanged: _reload,
+                  ),
                   onToggle: () => _toggleActive(user),
                   onGift: () => _gift(user),
                   onRetryActivity: () => setState(() {
-                    _activity = _repo.getActivity(widget.userId);
+                    _activity = null;
                   }),
                 ),
                 _UserTab.wallet => UserWalletTab(
@@ -198,6 +241,7 @@ class _Overview extends StatelessWidget {
     required this.acting,
     required this.canSuspend,
     required this.canGift,
+    required this.actions,
     required this.onToggle,
     required this.onGift,
     required this.onRetryActivity,
@@ -206,6 +250,7 @@ class _Overview extends StatelessWidget {
   final AdminUserDetail user;
   final Future<List<UserActivityEntry>> activity;
   final bool acting, canSuspend, canGift;
+  final Widget actions;
   final VoidCallback onToggle, onGift, onRetryActivity;
 
   @override
@@ -285,7 +330,15 @@ class _Overview extends StatelessWidget {
                         : StatusTone.neutral,
                   ),
                   StatusPill(
-                    label: adminRoleLabelKey(user.roleLevel).tr(),
+                    label:
+                        const {
+                          'admin',
+                          'user',
+                          'super_admin',
+                          'test',
+                        }.contains(user.roleSlug)
+                        ? adminRoleLabelKey(user.roleLevel).tr()
+                        : user.roleSlug,
                     tone: user.roleLevel > 0
                         ? StatusTone.info
                         : StatusTone.neutral,
@@ -458,8 +511,10 @@ class _Overview extends StatelessWidget {
           },
         ),
         const SizedBox(height: AppSpacing.xl),
+        actions,
+        const SizedBox(height: 12),
         OpenInWebAdminTile(
-          body: 'admin.users.detail.webOnlyBody'.tr(),
+          body: 'adminDesk.userWeb'.tr(),
           path: '/admin/users',
         ),
       ],

@@ -11,6 +11,7 @@ class AdminItemCard extends StatelessWidget {
     this.badges = const [],
     this.leading,
     this.trailing,
+    this.secondary,
     this.onTap,
   });
 
@@ -18,7 +19,7 @@ class AdminItemCard extends StatelessWidget {
   final String? subtitle;
   final List<Widget> badges;
   final Widget? leading;
-  final Widget? trailing;
+  final Widget? trailing, secondary;
   final VoidCallback? onTap;
 
   @override
@@ -74,7 +75,13 @@ class AdminItemCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                ?trailing,
+                if (secondary == null && trailing != null)
+                  trailing!
+                else if (secondary != null)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [?trailing, secondary!],
+                  ),
               ],
             ),
           ),

@@ -47,10 +47,16 @@ const _conditions = [
 const _rarities = ['common', 'rare', 'epic', 'legendary'];
 
 class AchievementForm extends StatefulWidget {
-  const AchievementForm({super.key, this.item, required this.repository});
+  const AchievementForm({
+    super.key,
+    this.item,
+    this.canSave,
+    required this.repository,
+  });
 
   final AchievementItem? item;
   final GamificationRepository repository;
+  final bool Function()? canSave;
 
   @override
   State<AchievementForm> createState() => _AchievementFormState();
@@ -119,6 +125,10 @@ class _AchievementFormState extends State<AchievementForm> {
       : null;
 
   Future<void> _save() async {
+    if (widget.canSave?.call() == false) {
+      Navigator.pop(context, false);
+      return;
+    }
     setState(() => _submitted = true);
     if (_name.text.trim().isEmpty ||
         _description.text.trim().isEmpty ||

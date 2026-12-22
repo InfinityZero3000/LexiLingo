@@ -10,17 +10,23 @@ class _FakeRepo extends GamificationRepository {
   final List<AchievementItem> achievements;
   final List<ShopItem> shop;
   final Object? error;
+  int achievementCalls = 0;
+  int shopCalls = 0;
   final hidden = <String, bool>{};
   final available = <String, bool>{};
 
   @override
   Future<List<AchievementItem>> listAchievements() async {
+    achievementCalls++;
     if (error != null) throw error!;
     return achievements;
   }
 
   @override
-  Future<List<ShopItem>> listShop() async => shop;
+  Future<List<ShopItem>> listShop() async {
+    shopCalls++;
+    return shop;
+  }
 
   @override
   Future<void> setHidden(String id, bool h) async => hidden[id] = h;
@@ -54,7 +60,10 @@ ShopItem _item() => const ShopItem(
 Future<void> _pump(
   WidgetTester tester,
   GamificationRepository repo, {
+  bool startShop = false,
   List<String> perms = const [
+    'achievements:read',
+    'shop:read',
     'achievements:update',
     'shop:update',
     'achievements:create',
@@ -68,7 +77,9 @@ Future<void> _pump(
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: p,
-      child: MaterialApp(home: AchievementsShopScreen(repository: repo)),
+      child: MaterialApp(
+        home: AchievementsShopScreen(repository: repo, startShop: startShop),
+      ),
     ),
   );
   await tester.pump();
@@ -123,14 +134,98 @@ void main() {
   testWidgets('no delete control and read-only role cannot toggle', (
     tester,
   ) async {
-    await _pump(
-      tester,
-      _FakeRepo(achievements: [_ach()]),
-      perms: ['achievements:read'],
-    );
+    final repo = _FakeRepo(achievements: [_ach()], shop: [_item()]);
+    await _pump(tester, repo, perms: ['achievements:read']);
+    expect(repo.shopCalls, 0);
+    expect(repo.achievementCalls, 1);
+    expect(find.text('adminGrowth.gamify.tabShop'), findsNothing);
     expect(find.byIcon(Icons.delete_outline), findsNothing);
     expect(tester.widget<Switch>(find.byType(Switch).first).onChanged, isNull);
     expect(find.text('adminGrowth.gamify.new'), findsNothing);
+  });
+
+  testWidgets('shop readers never fetch achievements, including on refresh', (
+    tester,
+  ) async {
+    final repo = _FakeRepo(achievements: [_ach()], shop: [_item()]);
+    await _pump(tester, repo, perms: ['shop:read'], startShop: true);
+    expect(find.text('Streak freeze'), findsOneWidget);
+    expect(find.text('adminGrowth.gamify.tabAchievements'), findsNothing);
+    expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
+    expect(repo.shopCalls, 1);
+    await tester.tap(find.byIcon(Icons.refresh_outlined));
+    await tester.pumpAndSettle();
+    expect(repo.shopCalls, 2);
+    expect(repo.achievementCalls, 0);
+  });
+
+  testWidgets('shop opens independently when achievements fail', (
+    tester,
+  ) async {
+    final repo = _FakeRepo(shop: [_item()], error: Exception('unavailable'));
+    await _pump(
+      tester,
+      repo,
+      perms: ['shop:read', 'achievements:read'],
+      startShop: true,
+    );
+    expect(repo.shopCalls, 1);
+    expect(repo.achievementCalls, 1);
+    expect(find.text('Streak freeze'), findsOneWidget);
+    expect(find.text('adminGrowth.gamify.tabAchievements'), findsOneWidget);
+  });
+
+  testWidgets(
+    'revoking shop access removes its contents and disables future fetches',
+    (tester) async {
+      final repo = _FakeRepo(achievements: [_ach()], shop: [_item()]);
+      await _pump(tester, repo, startShop: true);
+      expect(find.text('Streak freeze'), findsOneWidget);
+      final permissions = tester
+          .element(find.byType(AchievementsShopScreen))
+          .read<AdminPermissions>();
+      permissions.apply({
+        'permissions': ['achievements:read'],
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Streak freeze'), findsNothing);
+      expect(find.text('First steps'), findsOneWidget);
+      expect(find.text('adminGrowth.gamify.tabShop'), findsNothing);
+      await tester.tap(find.byIcon(Icons.refresh_outlined));
+      await tester.pumpAndSettle();
+      expect(repo.shopCalls, 1);
+      expect(repo.achievementCalls, 2);
+    },
+  );
+
+  testWidgets('a write grant on the other resource never unlocks its list', (
+    tester,
+  ) async {
+    final repo = _FakeRepo(achievements: [_ach()], shop: [_item()]);
+    await _pump(tester, repo, perms: ['achievements:read', 'shop:update']);
+    expect(repo.shopCalls, 0);
+    expect(find.text('adminGrowth.gamify.tabShop'), findsNothing);
+    final permissions = tester
+        .element(find.byType(AchievementsShopScreen))
+        .read<AdminPermissions>();
+    permissions.apply({
+      'permissions': ['shop:read', 'achievements:create'],
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Streak freeze'), findsOneWidget);
+    expect(find.text('adminGrowth.gamify.tabAchievements'), findsNothing);
+    await tester.tap(find.byIcon(Icons.refresh_outlined));
+    await tester.pumpAndSettle();
+    expect(repo.achievementCalls, 1);
+    expect(repo.shopCalls, 2);
+  });
+
+  testWidgets('no grants issue no gamification requests', (tester) async {
+    final repo = _FakeRepo();
+    await _pump(tester, repo, perms: []);
+    expect(repo.shopCalls, 0);
+    expect(repo.achievementCalls, 0);
+    expect(find.byType(TabBar), findsNothing);
   });
 
   testWidgets('empty achievements shows the empty state', (tester) async {

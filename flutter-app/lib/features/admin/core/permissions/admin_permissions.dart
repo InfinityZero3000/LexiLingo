@@ -46,13 +46,20 @@ class AdminPermissions extends ChangeNotifier {
     return _slugs.any((s) => s.startsWith('$resource:'));
   }
 
+  int _generation = 0;
+
   Future<void> load() async {
+    final request = ++_generation;
+    _all = false;
+    _slugs = const {};
     _status = AdminPermissionsStatus.loading;
     _error = null;
     notifyListeners();
     try {
-      apply(await _fetch());
+      final payload = await _fetch();
+      if (request == _generation) apply(payload);
     } catch (e) {
+      if (request != _generation) return;
       _all = false;
       _slugs = const {};
       _error = AdminApiError.from(e);
@@ -63,6 +70,7 @@ class AdminPermissions extends ChangeNotifier {
 
   @visibleForTesting
   void apply(dynamic body) {
+    _generation++;
     final data = unwrapEnvelope(body);
     final map = data is Map ? data : const {};
     _all = map['all'] == true;
@@ -74,7 +82,14 @@ class AdminPermissions extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
+
   void clear() {
+    _generation++;
     _all = false;
     _slugs = const {};
     _error = null;

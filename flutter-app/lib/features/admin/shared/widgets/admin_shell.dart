@@ -9,6 +9,8 @@ import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/presentation/auth_provider.dart';
 import '../admin_exit_scope.dart';
 import 'admin_theme_toggle.dart';
+import '../../core/navigation/admin_access.dart';
+import 'admin_web_action.dart';
 
 /// Width from which the navigation is a fixed sidebar instead of a drawer.
 const adminWideBreakpoint = 768.0;
@@ -47,6 +49,13 @@ class AdminShell extends StatelessWidget {
     return Scaffold(
       key: _scaffoldKey,
       drawer: wide ? null : Drawer(child: SafeArea(child: nav)),
+      resizeToAvoidBottomInset: false,
+      bottomNavigationBar:
+          wide ||
+              MediaQuery.viewInsetsOf(context).bottom > 0 ||
+              MediaQuery.sizeOf(context).height < 480
+          ? null
+          : _MobileDock(location: location),
       body: wide
           ? Row(
               children: [
@@ -69,7 +78,122 @@ class AdminShell extends StatelessWidget {
   }
 }
 
-class _AdminNav extends StatelessWidget {
+/// A stable set of frequent destinations, filtered with the same guard as
+/// the drawer. The final target opens the complete directory one-handed.
+class _MobileDock extends StatelessWidget {
+  const _MobileDock({required this.location});
+  final String location;
+
+  @override
+  Widget build(BuildContext context) {
+    final permissions = context.watch<AdminPermissions>();
+    final auth = context.watch<AuthProvider>();
+    final choices = [
+      for (final route in ['/dashboard', '/users', '/curriculum', '/analytics'])
+        if (adminMayOpen(
+          route,
+          isSuperAdmin: auth.isSuperAdmin,
+          permissions: permissions,
+        ))
+          adminNavItemFor(route)!,
+    ];
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final active = choices.indexWhere((e) => e.route == location);
+    final large = MediaQuery.textScalerOf(context).scale(12) > 15;
+    return Material(
+      color: colors.surface,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Divider(height: 1, color: colors.outlineVariant),
+            Row(
+              children: [
+                for (var i = 0; i <= choices.length; i++)
+                  Expanded(
+                    child: Builder(
+                      builder: (context) {
+                        final more = i == choices.length;
+                        final item = more ? null : choices[i];
+                        final selected = i == active || (more && active < 0);
+                        final label =
+                            ('adminDesk.${item?.route.substring(1) ?? 'menu'}')
+                                .tr();
+                        final color = selected
+                            ? colors.onPrimaryContainer
+                            : colors.onSurfaceVariant;
+                        return Semantics(
+                          selected: selected,
+                          button: true,
+                          child: Tooltip(
+                            message: label,
+                            child: InkWell(
+                              onTap: more
+                                  ? AdminShell.openDrawer
+                                  : () => context.go(item!.route),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 7,
+                                  horizontal: 2,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 13,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: selected
+                                            ? colors.primaryContainer
+                                            : null,
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                      child: Icon(
+                                        more
+                                            ? Icons.grid_view_rounded
+                                            : (selected
+                                                  ? item!.activeIcon
+                                                  : item!.icon),
+                                        size: 22,
+                                        color: color,
+                                      ),
+                                    ),
+                                    if (!large)
+                                      Text(
+                                        label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: color,
+                                              fontWeight: selected
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w500,
+                                            ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AdminNav extends StatefulWidget {
   const _AdminNav({
     required this.auth,
     required this.permissions,
@@ -82,52 +206,118 @@ class _AdminNav extends StatelessWidget {
   final String location;
   final ValueChanged<String> onNavigate;
 
-  bool _visible(AdminNavItem item) {
-    if (item.superOnly) return auth.isSuperAdmin;
-    final required = item.permission;
-    if (required == null) return true;
-    return permissions.isReady && permissions.can(required);
+  @override
+  State<_AdminNav> createState() => _AdminNavState();
+}
+
+class _AdminNavState extends State<_AdminNav> {
+  final _search = TextEditingController();
+  final _scroll = ScrollController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _scroll.dispose();
+    super.dispose();
   }
 
-  bool _isActive(String route) {
-    if (route == '/dashboard') {
-      return location == '/dashboard' || location == '/';
-    }
-    return location == route || location.startsWith('$route/');
+  void _filter(String value) {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _query = value.trim().toLowerCase());
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final items = adminNavItems.where(_visible).toList();
-
+    final colors = Theme.of(context).colorScheme;
+    final items = adminNavItems
+        .where(
+          (item) =>
+              adminMayOpen(
+                item.route,
+                isSuperAdmin: widget.auth.isSuperAdmin,
+                permissions: widget.permissions,
+              ) &&
+              [
+                item.labelKey.tr(),
+                item.group.labelKey.tr(),
+                item.route,
+              ].any((label) => label.toLowerCase().contains(_query)),
+        )
+        .toList();
+    final compact =
+        MediaQuery.viewInsetsOf(context).bottom > 0 ||
+        MediaQuery.sizeOf(context).height < 520;
+    const footer = [AdminThemeModeSelector(), _ExitTile(), SizedBox(height: 4)];
     return Column(
       children: [
-        _Header(auth: auth),
-        Divider(height: 1, color: scheme.outlineVariant),
-        if (permissions.status == AdminPermissionsStatus.failed)
-          _PermissionsBanner(onRetry: permissions.load),
+        if (!compact) _Header(auth: widget.auth),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          child: TextField(
+            controller: _search,
+            onChanged: _filter,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) {
+              if (items.length == 1) widget.onNavigate(items.single.route);
+            },
+            decoration: InputDecoration(
+              hintText: 'adminDesk.search'.tr(),
+              hintMaxLines: 1,
+              isDense: true,
+              filled: true,
+              fillColor: colors.surfaceContainerLow,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
+              ),
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).clearButtonTooltip,
+                      icon: const Icon(Icons.close),
+                      onPressed: () {
+                        _search.clear();
+                        _filter('');
+                      },
+                    ),
+            ),
+          ),
+        ),
+        if (widget.permissions.status == AdminPermissionsStatus.failed)
+          _PermissionsBanner(onRetry: widget.permissions.load),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            controller: _scroll,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.only(bottom: 8),
             children: [
+              if (items.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text('common.noData'.tr()),
+                ),
               for (final group in AdminNavGroup.values)
                 if (items.any((i) => i.group == group)) ...[
                   _GroupLabel(group.labelKey.tr()),
                   for (final item in items.where((i) => i.group == group))
                     _NavTile(
                       item: item,
-                      active: _isActive(item.route),
-                      onTap: () => onNavigate(item.route),
+                      active: adminNavItemFor(widget.location) == item,
+                      onTap: () => widget.onNavigate(item.route),
                     ),
                 ],
+              if (compact) ...footer,
             ],
           ),
         ),
-        Divider(height: 1, color: scheme.outlineVariant),
-        const AdminThemeModeSelector(),
-        const _ExitTile(),
-        const SizedBox(height: AppSpacing.xs),
+        if (!compact) ...[
+          Divider(height: 1, color: colors.outlineVariant),
+          ...footer,
+        ],
       ],
     );
   }
@@ -247,7 +437,7 @@ class _NavTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final color = active ? scheme.primary : scheme.onSurface;
+    final color = active ? scheme.onPrimaryContainer : scheme.onSurface;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
       child: Material(
@@ -259,7 +449,7 @@ class _NavTile extends StatelessWidget {
           onTap: onTap,
           borderRadius: AppRadius.mdAll,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: kMinTapTarget),
+            constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               child: Row(
@@ -288,10 +478,12 @@ class _NavTile extends StatelessWidget {
                         color: color,
                         fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                       ),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  if (adminWebPaths.containsKey(item.route))
+                    AdminWebAction(route: item.route),
                 ],
               ),
             ),
@@ -354,7 +546,7 @@ class _ExitTile extends StatelessWidget {
           exit?.call();
         },
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: kMinTapTarget),
+          constraints: const BoxConstraints(minHeight: 48),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Row(
