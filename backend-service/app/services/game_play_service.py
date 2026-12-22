@@ -124,10 +124,13 @@ def reward_key(item: dict[str, Any]) -> str:
 
     Item ids cannot be used: quiz items are numbered per session. A word is the
     word itself (shared by scramble, spelling, hangman and matching); a question
-    is its answer with its sorted options.
+    is its prompt, answer and sorted options.
     """
     if item.get("options") is not None:
-        material = "|".join([_norm(item.get("answer")), *sorted(_norm(o) for o in item["options"])])
+        material = "|".join([
+            _norm(item.get("prompt")), _norm(item.get("answer")),
+            *sorted(_norm(o) for o in item["options"]),
+        ])
         return "q:" + hashlib.sha1(material.encode("utf-8")).hexdigest()[:16]
     return "w:" + _norm((item.get("reveal") or {}).get("word") or item.get("answer"))
 

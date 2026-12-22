@@ -1606,6 +1606,7 @@ async def get_fill_blank(
             {
                 "id": str(question["id"]),
                 "answer": question["correct_answer"],
+                "prompt": question.get("sentence") or question.get("question"),
                 "xp_value": XP_BY_LEVEL.get(level, 15),
                 "options": question["options"],
                 "reveal": _reveal(question, "correct_answer", "grammar_tip"),
@@ -1689,6 +1690,7 @@ async def get_grammar_quiz(
             {
                 "id": str(question["id"]),
                 "answer": question["correct_answer"],
+                "prompt": question.get("question") or question.get("sentence"),
                 "xp_value": XP_BY_LEVEL.get(level, 15),
                 "topic": question["topic"],
                 "options": question["options"],
@@ -1827,21 +1829,26 @@ MIN_GAME_SECONDS = 5
 SECONDS_PER_ITEM = 1.0
 # The same word or question pays xp, xp/2, xp/4 ... within this window.
 REWARD_DECAY_WINDOW = timedelta(hours=24)
-# ponytail: reads the last 200 completed sessions; a person plays far fewer in a
+# ponytail: reads the last 500 paid sessions; a person plays far fewer in a
 # day. Move to a (user, key, day) counter table if anything ever plays more.
-_DECAY_SESSION_SCAN = 200
+_DECAY_SESSION_SCAN = 500
 
 
 async def _overlaps_a_paid_session(
-    db: AsyncSession, user_id: uuid.UUID, session_id: uuid.UUID, started_at: datetime
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    session_id: uuid.UUID,
+    started_at: datetime,
+    completed_at: datetime,
 ) -> bool:
-    """Whether another session that earned XP finished after this one began."""
+    """Whether another session that earned XP was played during this one."""
     return await db.scalar(
         select(GameSession.id).where(
             GameSession.user_id == user_id,
             GameSession.id != session_id,
             GameSession.xp_earned > 0,
             GameSession.completed_at > started_at,
+            GameSession.started_at < completed_at,
         ).limit(1)
     ) is not None
 
@@ -1854,7 +1861,7 @@ async def _reward_keys_paid_since(
         select(GameSession.session_data)
         .where(
             GameSession.user_id == user_id,
-            GameSession.xp_awarded.is_(True),
+            GameSession.xp_earned > 0,
             GameSession.completed_at >= since,
         )
         .order_by(GameSession.completed_at.desc())
@@ -1942,6 +1949,10 @@ async def complete_game_session(
     session_data = session.session_data or {}
     if session_data.get("protocol") != game_play.PROTOCOL:
         raise HTTPException(status.HTTP_409_CONFLICT, "Start the game with protocol=2.")
+    # First: the learner-error rows below take a key-share lock on the user, and
+    # upgrading it later deadlocks two completions at once. It also makes two
+    # parallel completions see each other in the overlap check.
+    await lock_reward_user(db, current_user)
     expected_items = session_data.get("expected_items") or []
     skip_tokens = session_data.get("skip_tokens", 0)
     skipped = session_data.get("skipped_items", [])
@@ -1963,8 +1974,10 @@ async def complete_game_session(
             detail=str(exc),
         ) from exc
 
-    # A second per item at least: a person cannot answer faster, a script can.
-    if duration_seconds < max(MIN_GAME_SECONDS, math.ceil(SECONDS_PER_ITEM * len(expected_items))):
+    # A second per answered item at least: a person cannot answer faster, a
+    # script can. Unanswered items do not count, so leaving early still completes.
+    answered_count = len(game_play.answered_ids(session_data))
+    if duration_seconds < max(MIN_GAME_SECONDS, math.ceil(SECONDS_PER_ITEM * answered_count)):
         # A purchased skip can legitimately finish a one-word round at once.
         covers_skipped_round = (
             score.correct_count == 0
@@ -2038,14 +2051,16 @@ async def complete_game_session(
     rescued_xp = sum(xp_by_id[rescued_id] for rescued_id in rescued_ids)
     base_xp = score.final_base_xp + rescued_xp
 
-    # Taken before reading other sessions, so two completions in parallel see
-    # each other: award_xp_transaction would take this lock anyway.
-    await lock_reward_user(db, current_user)
     paid_keys: list[str] = []
-    if await _overlaps_a_paid_session(db, current_user.id, session.id, started_at):
+    practice = await _overlaps_a_paid_session(
+        db, current_user.id, session.id, started_at, completed_at
+    )
+    if practice:
         # Paid play time cannot overlap: a session run alongside one that was
         # already paid is practice. It is still graded and still teaches.
         base_xp = 0
+        session_data = {**session_data, "practice_only": True}
+        session.session_data = session_data
     else:
         items_by_id = {str(item["id"]).strip(): item for item in expected_items}
         times_paid = await _reward_keys_paid_since(
@@ -2054,9 +2069,12 @@ async def complete_game_session(
         lost_to_decay = 0
         for item_id in [i for i in xp_by_id if i not in score.incorrect_ids] + rescued_ids:
             key = game_play.reward_key(items_by_id[item_id])
-            lost_to_decay += xp_by_id[item_id] - game_play.decayed_xp(xp_by_id[item_id], times_paid[key])
-            times_paid[key] += 1
-            paid_keys.append(key)
+            paid = game_play.decayed_xp(xp_by_id[item_id], times_paid[key])
+            lost_to_decay += xp_by_id[item_id] - paid
+            if paid > 0:
+                # Only real payouts count; a zero must not keep a word at zero.
+                times_paid[key] += 1
+                paid_keys.append(key)
         base_xp = max(0, base_xp - lost_to_decay)
 
     item_multiplier = combined_item_multiplier(
@@ -2171,7 +2189,11 @@ async def complete_game_session(
         base_xp=base_xp,
         xp_awarded=xp_result.xp_awarded,
         bonus_gems_awarded=bonus_gems,
-        award_status="awarded" if xp_result.xp_awarded > 0 else "no_reward",
+        award_status=(
+            "practice" if practice
+            else "awarded" if xp_result.xp_awarded > 0
+            else "no_reward"
+        ),
         duration_seconds=duration_seconds,
         rescued_count=len(rescued_ids),
         xp_result=xp_result.to_dict(),

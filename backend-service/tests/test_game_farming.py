@@ -42,9 +42,9 @@ def test_a_word_is_the_same_reward_in_every_game():
 
 
 def test_a_question_is_known_by_its_content_not_its_position():
-    first = {"id": "1", "answer": "is", "options": ["is", "are", "am"]}
-    again = {"id": "3", "answer": "is", "options": ["am", "is", "are"]}
-    other = {"id": "1", "answer": "are", "options": ["is", "are", "am"]}
+    first = {"id": "1", "prompt": "She ___ a teacher.", "answer": "is", "options": ["is", "are", "am"]}
+    again = {"id": "3", "prompt": "She ___ a teacher.", "answer": "is", "options": ["am", "is", "are"]}
+    other = {"id": "1", "prompt": "He ___ a doctor.", "answer": "is", "options": ["is", "are", "am"]}
     assert play.reward_key(first) == play.reward_key(again) != play.reward_key(other)
 
 
@@ -94,6 +94,22 @@ async def test_the_same_questions_pay_less_each_time(async_client, auth_headers,
 
 
 @pytest.mark.asyncio
+async def test_repeats_fall_to_zero_and_stay_there(async_client, auth_headers, db_session, test_user):
+    paid = []
+    for round_ in range(6):
+        session_id = await _played(db_session, test_user, 0)
+        paid.append((await _complete(async_client, auth_headers, session_id, later=30 + 60 * round_))["base_xp"])
+        # Each round starts after the previous one finished.
+        from app.models.games import GameSession
+        await db_session.execute(
+            GameSession.__table__.update().where(GameSession.id == session_id)
+            .values(completed_at=datetime.now(timezone.utc) - timedelta(hours=1) + timedelta(minutes=round_))
+        )
+        await db_session.commit()
+    assert paid == [20, 10, 4, 2, 0, 0]
+
+
+@pytest.mark.asyncio
 async def test_a_round_played_alongside_a_paid_one_is_practice(
     async_client, auth_headers, db_session, test_user
 ):
@@ -102,6 +118,7 @@ async def test_a_round_played_alongside_a_paid_one_is_practice(
     assert (await _complete(async_client, auth_headers, a))["xp_awarded"] == 20
     parallel = await _complete(async_client, auth_headers, b)
     assert parallel["correct_count"] == 2 and parallel["xp_awarded"] == 0
+    assert parallel["award_status"] == "practice"
 
 
 @pytest.mark.asyncio
@@ -122,3 +139,19 @@ async def test_a_round_faster_than_a_second_per_item_is_refused(
     response = await async_client.post(f"{BASE}/sessions/{session.id}/complete", headers=auth_headers,
                                        json={"answers": []})
     assert response.status_code == 400, response.text
+
+
+@pytest.mark.asyncio
+async def test_leaving_early_still_completes(async_client, auth_headers, db_session, test_user):
+    # Nothing answered after 6 s of an 8-item round: the floor counts answers.
+    session = await create_game_session(
+        db_session, user_id=test_user.id, game_type="grammar_quiz", cefr_level="A1",
+        expected_items=[{**QUESTIONS[0], "id": str(i)} for i in range(8)],
+        session_metadata={"protocol": 2},
+    )
+    session.started_at = datetime.now(timezone.utc) - timedelta(seconds=6)
+    await db_session.commit()
+    response = await async_client.post(f"{BASE}/sessions/{session.id}/complete", headers=auth_headers,
+                                       json={"answers": []})
+    assert response.status_code == 200, response.text
+    assert response.json()["xp_awarded"] == 0

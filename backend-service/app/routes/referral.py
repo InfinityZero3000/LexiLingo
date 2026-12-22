@@ -97,6 +97,9 @@ async def claim_referral_code(
     locked_user = (
         await db.execute(
             select(User).where(User.id == current_user.id).with_for_update()
+            # Auth already loaded this row; without a refresh a concurrent claim's
+            # referred_by stays invisible and the same learner is paid twice.
+            .execution_options(populate_existing=True)
         )
     ).scalar_one()
 
