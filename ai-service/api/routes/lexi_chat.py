@@ -689,6 +689,24 @@ async def suggest_lexi_replies(
     return {"options": await suggest_replies(body.text)}
 
 
+class VisualizeRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    focus: str = Field(default="", max_length=120)
+    level: str = Field(default="B1", max_length=32)
+
+
+@router.post("/visualize")
+async def visualize_lexi_message(
+    body: VisualizeRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """A visual card for one of Lexi's messages; stores nothing in the chat."""
+    from api.services.lexi_visual_card import build_visual_card
+
+    await enforce_user_quota(current_user.user_id, "lexi.visualize")
+    return {"card": await build_visual_card(body.text, body.level, body.focus)}
+
+
 @router.get("/memory")
 async def get_lexi_memory(
     db: AsyncIOMotorDatabase = Depends(get_database),

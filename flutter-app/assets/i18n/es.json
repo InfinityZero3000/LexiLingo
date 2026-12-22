@@ -2315,6 +2315,7 @@
     "voiceMessagePlaceholder": "Mensaje de voz...",
     "followupVisualize": "Visualizar esta regla",
     "visualizeButton": "Visualizar",
+    "visualizeFailed": "No se pudo crear la visualización. Inténtalo de nuevo.",
     "highlightKeyTermBadge": "Término destacado",
     "highlightPhraseBadge": "Frase clave",
     "highlightCopyTooltip": "Copiar término",

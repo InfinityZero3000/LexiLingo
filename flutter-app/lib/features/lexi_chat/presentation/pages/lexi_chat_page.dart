@@ -446,6 +446,18 @@ class _LexiChatPageState extends State<LexiChatPage>
     await _sendMessage();
   }
 
+  Future<void> _visualize(LexiMessage message) async {
+    final provider = context.read<LexiChatProvider>();
+    final ok = await provider.visualizeMessage(message);
+    if (!mounted) return;
+    if (!ok) {
+      AppNotifier.error('lexiChat.visualizeFailed'.tr());
+    } else if (provider.messages.isNotEmpty &&
+        provider.messages.last.id == message.id) {
+      _scrollToBottom();
+    }
+  }
+
   // ── Web: Real-time STT via Browser Speech API ─────────────────────────────
   void _startWebSpeech() {
     _webSpeech?.dispose();
@@ -1338,6 +1350,10 @@ class _LexiChatPageState extends State<LexiChatPage>
                 onSuggestedPracticeTap: (practice) =>
                     _sendQuickReply(practice.prompt),
                 onAskLexi: _sendQuickReply,
+                onVisualizeTap: () => unawaited(_visualize(message)),
+                onVisualizeTerm: provider.fetchVisualization,
+                visualCard: provider.visualCardFor(message.id),
+                isVisualizing: provider.isVisualizing(message.id),
                 captionHidden: provider.isCaptionHidden(message),
                 onRevealCaption: () => provider.revealCaption(message.id),
                 onMisheardTap: message.heardUncertain
@@ -1469,6 +1485,11 @@ class _LexiChatPageState extends State<LexiChatPage>
                     nativeLanguage: chat.nativeLanguage,
                     isDark: isDark,
                     onSend: _sendQuickReply,
+                    onVisualize:
+                        chat.visualCardFor(last.id) != null ||
+                            chat.isVisualizing(last.id)
+                        ? null
+                        : () => unawaited(_visualize(last)),
                   );
                 }
                 return SizedBox(

@@ -2315,6 +2315,7 @@
     "voiceMessagePlaceholder": "음성 메시지...",
     "followupVisualize": "시각적으로 설명해 줘",
     "visualizeButton": "시각화",
+    "visualizeFailed": "시각 카드를 만들지 못했어요. 다시 시도해 주세요.",
     "highlightKeyTermBadge": "핵심 단어",
     "highlightPhraseBadge": "핵심 표현",
     "highlightCopyTooltip": "복사",

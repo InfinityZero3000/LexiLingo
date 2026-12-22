@@ -5,6 +5,7 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_word_sheet.dart';
+import 'package:lexilingo_app/features/chat/presentation/widgets/markdown_message_content.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/widgets/lexi_corrections_sheet.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
@@ -12,17 +13,21 @@ import 'package:lexilingo_app/features/voice/presentation/providers/voice_provid
 import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart';
 import 'package:provider/provider.dart';
 
+/// Loads a visual card for [text], about [focus]; null when none could be made.
+typedef VisualCardLoader =
+    Future<String?> Function(String text, {String? focus});
+
 /// Interactive bottom sheet opened when a learner taps a highlighted (`**bold**`
 /// or `*italic*`) word or phrase inside a Lexi message.
 ///
-/// Gives instant context, TTS pronunciation, vocabulary quick-save, and
-/// one-tap prompts asking Lexi to explain & visualize the term like an
-/// interactive AI tutor.
+/// Gives instant context, TTS pronunciation, vocabulary quick-save, a visual
+/// card drawn in the sheet itself, and a prompt asking Lexi for examples.
 class LexiHighlightSheet extends StatelessWidget {
   final BuildContext hostContext;
   final String term;
   final LexiMessage message;
   final ValueChanged<String>? onAskLexi;
+  final VisualCardLoader? onVisualize;
 
   const LexiHighlightSheet({
     super.key,
@@ -30,6 +35,7 @@ class LexiHighlightSheet extends StatelessWidget {
     required this.term,
     required this.message,
     this.onAskLexi,
+    this.onVisualize,
   });
 
   static Future<void> show(
@@ -37,6 +43,7 @@ class LexiHighlightSheet extends StatelessWidget {
     required String term,
     required LexiMessage message,
     ValueChanged<String>? onAskLexi,
+    VisualCardLoader? onVisualize,
   }) async {
     final cleaned = cleanHighlightedTerm(term);
     if (cleaned.isEmpty) return;
@@ -51,6 +58,7 @@ class LexiHighlightSheet extends StatelessWidget {
         term: cleaned,
         message: message,
         onAskLexi: onAskLexi,
+        onVisualize: onVisualize,
       ),
     );
   }
@@ -400,35 +408,11 @@ class LexiHighlightSheet extends StatelessWidget {
 
               const SizedBox(height: AppSpacing.lg),
 
-              // Primary CTA: Explain & Visualize with AI
-              if (onAskLexi != null) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      onAskLexi!(
-                        'Explain "$term" (from "$contextSentence") visually '
-                        'using a clear grammar formula or comparison card with '
-                        'simple examples.',
-                      );
-                    },
-                    icon: const Icon(
-                      Icons.auto_awesome_mosaic_rounded,
-                      size: 18,
-                    ),
-                    label: Text('lexiChat.highlightVisualizeAction'.tr()),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: primary,
-                      foregroundColor: isDark
-                          ? AppColors.surfaceDarkInk
-                          : AppColors.textInverted,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
-                        vertical: AppSpacing.md,
-                      ),
-                    ),
-                  ),
+              // Primary CTA: the card replaces the button in place
+              if (onVisualize != null) ...[
+                _VisualizeSection(
+                  load: () => onVisualize!(message.content, focus: term),
+                  messageId: message.id,
                 ),
                 const SizedBox(height: AppSpacing.sm),
               ],
@@ -537,6 +521,98 @@ class LexiHighlightSheet extends StatelessWidget {
           if (end < sentence.length) TextSpan(text: sentence.substring(end)),
         ],
       ),
+    );
+  }
+}
+
+class _VisualizeSection extends StatefulWidget {
+  final Future<String?> Function() load;
+  final String messageId;
+
+  const _VisualizeSection({required this.load, required this.messageId});
+
+  @override
+  State<_VisualizeSection> createState() => _VisualizeSectionState();
+}
+
+class _VisualizeSectionState extends State<_VisualizeSection> {
+  String? _card;
+  bool _loading = false;
+  bool _failed = false;
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    final card = await widget.load();
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _card = card;
+      _failed = card == null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 250),
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    if (_card case final card?) {
+      return MarkdownMessageContent(
+        content: card,
+        isDark: isDark,
+        selectable: false,
+        saveSourceType: 'lexi_chat',
+        saveSourceReference: widget.messageId,
+      );
+    }
+    final foreground = isDark
+        ? AppColors.surfaceDarkInk
+        : AppColors.textInverted;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton.icon(
+          onPressed: _loading ? () {} : _load,
+          icon: _loading
+              ? SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: foreground,
+                  ),
+                )
+              : const Icon(Icons.auto_awesome_mosaic_rounded, size: 18),
+          label: Text('lexiChat.highlightVisualizeAction'.tr()),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColorRoles.primary(isDark),
+            foregroundColor: foreground,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.md,
+            ),
+          ),
+        ),
+        if (_failed)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Text(
+              'lexiChat.visualizeFailed'.tr(),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

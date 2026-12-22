@@ -17,12 +17,16 @@ class LexiSuggestionBar extends StatefulWidget {
   final bool isDark;
   final ValueChanged<String> onSend;
 
+  /// Draws the card under Lexi's message; null hides the visualize chip.
+  final VoidCallback? onVisualize;
+
   const LexiSuggestionBar({
     super.key,
     required this.message,
     required this.nativeLanguage,
     required this.isDark,
     required this.onSend,
+    this.onVisualize,
   });
 
   @override
@@ -93,7 +97,10 @@ class _LexiSuggestionBarState extends State<LexiSuggestionBar> {
     final chips = <Widget>[
       for (final o in _options) chip(o, () => widget.onSend(o), answer: true),
       for (final f in followups)
-        chip(f.i18nKey.tr(), () => widget.onSend(f.prompt)),
+        if (f.prompt case final prompt?)
+          chip(f.i18nKey.tr(), () => widget.onSend(prompt))
+        else if (widget.onVisualize case final onVisualize?)
+          chip(f.i18nKey.tr(), onVisualize),
     ];
 
     return SizedBox(
