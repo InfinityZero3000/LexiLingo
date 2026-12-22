@@ -1607,7 +1607,6 @@ async def get_fill_blank(
             {
                 "id": str(question["id"]),
                 "answer": question["correct_answer"],
-                "prompt": question.get("sentence") or question.get("question"),
                 "xp_value": XP_BY_LEVEL.get(level, 15),
                 "options": question["options"],
                 "reveal": _reveal(question, "correct_answer", "grammar_tip"),
@@ -1692,7 +1691,6 @@ async def get_grammar_quiz(
             {
                 "id": str(question["id"]),
                 "answer": question["correct_answer"],
-                "prompt": question.get("question") or question.get("sentence"),
                 "xp_value": XP_BY_LEVEL.get(level, 15),
                 "topic": question["topic"],
                 "options": question["options"],
