@@ -39,6 +39,7 @@ Language learning app (Duolingo-style). Stack:
 - `GrammarItem.content` → Text (not JSON); `examples` → JSON list
 - `GameWord.cefr_level` → plain String (`A1`–`C2`)
 - `TestExam.question_ids` → JSON list (populated at runtime)
+- `VocabularyItem`: unique `(lower(word), part_of_speech)` and `(lower(word), md5(definition))` (placeholders excluded): one sense = one card, whatever its label. Bulk imports (sync_vocabulary, admin bulk-import) go through `vocabulary_import_gate.import_gaps`: complete (POS, level, IPA, definition, example, 6 glosses + 6 translated definitions) or not written, with a warning.
 - bcrypt: use `import bcrypt; bcrypt.hashpw(...)` directly — passlib has a 4.x bug
 
 ## Learner Signal Pipeline — where practice becomes data

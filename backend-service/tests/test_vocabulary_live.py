@@ -154,22 +154,27 @@ async def test_audio_batch_defers_on_http_error(db_engine, db_session, monkeypat
     redis.aclose.assert_awaited_once()
 
 
+LOCALES = ("vi", "es", "fr", "ja", "ko", "zh")
+
+
+def full_row(word, definition, **over):
+    """A deck row with every field the import gate requires."""
+    return {
+        "word": word, "pos": "noun", "level": "A2", "source": "deck", "definition": definition,
+        "pronunciation": "/peə/", "examples": [f"A ripe {word}."],
+        "vi": "quả lê", "es": "pera", "fr": "poire", "ja": "梨", "ko": "배", "zh": "梨",
+        "definitions": {"vi": "một loại quả ngọt", "es": "una fruta dulce", "fr": "un fruit sucré",
+                        "ja": "甘い果物", "ko": "달콤한 과일", "zh": "一种甜水果"},
+        **over,
+    }
+
+
 @pytest.mark.asyncio
 async def test_catalog_repeat_preserves_admin_edits_and_other_senses(db_session):
     from scripts.sync_vocabulary import eligible, upsert
 
-    row = dict(
-        word="apple",
-        pos="noun",
-        definition="A fruit",
-        level="A1",
-        source="deck",
-        vi="quả táo",
-        es="manzana",
-        fr="pomme",
-        ja="リンゴ",
-        zh="苹果",
-        ko="사과",
+    row = full_row(
+        "apple", "A fruit", vi="quả táo", es="manzana", fr="pomme", ja="リンゴ", zh="苹果", ko="사과"
     )
     assert not eligible(dict(row, word="a.m."))
     assert not eligible(dict(row, pos=""))
@@ -227,16 +232,24 @@ def test_deck_sense_and_locale_checks():
 
 
 @pytest.mark.asyncio
-async def test_deck_definitions_reach_the_db(db_session):
+async def test_only_complete_rows_are_imported_and_one_sense_gets_one_card(db_session):
+    from app.services.vocabulary_import_gate import import_gaps
     from scripts.sync_vocabulary import upsert
 
-    gloss = dict(vi="quả lê", es="pera", fr="poire", ja="梨", zh="梨", ko="배")
-    row = dict(word="pear", pos="noun", definition="A sweet fruit", level="A2", source="deck",
-               definitions={"vi": "một loại quả ngọt"}, examples=["A ripe pear."], **gloss)
+    row = full_row("pear", "A sweet fruit")
+    assert import_gaps(row) == []
     _, item_id = await upsert(db_session, row)
     item = await db_session.get(VocabularyItem, item_id)
-    assert item.translation["definitions"] == {"vi": "một loại quả ngọt"}
+    assert item.translation["definitions"]["ja"] == "甘い果物"
     assert item.translation["examples"] == ["A ripe pear."]
+
+    thin = dict(full_row("plum", "A purple fruit"), definitions={}, ja="", pronunciation="")
+    assert set(import_gaps(thin)) == {"pronunciation", "gloss.ja", *(f"definition.{k}" for k in LOCALES)}
+    assert await upsert(db_session, thin) == ("incomplete", None)
+    assert import_gaps(dict(row, pos="", level="Z9")) == ["pos", "level"]
+
+    # The same definition under another part of speech is the card that already exists.
+    assert await upsert(db_session, dict(row, pos="verb")) == ("duplicate_sense", None)
 
 
 def test_deck_enrichment_merges_only_valid_answers(tmp_path, monkeypatch):
@@ -271,14 +284,15 @@ def test_deck_enrichment_merges_only_valid_answers(tmp_path, monkeypatch):
         dict(answer, id="lug", gloss=dict(gloss, ja="drag")),  # Latin ja is an untranslated copy
     ])
     batch("fix-000", [{"id": "issue"}, {"id": "on", "definition": "a sense planned earlier"}], [
-        dict(answer, id="issue", gloss=dict(gloss, vi="vấn đề")),
+        dict(answer, id="issue", gloss=dict(gloss, vi="vấn đề"),
+             definition_translation=full_row("issue", "a problem to deal with")["definitions"]),
         dict(answer, id="on", gloss=dict(gloss, vi="trên")),
     ])
     batch("pos-000", [{"id": "on"}, {"id": "issue"}],
           [{"id": "on", "part_of_speech": "preposition"}, {"id": "issue", "part_of_speech": "verb"}])
 
     stats = enrich.apply(tmp_path)
-    assert stats == dict(added=1, rejected=1, incomplete=1, fixed=1, typed=2, invalid=1)
+    assert stats == dict(added=1, rejected=1, incomplete=1, fixed=1, typed=2, voiced=0, invalid=1)
     rows = {r["word"]: r for r in json.loads(enrich.DECK.read_text())}
     assert rows["drag"]["tags"] == "general" and rows["drag"]["index"] == 3
     assert rows["drag"]["translation"]["examples"] == ["Drag it."]

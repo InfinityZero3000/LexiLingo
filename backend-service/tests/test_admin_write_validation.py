@@ -88,10 +88,21 @@ async def test_duplicate_vocabulary_is_409(async_client, admin_headers):
     assert (first.status_code, second.status_code) == (200, 409), second.text
 
 
+VOCAB_HEADER = (
+    "word,part_of_speech,difficulty_level,pronunciation,definition,example,translation,"
+    "es,fr,ja,ko,zh,definition_vi,definition_es,definition_fr,definition_ja,definition_ko,definition_zh"
+)
+VOCAB_ROW = (
+    "ok,noun,A1,/əʊˈkeɪ/,an agreement to something,That plan is ok with me.,sự đồng ý,"
+    "acuerdo,accord,同意,동의,同意,sự đồng ý với điều gì,un acuerdo con algo,un accord sur quelque chose,"
+    "何かへの同意,무언가에 대한 동의,对某事的同意"
+)
+
+
 @pytest.mark.parametrize(
     ("path", "header", "good", "bad"),
     [
-        ("vocabulary", "word,definition,translation,part_of_speech,difficulty_level", "ok,d,t,noun,A1", "no,d,t,n.,Z9"),
+        ("vocabulary", VOCAB_HEADER, VOCAB_ROW, "no,noun,A1"),
         ("grammar", "title,level,content", "ok,A1,c", "no,Z9,c"),
         ("questions", "prompt,difficulty_level", "ok,A1", "no,Z9"),
         ("test-exams", "title,level", "ok,A1", "no,Z9"),
@@ -109,6 +120,20 @@ async def test_one_bad_import_row_is_reported_and_the_rest_are_saved(
     data = response.json()["data"]
     assert data["created"] == 1
     assert len(data["errors"]) == 1 and data["errors"][0].startswith("Row 3")
+
+
+async def test_vocabulary_import_skips_case_and_sense_duplicates(async_client, admin_headers):
+    """'OK' is 'ok', and the same definition as a verb is the noun card again."""
+    rows = [VOCAB_ROW, VOCAB_ROW.replace("ok,noun", "OK,noun"), VOCAB_ROW.replace("ok,noun", "ok,verb")]
+    first, again = [
+        (await async_client.post(
+            f"{API}/vocabulary/bulk-import",
+            files={"file": ("rows.csv", "\n".join([VOCAB_HEADER, *batch]) + "\n", "text/csv")},
+            headers=admin_headers,
+        )).json()["data"]
+        for batch in (rows[:1], rows)
+    ]
+    assert (first["created"], again["created"], again["skipped"], again["rejected"]) == (1, 0, 3, 0)
 
 
 ACHIEVEMENT = {"name": "A", "slug": "a", "description": "d", "condition_type": "lesson_complete"}

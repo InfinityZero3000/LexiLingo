@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 from app.services.vocabulary_translation import (
     LOCALES,
-    MAX_GLOSS_CHARS,
     build_prompt,
     merge_result,
-    valid_text,
+    missing_parts,
 )
 from scripts.sync_vocabulary import eligible
 from scripts.vocabulary_sources import POS, _lines, iter_words
@@ -27,7 +27,8 @@ TOPICS = (
     "general", "daily_life", "society", "business", "health", "nature", "technology",
     "education", "arts", "science", "travel", "food", "sports",
 )
-SIZES = {"new": 80, "fix": 80, "pos": 300}
+SIZES = {"new": 80, "fix": 80, "pos": 300, "ipa": 300}
+IPA = re.compile(r"/[^/\s][^/]{0,97}/")
 _ANSWER = "Answer with JSON only"
 NEW_RULES = (
     f'Also return "topic": the best fit among {list(TOPICS)}, and "keep": false when the '
@@ -39,6 +40,13 @@ POS_PROMPT = (
     "and Vietnamese gloss of ONE sense. Return the part of speech of that sense, chosen from "
     'the item\'s "options". Use "phrase" only for multi-word expressions.\n'
     'Answer with JSON only: {"items": [{"id": ..., "part_of_speech": ...}]}\n\nInput:\n'
+)
+
+
+IPA_PROMPT = (
+    "You are a phonetician. Give the standard IPA transcription of each English headword "
+    "(British English, stress marks, between slashes, e.g. /ˈwɔːtə/; for a phrase, the whole "
+    'phrase). Answer with JSON only: {"items": [{"id": ..., "ipa": ...}]}\n\nInput:\n'
 )
 
 
@@ -55,6 +63,8 @@ def schema(kind: str) -> dict:
     """Strict JSON schema for `codex exec --output-schema` and `agy --json-schema`."""
     if kind == "pos":
         fields = {"id": {"type": "string"}, "part_of_speech": {"type": "string", "enum": sorted(POS)}}
+    elif kind == "ipa":
+        fields = {"id": {"type": "string"}, "ipa": {"type": "string"}}
     else:
         fields = {
             "id": {"type": "string"},
@@ -79,9 +89,8 @@ def english_vi(text: str) -> bool:
 def needs_fix(row: dict) -> bool:
     tr = row.get("translation") or {}
     en = tr.get("en") or ""
-    return english_vi(tr.get("vi") or "") or not all(
-        valid_text(k, tr.get(k), en, MAX_GLOSS_CHARS, row["word"]) for k in LOCALES
-    )
+    # The same gaps the import gate refuses: glosses, translated definitions, an example.
+    return english_vi(tr.get("vi") or "") or bool(missing_parts(en, tr, row["word"]))
 
 
 def load_deck() -> list[dict]:
@@ -111,7 +120,7 @@ def work(deck: list[dict]) -> dict[str, list[dict]]:
     have = {key(r["word"]) for r in deck}
     cards = {c["word"]: c for c in iter_words(ROOT)}
     options = pos_options()
-    jobs: dict[str, list[dict]] = {"new": [], "fix": [], "pos": []}
+    jobs: dict[str, list[dict]] = {"new": [], "fix": [], "pos": [], "ipa": []}
     for card in cards.values():
         if card["word"] not in have and eligible(card):
             jobs["new"].append({
@@ -125,6 +134,8 @@ def work(deck: list[dict]) -> dict[str, list[dict]]:
                 "id": key(row["word"]), "word": row["word"], "part_of_speech": row.get("pos", ""),
                 "definition": tr.get("en") or "", "translation": {},
             })
+        if not (row.get("phonetic") or "").strip():
+            jobs["ipa"].append({"id": key(row["word"]), "word": row["word"]})
         if not cards[key(row["word"])]["pos"]:
             jobs["pos"].append({
                 "id": key(row["word"]), "word": row["word"], "definition": tr.get("en") or "",
@@ -135,8 +146,9 @@ def work(deck: list[dict]) -> dict[str, list[dict]]:
 
 
 def prompt(kind: str, rows: list[dict]) -> str:
-    if kind == "pos":
-        return POS_PROMPT + json.dumps(rows, ensure_ascii=False)
+    if kind in ("pos", "ipa"):
+        head = POS_PROMPT if kind == "pos" else IPA_PROMPT
+        return head + json.dumps(rows, ensure_ascii=False)
     text = build_prompt(rows)
     assert _ANSWER in text
     return text.replace(_ANSWER, NEW_RULES + _ANSWER, 1) if kind == "new" else text
@@ -175,7 +187,9 @@ def apply(out: Path) -> dict[str, int]:
     by_word = {key(r["word"]): r for r in deck}
     options = pos_options()
     cards = {c["word"]: c for c in iter_words(ROOT)}
-    stats = dict.fromkeys(("added", "rejected", "incomplete", "fixed", "typed", "invalid"), 0)
+    stats = dict.fromkeys(
+        ("added", "rejected", "incomplete", "fixed", "typed", "voiced", "invalid"), 0
+    )
     next_index = max((r.get("index", 0) for r in deck), default=0) + 1
     for result in sorted(out.glob("*.result.json")):
         kind = result.name.split("-", 1)[0]
@@ -220,6 +234,13 @@ def apply(out: Path) -> dict[str, int]:
                     row["definition"] = tr["vi"]
                 row["translation"] = tr
                 stats["fixed" if not needs_fix(row) else "incomplete"] += 1
+            elif kind == "ipa" and row is not None and not (row.get("phonetic") or "").strip():
+                ipa = (answer.get("ipa") or "").strip()
+                if IPA.fullmatch(ipa):
+                    row["phonetic"] = ipa
+                    stats["voiced"] += 1
+                else:
+                    stats["invalid"] += 1
             elif kind == "pos" and row is not None and not row.get("pos"):
                 pos = answer.get("part_of_speech")
                 allowed = options.get(job["id"]) or POS

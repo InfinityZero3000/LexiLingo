@@ -28,6 +28,7 @@ from app.core.database import get_db
 from app.core.dependencies import require_permission, require_resource
 from app.crud.course import CourseCRUD, LessonCRUD, UnitCRUD
 from app.crud.course_category import CourseCategoryCRUD
+from app.crud.vocabulary import vocabulary_crud
 from app.models.content import GrammarItem, QuestionItem, TestExam
 from app.core.blank_contract import question_bank_problems
 from app.core.content_hash import exercises_of
@@ -72,6 +73,13 @@ from app.schemas.course import (
 from app.schemas.response import ApiResponse
 from app.services.open_courses import adapters, quality
 from app.services.vocabulary_provenance import invalidate_edited_provenance
+from app.services.vocabulary_import_gate import import_gaps, translation_of
+from app.services.vocabulary_translation import (
+    LOCALES as IMPORT_LOCALES,
+    missing_parts,
+    real_definition,
+    schedule_enrichment,
+)
 from app.services import content_deletion, content_evidence, exercise_generation, open_courses
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -1246,11 +1254,15 @@ async def generate_lesson_exercises_draft(
 
 
 async def _assert_word_free(
-    db: AsyncSession, word: str, part_of_speech: PartOfSpeech, own_id: Optional[UUID] = None
+    db: AsyncSession,
+    word: str,
+    part_of_speech: PartOfSpeech,
+    own_id: Optional[UUID] = None,
+    definition: Optional[str] = None,
 ) -> None:
-    query = select(VocabularyItem.id).where(
-        VocabularyItem.word == word, VocabularyItem.part_of_speech == part_of_speech
-    )
+    """409 before the unique indexes turn a duplicate into a 500."""
+    same_word = func.lower(VocabularyItem.word) == word.strip().lower()
+    query = select(VocabularyItem.id).where(same_word, VocabularyItem.part_of_speech == part_of_speech)
     if own_id:
         query = query.where(VocabularyItem.id != own_id)
     if await db.scalar(query.limit(1)):
@@ -1258,6 +1270,25 @@ async def _assert_word_free(
             status_code=status.HTTP_409_CONFLICT,
             detail=f'"{word}" already exists with this part of speech',
         )
+    sense = real_definition(definition).lower()
+    if not sense:
+        return
+    query = select(VocabularyItem.part_of_speech).where(
+        same_word, func.lower(func.trim(VocabularyItem.definition)) == sense
+    )
+    if own_id:
+        query = query.where(VocabularyItem.id != own_id)
+    if twin := await db.scalar(query.limit(1)):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f'"{word}" already has this definition as a {twin.value}; edit that card instead',
+        )
+
+
+def _missing(vocab: VocabularyItem) -> list[str]:
+    """What the card still lacks; the background translator fills translations."""
+    gaps = missing_parts(real_definition(vocab.definition), vocab.translation, vocab.word)
+    return gaps if vocab.pronunciation else [*gaps, "pronunciation"]
 
 
 # ============================================================================
@@ -1352,7 +1383,7 @@ async def create_vocabulary(
     
     Admin only endpoint.
     """
-    await _assert_word_free(db, word, part_of_speech)
+    await _assert_word_free(db, word, part_of_speech, definition=definition)
     vocab = VocabularyItem(
         word=word,
         definition=definition,
@@ -1364,15 +1395,19 @@ async def create_vocabulary(
     db.add(vocab)
     await db.commit()
     await db.refresh(vocab)
-    
+    missing = _missing(vocab)
+    if missing:
+        await schedule_enrichment(vocab)
+
     return ApiResponse(
         success=True,
-        message="Vocabulary created successfully",
+        message="Vocabulary created" + (f"; still missing: {', '.join(missing)}" if missing else ""),
         data={
             "id": str(vocab.id),
             "word": vocab.word,
             "definition": vocab.definition,
-            "translation": vocab.translation
+            "translation": vocab.translation,
+            "missing": missing,
         }
     )
 
@@ -1430,8 +1465,11 @@ async def update_vocabulary(
     if not vocab:
         raise HTTPException(status_code=404, detail="Vocabulary not found")
 
-    if word is not None or part_of_speech is not None:
-        await _assert_word_free(db, word or vocab.word, part_of_speech or vocab.part_of_speech, vocab_id)
+    if word is not None or part_of_speech is not None or definition is not None:
+        await _assert_word_free(
+            db, word or vocab.word, part_of_speech or vocab.part_of_speech, vocab_id,
+            definition if definition is not None else vocab.definition,
+        )
     if word is not None: vocab.word = word
     if definition is not None:
         if definition != vocab.definition and isinstance(vocab.translation, dict):
@@ -1460,6 +1498,7 @@ async def update_vocabulary(
             "translation": vocab.translation,
             "part_of_speech": vocab.part_of_speech,
             "difficulty_level": vocab.difficulty_level,
+            "missing": _missing(vocab),
         }
     )
 
@@ -1471,62 +1510,74 @@ async def bulk_import_vocabulary(
     admin_user: User = Depends(require_content)
 ) -> ApiResponse[dict]:
     """
-    Bulk import vocabulary from CSV or PDF containing CSV-formatted text.
-    
-    CSV format: word,definition,translation,part_of_speech,pronunciation,difficulty_level
-    First row must be headers.
+    Bulk import vocabulary from CSV, or a PDF holding CSV text. First row: headers.
+
+    Columns: word, part_of_speech, difficulty_level, pronunciation, definition, example,
+    translation (or vi), es, fr, ja, ko, zh, and definition_<locale> for the six locales.
+    Only complete rows are imported (vocabulary_import_gate); every other row comes back in
+    ``errors`` with what it lacks. A word already filed under that part of speech, or with
+    that definition under another one, is skipped as a duplicate.
     """
     text = await _read_import_text(file)
     reader = csv.DictReader(io.StringIO(text))
-    
+
     skipped = 0
-    errors = []
+    errors: list[str] = []
     pending: dict[tuple[str, str], dict] = {}
+    senses: dict[tuple[str, str], int] = {}
 
-    for row_num, row in enumerate(reader, start=2):
-        word = row.get("word", "").strip()
-        definition = row.get("definition", "").strip()
-        translation = row.get("translation", "").strip()
-
+    for row_num, raw in enumerate(reader, start=2):
+        cell = lambda name: (raw.get(name) or "").strip()  # noqa: E731
+        word = vocabulary_crud.normalize_word(cell("word"))
         if not word:
             skipped += 1
             continue
-        try:
-            part_of_speech = PartOfSpeech((row.get("part_of_speech") or "").strip().lower() or "noun")
-            difficulty_level = DifficultyLevel((row.get("difficulty_level") or "").strip().upper() or "A1")
-        except ValueError as exc:
-            errors.append(f"Row {row_num}: {exc}")
+        row = {
+            "word": word,
+            "pos": cell("part_of_speech").lower(),
+            "level": cell("difficulty_level").upper(),
+            "pronunciation": cell("pronunciation"),
+            "definition": cell("definition"),
+            "examples": [cell("example")] if cell("example") else [],
+            "vi": cell("vi") or cell("translation"),
+            **{loc: cell(loc) for loc in ("es", "fr", "ja", "ko", "zh")},
+            "definitions": {loc: cell(f"definition_{loc}") for loc in IMPORT_LOCALES},
+        }
+        gaps = import_gaps(row)
+        if gaps:
+            errors.append(f"Row {row_num} ({word}): missing {', '.join(gaps)}")
             continue
-        key = (word, part_of_speech)
-        if key in pending:
+        key = (word, row["pos"])
+        sense = (word, row["definition"].lower())
+        if key in pending or sense in senses:
             skipped += 1
             continue
-
+        senses[sense] = row_num
         pending[key] = {
             "word": word,
             **discovery_columns(word),
-            "definition": definition or word,
-            "translation": {"vi": translation} if translation else {},
-            "part_of_speech": part_of_speech,
-            "pronunciation": (row.get("pronunciation") or "").strip() or None,
-            "difficulty_level": difficulty_level,
+            "definition": row["definition"],
+            "translation": translation_of(row),
+            "part_of_speech": PartOfSpeech(row["pos"]),
+            "pronunciation": row["pronunciation"],
+            "difficulty_level": DifficultyLevel(row["level"]),
         }
 
+    rows = []
     if pending:
-        existing = set(
-            (
-                await db.execute(
-                    select(VocabularyItem.word, VocabularyItem.part_of_speech).where(
-                        VocabularyItem.word.in_({key[0] for key in pending}),
-                        VocabularyItem.part_of_speech.in_({key[1] for key in pending}),
-                    )
-                )
-            ).tuples().all()
-        )
-        skipped += len(existing & pending.keys())
-        rows = [value for key, value in pending.items() if key not in existing]
-    else:
-        rows = []
+        filed = (
+            await db.execute(
+                select(VocabularyItem.word, VocabularyItem.part_of_speech, VocabularyItem.definition)
+                .where(func.lower(VocabularyItem.word).in_({key[0] for key in pending}))
+            )
+        ).tuples().all()
+        taken = {(w.lower(), PartOfSpeech(p).value) for w, p, _ in filed}
+        taken_senses = {(w.lower(), (d or "").strip().lower()) for w, _, d in filed}
+        for (word, pos), value in pending.items():
+            if (word, pos) in taken or (word, value["definition"].lower()) in taken_senses:
+                skipped += 1
+            else:
+                rows.append(value)
     created = await _bulk_insert_rows(
         db,
         VocabularyItem,
@@ -1534,14 +1585,18 @@ async def bulk_import_vocabulary(
         conflict_columns=("word", "part_of_speech"),
     )
     await db.commit()
-    
+
     return ApiResponse(
         success=True,
-        message=f"Imported {created} words, skipped {skipped} duplicates",
+        message=(
+            f"Imported {created} words, skipped {skipped} duplicates"
+            + (f", {len(errors)} incomplete rows not imported" if errors else "")
+        ),
         data={
             "created": created,
             "skipped": skipped,
-            "errors": errors[:10],  # Limit error list
+            "rejected": len(errors),
+            "errors": errors[:50],
         }
     )
 
