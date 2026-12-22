@@ -5274,7 +5274,7 @@
       "symbol": "_GamesHubScreenState",
       "callKind": "BoxDecoration",
       "ordinal": 0,
-      "line": 186,
+      "line": 275,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -5300,7 +5300,7 @@
       "symbol": "_GamesHubScreenState",
       "callKind": "BoxDecoration",
       "ordinal": 1,
-      "line": 197,
+      "line": 666,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -5326,163 +5326,7 @@
       "symbol": "_GamesHubScreenState",
       "callKind": "BoxDecoration",
       "ordinal": 2,
-      "line": 228,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/games/presentation/screens/games_hub_screen.dart::_GamesHubScreenState::BoxDecoration::3",
-      "path": "lib/features/games/presentation/screens/games_hub_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_GamesHubScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 3,
-      "line": 333,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/games/presentation/screens/games_hub_screen.dart::_GamesHubScreenState::BoxDecoration::4",
-      "path": "lib/features/games/presentation/screens/games_hub_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_GamesHubScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 4,
-      "line": 453,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/games/presentation/screens/games_hub_screen.dart::_GamesHubScreenState::BoxDecoration::5",
-      "path": "lib/features/games/presentation/screens/games_hub_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_GamesHubScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 5,
-      "line": 473,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/games/presentation/screens/games_hub_screen.dart::_GamesHubScreenState::BoxDecoration::6",
-      "path": "lib/features/games/presentation/screens/games_hub_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_GamesHubScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 6,
-      "line": 522,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/games/presentation/screens/games_hub_screen.dart::_GamesHubScreenState::BoxDecoration::7",
-      "path": "lib/features/games/presentation/screens/games_hub_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_GamesHubScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 7,
-      "line": 614,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/games/presentation/screens/games_hub_screen.dart::_GamesHubScreenState::BoxDecoration::8",
-      "path": "lib/features/games/presentation/screens/games_hub_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_GamesHubScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 8,
-      "line": 651,
+      "line": 706,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -5508,7 +5352,7 @@
       "symbol": "_GamesHubScreenState",
       "callKind": "Card",
       "ordinal": 0,
-      "line": 340,
+      "line": 428,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -5534,7 +5378,7 @@
       "symbol": "_GamesHubScreenState",
       "callKind": "Card",
       "ordinal": 1,
-      "line": 438,
+      "line": 519,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -6146,7 +5990,7 @@
       "symbol": "DailyChallengeCard",
       "callKind": "BoxDecoration",
       "ordinal": 0,
-      "line": 40,
+      "line": 47,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -6172,7 +6016,7 @@
       "symbol": "DailyChallengeCard",
       "callKind": "BoxDecoration",
       "ordinal": 1,
-      "line": 67,
+      "line": 118,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -6198,7 +6042,7 @@
       "symbol": "DailyChallengeCard",
       "callKind": "BoxDecoration",
       "ordinal": 2,
-      "line": 133,
+      "line": 141,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -6224,7 +6068,33 @@
       "symbol": "DailyChallengeCard",
       "callKind": "Card",
       "ordinal": 0,
-      "line": 15,
+      "line": 9,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/daily_challenge_card.dart::DailyChallengeCard::DecoratedBox::0",
+      "path": "lib/features/games/presentation/widgets/daily_challenge_card.dart",
+      "entryPoint": "surface",
+      "symbol": "DailyChallengeCard",
+      "callKind": "DecoratedBox",
+      "ordinal": 0,
+      "line": 140,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -6250,7 +6120,7 @@
       "symbol": "GameCard",
       "callKind": "BoxDecoration",
       "ordinal": 0,
-      "line": 61,
+      "line": 50,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -6276,7 +6146,7 @@
       "symbol": "GameCard",
       "callKind": "BoxDecoration",
       "ordinal": 1,
-      "line": 86,
+      "line": 69,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -6302,7 +6172,7 @@
       "symbol": "GameCard",
       "callKind": "BoxDecoration",
       "ordinal": 2,
-      "line": 111,
+      "line": 112,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -6328,7 +6198,7 @@
       "symbol": "GameCard",
       "callKind": "BoxDecoration",
       "ordinal": 3,
-      "line": 162,
+      "line": 183,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",
@@ -6354,7 +6224,59 @@
       "symbol": "GameCard",
       "callKind": "Card",
       "ordinal": 0,
-      "line": 15,
+      "line": 17,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_card.dart::GameCard::DecoratedBox::0",
+      "path": "lib/features/games/presentation/widgets/game_card.dart",
+      "entryPoint": "surface",
+      "symbol": "GameCard",
+      "callKind": "DecoratedBox",
+      "ordinal": 0,
+      "line": 49,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_card.dart::GameCard::DecoratedBox::1",
+      "path": "lib/features/games/presentation/widgets/game_card.dart",
+      "entryPoint": "surface",
+      "symbol": "GameCard",
+      "callKind": "DecoratedBox",
+      "ordinal": 1,
+      "line": 68,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",

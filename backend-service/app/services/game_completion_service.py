@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.games import GameSession
 from app.services import game_play_service as game_play
-from app.services.game_fsrs_service import record_game_grammar_lapse, record_game_vocab_lapse
+from app.services.game_fsrs_service import record_game_vocab_lapse
 from app.services.learner_error_service import record_learner_error
 from app.services.mistake_notebook_service import game_mistake_entry, upsert_mistake
 
@@ -116,9 +116,10 @@ async def record_game_misses(
     incorrect_ids: set[str],
     answered: set[str],
     submitted_by_id: Mapping[str, str],
+    course_round: bool,
     completed_at: datetime,
 ) -> None:
-    """File every answered miss: learner error, mistake notebook, review schedule."""
+    """Log answered misses, updating review schedules only for course rounds."""
     for expected in expected_items:
         item_id = str(expected["id"]).strip()
         if item_id not in incorrect_ids or item_id not in answered:
@@ -136,7 +137,5 @@ async def record_game_misses(
         mistake = game_mistake_entry(session.game_type, expected, submitted_answer, str(session.id))
         if mistake is not None:
             await upsert_mistake(db, user_id, mistake, completed_at)
-        if session.game_type in VOCAB_GAMES:
+        if course_round and session.game_type in VOCAB_GAMES:
             await record_game_vocab_lapse(db, user_id=user_id, game_word_id=str(expected["id"]))
-        elif session.game_type == "grammar_quiz" and expected.get("topic"):
-            await record_game_grammar_lapse(db, user_id=user_id, topic=expected["topic"])

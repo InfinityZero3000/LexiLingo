@@ -1,9 +1,25 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/features/games/data/repositories/games_repository.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
+
+class _GameRequests extends Fake implements ApiClient {
+  final calls = <(String, String?)>[];
+
+  @override
+  Future<Map<String, dynamic>> get(
+    String path, {
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) async {
+    final uri = Uri.parse(path);
+    calls.add((uri.path, uri.queryParameters['level']));
+    return {};
+  }
+}
 
 class _FakeGamesRepository extends GamesRepository {
   int completionCalls = 0;
@@ -45,6 +61,33 @@ const _answers = [
 ];
 
 void main() {
+  test(
+    'every game sends the selected CEFR level without fetching a profile',
+    () async {
+      final api = _GameRequests();
+      final games = GamesProvider(repository: GamesRepository(apiClient: api));
+      addTearDown(games.dispose);
+      for (final level in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']) {
+        games.setLevel(level);
+        await games.loadWordScramble();
+        await games.loadFillBlank();
+        await games.loadMatchingGame();
+        await games.loadSpellingBee();
+        await games.loadGrammarQuiz();
+        await games.loadHangman();
+        expect(api.calls, [
+          ('/games/word-scramble', level),
+          ('/games/fill-blank', level),
+          ('/games/matching', level),
+          ('/games/spelling-bee', level),
+          ('/games/grammar-quiz', level),
+          ('/games/hangman', level),
+        ]);
+        api.calls.clear();
+      }
+    },
+  );
+
   test('rescued ids reach the repository and survive a retry', () async {
     final repository = _FakeGamesRepository(
       outcomes: [Exception('offline'), _award],

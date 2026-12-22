@@ -19,7 +19,7 @@ from app.core.single_flight import coalesce_per_user
 from app.core.dependencies import get_current_user
 from app.models.user import User
 from app.models.progress import Streak, LessonCompletion, LessonAttempt, DailyActivity
-from app.models.games import XPTransaction
+from app.models.games import GameSession, XPTransaction
 from app.models.gamification import ChallengeRewardClaim
 from app.models.proficiency import SkillDailyStat, SkillType
 from app.models.vocabulary import VocabularyReview, UserVocabulary
@@ -391,7 +391,21 @@ async def calculate_challenge_progress(
                     )
                 )
             )
-            return result.scalar() or 0
+            attempts = result.scalar() or 0
+            if skill == SkillType.GRAMMAR:
+                # Free play no longer writes proficiency stats. Older sessions
+                # lack this counter and are already included in the daily rollup.
+                game_result = await db.execute(
+                    select(func.sum(GameSession.session_data["challenge_answers"].as_integer()))
+                    .where(
+                        GameSession.user_id == user_id,
+                        GameSession.game_type.in_(("grammar_quiz", "fill_blank")),
+                        GameSession.completed_at >= today_start,
+                        GameSession.completed_at < today_end,
+                    )
+                )
+                attempts += game_result.scalar() or 0
+            return attempts
     
     elif challenge["category"] == "vocabulary":
         if challenge["id"] == "new_words":

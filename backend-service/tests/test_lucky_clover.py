@@ -220,8 +220,6 @@ async def _complete(session, user_id, rescued_ids, *, answers=None):
     ) as award, patch(
         "app.services.game_completion_service.record_learner_error", autospec=True
     ) as lapse, patch(
-        "app.services.game_completion_service.record_game_grammar_lapse", autospec=True
-    ), patch(
         "app.services.game_completion_service.record_game_vocab_lapse", autospec=True
     ), patch(
         "app.routes.games.ItemEffectsService.get_xp_multiplier",
