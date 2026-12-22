@@ -106,8 +106,12 @@ async def claim_referral_code(
             detail="You have already used a referral code.",
         )
 
+    # Locked too: the daily cap below is counted before the referrer's wallet is
+    # touched, so two claims of one code at once both saw room for one more.
     referrer = (
-        await db.execute(select(User).where(User.referral_code == code.upper()))
+        await db.execute(
+            select(User).where(User.referral_code == code.upper()).with_for_update()
+        )
     ).scalar_one_or_none()
 
     if not referrer:

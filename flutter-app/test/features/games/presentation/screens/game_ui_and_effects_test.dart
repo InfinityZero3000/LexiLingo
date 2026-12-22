@@ -76,6 +76,17 @@ class _TestAssetLoader extends AssetLoader {
 class _FakeGamesRepo extends GamesRepository {
   int lostResolveReplies = 0;
 
+  /// The server ends an item after this many misses (0: never).
+  int missesBeforeLoss = 0;
+  final _misses = <String, int>{};
+
+  GameAttempt? _lostAfterMisses(String itemId, Map<String, dynamic> reveal) {
+    if (missesBeforeLoss == 0) return null;
+    final misses = _misses[itemId] = (_misses[itemId] ?? 0) + 1;
+    if (misses < missesBeforeLoss) return null;
+    return GameAttempt(resolved: true, correct: false, reveal: reveal);
+  }
+
   @override
   Future<WordScrambleGame> getWordScramble({
     String level = 'A1',
@@ -137,6 +148,10 @@ class _FakeGamesRepo extends GamesRepository {
   }) async {
     if (sessionId == 'ws-1') {
       final ok = answer.toLowerCase() == itemId;
+      if (!ok) {
+        final lost = _lostAfterMisses(itemId, {'word': itemId});
+        if (lost != null) return lost;
+      }
       return GameAttempt(
         resolved: ok,
         correct: ok,
@@ -146,6 +161,10 @@ class _FakeGamesRepo extends GamesRepository {
     // Matching: cat -> Meows, dog -> Barks
     final expected = itemId == 'w_cat' ? 'Meows' : 'Barks';
     final ok = answer == expected;
+    if (!ok) {
+      final lost = _lostAfterMisses(itemId, {'match_text': expected});
+      if (lost != null) return lost;
+    }
     return GameAttempt(resolved: ok, correct: ok);
   }
 
@@ -507,6 +526,93 @@ void main() {
       expect(find.text('Meows'), findsNothing);
     },
   );
+
+  testWidgets(
+    'MatchingGame locks a pair the server ended after three misses',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 860));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final games = GamesProvider(
+        repository: _FakeGamesRepo()..missesBeforeLoss = 3,
+      );
+      final gamification = GamificationProvider(
+        repository: _FakeGamificationRepo(),
+      );
+      addTearDown(games.dispose);
+      addTearDown(gamification.dispose);
+
+      await tester.pumpWidget(
+        _app(
+          home: const MatchingGameScreen(),
+          games: games,
+          gamification: gamification,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.text('cat'));
+        await tester.pump();
+        await tester.tap(find.text('Barks'));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 800));
+      }
+
+      // 'cat' left with its true match; 'dog' and 'Barks' are still to play.
+      expect(find.text('Meows'), findsNothing);
+      expect(find.text('dog'), findsOneWidget);
+      expect(find.text('Barks'), findsOneWidget);
+    },
+  );
+
+  testWidgets('WordScramble moves on after the third miss', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 860));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final games = GamesProvider(
+      repository: _FakeGamesRepo()..missesBeforeLoss = 3,
+    );
+    final gamification = GamificationProvider(
+      repository: _FakeGamificationRepo(),
+    );
+    addTearDown(games.dispose);
+    addTearDown(gamification.dispose);
+
+    await tester.pumpWidget(
+      _app(
+        home: const WordScrambleScreen(),
+        games: games,
+        gamification: gamification,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+
+    Future<void> placeLetters(String letters) async {
+      for (final letter in letters.split('')) {
+        final tile = find.byWidgetPredicate(
+          (w) => w is LetterTile && w.letter == letter,
+        );
+        await tester.tap(
+          find.descendant(of: tile.first, matching: find.text(letter)),
+        );
+        await tester.pumpAndSettle();
+      }
+    }
+
+    for (var i = 0; i < 3; i++) {
+      if (i > 0) {
+        await tester.tap(find.text('Clear letters'));
+        await tester.pumpAndSettle();
+      }
+      await placeLetters('ERATW');
+    }
+
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+  });
 
   testWidgets(
     'ShopInventorySheet displays Equip for avatars and Open games for game power-ups',

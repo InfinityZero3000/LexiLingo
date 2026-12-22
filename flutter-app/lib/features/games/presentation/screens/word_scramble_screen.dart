@@ -358,6 +358,13 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       }
       correct = result.correct;
       if (correct) _applyReveal(result.reveal);
+      if (!correct && result.resolved) {
+        // The server ends a word after three misses and sends it to show.
+        SoundService.instance.playWrong();
+        _lastWrongAnswer = answer;
+        _resolveWord(AnswerVerdict.wrong, answer: answer, skipped: result);
+        return;
+      }
     }
     if (correct) {
       SoundService.instance.playCorrect();

@@ -128,3 +128,26 @@ async def test_every_transaction_row_is_complete(async_client, db_session):
     rows = (await db_session.execute(select(WalletTransaction))).scalars().all()
     assert len(rows) == 2
     assert all(r.wallet_id and r.balance_after == 50 for r in rows)
+
+
+@pytest.mark.asyncio
+async def test_two_claims_at_once_cannot_both_take_the_last_paid_slot(
+    db_session, db_engine, monkeypatch
+):
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    from app.routes.referral import claim_referral_code
+
+    monkeypatch.setattr("app.routes.referral._MAX_REWARDED_REFERRALS_PER_DAY", 1)
+    referrer = await _user(db_session, "racer", code="RACE1234")
+    alts = [await _user(db_session, f"racer_alt{i}") for i in range(2)]
+    sessions = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+
+    async def claim(alt):
+        async with sessions() as db:
+            await claim_referral_code(code="RACE1234", current_user=alt, db=db)
+
+    await asyncio.gather(*(claim(alt) for alt in alts))
+    assert await _gems(db_session, referrer.id) == 50

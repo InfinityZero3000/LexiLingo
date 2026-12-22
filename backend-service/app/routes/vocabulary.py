@@ -16,7 +16,7 @@ import asyncio
 import logging
 import math
 import uuid
-from datetime import UTC, date, datetime, time, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from typing import Awaitable, Callable, List, Optional
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -777,6 +777,16 @@ async def _best_effort_step(
         logging.getLogger(__name__).log(level, f"{label} error: {e}", exc_info=True)
 
 
+REVIEW_XP = 10
+REVIEW_PAY_GAP = timedelta(hours=20)
+NEW_CARDS_PAID_PER_DAY = 30
+FIRST_REVIEW_DETAIL = "vocabulary_first_review"
+
+
+def _aware(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
 @router.post("/review/{user_vocabulary_id}", response_model=ReviewResponse)
 async def submit_review(
     user_vocabulary_id: uuid.UUID,
@@ -843,13 +853,33 @@ async def submit_review(
             message="Review already recorded",
         )
 
-    # One paid review per card per day: the learner grades their own card,
-    # so without this one card could be "reviewed" for XP without end.
-    day_start = datetime.combine(datetime.now(timezone.utc).date(), time.min, tzinfo=timezone.utc)
-    paid_today = await db.scalar(select(VocabularyReview.id).where(
-        VocabularyReview.user_vocabulary_id == user_vocabulary_id,
-        VocabularyReview.reviewed_at >= day_start,
-    ).limit(1))
+    # The learner grades their own card, so the grade is no evidence: a card
+    # pays a flat amount, only when the schedule said it was due and a day has
+    # passed since its last review (re-saving a word makes it due again), never
+    # for a placeholder word, and only so many cards are new each day.
+    now = datetime.now(timezone.utc)
+    day_start = datetime.combine(now.date(), time.min, tzinfo=timezone.utc)
+    last_review_at = await db.scalar(
+        select(func.max(VocabularyReview.reviewed_at)).where(
+            VocabularyReview.user_vocabulary_id == user_vocabulary_id
+        )
+    )
+    definition = await db.scalar(
+        select(VocabularyItem.definition).where(VocabularyItem.id == user_vocab.vocabulary_id)
+    )
+    first_review = last_review_at is None
+    if first_review:
+        reward_open = await db.scalar(select(func.count(XPTransaction.id)).where(
+            XPTransaction.user_id == current_user.id,
+            XPTransaction.source == "vocab_review",
+            XPTransaction.source_detail == FIRST_REVIEW_DETAIL,
+            XPTransaction.amount > 0,
+            XPTransaction.created_at >= day_start,
+        )) < NEW_CARDS_PAID_PER_DAY
+    else:
+        reward_open = _aware(now) - _aware(last_review_at) >= REVIEW_PAY_GAP
+    due = user_vocab.next_review_date is None or _aware(user_vocab.next_review_date) <= now
+    pays = reward_open and due and not (definition or "").startswith(USER_SAVED_PLACEHOLDER)
 
     # Submit review
     updated_vocab = await vocabulary_crud.submit_review(
@@ -860,8 +890,7 @@ async def submit_review(
         commit=False, review_id=review_id,
     )
     
-    # Calculate XP awarded (base + quality + streak bonus)
-    base_xp = 0 if paid_today else 5 + (review.quality * 2) + min(updated_vocab.streak // 5, 10)
+    base_xp = REVIEW_XP if pays else 0
     xp_awarded, xp_boost = await apply_xp_boost(db, current_user.id, base_xp)
     streak_bonus = updated_vocab.streak >= 5
 
@@ -869,7 +898,8 @@ async def submit_review(
         db=db, user=current_user, source="vocab_review",
         source_id=str(review_id), amount=xp_awarded,
         base_amount=base_xp, multiplier=xp_boost,
-        source_detail="vocabulary_review", counts_toward_daily_cap=True,
+        source_detail=FIRST_REVIEW_DETAIL if first_review else "vocabulary_review",
+        counts_toward_daily_cap=True,
         duration_seconds=(review.time_spent_ms or 0) // 1000,
         vocabulary_reviewed=1,
         study_time_minutes=(review.time_spent_ms or 0) // 60_000,

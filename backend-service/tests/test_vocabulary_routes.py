@@ -671,6 +671,11 @@ class TestGetDueVocabulary:
 # POST /api/v1/vocabulary/review/{id}  — Submit review (auth)
 # ============================================================================
 
+def _DUE():
+    from datetime import datetime, timedelta, timezone
+    return datetime.now(timezone.utc) - timedelta(minutes=1)
+
+
 class TestSubmitReview:
     """Tests for POST /api/v1/vocabulary/review/{user_vocabulary_id}."""
 
@@ -710,7 +715,7 @@ class TestSubmitReview:
         from sqlalchemy import select
         from app.models.games import XPTransaction
         from app.models.vocabulary import UserVocabulary
-        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id)
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id, next_review_date=_DUE())
         db_session.add(word)
         await db_session.commit()
         response = await async_client.post(
@@ -721,12 +726,12 @@ class TestSubmitReview:
         await db_session.refresh(word)
         assert word.total_reviews == 1
         paid = (await db_session.scalars(select(XPTransaction).where(XPTransaction.user_id == test_user.id))).one()
-        assert paid.amount == response.json()['xp_awarded'] == 13
+        assert paid.amount == response.json()['xp_awarded'] == 10
 
     @pytest.mark.asyncio
     async def test_one_card_pays_once_a_day(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
         from app.models.vocabulary import UserVocabulary
-        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id)
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id, next_review_date=_DUE())
         db_session.add(word)
         await db_session.commit()
         paid = []
@@ -749,7 +754,7 @@ class TestSubmitReview:
             user_id=test_user.id, amount=496, base_amount=496,
             source="news", source_id="earlier", counts_toward_daily_cap=True,
         ))
-        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id)
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id, next_review_date=_DUE())
         db_session.add(word)
         await db_session.commit()
         response = await async_client.post(
@@ -758,6 +763,78 @@ class TestSubmitReview:
         assert response.json()["xp_awarded"] > 4
 
     @pytest.mark.asyncio
+    @pytest.mark.asyncio
+    async def test_a_card_not_yet_due_pays_nothing(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
+        from datetime import datetime, timedelta, timezone
+        from app.models.vocabulary import UserVocabulary
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id,
+                              next_review_date=datetime.now(timezone.utc) + timedelta(days=2))
+        db_session.add(word)
+        await db_session.commit()
+        response = await async_client.post(f"{BASE}/review/{word.id}", headers=auth_headers,
+                                           json={"quality": 5, "time_spent_ms": 2000})
+        assert response.status_code == 200, response.text
+        assert response.json()["xp_awarded"] == 0
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("hours_ago", "paid"), [(21, 10), (2, 0)])
+    async def test_a_due_card_pays_once_a_day_has_passed(
+        self, async_client, auth_headers, db_session, test_user, test_vocabulary, hours_ago, paid
+    ):
+        # Re-saving makes a card due at once; the gap is what keeps that unpaid.
+        from datetime import datetime, timedelta, timezone
+        from app.models.vocabulary import UserVocabulary, VocabularyReview
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id, next_review_date=_DUE())
+        db_session.add(word)
+        await db_session.flush()
+        db_session.add(VocabularyReview(
+            user_vocabulary_id=word.id, quality=4,
+            reviewed_at=datetime.now(timezone.utc) - timedelta(hours=hours_ago),
+        ))
+        await db_session.commit()
+        response = await async_client.post(f"{BASE}/review/{word.id}", headers=auth_headers,
+                                           json={"quality": 0, "time_spent_ms": 2000})
+        assert response.json()["xp_awarded"] == paid
+
+    @pytest.mark.asyncio
+    async def test_the_self_grade_does_not_set_the_xp(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
+        from app.models.vocabulary import UserVocabulary
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id, next_review_date=_DUE())
+        db_session.add(word)
+        await db_session.commit()
+        response = await async_client.post(f"{BASE}/review/{word.id}", headers=auth_headers,
+                                           json={"quality": 0, "time_spent_ms": 2000})
+        assert response.json()["xp_awarded"] == 10
+
+    @pytest.mark.asyncio
+    async def test_a_placeholder_word_pays_nothing(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
+        from app.crud.vocabulary import USER_SAVED_PLACEHOLDER
+        from app.models.vocabulary import UserVocabulary
+        test_vocabulary.definition = f"{USER_SAVED_PLACEHOLDER} zzqx"
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id, next_review_date=_DUE())
+        db_session.add(word)
+        await db_session.commit()
+        response = await async_client.post(f"{BASE}/review/{word.id}", headers=auth_headers,
+                                           json={"quality": 5, "time_spent_ms": 2000})
+        assert response.json()["xp_awarded"] == 0
+
+    @pytest.mark.asyncio
+    async def test_only_30_new_cards_a_day_pay(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
+        from app.models.games import XPTransaction
+        from app.models.vocabulary import UserVocabulary
+        for i in range(30):
+            db_session.add(XPTransaction(
+                user_id=test_user.id, amount=10, base_amount=10, source="vocab_review",
+                source_id=f"earlier-{i}", source_detail="vocabulary_first_review",
+            ))
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id, next_review_date=_DUE())
+        db_session.add(word)
+        await db_session.commit()
+        response = await async_client.post(f"{BASE}/review/{word.id}", headers=auth_headers,
+                                           json={"quality": 5, "time_spent_ms": 2000})
+        assert response.status_code == 200, response.text
+        assert response.json()["xp_awarded"] == 0
+
     async def test_missing_quality_returns_422(self, auth_client):
         client, _, _, _ = auth_client
         response = await client.post(
