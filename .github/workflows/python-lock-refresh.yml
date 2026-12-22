@@ -2,7 +2,7 @@ name: Python lock refresh
 
 # Builds install requirements.lock, so a new release reaches production only through a PR.
 # Once a month this opens that PR: minor/patch releases at least a week old (scripts/lock-deps.sh --upgrade).
-# A PR opened with GITHUB_TOKEN starts no pull_request workflow, so the required checks are dispatched here.
+# GitHub holds the checks of a PR the bot opens until a maintainer presses "Approve and run" on it.
 on:
   schedule:
     - cron: "45 2 1 * *"
@@ -23,7 +23,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      actions: write
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,6 +63,3 @@ jobs:
           gh pr create --base dev --head "$branch" --title "$title" --label dependencies --body-file "$RUNNER_TEMP/body.md" \
             || gh pr create --base dev --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"
 
-          for workflow in ci.yml security.yml pr-title.yml; do
-            gh workflow run "$workflow" --ref "$branch"
-          done
