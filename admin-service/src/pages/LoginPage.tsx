@@ -1,11 +1,22 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../components/AuthProvider";
+import { NoAdminRoleError } from "../lib/api";
 import { ENV } from "../lib/env";
 import { useI18n } from "../lib/i18n";
 import { useTheme } from "../lib/theme";
 import { ThemeToggle } from "../components/ThemeToggle";
 const GlobeBackground = lazy(() => import("../components/login-globe/GlobeBackground"));
+
+type LoginText = { noPermission: string; accountDisabled: string; loginFailed: string };
+
+/** What a failed Google sign-in says; an account without an admin role is recognised by type, not by its wording. */
+export const loginErrorMessage = (err: unknown, text: LoginText): string => {
+  const msg = err instanceof Error ? err.message : "";
+  if (err instanceof NoAdminRoleError || /admin/i.test(msg)) return text.noPermission;
+  if (msg.includes("inactive")) return text.accountDisabled;
+  return msg || text.loginFailed;
+};
 
 export const LoginPage = () => {
   const { signInWithGoogle, loading } = useAuth();
@@ -24,15 +35,8 @@ export const LoginPage = () => {
       try {
         const role = await signInWithGoogle(response.credential);
         navigate(role === "super_admin" ? "/super" : "/admin", { replace: true });
-      } catch (err: any) {
-        const msg = err?.message || "";
-        if (msg.includes("quyền") || msg.includes("admin") || msg.includes("Admin")) {
-          setError(t.login.noPermission);
-        } else if (msg.includes("inactive")) {
-          setError(t.login.accountDisabled);
-        } else {
-          setError(msg || t.login.loginFailed);
-        }
+      } catch (err) {
+        setError(loginErrorMessage(err, t.login));
       }
     },
     [signInWithGoogle, navigate, t.login]

@@ -1,4 +1,5 @@
 import React from "react";
+import { useI18n } from "../../lib/i18n";
 import {
   AreaChart,
   Area,
@@ -37,6 +38,7 @@ const formatTooltipDate = (value: string | number): string => {
 };
 
 export const UserGrowthChart: React.FC<Props> = ({ data, loading, error }) => {
+  const { t } = useI18n();
   if (loading) {
     return (
       <div className="chart-container" aria-busy="true">
@@ -46,11 +48,11 @@ export const UserGrowthChart: React.FC<Props> = ({ data, loading, error }) => {
   }
 
   if (error) {
-    return <div className="chart-state error">Không tải được dữ liệu.</div>;
+    return <div className="chart-state error">{t.charts.loadFailed}</div>;
   }
 
   if (!data || data.length === 0) {
-    return <div className="chart-state">Chưa có dữ liệu</div>;
+    return <div className="chart-state">{t.charts.noData}</div>;
   }
 
   return (
@@ -99,7 +101,7 @@ export const UserGrowthChart: React.FC<Props> = ({ data, loading, error }) => {
             fill="url(#bentoBlueArea)"
             dot={false}
             activeDot={{ r: 6, strokeWidth: 3, stroke: "#ffffff", fill: "#FF4D00" }}
-            name="Tổng người dùng"
+            name={t.charts.totalUsers}
           />
           <Area
             type="monotone"
@@ -109,7 +111,7 @@ export const UserGrowthChart: React.FC<Props> = ({ data, loading, error }) => {
             fill="url(#bentoLimeArea)"
             dot={false}
             activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff", fill: "#FF9F43" }}
-            name="Người dùng mới"
+            name={t.charts.newUsers}
           />
         </AreaChart>
       </ResponsiveContainer>

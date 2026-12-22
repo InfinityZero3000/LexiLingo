@@ -61,16 +61,16 @@ const shouldRefreshAccessToken = (token: string | null): boolean => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Fallback GET/HEAD: thử primary URL trước, nếu network error → thử fallback.
-// Chỉ fallback khi lỗi là TypeError (connection refused / DNS / network down).
-// Lỗi HTTP (4xx, 5xx) KHÔNG fallback — đó là response hợp lệ từ server.
+// Fallback GET/HEAD: try the primary URL first and the fallback on a network error.
+// Only a TypeError falls back (connection refused / DNS / network down).
+// An HTTP error (4xx, 5xx) does NOT: it is a valid answer from the server.
 // ─────────────────────────────────────────────────────────────────────────────
-// Chọn cặp (base, fallback) cho một URL.
+// Pick the (base, fallback) pair for a URL.
 //
-// backendUrl và aiUrl mặc định TRÙNG NHAU (cùng DEFAULT_API_URL), nên bản cũ —
-// kiểm tra backendUrl trước — gán fallback của backend cho cả request AI. Lọc
-// bỏ base chưa cấu hình fallback để trường hợp cùng host dùng đúng cái đang có,
-// và chọn base dài nhất khi một base là tiền tố của base kia.
+// backendUrl and aiUrl default to the SAME value (DEFAULT_API_URL), so the old
+// version, which checked backendUrl first, gave AI requests the backend's
+// fallback. Bases without a fallback are dropped so a shared host uses the one
+// it has, and the longest base wins when one is a prefix of the other.
 export const resolveFallbackTarget = (
   primaryUrl: string
 ): { base: string; fallback: string } | null => {
@@ -96,7 +96,7 @@ async function fetchWithFallback(
   try {
     return await fetch(primaryUrl, options);
   } catch (err) {
-    // Chỉ fallback khi là network error (không phải HTTP error)
+    // Fall back only on a network error, never on an HTTP error
     if (!(err instanceof TypeError) || !target || options.signal?.aborted) {
       throw err;
     }
@@ -106,15 +106,15 @@ async function fetchWithFallback(
     const fallbackUrl = `${fallbackBase}${path}`;
 
     console.warn(
-      `[API] Primary không reach được (${primaryBase}), thử fallback: ${fallbackBase}`
+      `[API] Primary unreachable (${primaryBase}), trying fallback: ${fallbackBase}`
     );
 
     try {
       return await fetch(fallbackUrl, options);
     } catch {
       throw new Error(
-        `[API] Không thể kết nối đến cả primary (${primaryBase}) ` +
-        `lẫn fallback (${fallbackBase}). Kiểm tra kết nối mạng hoặc trạng thái server.`
+        `[API] Could not reach the primary (${primaryBase}) ` +
+        `or the fallback (${fallbackBase}). Check the network or the server status.`
       );
     }
   }
@@ -216,7 +216,7 @@ async function getUsableAccessToken(): Promise<string | null> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Main API fetch — gọi với full URL, tự động attach token + refresh + fallback
+// Main API fetch: takes a full URL, attaches the token, refreshes it and falls back
 // ─────────────────────────────────────────────────────────────────────────────
 export const apiFetch = async <T>(
   url: string,

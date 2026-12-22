@@ -51,6 +51,7 @@ function formatDate(iso: string): string {
 
 export function NotificationCampaignPage() {
   const { t } = useI18n();
+  const nc = t.notificationCampaigns;
   const [jobs, setJobs] = useState<NotificationCampaignJob[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +74,7 @@ export function NotificationCampaignPage() {
         setActiveJob((prev) => prev ?? inProgress);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không tải được danh sách jobs");
+      setError(err instanceof Error ? err.message : nc.loadFailed);
     } finally {
       setLoading(false);
     }
@@ -110,7 +111,7 @@ export function NotificationCampaignPage() {
     <div className="stack">
       <SectionHeader
         title="Notification Campaigns"
-        description="Gửi push notification và in-app broadcast đến user segments."
+        description={nc.pageDescription}
         action={
           <button
             className="primary-button"
@@ -118,7 +119,7 @@ export function NotificationCampaignPage() {
             onClick={() => setShowModal(true)}
           >
             <Plus size={16} aria-hidden="true" />
-            Tạo Campaign
+            {nc.createCampaign}
           </button>
         }
       />
@@ -186,24 +187,24 @@ export function NotificationCampaignPage() {
       </div>
 
       {loading && jobs.length === 0 ? (
-        <EmptyState icon={<Loader2 className="is-spinning" size={32} />} title="Đang tải..." />
+        <EmptyState icon={<Loader2 className="is-spinning" size={32} />} title={t.common.loading} />
       ) : filteredJobs.length === 0 ? (
         <EmptyState
           icon={<Radio size={36} />}
-          title="Chưa có campaign nào"
-          description="Tạo campaign đầu tiên để bắt đầu."
+          title={nc.emptyTitle}
+          description={nc.emptyDescription}
         />
       ) : (
         <div className="panel table-wrap" style={{ borderRadius: 20, overflow: "hidden" }}>
           <table>
             <thead>
               <tr>
-                <th>Loại</th>
-                <th>Trạng thái</th>
-                <th>Tiến độ</th>
+                <th>{nc.colType}</th>
+                <th>{t.common.status}</th>
+                <th>{nc.colProgress}</th>
                 <th>Audience</th>
-                <th>Gửi</th>
-                <th>Tạo lúc</th>
+                <th>{nc.colSent}</th>
+                <th>{nc.colCreated}</th>
                 <th></th>
               </tr>
             </thead>

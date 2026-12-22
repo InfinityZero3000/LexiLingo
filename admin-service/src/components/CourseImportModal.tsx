@@ -2,6 +2,7 @@ import { PracticeImport } from "./PracticeImport";
 import { OpenCoursePicker } from "./OpenCoursePicker";
 import { Dialog } from "./Dialog";
 import React, { useState } from "react";
+import { useI18n } from "../lib/i18n";
 import {
   bulkImportCourses,
   extractPdfText,
@@ -49,6 +50,40 @@ XP: 10
 ### Lesson 2: Making Requests
 Mô tả: Polite requests and offers
 Loại: lesson
+XP: 10
+`;
+
+const SAMPLE_TEXT_EN = `# English for Daily Life
+Description: Learn English through everyday situations
+Language: en
+Level: A2
+Tags: daily, conversation, beginner
+Published: true
+
+## Unit 1: At Home
+Description: Vocabulary and phrases for home activities
+
+### Lesson 1: Morning Routine
+Description: Learn to describe your morning activities
+Type: lesson
+XP: 15
+
+### Lesson 2: Cooking & Kitchen
+Description: Kitchen vocabulary and cooking instructions
+Type: lesson
+XP: 15
+
+## Unit 2: At Work
+Description: Office and workplace English
+
+### Lesson 1: Meeting People
+Description: Greetings and introductions at work
+Type: lesson
+XP: 10
+
+### Lesson 2: Making Requests
+Description: Polite requests and offers
+Type: lesson
 XP: 10
 `;
 
@@ -281,6 +316,8 @@ export const CourseImportModal = ({
   onClose: () => void;
   onImported: () => void;
 }) => {
+  const { t, locale } = useI18n();
+  const c = t.courseImport;
   const [tab, setTab] = useState<ImportTab>("text");
   const [textInput, setTextInput] = useState("");
   const [preview, setPreview] = useState<any[] | null>(null);
@@ -300,19 +337,19 @@ export const CourseImportModal = ({
         parsed = Array.isArray(json) ? json : [json];
         if (parsed.some(c => !c?.title || c.questions || c.question ||
           c.units?.some((u: any) => u.lessons?.some((l: any) => l.exercises || l.content)))) {
-          throw new Error("JSON cần tiêu đề khóa học. Nếu có bài tập, hãy chọn tab Tệp bài tập.");
+          throw new Error(c.jsonNeedsTitle);
         }
       } else {
         parsed = parseCSV(textInput);
       }
 
       if (parsed.length === 0) {
-        setParseError("Không tìm thấy dữ liệu hợp lệ. Kiểm tra lại định dạng.");
+        setParseError(c.noValidData);
         return;
       }
       setPreview(parsed);
     } catch (err: any) {
-      setParseError(`Lỗi phân tích: ${err?.message || "Định dạng không hợp lệ"}`);
+      setParseError(c.parseError.replace("{message}", err?.message || c.invalidFormat));
     }
   };
 
@@ -325,7 +362,7 @@ export const CourseImportModal = ({
       setResult(res);
       if (res.courses > 0) onImported();
     } catch (err: any) {
-      setResult({ courses: 0, units: 0, lessons: 0, errors: [err?.message || "Import thất bại"] });
+      setResult({ courses: 0, units: 0, lessons: 0, errors: [err?.message || c.importFailed] });
     } finally {
       setImporting(false);
     }
@@ -337,12 +374,12 @@ export const CourseImportModal = ({
 
     const ext = file.name.split(".").pop()?.toLowerCase();
     if (ext === "xlsx") {
-      setParseError("File .xlsx không được hỗ trợ (đây là định dạng binary). Vui lòng xuất sang .csv rồi tải lên lại.");
+      setParseError(c.xlsxUnsupported);
       e.target.value = "";
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setParseError("File vượt quá 5 MB.");
+      setParseError(c.fileTooLarge);
       e.target.value = "";
       return;
     }
@@ -356,7 +393,7 @@ export const CourseImportModal = ({
         setPreview(null);
         setResult(null);
       } catch (err: any) {
-        setParseError(err?.message || "Không thể trích xuất nội dung PDF");
+        setParseError(err?.message || c.pdfFailed);
         setTextInput("");
         setPreview(null);
         setResult(null);
@@ -381,7 +418,7 @@ export const CourseImportModal = ({
   };
 
   const loadSample = () => {
-    if (tab === "text") setTextInput(SAMPLE_TEXT);
+    if (tab === "text") setTextInput(locale === "vi" ? SAMPLE_TEXT : SAMPLE_TEXT_EN);
     else if (tab === "json") setTextInput(SAMPLE_JSON);
     else setTextInput(SAMPLE_CSV);
     setPreview(null);
@@ -391,8 +428,8 @@ export const CourseImportModal = ({
   return (
     <Dialog onClose={() => { if (!importing) onClose(); }} maxWidth={860} style={{ maxHeight: "90vh", display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <h3 style={{ margin: 0 }}>Nhập dữ liệu khóa học</h3>
-        <button className="ghost-button small" disabled={importing} aria-label="Đóng" onClick={onClose} style={{ fontSize: 18, padding: "4px 8px" }}>&times;</button>
+        <h3 style={{ margin: 0 }}>{c.title}</h3>
+        <button className="ghost-button small" disabled={importing} aria-label={t.common.close} onClick={onClose} style={{ fontSize: 18, padding: "4px 8px" }}>&times;</button>
       </div>
 
       {/* Tab bar */}
@@ -411,9 +448,9 @@ export const CourseImportModal = ({
         }}
       >
         {([
-          { key: "practice" as ImportTab, label: "Tệp bài tập" },
-          { key: "open" as ImportTab, label: "Học liệu mở" },
-          { key: "text" as ImportTab, label: "Văn bản" },
+          { key: "practice" as ImportTab, label: c.tabPractice },
+          { key: "open" as ImportTab, label: c.tabOpen },
+          { key: "text" as ImportTab, label: c.tabText },
           { key: "json" as ImportTab, label: "JSON" },
           { key: "csv" as ImportTab, label: "CSV" },
         ]).map((t) => (
@@ -437,12 +474,12 @@ export const CourseImportModal = ({
       {/* File upload */}
       <div style={{ display: "flex", gap: 8, marginBottom: 12, alignItems: "center" }}>
         <label className="ghost-button small" style={{ cursor: "pointer", borderRadius: 999 }}>
-          Tải file lên
+          {c.upload}
           <input type="file" accept=".txt,.md,.json,.csv,.pdf" onChange={handleFileUpload} hidden />
         </label>
-        <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={loadSample}>Xem mẫu</button>
+        <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={loadSample}>{c.sample}</button>
         <span style={{ fontSize: 12, color: "var(--muted)" }}>
-          Hỗ trợ: .txt, .md, .json, .csv, .pdf
+          {c.supported}
         </span>
       </div>
 
@@ -452,7 +489,7 @@ export const CourseImportModal = ({
           value={textInput}
           onChange={(e) => { setTextInput(e.target.value); setPreview(null); setResult(null); }}
           placeholder={tab === "text"
-            ? "# Tên khóa học\n## Unit 1: Tên chương\n### Lesson 1: Tên bài học"
+            ? c.textPlaceholder
             : tab === "json"
             ? '[{"title": "...", "units": [...]}]'
             : "course_title,unit_title,lesson_title,..."}
@@ -476,7 +513,7 @@ export const CourseImportModal = ({
       {preview && (
         <div style={{ marginTop: 12, padding: 12, background: "var(--panel-soft-2, #F8FAFC)", border: "1px solid var(--line)", borderRadius: 12, maxHeight: 200, overflow: "auto" }}>
           <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, color: "var(--text)" }}>
-            Xem trước ({preview.length} khóa học)
+            {c.preview.replace("{n}", String(preview.length))}
           </div>
           {preview.map((course, i) => (
             <div key={i} style={{ marginBottom: 8 }}>
@@ -485,7 +522,7 @@ export const CourseImportModal = ({
               </div>
               {course.units?.map((unit: any, ui: number) => (
                 <div key={ui} style={{ paddingLeft: 16, fontSize: 12, color: "var(--muted)" }}>
-                  {unit.title} — {unit.lessons?.length || 0} bài học
+                  {unit.title} — {c.unitLessons.replace("{n}", String(unit.lessons?.length || 0))}
                 </div>
               ))}
             </div>
@@ -503,10 +540,10 @@ export const CourseImportModal = ({
           border: `1px solid ${result.errors.length === 0 ? "rgba(255, 77, 0, 0.25)" : "rgba(239, 68, 68, 0.2)"}`,
         }}>
           <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-            {result.errors.length === 0 ? "Nhập thành công!" : "Kết quả nhập dữ liệu"}
+            {result.errors.length === 0 ? c.success : c.resultTitle}
           </div>
           <div style={{ fontSize: 12, color: "var(--muted)" }}>
-            {result.courses} khóa học · {result.units} chương · {result.lessons} bài học
+            {c.resultCounts.replace("{courses}", String(result.courses)).replace("{units}", String(result.units)).replace("{lessons}", String(result.lessons))}
           </div>
           {result.errors.length > 0 && (
             <div style={{ marginTop: 8, fontSize: 12, color: "var(--danger, #DC2626)" }}>
@@ -518,14 +555,14 @@ export const CourseImportModal = ({
 
       {/* Actions */}
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
-        <button className="ghost-button" style={{ borderRadius: 999 }} onClick={onClose}>Đóng</button>
+        <button className="ghost-button" style={{ borderRadius: 999 }} onClick={onClose}>{t.common.close}</button>
         {!preview ? (
           <button className="primary-button" style={{ borderRadius: 999 }} onClick={handleParse} disabled={!textInput.trim()}>
-            Phân tích dữ liệu
+            {c.parse}
           </button>
         ) : (
           <button className="primary-button" style={{ borderRadius: 999 }} onClick={handleImport} disabled={importing}>
-            {importing ? "Đang nhập..." : `Nhập ${preview.length} khóa học`}
+            {importing ? c.importing : c.importN.replace("{n}", String(preview.length))}
           </button>
         )}
       </div>
