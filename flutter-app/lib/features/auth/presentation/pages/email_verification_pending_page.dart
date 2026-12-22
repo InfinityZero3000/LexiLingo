@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/features/auth/presentation/auth_navigation.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -130,7 +131,7 @@ class _EmailVerificationPendingPageState
                         ? const SizedBox(
                             height: 20,
                             width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: AppLoader(),
                           )
                         : Text(
                             'auth.emailVerificationResend'.tr(),

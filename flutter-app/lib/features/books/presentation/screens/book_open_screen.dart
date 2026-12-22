@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import 'package:lexilingo_app/core/widgets/error_widget.dart';
 
@@ -70,7 +71,7 @@ class _BookOpenScreenState extends State<BookOpenScreen> {
               message: 'bookReader.couldNotLoad'.tr(),
               onRetry: _prepare,
             )
-          : const Center(child: CircularProgressIndicator()),
+          : const Center(child: AppLoader()),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
 enum OutOfHeartsChoice { refilled, restart, leave }
@@ -112,14 +113,7 @@ class _OutOfHeartsSheetState extends State<OutOfHeartsSheet> {
               FilledButton.icon(
                 onPressed: canAfford && !_busy ? _refill : null,
                 icon: _busy
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: scheme.onPrimary,
-                        ),
-                      )
+                    ? SizedBox(width: 18, height: 18, child: AppLoader())
                     : const Icon(Icons.favorite_rounded),
                 label: Text(
                   owned > 0

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_inventory_sheet.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -201,7 +202,9 @@ class ShopItemCard extends StatelessWidget {
                               style: Theme.of(context).textTheme.labelSmall
                                   ?.copyWith(
                                     fontWeight: FontWeight.bold,
-                                    color: Theme.of(context).colorScheme.onPrimary,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onPrimary,
                                   ),
                             ),
                           ],
@@ -255,7 +258,7 @@ class ShopItemCard extends StatelessWidget {
                     icon: isUsing
                         ? const SizedBox.square(
                             dimension: 12,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: AppLoader(),
                           )
                         : const Icon(Icons.play_arrow_rounded, size: 16),
                     label: Text(

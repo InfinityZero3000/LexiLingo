@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
@@ -77,7 +78,7 @@ class _SittingViewState extends State<_SittingView> {
     final isLoading = context.select<IeltsProvider, bool>((p) => p.isLoading);
 
     if (isLoading && sections.isEmpty) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: Center(child: AppLoader()));
     }
     if (sections.isEmpty) {
       return Scaffold(
@@ -262,11 +263,7 @@ class _SubmitButton extends StatelessWidget {
     return FilledButton(
       onPressed: submitting ? null : onSubmit,
       child: submitting
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
+          ? const SizedBox(width: 18, height: 18, child: AppLoader())
           : Text('ielts.submitTest'.tr()),
     );
   }
@@ -1090,11 +1087,7 @@ class _SpeakingPartState extends State<_SpeakingPart> {
             ),
             const SizedBox(width: AppSpacing.md),
             if (_transcribing)
-              const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+              const SizedBox(width: 18, height: 18, child: AppLoader()),
           ],
         ),
         if (_error != null) ...[

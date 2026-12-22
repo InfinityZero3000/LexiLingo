@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
@@ -218,9 +219,41 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
       if (games.xpProfileError != null) {
         return _retry('gamesHub.xpLoadError'.tr());
       }
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 26),
-        child: LinearProgressIndicator(),
+      return SkeletonPanel(
+        padding: const EdgeInsets.all(18),
+        radius: 20,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            Row(
+              spacing: 12,
+              children: [
+                const ShimmerContainer(
+                  child: SkeletonBox(width: 44, height: 44, borderRadius: 12),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      SkeletonLine(width: 96, style: text.headlineSmall),
+                      SkeletonLine(width: 128, style: text.titleSmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const ShimmerContainer(child: SkeletonBox(height: 9)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                SkeletonLine(width: 96, style: text.labelLarge),
+                SkeletonLine(width: 88, style: text.labelMedium),
+              ],
+            ),
+          ],
+        ),
       );
     }
     final fmt = NumberFormat.decimalPattern(
@@ -335,7 +368,36 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
   Widget? _challenge(DailyChallengesProvider provider) {
     final quests = provider.challenges.where(isGameDailyChallenge).toList();
     if (quests.isEmpty) {
-      if (provider.isLoading) return const LinearProgressIndicator();
+      // Once today's quests are known to hold no game quest, a reload must not
+      // open a gap here and close it again.
+      if (provider.isLoading && provider.challenges.isEmpty) {
+        final text = Theme.of(context).textTheme;
+        return SkeletonPanel(
+          radius: 20,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              SkeletonLine(width: 160, style: text.titleMedium),
+              SkeletonLine(style: text.bodyMedium),
+              const ShimmerContainer(child: SkeletonBox(height: 7)),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  SkeletonLine(width: 64, style: text.titleMedium),
+                  const ShimmerContainer(
+                    child: SkeletonBox(
+                      width: 104,
+                      height: 40,
+                      borderRadius: 20,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      }
       if (provider.errorMessage != null) return _retry(provider.errorMessage!);
       return null;
     }
@@ -469,7 +531,13 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
               _retry(games.leaderboardError!)
             else if (users.isEmpty)
               if (_refreshing)
-                const LinearProgressIndicator()
+                for (var i = 0; i < 5; i++)
+                  const SkeletonRow(
+                    leading: 32,
+                    round: true,
+                    lines: 1,
+                    trailing: 56,
+                  )
               else
                 Text('gamesHub.noLeaderboardData'.tr()),
             for (final user in users)

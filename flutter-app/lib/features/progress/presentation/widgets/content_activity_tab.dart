@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/progress/domain/entities/content_activity_entity.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/content_activity_provider.dart';
@@ -37,7 +38,13 @@ class _ContentActivityTabState extends State<ContentActivityTab> {
     return Consumer<ContentActivityProvider>(
       builder: (context, provider, _) {
         if (provider.isLoading && provider.activity.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
+          return ListView.separated(
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            itemCount: 4,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (_, _) => const SkeletonRow(leading: 34, trailing: 48),
+          );
         }
         if (provider.errorMessage != null && provider.activity.isEmpty) {
           return _CenteredNote(

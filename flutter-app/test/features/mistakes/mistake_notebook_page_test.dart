@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/features/mistakes/data/mistake_notebook_repository.dart';
 import 'package:lexilingo_app/features/mistakes/domain/mistake_notebook_entry.dart';
@@ -435,7 +436,7 @@ void main() {
     repository.failMutation = false;
     await tester.tap(find.text('mistakeNotebook.markReviewed'));
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(SkeletonRowList), findsNothing);
     expect(find.text('Pick one'), findsOneWidget);
     expect(FxFrameMonitor.instance.activeEffects, greaterThan(0));
     await tester.pumpAndSettle();

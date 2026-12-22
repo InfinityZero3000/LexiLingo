@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/confirm_dialog.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -99,7 +100,7 @@ class _LearningEvalPageState extends State<LearningEvalPage> {
     if (study.sitting) return _Paper(study: study);
     if (study.status.isEmpty) {
       return study.loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : _Message(
               icon: Icons.cloud_off_rounded,
               text: 'learningEval.loadError'.tr(),
@@ -191,10 +192,7 @@ class _Message extends StatelessWidget {
         if (action != null) ...[
           const SizedBox(height: AppSpacing.lg),
           Center(
-            child: FilledButton(
-              onPressed: action!.$2,
-              child: Text(action!.$1),
-            ),
+            child: FilledButton(onPressed: action!.$2, child: Text(action!.$1)),
           ),
         ],
       ],
@@ -528,7 +526,9 @@ class _ReviewRow extends StatelessWidget {
         children: [
           Icon(
             correct ? Icons.check_circle_rounded : Icons.cancel_rounded,
-            color: correct ? theme.colorScheme.primary : theme.colorScheme.error,
+            color: correct
+                ? theme.colorScheme.primary
+                : theme.colorScheme.error,
           ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
@@ -575,16 +575,14 @@ class _PracticeState extends State<_Practice> {
     final feedback = study.feedback;
 
     if (!study.practiceLoaded) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: AppLoader());
     }
     if (item == null) {
       return _Message(
         icon: Icons.event_available_rounded,
         text: study.nextDueAt == null
             ? 'learningEval.practiceAllDone'.tr(
-                namedArgs: {
-                  'time': _localTime(study.status['post_opens_at']),
-                },
+                namedArgs: {'time': _localTime(study.status['post_opens_at'])},
               )
             : 'learningEval.practiceNothingDue'.tr(
                 namedArgs: {

@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/utils/email_address_validator.dart';
 import 'package:provider/provider.dart';
 
@@ -139,10 +140,7 @@ class _CorrectEmailDialogState extends State<CorrectEmailDialog> {
         FilledButton(
           onPressed: _saving ? null : _submit,
           child: _saving
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+              ? const SizedBox.square(dimension: 20, child: AppLoader())
               : Text('profile.saveEmailAndVerify'.tr()),
         ),
       ],

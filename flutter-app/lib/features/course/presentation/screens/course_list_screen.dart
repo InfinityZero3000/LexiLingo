@@ -1,4 +1,3 @@
-import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
@@ -243,7 +242,8 @@ class _CourseListScreenState extends State<CourseListScreen> {
                             child: _QuickFilterBar(provider: provider),
                           ),
 
-                          if (_searchQuery.isEmpty && !provider.hasActiveFilters)
+                          if (_searchQuery.isEmpty &&
+                              !provider.hasActiveFilters)
                             const SliverToBoxAdapter(
                               child: RecommendationSection(RecSurface.course),
                             ),
@@ -428,7 +428,9 @@ class _CourseListScreenState extends State<CourseListScreen> {
                                     color: Theme.of(context)
                                         .colorScheme
                                         .outlineVariant
-                                        .withValues(alpha: isDark ? 0.35 : 0.45),
+                                        .withValues(
+                                          alpha: isDark ? 0.35 : 0.45,
+                                        ),
                                   ),
                           ),
                           elevation: 0,
@@ -521,9 +523,7 @@ class _CourseListScreenState extends State<CourseListScreen> {
     if (displayCourses.isEmpty) {
       if (_searchQuery.isNotEmpty &&
           (provider.isLoadingCourses || _searchPageQueued)) {
-        return const SliverFillRemaining(
-          child: Center(child: CircularProgressIndicator()),
-        );
+        return const SliverFillRemaining(child: SkeletonRowList(leading: 72));
       }
       if (_searchQuery.isNotEmpty && provider.coursesError != null) {
         return SliverFillRemaining(
@@ -822,17 +822,22 @@ class _CourseBanner extends StatelessWidget {
                         child: Text(
                           'course.pickCoursePrompt'.tr(),
                           textAlign: TextAlign.right,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.textInverted.withValues(alpha: 0.92),
-                            height: 1.4,
-                            fontWeight: FontWeight.w500,
-                            shadows: [
-                              Shadow(
-                                color: AppColors.slate900.withValues(alpha: 0.35),
-                                blurRadius: 4,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: AppColors.textInverted.withValues(
+                                  alpha: 0.92,
+                                ),
+                                height: 1.4,
+                                fontWeight: FontWeight.w500,
+                                shadows: [
+                                  Shadow(
+                                    color: AppColors.slate900.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                    blurRadius: 4,
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
                         ),
                       ),
                     ],
@@ -902,7 +907,9 @@ class _QuickFilterBar extends StatelessWidget {
                   isSelected: selectedLevel?.toUpperCase() == lvl,
                   level: lvl,
                   onTap: () {
-                    final next = selectedLevel?.toUpperCase() == lvl ? null : lvl;
+                    final next = selectedLevel?.toUpperCase() == lvl
+                        ? null
+                        : lvl;
                     provider.filterByLevel(next);
                   },
                 ),
@@ -940,7 +947,8 @@ class _QuickPill extends StatelessWidget {
     final code = level;
     final palette = code == null ? null : CefrBadge.colorsForLevel(code, theme);
     final accent = palette?.foreground ?? AppColorRoles.accent(color!, isDark);
-    final onSolid = palette?.onSolid ??
+    final onSolid =
+        palette?.onSolid ??
         (ThemeData.estimateBrightnessForColor(accent) == Brightness.light
             ? AppColors.backgroundDark
             : AppColors.surfaceLight);
@@ -1135,7 +1143,8 @@ class _CategorySection extends StatelessWidget {
               itemBuilder: (context, index) {
                 final course = courses[index];
                 // Scope Hero tag to this section to keep Hero tags unique.
-                final heroTag = 'discovery-course-image-$categoryId-${course.id}';
+                final heroTag =
+                    'discovery-course-image-$categoryId-${course.id}';
                 return RepaintBoundary(
                   child: _HorizontalCourseCard(
                     key: ValueKey(heroTag),
@@ -1259,9 +1268,9 @@ class _HorizontalCourseCard extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(cardRadius),
         border: Border.all(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(
-            alpha: isDark ? 0.32 : 0.45,
-          ),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: isDark ? 0.32 : 0.45),
         ),
       ),
       child: AppSurface(
@@ -2087,11 +2096,7 @@ class _Chip extends StatelessWidget {
             ),
             if (isSelected) ...[
               const SizedBox(width: 4),
-              Icon(
-                Icons.check,
-                size: 14,
-                color: onSolid,
-              ),
+              Icon(Icons.check, size: 14, color: onSolid),
             ],
           ],
         ),

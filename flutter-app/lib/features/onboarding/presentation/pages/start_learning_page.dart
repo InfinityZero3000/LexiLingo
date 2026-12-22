@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/features/onboarding/domain/entities/start_learning_target.dart';
 import 'package:lexilingo_app/features/onboarding/presentation/providers/start_learning_provider.dart';
 import 'package:provider/provider.dart';
@@ -65,7 +66,7 @@ class _StartLearningPageState extends State<StartLearningPage> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const CircularProgressIndicator(),
+        const AppLoader(),
         const SizedBox(height: AppSpacing.xl),
         Text(
           'onboarding.startingTitle'.tr(),

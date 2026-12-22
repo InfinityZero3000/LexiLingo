@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/features/auth/presentation/auth_navigation.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -147,8 +148,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
                       ),
                     ],
                     const SizedBox(height: AppSpacing.xxl),
-                    if (outcome == null)
-                      const Center(child: CircularProgressIndicator()),
+                    if (outcome == null) const Center(child: AppLoader()),
                     if (!kIsWeb && outcome == VerifyEmailOutcome.verified)
                       FilledButton(
                         onPressed: _toLogin,
@@ -194,9 +194,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
                         child: _resending
                             ? const SizedBox.square(
                                 dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
+                                child: AppLoader(),
                               )
                             : Text('auth.emailVerificationResend'.tr()),
                       ),

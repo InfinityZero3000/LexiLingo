@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/achievements/data/badge_asset_mapper.dart';
@@ -256,7 +257,27 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
                 ],
               ),
             if (all.isEmpty && provider.isLoadingBadges)
-              const LinearProgressIndicator()
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: SizedBox(
+                  height: BadgeRarityTile.heightFor(context, artworkSize: 72),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < _limit; i++)
+                        const Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              ShimmerContainer(child: SkeletonCircle(size: 72)),
+                              SizedBox(height: 8),
+                              SkeletonLine(width: 64),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              )
             else if (all.isEmpty && provider.badgesError == null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 18),

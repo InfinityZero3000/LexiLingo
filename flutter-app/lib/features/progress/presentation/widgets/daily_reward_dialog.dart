@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
@@ -247,7 +248,8 @@ class _DailyRewardDialogContentState extends State<_DailyRewardDialogContent>
                         children: List.generate(7, (index) {
                           final isActive = index == dayIndex;
                           final isClaimed =
-                              index < dayIndex || (claimed && index == dayIndex);
+                              index < dayIndex ||
+                              (claimed && index == dayIndex);
                           final isLocked = index > dayIndex;
                           final gems = _rewardsCycle[index];
 
@@ -288,12 +290,7 @@ class _DailyRewardDialogContentState extends State<_DailyRewardDialogContent>
                           ? const SizedBox(
                               width: 24,
                               height: AppSpacing.xl,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 3,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  AppColors.surfaceLight,
-                                ),
-                              ),
+                              child: AppLoader(),
                             )
                           : Text(
                               claimed

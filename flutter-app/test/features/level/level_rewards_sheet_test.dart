@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/features/achievements/presentation/widgets/achievement_widgets.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
@@ -207,7 +208,8 @@ void main() {
     final wallet = _Wallet();
     await _open(tester, source, wallet, settle: false);
     final claim = find.byKey(const ValueKey('claim-3'));
-    // Pending legacy request has an indeterminate progress indicator.
+    // The pending legacy request keeps the badge card's place.
+    expect(find.byType(SkeletonPanel), findsOneWidget);
     await tester.ensureVisible(claim);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(claim);
@@ -218,7 +220,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(claim, findsNothing);
     expect(find.text('+10 gems added to your wallet'), findsOneWidget);
-    await _reveal(tester, find.text('Next badge'));
+    // The claim row was scrolled to, so the card is above it.
+    await tester.drag(find.byType(ListView), const Offset(0, 600));
+    await tester.pumpAndSettle();
+    expect(find.byType(SkeletonPanel), findsNothing);
+    expect(find.text('Next badge'), findsOneWidget);
     expect(find.byType(AchievementBadge), findsWidgets);
     wallet.result.complete();
   });

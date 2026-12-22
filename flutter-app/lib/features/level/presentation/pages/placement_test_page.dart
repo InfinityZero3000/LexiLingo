@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 
@@ -140,7 +141,7 @@ class _PlacementTestPageState extends State<PlacementTestPage> {
             child: Consumer<PlacementTestProvider>(
               builder: (context, provider, _) {
                 if (provider.isLoading && provider.questions.isEmpty) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const Center(child: AppLoader());
                 }
 
                 if (provider.errorMessage != null &&
@@ -345,7 +346,7 @@ class _QuestionState extends StatelessWidget {
                     ? const SizedBox(
                         width: 16,
                         height: AppSpacing.lg,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: AppLoader(),
                       )
                     : Icon(
                         isLast
@@ -484,7 +485,9 @@ class _ResultState extends StatelessWidget {
                       onPressed: () => Navigator.of(context).pop(true),
                       style: FilledButton.styleFrom(
                         backgroundColor: accent,
-                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                        foregroundColor: Theme.of(
+                          context,
+                        ).colorScheme.onPrimary,
                       ),
                       child: Text('common.done'.tr()),
                     ),

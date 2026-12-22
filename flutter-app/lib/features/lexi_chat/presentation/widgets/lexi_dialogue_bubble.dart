@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -492,13 +493,7 @@ class LexiDialogueBubble extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (busy)
-                SizedBox.square(
-                  dimension: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: chipColor,
-                  ),
-                )
+                SizedBox.square(dimension: 14, child: AppLoader())
               else
                 Icon(icon, size: 14, color: chipColor),
               const SizedBox(width: 6),

@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
 
@@ -115,7 +116,23 @@ class _RoleCardState extends State<_RoleCard> {
                 future: widget.repository.rolePermissions(role.slug),
                 builder: (context, snap) {
                   if (snap.connectionState != ConnectionState.done) {
-                    return const LinearProgressIndicator();
+                    return Column(
+                      children: [
+                        for (var i = 0; i < 4; i++)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: AppSpacing.xs,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                SkeletonLine(width: 96),
+                                SkeletonLine(width: 128),
+                              ],
+                            ),
+                          ),
+                      ],
+                    );
                   }
                   if (snap.hasError) {
                     return Text('common.error'.tr());

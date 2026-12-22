@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/fx/motion_assets.dart';
@@ -575,14 +576,7 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
                 ? null
                 : (_isPlaying ? _stopPlaying : _playExample),
             icon: _isPreparingExample
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Theme.of(context).colorScheme.onPrimary,
-                    ),
-                  )
+                ? SizedBox(width: 18, height: 18, child: AppLoader())
                 : Icon(_isPlaying ? Icons.stop : Icons.volume_up),
             label: Text(
               _isPreparingExample

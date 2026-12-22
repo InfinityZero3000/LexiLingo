@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
 import 'dart:convert';
 
@@ -759,15 +760,7 @@ class _Actions extends StatelessWidget {
           icon: const Icon(Icons.replay_rounded),
           label: Text('adminGrowth.jobs.retry'.tr()),
         ),
-      if (busy)
-        SizedBox(
-          width: AppSpacing.xl,
-          height: 24,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            color: context.toneAccent,
-          ),
-        ),
+      if (busy) SizedBox(width: AppSpacing.xl, height: 24, child: AppLoader()),
     ],
   );
 }

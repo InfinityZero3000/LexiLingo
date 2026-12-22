@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -224,9 +225,7 @@ class _WordScrambleReviewScreenState extends State<WordScrambleReviewScreen> {
                           icon: _saving
                               ? const SizedBox.square(
                                   dimension: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                                  child: AppLoader(),
                                 )
                               : Icon(
                                   remaining == 0

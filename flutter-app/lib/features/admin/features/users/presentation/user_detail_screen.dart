@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/confirm_dialog.dart';
 import 'package:lexilingo_app/core/widgets/filter_chip_bar.dart';
@@ -427,10 +428,7 @@ class _Overview extends StatelessWidget {
               return const Padding(
                 padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
                 child: Center(
-                  child: SizedBox.square(
-                    dimension: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
+                  child: SizedBox.square(dimension: 24, child: AppLoader()),
                 ),
               );
             }

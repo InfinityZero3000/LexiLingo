@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -240,13 +241,7 @@ class _NewsQuizScreenState extends State<NewsQuizScreen>
               },
         style: FilledButton.styleFrom(padding: const EdgeInsets.all(14)),
         child: provider.isSubmittingQuiz
-            ? SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  strokeWidth: 2,
-                ),
-              )
+            ? SizedBox.square(dimension: 20, child: AppLoader())
             : Text('newsQuiz.submitAnswers'.tr()),
       ),
     );

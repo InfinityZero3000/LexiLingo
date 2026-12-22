@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/level/domain/entities/level_history_entry.dart';
@@ -89,10 +90,7 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
     }
     if (!provider.historyLoaded) {
       return const Center(
-        child: SizedBox.square(
-          dimension: 24,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
+        child: SizedBox.square(dimension: 24, child: AppLoader()),
       );
     }
 

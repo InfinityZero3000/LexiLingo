@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/repositories/lexi_chat_repository.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_memory_provider.dart';
@@ -81,7 +82,7 @@ class _Body extends StatelessWidget {
       case LexiMemoryStatus.loading:
         return const Padding(
           padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
-          child: Center(child: CircularProgressIndicator()),
+          child: Center(child: AppLoader()),
         );
       case LexiMemoryStatus.failed:
         return Padding(

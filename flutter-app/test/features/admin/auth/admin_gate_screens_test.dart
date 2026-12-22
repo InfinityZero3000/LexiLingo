@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/features/admin/features/auth/data/auth_repository.dart';
 import 'package:lexilingo_app/features/admin/features/auth/presentation/admin_gate_screens.dart';
 import 'package:lexilingo_app/features/admin/features/auth/presentation/auth_provider.dart';
@@ -120,6 +121,6 @@ void main() {
 
   testWidgets('the splash is just a spinner', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: AdminSplashScreen()));
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(AppLoader), findsOneWidget);
   });
 }

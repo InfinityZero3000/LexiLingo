@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -249,14 +250,7 @@ class _ButtonContent extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (loading)
-          SizedBox(
-            width: _iconSize,
-            height: _iconSize,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation<Color>(fg),
-            ),
-          )
+          SizedBox(width: _iconSize, height: _iconSize, child: AppLoader())
         else if (leading != null)
           IconTheme(
             data: IconThemeData(color: fg, size: _iconSize),

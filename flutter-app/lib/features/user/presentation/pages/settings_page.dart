@@ -1,4 +1,5 @@
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -905,7 +906,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       key: Key('settings.signingOut'),
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: AppLoader(),
                     )
                   else
                     Icon(
@@ -1133,7 +1134,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 future: referralFuture,
                 builder: (ctx, snap) {
                   if (snap.connectionState == ConnectionState.waiting) {
-                    return const CircularProgressIndicator();
+                    return const AppLoader();
                   }
                   if (snap.hasError || !snap.hasData) {
                     return Column(

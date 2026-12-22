@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/utils/dispose_after_route.dart';
 import '../../core/network/admin_api_error.dart';
@@ -131,7 +132,7 @@ class _AdminFormSheetState extends State<_AdminFormSheet> {
                       child: _saving
                           ? const SizedBox.square(
                               dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: AppLoader(),
                             )
                           : Text(widget.submitLabel ?? 'common.save'.tr()),
                     ),

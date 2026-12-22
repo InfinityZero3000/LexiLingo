@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
@@ -892,10 +893,7 @@ class _QuickBuyPowerUpSheetState extends State<_QuickBuyPowerUpSheet> {
                           ? const SizedBox(
                               width: 18,
                               height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.surfaceLight,
-                              ),
+                              child: AppLoader(),
                             )
                           : const Icon(Icons.flash_on_rounded, size: 20),
                       label: Wrap(

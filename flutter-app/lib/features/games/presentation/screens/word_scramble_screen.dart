@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/services/sound_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -789,8 +790,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
                         spacing: AppSpacing.sm,
                         runSpacing: AppSpacing.sm,
                         children: [
-                          for (final level in _levels)
-                            _levelChip(level, theme),
+                          for (final level in _levels) _levelChip(level, theme),
                         ],
                       ),
                       const SizedBox(height: AppSpacing.sm),
@@ -828,10 +828,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
                     ),
                   ),
                   child: _loading
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
+                      ? const SizedBox.square(dimension: 20, child: AppLoader())
                       : Text(
                           'wordScramble.startButton'.tr(),
                           style: theme.textTheme.titleMedium?.copyWith(
@@ -993,11 +990,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
 
               if (_checking) ...[
                 const SizedBox(height: AppSpacing.md),
-                const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
+                const SizedBox(width: 20, height: 20, child: AppLoader()),
               ],
 
               if (_wrongArrangement) ...[

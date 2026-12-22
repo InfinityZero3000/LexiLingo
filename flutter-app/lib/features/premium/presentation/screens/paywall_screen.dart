@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -169,9 +170,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                         _buildFeatureList(),
                         const Spacer(),
                         if (_loading)
-                          const CircularProgressIndicator(
-                            color: AppColors.onGradient,
-                          )
+                          const AppLoader()
                         else if (_packages.isEmpty)
                           Column(
                             children: [
@@ -287,13 +286,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
           ),
         ),
         child: _purchasing
-            ? SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.textDark.withValues(alpha: 0.54),
-                ),
-              )
+            ? SizedBox.square(dimension: 20, child: AppLoader())
             : Text(
                 title,
                 style: Theme.of(

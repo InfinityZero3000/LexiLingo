@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:lexilingo_app/core/fx/fx.dart';
@@ -331,7 +332,7 @@ class _MistakeNotebookPageState extends State<_Notebook> {
         child: LayoutBuilder(
           builder: (context, box) {
             if (_isLoading) {
-              return const Center(child: CircularProgressIndicator());
+              return const ContentWidth(child: SkeletonRowList(leading: 40));
             }
             if (_loadFailed) return _NotebookError(onRetry: _loadEntries);
             final wide =

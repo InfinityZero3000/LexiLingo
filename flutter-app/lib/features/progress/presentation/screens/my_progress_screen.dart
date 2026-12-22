@@ -494,14 +494,22 @@ class _WeeklyOverviewSection extends StatelessWidget {
                 children: [
                   if (hideNumbers)
                     for (int i = 0; i < 3; i++)
-                      Center(
-                        child: pending
-                            ? const CircularProgressIndicator()
-                            : Icon(
+                      pending
+                          ? const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: ShimmerContainer(
+                                child: SkeletonBox(
+                                  height: double.infinity,
+                                  borderRadius: 12,
+                                ),
+                              ),
+                            )
+                          : Center(
+                              child: Icon(
                                 Icons.cloud_off_outlined,
                                 color: theme.colorScheme.outline,
                               ),
-                      )
+                            )
                   else ...[
                     XpLineChart(weeklyProgress: weekly),
                     LessonsBarChart(weeklyProgress: weekly),

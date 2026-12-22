@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_text_field.dart';
 import 'package:lexilingo_app/core/widgets/confirm_dialog.dart';
@@ -219,9 +220,7 @@ class _GiftGemsSheetState extends State<GiftGemsSheet> {
                         child: _sending
                             ? const SizedBox.square(
                                 dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
+                                child: AppLoader(),
                               )
                             : Text('admin.users.gift.send'.tr()),
                       ),

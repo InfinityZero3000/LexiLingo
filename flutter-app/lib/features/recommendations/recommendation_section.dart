@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
 import 'package:lexilingo_app/core/services/known_words_service.dart';
@@ -173,8 +175,13 @@ class _FeedViewState extends State<_FeedView> {
             if (surface == RecSurface.path && focus.isNotEmpty)
               Text('recs.focus'.tr(namedArgs: {'skills': focus})),
             if (surface != RecSurface.course &&
+                items.isEmpty &&
                 (loading || feed == null && !failed))
-              const LinearProgressIndicator(),
+              for (var i = 0; i < (expanded ? 2 : 1); i++)
+                const Padding(
+                  padding: EdgeInsets.only(top: AppSpacing.sm),
+                  child: _SuggestionSkeleton(),
+                ),
             if (failed || (items.isEmpty && feed != null && !loading))
               TextButton.icon(
                 onPressed: () => store.load(surface, force: true),
@@ -195,6 +202,28 @@ class _FeedViewState extends State<_FeedView> {
       );
     },
   );
+}
+
+class _SuggestionSkeleton extends StatelessWidget {
+  const _SuggestionSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return SkeletonPanel(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SkeletonLine(width: 80, style: text.labelMedium),
+          SkeletonLine(width: 180, style: text.titleLarge),
+          SkeletonLine(style: text.bodyMedium),
+          const SizedBox(height: AppSpacing.sm),
+          SkeletonLine(width: 140, style: text.bodySmall),
+        ],
+      ),
+    );
+  }
 }
 
 class _Suggestion extends StatefulWidget {
@@ -386,10 +415,18 @@ class _SuggestionState extends State<_Suggestion> {
                   ),
                 ),
               ),
-              if (item.type == 'vocab')
-                SpeakIconButton(text: item.title)
-              else
-                const Icon(Icons.arrow_forward_rounded),
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  Visibility.maintain(
+                    visible: !_busy,
+                    child: item.type == 'vocab'
+                        ? SpeakIconButton(text: item.title)
+                        : const Icon(Icons.arrow_forward_rounded),
+                  ),
+                  if (_busy) const AppLoader(size: 24),
+                ],
+              ),
             ],
           ),
           Text(
@@ -423,7 +460,6 @@ class _SuggestionState extends State<_Suggestion> {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          if (_busy) const LinearProgressIndicator(),
           if (item.type == 'vocab' && !item.isDue)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),

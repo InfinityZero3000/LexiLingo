@@ -435,3 +435,135 @@ class ListRowSkeleton extends StatelessWidget {
     );
   }
 }
+
+/// A shimmering bar as tall as one line of [style], so the text that replaces
+/// it does not move anything.
+class SkeletonLine extends StatelessWidget {
+  const SkeletonLine({super.key, this.width, this.style});
+
+  final double? width;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = this.style ?? Theme.of(context).textTheme.bodyMedium;
+    final size = MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 14);
+    return SizedBox(
+      height: size * (style?.height ?? 1.4),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        child: ShimmerContainer(
+          child: SkeletonBox(width: width, height: size * 0.8, borderRadius: 6),
+        ),
+      ),
+    );
+  }
+}
+
+/// The outline of a card that is still loading, around its own placeholders.
+class SkeletonPanel extends StatelessWidget {
+  const SkeletonPanel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(AppSpacing.lg),
+    this.radius = AppRadius.lg,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: Padding(padding: padding, child: child),
+    );
+  }
+}
+
+/// A leading tile, two lines of text and an optional trailing pill.
+class SkeletonRow extends StatelessWidget {
+  const SkeletonRow({
+    super.key,
+    this.leading = 48,
+    this.round = false,
+    this.lines = 2,
+    this.trailing = 0,
+  });
+
+  final double leading;
+  final bool round;
+  final int lines;
+  final double trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        ShimmerContainer(
+          child: SkeletonBox(
+            width: leading,
+            height: leading,
+            borderRadius: round ? leading / 2 : AppRadius.md,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FractionallySizedBox(
+                widthFactor: 0.7,
+                child: SkeletonLine(style: text.titleSmall),
+              ),
+              for (var i = 1; i < lines; i++)
+                FractionallySizedBox(
+                  widthFactor: 0.45,
+                  child: SkeletonLine(style: text.bodySmall),
+                ),
+            ],
+          ),
+        ),
+        if (trailing > 0) ...[
+          const SizedBox(width: AppSpacing.md),
+          SkeletonLine(width: trailing),
+        ],
+      ],
+    );
+  }
+}
+
+/// A page of [SkeletonRow] cards, clipped to the space it is given.
+class SkeletonRowList extends StatelessWidget {
+  const SkeletonRowList({
+    super.key,
+    this.count = 6,
+    this.leading = 48,
+    this.lines = 2,
+    this.padding = const EdgeInsets.all(AppSpacing.lg),
+  });
+
+  final int count;
+  final double leading;
+  final int lines;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => ListView.separated(
+    physics: const NeverScrollableScrollPhysics(),
+    padding: padding,
+    itemCount: count,
+    separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+    itemBuilder: (_, _) => SkeletonPanel(
+      child: SkeletonRow(leading: leading, lines: lines),
+    ),
+  );
+}

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/features/level/presentation/level_sync.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/level_exam_provider.dart';
@@ -63,7 +64,7 @@ class _LevelExamPageState extends State<LevelExamPage> {
     } else if (exam.sitting) {
       body = _Sitting(exam: exam, onSubmit: () => _submit(exam));
     } else if (exam.loading && exam.gate.isEmpty) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const Center(child: AppLoader());
     } else if (exam.blockedReason != null) {
       body = _Gate(reason: exam.blockedReason!, gate: exam.gate);
     } else {

@@ -156,8 +156,6 @@ class _PodcastExploreScreenState extends State<PodcastExploreScreen> {
 
     if (provider.isLoading && categories.isEmpty) {
       return const [
-        // Not hasScrollBody:false — that asks the child for its intrinsic
-        // height, and LottieLoadingWidget's LayoutBuilder cannot answer.
         SliverFillRemaining(child: Center(child: LottieLoadingWidget.medium())),
       ];
     }
@@ -207,8 +205,6 @@ class _PodcastExploreScreenState extends State<PodcastExploreScreen> {
   List<Widget> _buildSearchResults(PodcastProvider provider) {
     if (provider.isSearching) {
       return const [
-        // Not hasScrollBody:false — that asks the child for its intrinsic
-        // height, and LottieLoadingWidget's LayoutBuilder cannot answer.
         SliverFillRemaining(child: Center(child: LottieLoadingWidget.medium())),
       ];
     }
@@ -312,7 +308,8 @@ class _PodcastExploreScreenState extends State<PodcastExploreScreen> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 itemCount: provider.continueListening.length,
-                separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.md),
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: AppSpacing.md),
                 itemBuilder: (context, i) => _ContinueTile(
                   history: provider.continueListening[i],
                   onTap: () => _resume(provider.continueListening[i]),
@@ -340,7 +337,8 @@ class _PodcastExploreScreenState extends State<PodcastExploreScreen> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 itemCount: followed.length,
-                separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.md),
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: AppSpacing.md),
                 itemBuilder: (context, i) => _FollowedTile(
                   follow: followed[i],
                   onTap: () =>
@@ -369,7 +367,8 @@ class _PodcastExploreScreenState extends State<PodcastExploreScreen> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 itemCount: category.podcasts.length,
-                separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.lg),
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: AppSpacing.lg),
                 itemBuilder: (context, i) {
                   final podcast = category.podcasts[i];
                   return PodcastCard(

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import '../widgets/learning_motion.dart';
 import '../../domain/entities/course_roadmap.dart';
@@ -1174,7 +1175,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                         const SizedBox(
                           width: 56,
                           height: 56,
-                          child: CircularProgressIndicator(),
+                          child: AppLoader(),
                         )
                       else if (!passed)
                         Icon(
