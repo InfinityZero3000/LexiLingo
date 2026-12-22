@@ -86,7 +86,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
 
   /// A visual card for [text] (about [focus] when given), or null when none
   /// could be made. Not a chat turn: nothing is sent to Lexi or stored.
-  Future<String?> fetchVisualCard(String text, {String? focus}) async {
+  Future<String?> fetchVisualization(String text, {String? focus}) async {
     try {
       final json = await _aiClient.post(
         '/lexi/visualize',
@@ -120,7 +120,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     if (_visualCards.containsKey(id) || !_visualizing.add(id)) return true;
     final epoch = resetEpoch;
     notifyListeners();
-    final card = await fetchVisualCard(message.content);
+    final card = await fetchVisualization(message.content);
     if (isStale(epoch)) return true;
     _visualizing.remove(id);
     if (card != null) _visualCards[id] = card;

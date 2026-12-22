@@ -1351,7 +1351,7 @@ class _LexiChatPageState extends State<LexiChatPage>
                     _sendQuickReply(practice.prompt),
                 onAskLexi: _sendQuickReply,
                 onVisualizeTap: () => unawaited(_visualize(message)),
-                onVisualizeTerm: provider.fetchVisualCard,
+                onVisualizeTerm: provider.fetchVisualization,
                 visualCard: provider.visualCardFor(message.id),
                 isVisualizing: provider.isVisualizing(message.id),
                 captionHidden: provider.isCaptionHidden(message),
