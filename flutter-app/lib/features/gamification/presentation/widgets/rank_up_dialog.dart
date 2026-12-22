@@ -79,12 +79,29 @@ class RankCelebration extends StatelessWidget {
         : weekly
         ? 'gamification.league.promoted'.tr(namedArgs: {'to': name})
         : 'leaderboard.${visual.key}Desc'.tr();
+    // The five shorter assets share a 256px canvas, with the artwork
+    // centered 15px below its midpoint. Keep the taller crowns at full fit.
+    final compactArt =
+        !demoted &&
+        switch (visual.key) {
+          'bronze' || 'silver' || 'gold' || 'platinum' || 'sapphire' => true,
+          _ => false,
+        };
+    final scale = compactArt ? 1.14 : 1.0;
     return RewardCelebration(
       moment: demoted ? RewardMoment.demotion : RewardMoment.rank,
       eventId: 'rank:$rank',
       accent: accent,
       heading: demoted ? 'leaderboard.title'.tr() : 'gamification.rankUp'.tr(),
-      emblem: (side) => RankAssetIcon(rank: rank, size: side, decorated: false),
+      emblem: (side) => RankAssetIcon(
+        rank: rank,
+        size: side,
+        decorated: false,
+        iconScale: scale,
+        iconOffset: compactArt
+            ? Offset(0, -side * scale * 15 / 256)
+            : Offset.zero,
+      ),
       details: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
