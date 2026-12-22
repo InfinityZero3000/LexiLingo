@@ -576,7 +576,9 @@ class TestAdminVocabulary:
         async_client: AsyncClient,
         admin_headers: dict,
     ):
-        csv_text = "word,definition,translation\npdfword,From PDF,Từ PDF"
+        from tests.test_admin_write_validation import VOCAB_HEADER, VOCAB_ROW
+
+        csv_text = f"{VOCAB_HEADER}\n{VOCAB_ROW.replace('ok,', 'pdfword,', 1)}"
         with patch("app.routes.admin_courses._extract_pdf_text", return_value=csv_text):
             response = await async_client.post(
                 "/api/v1/admin/vocabulary/bulk-import",

@@ -97,6 +97,15 @@ def _basic_from_insert(context) -> bool:
     return _normalized_from_insert(context) in BASIC_DISCOVERY_WORDS
 
 
+# Stand-in definitions (crud USER_SAVED_PLACEHOLDER, the news crawler's prefix, an empty
+# one) are not a sense, so two parts of speech may share them.
+SENSE_INDEX_WHERE = (
+    "btrim(definition) <> '' "
+    "AND definition NOT LIKE 'A user-saved word:%' "
+    "AND definition NOT LIKE 'Seeded from crawled lesson context%'"
+)
+
+
 class VocabularyItem(Base):
     """
     Master vocabulary database - contains all available vocabulary words.
@@ -171,6 +180,17 @@ class VocabularyItem(Base):
         Index("ix_vocabulary_items_lower_word", text("lower(word)")),
         Index("ix_vocabulary_items_course_difficulty", "course_id", "difficulty_level"),
         UniqueConstraint("word", "part_of_speech", name="uq_vocab_word_pos"),
+        # "Apple" and "apple" are one headword.
+        Index("uq_vocab_lower_word_pos", text("lower(word)"), "part_of_speech", unique=True),
+        # One sense, one card: the same definition under a second part of speech was a
+        # mislabelled duplicate (2,906 of them on 2026-12-22). Placeholders are not senses.
+        Index(
+            "uq_vocab_word_sense",
+            text("lower(word)"),
+            text("md5(lower(btrim(definition)))"),
+            unique=True,
+            postgresql_where=text(SENSE_INDEX_WHERE),
+        ).ddl_if(dialect="postgresql"),  # SQLite has no md5()
     )
 
     @validates("word")

@@ -20,7 +20,7 @@ import unicodedata
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,6 +33,14 @@ def _catalogue_tags(item: dict[str, Any]) -> dict[str, list[str]]:
         "source": ["content-agent", item.get("source_name", "generated")],
         "topic": [item.get("topic", "general")],
     }
+
+
+def _sense(definition: str | None) -> str | None:
+    """What uq_vocab_word_sense compares; None for a placeholder, which is no sense."""
+    text = (definition or "").strip()
+    if not text or text.startswith(("A user-saved word:", "Seeded from crawled lesson context")):
+        return None
+    return text.lower()
 
 
 def normalize_word(word: str) -> str:
@@ -134,6 +142,30 @@ async def upsert_vocabulary_batch(
 
     # --- Step 4: Insert missing rows (ON CONFLICT DO NOTHING on PostgreSQL) ---
     missing_keys = [k for k in keys if k not in existing]
+    # A key whose definition some card of the same word already has (under another
+    # part of speech) is that sense: link to it rather than insert a twin, which
+    # uq_vocab_word_sense would refuse.
+    twins: dict[tuple[str, str], uuid.UUID | tuple[str, str]] = {}
+    if missing_keys:
+        same_word = await session.execute(
+            select(VocabularyItem.id, VocabularyItem.word, VocabularyItem.definition).where(
+                func.lower(VocabularyItem.word).in_({k[0] for k in missing_keys})
+            )
+        )
+        senses: dict[tuple[str, str], uuid.UUID | tuple[str, str]] = {
+            (normalize_word(word), sense): item_id
+            for item_id, word, definition in same_word
+            if (sense := _sense(definition))
+        }
+        for key in missing_keys:
+            sense = _sense(seen[key].get("definition"))
+            if sense is None:
+                continue
+            if (key[0], sense) in senses:
+                twins[key] = senses[(key[0], sense)]
+            else:
+                senses[(key[0], sense)] = key  # first key of this sense in the batch
+        missing_keys = [k for k in missing_keys if k not in twins]
     if missing_keys:
         if dialect == "postgresql":
             rows_to_insert = []
@@ -195,4 +227,6 @@ async def upsert_vocabulary_batch(
         (normalize_word(row.word), row.part_of_speech): row.id
         for row in final_rows
     }
+    for key, twin in twins.items():
+        identity[key] = identity[twin] if isinstance(twin, tuple) else twin
     return identity

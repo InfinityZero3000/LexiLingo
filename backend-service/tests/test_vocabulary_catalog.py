@@ -94,14 +94,28 @@ def test_normalize_en_dash_becomes_hyphen() -> None:
 @pytest.mark.asyncio
 async def test_same_word_different_pos_creates_two_rows(vocab_db: AsyncSession) -> None:
     items = [
-        _item("run", pos="verb"),
-        _item("run", pos="noun"),
+        _item("run", pos="verb", definition="To move quickly on foot."),
+        _item("run", pos="noun", definition="An act of running."),
     ]
     identity = await upsert_vocabulary_batch(vocab_db, items)
     assert len(identity) == 2
     assert identity[("run", "verb")] != identity[("run", "noun")]
     rows = (await vocab_db.scalars(select(VocabularyItem))).all()
     assert len(rows) == 2
+
+
+@pytest.mark.asyncio
+async def test_same_sense_under_another_pos_links_to_one_row(vocab_db: AsyncSession) -> None:
+    """The mislabelled twin uq_vocab_word_sense refuses is linked, in and across batches."""
+    first = await upsert_vocabulary_batch(vocab_db, [
+        _item("cold", pos="adjective", definition="Not warm."),
+        _item("cold", pos="noun", definition="not warm. "),
+    ])
+    assert first[("cold", "adjective")] == first[("cold", "noun")]
+    again = await upsert_vocabulary_batch(vocab_db, [_item("cold", pos="adverb", definition="Not warm.")])
+    assert again[("cold", "adverb")] == first[("cold", "adjective")]
+    rows = (await vocab_db.scalars(select(VocabularyItem))).all()
+    assert len(rows) == 1
 
 
 # ---------------------------------------------------------------------------
