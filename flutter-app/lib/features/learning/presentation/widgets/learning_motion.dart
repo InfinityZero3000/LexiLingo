@@ -131,11 +131,13 @@ class CueArt extends StatelessWidget {
     super.key,
     required this.size,
     this.fallback,
+    this.lite = false,
   });
   final LearningCue cue;
   final Animation<double> clock;
   final double size;
   final Widget? fallback;
+  final bool lite;
 
   Widget get placeholder =>
       fallback ??
@@ -159,15 +161,17 @@ class CueArt extends StatelessWidget {
       child: RepaintBoundary(
         child: SizedBox.square(
           dimension: size,
-          child: Lottie.asset(
-            cue.path,
-            key: ValueKey(cue),
-            controller: clock,
-            repeat: false,
-            frameBuilder: (_, child, loaded) =>
-                loaded == null ? placeholder : child,
-            errorBuilder: (_, _, _) => placeholder,
-          ),
+          child: lite
+              ? placeholder
+              : Lottie.asset(
+                  cue.path,
+                  key: ValueKey(cue),
+                  controller: clock,
+                  repeat: false,
+                  frameBuilder: (_, child, loaded) =>
+                      loaded == null ? placeholder : child,
+                  errorBuilder: (_, _, _) => placeholder,
+                ),
         ),
       ),
     ),
@@ -188,12 +192,13 @@ class _InlineCueState extends State<InlineCue>
     vsync: this,
     duration: widget.cue.duration,
   );
+  // Fixed for the whole cue so the art never swaps halfway through.
+  final _lite = FxPolicy.isLite;
   bool _started = false;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (FxPolicy.reduced(context) ||
-        FxPolicy.isLite ||
         ModalRoute.isCurrentOf(context) == false) {
       _clock.value = 1;
     } else if (!_started) {
@@ -218,6 +223,6 @@ class _InlineCueState extends State<InlineCue>
           maxWidth: widget.size,
           minHeight: widget.size,
           maxHeight: widget.size,
-          child: CueArt(widget.cue, _clock, size: widget.size),
+          child: CueArt(widget.cue, _clock, size: widget.size, lite: _lite),
         );
 }
