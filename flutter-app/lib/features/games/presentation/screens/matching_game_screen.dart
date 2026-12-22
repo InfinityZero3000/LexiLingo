@@ -193,6 +193,9 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
       _rescuedPicks[wordId] = matchText;
       _pendingRescueId = null;
     }
+    // The server ends a pair after three misses and sends the right match.
+    final lost = !correct && !rescued && result.resolved;
+    if (lost) confirmedText = result.reveal['match_text'] as String?;
     _checking = false;
     if (!correct && _luckyCloverActive && _pendingRescueId == null) {
       _fx.expire(ShopItemEntity.effectLuckyClover);
@@ -206,7 +209,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
       setState(() {
         _matchedTexts[wordId] = definition;
         _matchedIds.add(wordId);
-        _matchState[wordId] = _PairState.correct;
+        _matchState[wordId] = lost ? _PairState.wrong : _PairState.correct;
         _selectedWord = null;
         _selectedMatch = null;
       });

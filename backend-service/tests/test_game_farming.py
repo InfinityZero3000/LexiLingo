@@ -1,0 +1,157 @@
+"""Games pay for learning, not for scripts: retries, parallel rounds and replays."""
+
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
+import pytest
+
+from app.crud.games import create_game_session
+from app.services import game_play_service as play
+
+BASE = "/api/v1/games"
+
+
+def _scramble(answer: str = "cat") -> dict:
+    return {"expected_items": [{"id": "w", "answer": answer, "xp_value": 5, "reveal": {"word": answer}}]}
+
+
+def test_a_third_scramble_miss_loses_the_word():
+    data = _scramble()
+    for _ in range(2):
+        data, miss = play.attempt("word_scramble", data, "w", "tac")
+        assert miss == {"resolved": False, "correct": False}
+    data, lost = play.attempt("word_scramble", data, "w", "act")
+    assert lost["resolved"] is True and lost["correct"] is False
+    assert lost["reveal"] == {"word": "cat"}
+    _, replay = play.attempt("word_scramble", data, "w", "cat")
+    assert replay["correct"] is False and replay["replayed"] is True
+
+
+def test_a_lost_pair_is_not_a_rescue():
+    data = {"expected_items": [{"id": "w", "answer": "a cat", "reveal": {}}]}
+    for _ in range(play.MAX_RETRY_MISSES):
+        data, result = play.attempt("matching", data, "w", "a dog")
+    assert result["resolved"] is True and result["rescued"] is False
+
+
+def test_a_word_is_the_same_reward_in_every_game():
+    scramble = {"id": "1", "answer": "Cat", "reveal": {"word": "cat"}}
+    hangman = {"id": "x", "answer": "cat"}
+    matching = {"id": "9", "answer": "a small animal", "reveal": {"word": "CAT"}}
+    assert play.reward_key(scramble) == play.reward_key(hangman) == play.reward_key(matching)
+
+
+def test_a_question_is_known_by_its_content_not_its_position():
+    first = {"id": "1", "prompt": "She ___ a teacher.", "answer": "is", "options": ["is", "are", "am"]}
+    again = {"id": "3", "prompt": "She ___ a teacher.", "answer": "is", "options": ["am", "is", "are"]}
+    other = {"id": "1", "prompt": "He ___ a doctor.", "answer": "is", "options": ["is", "are", "am"]}
+    assert play.reward_key(first) == play.reward_key(again) != play.reward_key(other)
+
+
+def test_each_repeat_pays_half_down_to_nothing():
+    assert [play.decayed_xp(10, k) for k in range(6)] == [10, 5, 2, 1, 0, 0]
+    assert play.decayed_xp(0, 0) == 0
+
+
+QUESTIONS = [
+    {"id": "1", "answer": "is", "xp_value": 10, "topic": "be", "options": ["is", "are", "am", "be"],
+     "reveal": {"correct_answer": "is"}},
+    {"id": "2", "answer": "has", "xp_value": 10, "topic": "have", "options": ["has", "have", "had", "having"],
+     "reveal": {"correct_answer": "has"}},
+]
+
+
+async def _played(db_session, user, started_ago: int) -> str:
+    """A grammar round already answered correctly, started `started_ago` seconds back."""
+    session = await create_game_session(
+        db_session, user_id=user.id, game_type="grammar_quiz", cefr_level="A1",
+        expected_items=[dict(q) for q in QUESTIONS], session_metadata={"protocol": 2},
+    )
+    session.started_at = datetime.now(timezone.utc) - timedelta(seconds=started_ago)
+    session.session_data = {
+        **session.session_data,
+        "outcomes": {q["id"]: {"correct": True, "answer": q["answer"], "answered": True} for q in QUESTIONS},
+    }
+    await db_session.commit()
+    return str(session.id)
+
+
+async def _complete(client, headers, session_id: str, later: int = 0):
+    with patch("app.routes.games.datetime", wraps=datetime) as clock:
+        clock.now.side_effect = lambda tz=None: datetime.now(tz) + timedelta(seconds=later)
+        response = await client.post(f"{BASE}/sessions/{session_id}/complete", headers=headers,
+                                     json={"answers": []})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.asyncio
+async def test_the_same_questions_pay_less_each_time(async_client, auth_headers, db_session, test_user):
+    first = await _complete(async_client, auth_headers, await _played(db_session, test_user, 60))
+    second_id = await _played(db_session, test_user, 0)
+    second = await _complete(async_client, auth_headers, second_id, later=30)
+    assert (first["base_xp"], second["base_xp"]) == (20, 10)
+
+
+@pytest.mark.asyncio
+async def test_repeats_fall_to_zero_and_stay_there(async_client, auth_headers, db_session, test_user):
+    paid = []
+    for round_ in range(6):
+        session_id = await _played(db_session, test_user, 0)
+        paid.append((await _complete(async_client, auth_headers, session_id, later=30 + 60 * round_))["base_xp"])
+        # Each round starts after the previous one finished.
+        from app.models.games import GameSession
+        await db_session.execute(
+            GameSession.__table__.update().where(GameSession.id == session_id)
+            .values(completed_at=datetime.now(timezone.utc) - timedelta(hours=1) + timedelta(minutes=round_))
+        )
+        await db_session.commit()
+    assert paid == [20, 10, 4, 2, 0, 0]
+
+
+@pytest.mark.asyncio
+async def test_a_round_played_alongside_a_paid_one_is_practice(
+    async_client, auth_headers, db_session, test_user
+):
+    a = await _played(db_session, test_user, 60)
+    b = await _played(db_session, test_user, 50)
+    assert (await _complete(async_client, auth_headers, a))["xp_awarded"] == 20
+    parallel = await _complete(async_client, auth_headers, b)
+    assert parallel["correct_count"] == 2 and parallel["xp_awarded"] == 0
+    assert parallel["award_status"] == "practice"
+
+
+@pytest.mark.asyncio
+async def test_a_round_faster_than_a_second_per_item_is_refused(
+    async_client, auth_headers, db_session, test_user
+):
+    session = await create_game_session(
+        db_session, user_id=test_user.id, game_type="grammar_quiz", cefr_level="A1",
+        expected_items=[{**QUESTIONS[0], "id": str(i)} for i in range(8)],
+        session_metadata={"protocol": 2},
+    )
+    session.started_at = datetime.now(timezone.utc) - timedelta(seconds=6)
+    session.session_data = {
+        **session.session_data,
+        "outcomes": {str(i): {"correct": True, "answer": "is", "answered": True} for i in range(8)},
+    }
+    await db_session.commit()
+    response = await async_client.post(f"{BASE}/sessions/{session.id}/complete", headers=auth_headers,
+                                       json={"answers": []})
+    assert response.status_code == 400, response.text
+
+
+@pytest.mark.asyncio
+async def test_leaving_early_still_completes(async_client, auth_headers, db_session, test_user):
+    # Nothing answered after 6 s of an 8-item round: the floor counts answers.
+    session = await create_game_session(
+        db_session, user_id=test_user.id, game_type="grammar_quiz", cefr_level="A1",
+        expected_items=[{**QUESTIONS[0], "id": str(i)} for i in range(8)],
+        session_metadata={"protocol": 2},
+    )
+    session.started_at = datetime.now(timezone.utc) - timedelta(seconds=6)
+    await db_session.commit()
+    response = await async_client.post(f"{BASE}/sessions/{session.id}/complete", headers=auth_headers,
+                                       json={"answers": []})
+    assert response.status_code == 200, response.text
+    assert response.json()["xp_awarded"] == 0

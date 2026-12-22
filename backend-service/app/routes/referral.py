@@ -97,6 +97,9 @@ async def claim_referral_code(
     locked_user = (
         await db.execute(
             select(User).where(User.id == current_user.id).with_for_update()
+            # Auth already loaded this row; without a refresh a concurrent claim's
+            # referred_by stays invisible and the same learner is paid twice.
+            .execution_options(populate_existing=True)
         )
     ).scalar_one()
 
@@ -106,8 +109,12 @@ async def claim_referral_code(
             detail="You have already used a referral code.",
         )
 
+    # Locked too: the daily cap below is counted before the referrer's wallet is
+    # touched, so two claims of one code at once both saw room for one more.
     referrer = (
-        await db.execute(select(User).where(User.referral_code == code.upper()))
+        await db.execute(
+            select(User).where(User.referral_code == code.upper()).with_for_update()
+        )
     ).scalar_one_or_none()
 
     if not referrer:

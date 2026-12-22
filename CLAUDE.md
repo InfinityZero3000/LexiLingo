@@ -252,6 +252,24 @@ the version that last wrote them, so mixed versions in one table are expected.
   a 0 XP ledger row, so quests and badges still count it. Podcast chunks
   (`ep:<hash>:<n>`) are grouped per episode by the badge reader, like YouTube's.
   No daily cap: the ids are unverifiable, so the rate is what is bounded.
+- **Game XP is bounded by play time and by the word pool, not by a daily cap**
+  (`routes/games.py` completion, `game_play_service`). In scramble and matching the third
+  miss on an item loses it (`MAX_RETRY_MISSES`): free retries let a script enumerate a
+  perfect score. A round must last a second per **answered** item (`SECONDS_PER_ITEM`,
+  floor 5 s), so leaving early still completes. A round whose play time overlaps a round
+  that already paid is practice (`practice_only`, 0 XP and no unit bonus, still graded).
+  Each word or question pays `xp >> k` on its k-th positive payout within 24 h, keyed by
+  `reward_key` (the word itself, shared by all word games; a question by its prompt, answer
+  and sorted options, because quiz item ids are numbered per session); only keys that paid
+  more than 0 go into `score_result.paid_keys`. The user lock is taken right after the
+  session checks, before learner-error rows key-share the user (deadlock otherwise).
+- **Flashcard XP ignores the self-grade** (`routes/vocabulary.py` review): a flat
+  `REVIEW_XP` (10), only when the card was due **and** 20 h have passed since its last
+  review (re-saving makes a card due at once, so due alone could be farmed), never for a
+  `USER_SAVED_PLACEHOLDER` word, and at most 30 first reviews a day pay
+  (`source_detail="vocabulary_first_review"`). FSRS scheduling is unchanged. Known ceiling:
+  a quick-saved word with a client-supplied definition is not a placeholder, so made-up
+  cards still pay; the 30 new cards a day and FSRS spacing bound it.
 - **`GET /xp/content-activity`** is the learner-facing record of the
   library/podcast/video/news surfaces, read straight off `XPTransaction`. Every
   content source is listed even at zero, and `tracks_minutes` must follow what

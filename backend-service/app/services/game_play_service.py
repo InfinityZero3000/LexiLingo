@@ -7,14 +7,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import random
 from collections import Counter
 from typing import Any
 
 PROTOCOL = 2
 # Wrong attempts are allowed until right: the learner rearranges, or tries
-# another pairing. Nothing is revealed by a miss.
+# another pairing. Nothing is revealed by a miss, up to a limit: unlimited
+# free retries let a script enumerate arrangements to a perfect score.
 RETRY_GAMES = frozenset({"word_scramble", "matching"})
+MAX_RETRY_MISSES = 3
 SECRET_KEYS = frozenset({
     "word", "pairs", "correct_answer", "explanation", "example_sentence",
     "vietnamese_translation", "grammar_tip", "match_text",
@@ -96,6 +99,14 @@ def attempt(
             result = _resolve(data, item, False, answer, answered=bool(_norm(answer)))
             return data, {**result, "rescued": True}
     if game_type in RETRY_GAMES:
+        misses = dict(data.get("misses") or {})
+        misses[item_id] = misses.get(item_id, 0) + 1
+        data["misses"] = misses
+        if misses[item_id] >= MAX_RETRY_MISSES:
+            lost = _resolve(data, item, False, answer)
+            if game_type == "matching":
+                lost["rescued"] = False
+            return data, lost
         miss = {"resolved": False, "correct": False}
         if game_type == "matching":
             # An earlier rescue may have succeeded even if its reply was lost.
@@ -106,6 +117,27 @@ def attempt(
         data["shields"] -= 1
         return protected({"resolved": False, "correct": False, "shield_used": True})
     return data, _resolve(data, item, False, answer, answered=bool(_norm(answer)))
+
+
+def reward_key(item: dict[str, Any]) -> str:
+    """What an item teaches, the same in every game and session.
+
+    Item ids cannot be used: quiz items are numbered per session. A word is the
+    word itself (shared by scramble, spelling, hangman and matching); a question
+    is its prompt, answer and sorted options.
+    """
+    if item.get("options") is not None:
+        material = "|".join([
+            _norm(item.get("prompt")), _norm(item.get("answer")),
+            *sorted(_norm(o) for o in item["options"]),
+        ])
+        return "q:" + hashlib.sha1(material.encode("utf-8")).hexdigest()[:16]
+    return "w:" + _norm((item.get("reveal") or {}).get("word") or item.get("answer"))
+
+
+def decayed_xp(xp: int, times_paid: int) -> int:
+    """The k-th payout of one item within a day: xp, xp/2, xp/4 ... then 0."""
+    return max(0, xp) >> min(max(times_paid, 0), 31)
 
 
 def give_up(data: dict[str, Any], item_id: str) -> tuple[dict, dict]:
