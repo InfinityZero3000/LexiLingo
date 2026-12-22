@@ -523,6 +523,37 @@ void main() {
   // ── XPAwardResult ─────────────────────────────────────────────────────────────
 
   group('XPAwardResult', () {
+    test('parses, copies and serializes game award metadata', () {
+      final result = XPAwardResult.fromJson({
+        'award_status': 'practice',
+        'xp_reduced_by_repeats': 8,
+      });
+
+      expect(result.awardStatus, 'practice');
+      expect(result.isPracticeRound, isTrue);
+      expect(result.xpReducedByRepeats, 8);
+      final copied = result.copyWith(xpAwarded: 0).toJson();
+      expect(copied, containsPair('award_status', 'practice'));
+      expect(copied, containsPair('xp_reduced_by_repeats', 8));
+
+      final updated = result.copyWith(
+        awardStatus: 'awarded',
+        xpReducedByRepeats: 3,
+      );
+      expect(updated.isPracticeRound, isFalse);
+      expect(updated.xpReducedByRepeats, 3);
+    });
+
+    test('defaults absent game award metadata and omits it from JSON', () {
+      final result = XPAwardResult.fromJson({});
+
+      expect(result.awardStatus, isNull);
+      expect(result.isPracticeRound, isFalse);
+      expect(result.xpReducedByRepeats, 0);
+      expect(result.toJson(), isNot(contains('award_status')));
+      expect(result.toJson(), isNot(contains('xp_reduced_by_repeats')));
+    });
+
     test('fromJson parses all fields', () {
       final json = <String, dynamic>{
         'xp_awarded': 30,

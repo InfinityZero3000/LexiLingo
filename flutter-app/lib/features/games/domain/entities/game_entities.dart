@@ -1520,6 +1520,8 @@ class GameAttempt {
 }
 
 class XPAwardResult {
+  final String? awardStatus;
+  final int xpReducedByRepeats;
   final int bonusGemsAwarded;
   final int xpAwarded;
   final int? gameScore;
@@ -1540,6 +1542,8 @@ class XPAwardResult {
   final String message;
 
   const XPAwardResult({
+    this.awardStatus,
+    this.xpReducedByRepeats = 0,
     this.bonusGemsAwarded = 0,
     required this.xpAwarded,
     this.gameScore,
@@ -1560,8 +1564,12 @@ class XPAwardResult {
     this.message = '',
   }) : streakMultiplier = streakMultiplier ?? multiplier;
 
+  bool get isPracticeRound => awardStatus == 'practice';
+
   factory XPAwardResult.fromJson(Map<String, dynamic> json) {
     return XPAwardResult(
+      awardStatus: json['award_status'] as String?,
+      xpReducedByRepeats: json['xp_reduced_by_repeats'] as int? ?? 0,
       xpAwarded: json['xp_awarded'] as int? ?? 0,
       gameScore: json['game_score'] as int?,
       bonusGemsAwarded: json['bonus_gems_awarded'] as int? ?? 0,
@@ -1586,6 +1594,8 @@ class XPAwardResult {
   }
 
   Map<String, dynamic> toJson() => {
+    if (awardStatus != null) 'award_status': awardStatus,
+    if (xpReducedByRepeats != 0) 'xp_reduced_by_repeats': xpReducedByRepeats,
     'xp_awarded': xpAwarded,
     if (gameScore != null) 'game_score': gameScore,
     if (bonusGemsAwarded > 0) 'bonus_gems_awarded': bonusGemsAwarded,
@@ -1607,6 +1617,8 @@ class XPAwardResult {
   };
 
   XPAwardResult copyWith({
+    String? awardStatus,
+    int? xpReducedByRepeats,
     int? bonusGemsAwarded,
     int? xpAwarded,
     int? gameScore,
@@ -1627,6 +1639,8 @@ class XPAwardResult {
     String? message,
   }) {
     return XPAwardResult(
+      awardStatus: awardStatus ?? this.awardStatus,
+      xpReducedByRepeats: xpReducedByRepeats ?? this.xpReducedByRepeats,
       xpAwarded: xpAwarded ?? this.xpAwarded,
       gameScore: gameScore ?? this.gameScore,
       bonusGemsAwarded: bonusGemsAwarded ?? this.bonusGemsAwarded,

@@ -2059,7 +2059,9 @@
     "playAgainButton": "もう一度プレイする",
     "backToGamesButton": "ゲームに戻る",
     "xpNotAwarded": "XP は付与されませんでした。ゲーム結果は保存されています。",
-    "retryXp": "XP の付与を再試行"
+    "retryXp": "XP の付与を再試行",
+    "practiceRoundNote": "このラウンドはXPを獲得済みの別のラウンドと時間が重なったため、練習扱いになります。",
+    "repeatXpNote": "今日すでにXPを獲得した単語や問題では、もらえるXPが少なくなります（{xp} XP減少）。"
   },
   "spellingBee": {
     "shieldRetry": "シールドを使用しました。この単語のつづりをもう一度試してください。",
@@ -2316,6 +2318,7 @@
     "voiceMessagePlaceholder": "ボイスメッセージ...",
     "followupVisualize": "図解で説明して",
     "visualizeButton": "図解",
+    "visualizeFailed": "図解を作成できませんでした。もう一度お試しください。",
     "highlightKeyTermBadge": "重要語句",
     "highlightPhraseBadge": "重要フレーズ",
     "highlightCopyTooltip": "コピー",

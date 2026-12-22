@@ -3,9 +3,9 @@
 
 from unittest.mock import patch
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from app.models.proficiency import UserProficiencyProfile
+from app.models.proficiency import UserLevelHistory, UserProficiencyProfile
 from app.models.vocabulary import UserVocabulary, VocabularyItem
 from app.services.exercise_evidence import record_exercise_results_for_user
 from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
@@ -107,10 +107,15 @@ async def test_no_route_lets_a_client_claim_an_exam_pass(
     assert response.status_code in (404, 405)
 
 
-async def test_a_drifted_users_level_is_settled_without_moving_rank(db_session, test_user):
-    """users.level follows the profile; rank reads the certified level, so it stays."""
+async def test_practice_leaves_a_drifted_users_level_alone(db_session, test_user):
+    """Only apply_level_change writes users.level; practice records evidence and nothing else.
+
+    It used to copy the profile's level over users.level here, which demoted
+    this learner from B1 to A1 with no history row and no learner-state epoch.
+    """
     test_user.level = "B1"
-    db_session.add(UserProficiencyProfile(user_id=test_user.id, assessed_level="A1"))
+    profile = UserProficiencyProfile(user_id=test_user.id, assessed_level="A1")
+    db_session.add(profile)
     await db_session.commit()
     rank_before = test_user.rank_proficiency_score
 
@@ -129,6 +134,26 @@ async def test_a_drifted_users_level_is_settled_without_moving_rank(db_session, 
             ],
         )
 
-    assert test_user.level == "A1"
+    assert test_user.level == "B1"
     spy.assert_not_called()
     assert test_user.rank_proficiency_score == rank_before
+    history = await db_session.scalar(
+        select(func.count()).select_from(UserLevelHistory).where(
+            UserLevelHistory.profile_id == profile.id
+        )
+    )
+    assert history == 0
+
+
+async def test_drift_report_lists_only_disagreeing_learners(db_session, test_user):
+    from scripts.report_working_level_drift import find_drift
+
+    test_user.level = "B1"
+    db_session.add(UserProficiencyProfile(user_id=test_user.id, assessed_level="A1"))
+    await db_session.commit()
+
+    assert [row["user_id"] for row in await find_drift(db_session)] == [str(test_user.id)]
+
+    test_user.level = "A1"
+    await db_session.commit()
+    assert await find_drift(db_session) == []

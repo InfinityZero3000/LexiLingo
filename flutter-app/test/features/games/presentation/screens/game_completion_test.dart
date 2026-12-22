@@ -309,6 +309,10 @@ const _answers = [
   {'id': 'q1', 'answer': 'cat'},
 ];
 
+const _practiceNote =
+    'This round overlapped another rewarded round, so it counts as practice.';
+const _repeatNote = 'Words and questions already rewarded today pay less';
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 class _GameTestAssetLoader extends AssetLoader {
@@ -338,6 +342,8 @@ class _GameTestAssetLoader extends AssetLoader {
         'streakBonusLabel': 'Streak bonus: {multiplier}x',
         'playAgainButton': 'Play Again',
         'backToGamesButton': 'Back to Games',
+        'practiceRoundNote': _practiceNote,
+        'repeatXpNote': '$_repeatNote ({xp} XP fewer).',
       },
       'games': {
         'retryLoad': 'Try again',
@@ -446,7 +452,8 @@ void main() {
         }
         expect(request.url.path, '/games/sessions/s1/complete');
         return http.Response(
-          '{"bonus_gems_awarded":5,"xp_result":{"xp_awarded":0}}',
+          '{"bonus_gems_awarded":5,"award_status":"practice",'
+          '"xp_reduced_by_repeats":8,"xp_result":{"xp_awarded":0}}',
           200,
         );
       });
@@ -473,6 +480,8 @@ void main() {
       expect(cache.invalidated, contains('xp:profile:v1'));
       expect(award.bonusGemsAwarded, 5);
       expect(award.xpAwarded, 0);
+      expect(award.awardStatus, 'practice');
+      expect(award.xpReducedByRepeats, 8);
       expect(XPAwardResult.fromJson({}).bonusGemsAwarded, 0);
     },
   );
@@ -976,6 +985,50 @@ void main() {
   });
 
   group('GameResultScreen — award succeeded', () {
+    Future<void> pumpAward(WidgetTester tester, XPAwardResult award) async {
+      await tester.pumpWidget(
+        _wrap(
+          GameResultScreen(result: _makeResult(xpResult: award), xpResult: award),
+          GamesProvider(repository: _FakeGamesRepository()),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('practice note takes precedence over repeat reduction', (
+      tester,
+    ) async {
+      await pumpAward(
+        tester,
+        _award.copyWith(
+          awardStatus: 'practice',
+          xpAwarded: 0,
+          xpReducedByRepeats: 8,
+        ),
+      );
+
+      expect(find.text('+0'), findsOneWidget);
+      expect(find.text(_practiceNote), findsOneWidget);
+      expect(find.textContaining(_repeatNote), findsNothing);
+    });
+
+    testWidgets('repeat note displays the XP reduction', (tester) async {
+      await pumpAward(
+        tester,
+        _award.copyWith(awardStatus: 'awarded', xpReducedByRepeats: 8),
+      );
+
+      expect(find.text('$_repeatNote (8 XP fewer).'), findsOneWidget);
+      expect(find.text(_practiceNote), findsNothing);
+    });
+
+    testWidgets('a normal award has no XP note', (tester) async {
+      await pumpAward(tester, _award.copyWith(awardStatus: 'awarded'));
+
+      expect(find.text(_practiceNote), findsNothing);
+      expect(find.textContaining(_repeatNote), findsNothing);
+    });
+
     testWidgets('shows star rating icons', (tester) async {
       final result = _makeResult(xpResult: _award);
 

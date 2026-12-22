@@ -135,6 +135,29 @@ class TestContentQuiz:
         assert len(rows) == (1 if data["score"] else 0)
         assert data["xp_awarded"] == sum(r.amount for r in rows)
 
+    async def test_a_failed_evidence_write_still_reports_the_xp_paid(
+        self, async_client, auth_headers, db_session: AsyncSession, test_user: User, monkeypatch
+    ):
+        """The rollback expires the attempt; the response must read it again, not 500."""
+        from sqlalchemy import text
+
+        from app.services import exercise_evidence
+
+        async def fails(db, user, results):
+            await db.execute(text("SELECT 1 / 0"))
+
+        monkeypatch.setattr(exercise_evidence, "record_exercise_results_for_user", fails)
+        quiz = await _news_quiz(async_client, auth_headers)
+        key = await _right_answers(async_client, auth_headers, quiz)
+        done = await async_client.post("/api/v1/content-quiz/complete", headers=auth_headers, json={
+            "quiz_key": quiz["quiz_key"], "answers": key,
+        })
+        assert done.status_code == 200, done.text
+        rows = (await db_session.execute(select(XPTransaction).where(
+            XPTransaction.user_id == test_user.id, XPTransaction.source_detail == "news_quiz",
+        ))).scalars().all()
+        assert done.json()["xp_awarded"] == sum(r.amount for r in rows) > 0
+
     async def test_a_book_section_is_graded_answer_by_answer(self, async_client, auth_headers):
         resp = await async_client.get("/api/v1/books/gutenberg-11/quiz", headers=auth_headers, params={
             "chapter": "2", "book_title": "Alice", "chapter_text": "Alice followed a rabbit.",

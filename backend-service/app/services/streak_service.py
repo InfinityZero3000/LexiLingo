@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy import and_, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.weeks import week_start_of
 from app.models.gamification import LeaderboardEntry
 from app.models.progress import DEFAULT_DAILY_GOAL_XP, DailyActivity, Streak
 from app.models.learner_state import LearnerObservationEvent
@@ -82,13 +83,6 @@ async def get_or_create_daily_activity(
 
 
 COHORT_SIZE = 30
-
-
-def week_start_of(moment: datetime) -> datetime:
-    """Monday 00:00 UTC of the week holding `moment`; `LeaderboardCRUD.get_current_week_range` agrees."""
-    return (moment - timedelta(days=moment.weekday())).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
 
 
 async def open_cohort(db: AsyncSession, week_start: datetime, league: str) -> int:

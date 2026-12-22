@@ -918,6 +918,8 @@ abstract class LocaleKeys {
   static const gameResult_boostBonusLabel = 'gameResult.boostBonusLabel';
   static const gameResult_playAgainButton = 'gameResult.playAgainButton';
   static const gameResult_backToGamesButton = 'gameResult.backToGamesButton';
+  static const gameResult_practiceRoundNote = 'gameResult.practiceRoundNote';
+  static const gameResult_repeatXpNote = 'gameResult.repeatXpNote';
   static const gameResult = 'gameResult';
   static const spellingBee_wordProgress = 'spellingBee.wordProgress';
   static const spellingBee_playsLeftLabel = 'spellingBee.playsLeftLabel';

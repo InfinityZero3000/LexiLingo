@@ -2059,7 +2059,9 @@
     "playAgainButton": "Rejouer",
     "backToGamesButton": "Retour aux jeux",
     "xpNotAwarded": "L'XP n'a pas été attribuée. Votre résultat est conservé.",
-    "retryXp": "Réessayer l'attribution d'XP"
+    "retryXp": "Réessayer l'attribution d'XP",
+    "practiceRoundNote": "Cette partie s’est déroulée en même temps qu’une autre partie récompensée. Elle compte donc comme un entraînement.",
+    "repeatXpNote": "Les mots et les questions déjà récompensés aujourd’hui rapportent moins ({xp} XP en moins)."
   },
   "spellingBee": {
     "shieldRetry": "Bouclier utilisé. Essayez de nouveau d’épeler ce mot.",
@@ -2316,6 +2318,7 @@
     "voiceMessagePlaceholder": "Message vocal...",
     "followupVisualize": "Visualiser cette règle",
     "visualizeButton": "Visualiser",
+    "visualizeFailed": "Impossible de créer le visuel. Réessayez.",
     "highlightKeyTermBadge": "Terme surligné",
     "highlightPhraseBadge": "Expression clé",
     "highlightCopyTooltip": "Copier le terme",

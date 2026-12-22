@@ -8,8 +8,7 @@ import logging
 import math
 import random
 import uuid
-from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Annotated, Callable, Optional, List
 
 import httpx
@@ -22,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.advanced_game_questions import ADVANCED_BLANKS, ADVANCED_QUIZZES
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.services import game_completion_service as game_completion
 from app.services import game_play_service as game_play
 from app.crud.games import (
     GAME_SESSION_TTL_SECONDS,
@@ -43,14 +43,9 @@ from app.services.game_scoring_service import (
     GameScoringError,
     score_game,
 )
-from app.services.learner_error_service import record_learner_error
-from app.services.mistake_notebook_service import game_mistake_entry, upsert_mistake
-from app.services.game_fsrs_service import (
-    record_game_grammar_lapse,
-    record_game_vocab_lapse,
-)
 from app.services.item_effects_service import ItemEffectsService
 from app.services.xp_service import (
+    XP_SOURCE_CAPS,
     award_xp_transaction,
     get_existing_xp_award,
     invalidate_reward_caches,
@@ -60,7 +55,7 @@ from app.services import check_achievements_for_user, unit_milestones
 from app.services.streak_service import update_user_streak
 from app.services.proficiency_service import ProficiencyService
 from app.schemas.proficiency import GradedBatch, ProficiencyLevel
-from app.services.exercise_evidence import record_exercise_results_for_user
+from app.services.exercise_evidence import record_exercise_results_best_effort
 
 logger = logging.getLogger(__name__)
 
@@ -1821,52 +1816,6 @@ async def game_item_audio(
 
 MIN_GAME_SECONDS = 5
 SECONDS_PER_ITEM = 1.0
-# The same word or question pays xp, xp/2, xp/4 ... within this window.
-REWARD_DECAY_WINDOW = timedelta(hours=24)
-# ponytail: reads the last 500 paid sessions; a person plays far fewer in a
-# day. Move to a (user, key, day) counter table if anything ever plays more.
-_DECAY_SESSION_SCAN = 500
-
-
-async def _overlaps_a_paid_session(
-    db: AsyncSession,
-    user_id: uuid.UUID,
-    session_id: uuid.UUID,
-    started_at: datetime,
-    completed_at: datetime,
-) -> bool:
-    """Whether another session that earned XP was played during this one."""
-    return await db.scalar(
-        select(GameSession.id).where(
-            GameSession.user_id == user_id,
-            GameSession.id != session_id,
-            GameSession.xp_earned > 0,
-            GameSession.completed_at > started_at,
-            GameSession.started_at < completed_at,
-        ).limit(1)
-    ) is not None
-
-
-async def _reward_keys_paid_since(
-    db: AsyncSession, user_id: uuid.UUID, since: datetime
-) -> Counter:
-    """How often each word or question was paid in completed sessions since `since`."""
-    rows = await db.scalars(
-        select(GameSession.session_data)
-        .where(
-            GameSession.user_id == user_id,
-            GameSession.xp_earned > 0,
-            GameSession.completed_at >= since,
-        )
-        .order_by(GameSession.completed_at.desc())
-        .limit(_DECAY_SESSION_SCAN)
-    )
-    return Counter(
-        key
-        for data in rows
-        for key in ((data or {}).get("score_result") or {}).get("paid_keys") or []
-    )
-
 
 @router.post(
     "/sessions/{session_id}/complete",
@@ -1922,6 +1871,7 @@ async def complete_game_session(
             award_status="practice" if practice else "already_awarded",
             duration_seconds=session.duration_seconds or 0,
             rescued_count=len(score_result.get("rescued_ids") or []),
+            xp_reduced_by_repeats=score_result.get("xp_reduced_by_repeats", 0),
             xp_result=existing_award.to_dict() if existing_award else None,
         )
     if session.completed_at is not None or session.xp_awarded:
@@ -1970,9 +1920,6 @@ async def complete_game_session(
 
     # A second per answered item at least: a person cannot answer faster, a
     # script can. Unanswered items do not count, so leaving early still completes.
-    # Only course challenges carry a unit assigned by the server at start.
-    # Free play can populate the mistake notebook, but never the learner model.
-    course_round = bool(session_data.get("unit_id"))
     answered = {item_id.strip() for item_id in game_play.answered_ids(session_data)}
     answered_count = len(answered)
     if duration_seconds < max(MIN_GAME_SECONDS, math.ceil(SECONDS_PER_ITEM * answered_count)):
@@ -1990,48 +1937,20 @@ async def complete_game_session(
                 detail="Game session completed too quickly.",
             )
 
+    # Only course challenges carry a unit assigned by the server at start.
+    course_round = bool(session_data.get("unit_id"))
     submitted_by_id = {a["id"].strip(): a["answer"] for a in submitted_answers}
-    for expected in expected_items:
-        item_id = str(expected["id"]).strip()
-        if item_id in score.incorrect_ids and item_id in answered:
-            submitted_answer = submitted_by_id[item_id]
-            expected_answer = expected["answer"]
-            await record_learner_error(
-                db,
-                user_id=current_user.id,
-                source="game",
-                is_correct=False,
-                submitted_answer=submitted_answer,
-                correct_answer=str(expected_answer or ""),
-                context={
-                    "game_type": session.game_type,
-                    "session_id": str(session.id),
-                },
-            )
-            mistake = game_mistake_entry(
-                session.game_type, expected, submitted_answer, str(session.id)
-            )
-            if mistake is not None:
-                await upsert_mistake(db, current_user.id, mistake, completed_at)
-            if not course_round:
-                continue
-            if session.game_type in {
-                "word_scramble",
-                "spelling_bee",
-                "matching",
-                "hangman",
-            }:
-                await record_game_vocab_lapse(
-                    db,
-                    user_id=current_user.id,
-                    game_word_id=str(expected["id"]),
-                )
-            elif session.game_type == "grammar_quiz" and expected.get("topic"):
-                await record_game_grammar_lapse(
-                    db,
-                    user_id=current_user.id,
-                    topic=expected["topic"],
-                )
+    await game_completion.record_game_misses(
+        db,
+        current_user.id,
+        session,
+        expected_items=expected_items,
+        incorrect_ids=score.incorrect_ids,
+        answered=answered,
+        submitted_by_id=submitted_by_id,
+        course_round=course_round,
+        completed_at=completed_at,
+    )
 
     # Successful clovers and skip tokens restore XP after incorrect answers
     # have been recorded for learning. Each saved use covers one distinct miss.
@@ -2056,7 +1975,8 @@ async def complete_game_session(
     base_xp = score.final_base_xp + rescued_xp
 
     paid_keys: list[str] = []
-    practice = await _overlaps_a_paid_session(
+    xp_reduced_by_repeats = 0
+    practice = await game_completion.overlaps_a_paid_session(
         db, current_user.id, session.id, started_at, completed_at
     )
     if practice:
@@ -2066,20 +1986,19 @@ async def complete_game_session(
         session_data = {**session_data, "practice_only": True}
         session.session_data = session_data
     else:
-        items_by_id = {str(item["id"]).strip(): item for item in expected_items}
-        times_paid = await _reward_keys_paid_since(
-            db, current_user.id, completed_at - REWARD_DECAY_WINDOW
+        decay = await game_completion.apply_repeat_decay(
+            db,
+            current_user.id,
+            expected_items=expected_items,
+            xp_by_id=xp_by_id,
+            paid_ids=[i for i in xp_by_id if i not in score.incorrect_ids] + rescued_ids,
+            base_xp=base_xp,
+            completed_at=completed_at,
         )
-        lost_to_decay = 0
-        for item_id in [i for i in xp_by_id if i not in score.incorrect_ids] + rescued_ids:
-            key = game_play.reward_key(items_by_id[item_id])
-            paid = game_play.decayed_xp(xp_by_id[item_id], times_paid[key])
-            lost_to_decay += xp_by_id[item_id] - paid
-            if paid > 0:
-                # Only real payouts count; a zero must not keep a word at zero.
-                times_paid[key] += 1
-                paid_keys.append(key)
-        base_xp = max(0, base_xp - lost_to_decay)
+        # What the learner actually lost is measured after the per-award cap.
+        cap = XP_SOURCE_CAPS["game"]
+        xp_reduced_by_repeats = min(base_xp, cap) - min(decay.base_xp, cap)
+        base_xp, paid_keys = decay.base_xp, decay.paid_keys
 
     item_multiplier = combined_item_multiplier(
         await ItemEffectsService(db).get_xp_multiplier(current_user.id),
@@ -2126,6 +2045,7 @@ async def complete_game_session(
             "rescued_ids": rescued_ids,
             "rescued_xp": rescued_xp,
             "paid_keys": paid_keys,
+            "xp_reduced_by_repeats": xp_reduced_by_repeats,
         },
     }
     try:
@@ -2135,36 +2055,29 @@ async def complete_game_session(
     await db.commit()
     await invalidate_reward_caches(current_user.id)
 
-    # Only curriculum-bound rounds have a server-assigned level. Free play
-    # must never provide CEFR evidence to the recommendation system.
-    try:
-        level_code = session.cefr_level
-        if course_round and answered and level_code in VALID_CEFR_LEVELS:
-            total = len(answered)
-            correct = len(answered - score.incorrect_ids)
-            await record_exercise_results_for_user(
-                db,
-                current_user,
-                [
-                    GradedBatch(
-                        answered_count=total,
-                        correct_count=correct,
-                        exercise_type="game",
-                        skill=ProficiencyService.skill_for_game(session.game_type),
-                        difficulty_level=ProficiencyLevel(level_code),
-                        is_correct=correct >= total,
-                        score=100.0 * correct / total,
-                        time_spent_seconds=duration_seconds,
-                    )
-                ],
-            )
-    except Exception as e:
-        logger.warning("Proficiency update error: %s", e)
-        # A failed statement aborts the transaction; the response and the
-        # achievement check below still need the session.
-        await db.rollback()
-        for instance in (current_user, session):
-            await db.refresh(instance)
+    # Only server-assigned course rounds may contribute proficiency evidence.
+    level_code = session.cefr_level
+    if course_round and answered and level_code in VALID_CEFR_LEVELS:
+        total = len(answered)
+        correct = len(answered - score.incorrect_ids)
+        await record_exercise_results_best_effort(
+            db,
+            current_user,
+            [
+                GradedBatch(
+                    answered_count=total,
+                    correct_count=correct,
+                    exercise_type="game",
+                    skill=ProficiencyService.skill_for_game(session.game_type),
+                    difficulty_level=ProficiencyLevel(level_code),
+                    is_correct=correct >= total,
+                    score=100.0 * correct / total,
+                    time_spent_seconds=duration_seconds,
+                )
+            ],
+            # The response and the achievement check below still read it.
+            refresh=(session,),
+        )
 
     try:
         unlocked_achievements = await check_achievements_for_user(
@@ -2200,6 +2113,7 @@ async def complete_game_session(
         ),
         duration_seconds=duration_seconds,
         rescued_count=len(rescued_ids),
+        xp_reduced_by_repeats=xp_reduced_by_repeats,
         xp_result=xp_result.to_dict(),
     )
 

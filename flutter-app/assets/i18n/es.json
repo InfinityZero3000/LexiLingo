@@ -2059,7 +2059,9 @@
     "playAgainButton": "Jugar de nuevo",
     "backToGamesButton": "Volver a Juegos",
     "xpNotAwarded": "No se otorgó XP. Tu resultado se conserva.",
-    "retryXp": "Reintentar otorgar XP"
+    "retryXp": "Reintentar otorgar XP",
+    "practiceRoundNote": "Esta ronda coincidió con otra que ya recibió XP, así que cuenta como práctica.",
+    "repeatXpNote": "Las palabras y preguntas que ya dieron XP hoy dan menos al repetirse ({xp} XP menos)."
   },
   "spellingBee": {
     "shieldRetry": "Escudo usado. Intenta deletrear esta palabra de nuevo.",
@@ -2316,6 +2318,7 @@
     "voiceMessagePlaceholder": "Mensaje de voz...",
     "followupVisualize": "Visualizar esta regla",
     "visualizeButton": "Visualizar",
+    "visualizeFailed": "No se pudo crear la visualización. Inténtalo de nuevo.",
     "highlightKeyTermBadge": "Término destacado",
     "highlightPhraseBadge": "Frase clave",
     "highlightCopyTooltip": "Copiar término",

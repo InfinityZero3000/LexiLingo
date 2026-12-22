@@ -25,7 +25,7 @@ from app.models.ranking_agent import RankingAgentJob
 from app.models.rbac import Role
 from app.models.reward_grant import UserRewardGrant
 from app.models.user import User
-from app.services.streak_service import week_start_of
+from app.core.weeks import week_start_of
 from app.services.xp_service import NON_LEAGUE_SOURCES
 
 JOB_TYPE = "weekly_settlement"

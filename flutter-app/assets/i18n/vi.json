@@ -2195,7 +2195,9 @@
     "streakBonusLabel": "Thưởng chuỗi: {multiplier}x",
     "boostBonusLabel": "Tăng XP: {multiplier}x",
     "playAgainButton": "Chơi lại",
-    "backToGamesButton": "Về trò chơi"
+    "backToGamesButton": "Về trò chơi",
+    "practiceRoundNote": "Ván này trùng thời gian với một ván khác đã nhận XP nên chỉ tính là luyện tập.",
+    "repeatXpNote": "Từ và câu đã được thưởng hôm nay cho ít XP hơn (bớt {xp} XP)."
   },
   "spellingBee": {
     "shieldRetry": "Khiên đã dùng. Hãy thử đánh vần lại từ này.",
@@ -2452,6 +2454,7 @@
     "voiceMessagePlaceholder": "Tin nhắn thoại...",
     "followupVisualize": "Minh hoạ trực quan",
     "visualizeButton": "Minh hoạ",
+    "visualizeFailed": "Chưa tạo được minh hoạ. Bạn thử lại nhé.",
     "highlightKeyTermBadge": "Từ khoá nổi bật",
     "highlightPhraseBadge": "Cụm từ trọng tâm",
     "highlightCopyTooltip": "Sao chép",

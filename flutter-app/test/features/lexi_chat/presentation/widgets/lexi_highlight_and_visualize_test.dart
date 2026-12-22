@@ -8,9 +8,11 @@ import 'package:lexilingo_app/features/lexi_chat/presentation/widgets/lexi_highl
 
 void main() {
   testWidgets(
-    'tapping a highlighted term in LexiDialogueBubble opens LexiHighlightSheet and sends visualize prompt',
+    'tapping a highlighted term in LexiDialogueBubble opens LexiHighlightSheet and draws the card in it',
     (tester) async {
       String? sentPrompt;
+      String? requestedFocus;
+      var visualizeTaps = 0;
       final message = LexiMessage(
         id: 'msg-1',
         role: 'assistant',
@@ -29,6 +31,12 @@ void main() {
               child: LexiDialogueBubble(
                 message: message,
                 onAskLexi: (prompt) => sentPrompt = prompt,
+                onVisualizeTap: () => visualizeTaps++,
+                onVisualizeTerm: (text, {String? focus}) async {
+                  requestedFocus = focus;
+                  return '```grammar\ntitle: Likes card\n'
+                      'formula: [She] + [likes]\nright: She likes tea.\n```';
+                },
               ),
             ),
           ),
@@ -40,6 +48,10 @@ void main() {
       expect(find.byType(MarkdownHighlightPill), findsNWidgets(3));
       // Plain-text rule bubble offers the Visualize chip.
       expect(find.text('lexiChat.visualizeButton'), findsOneWidget);
+
+      await tester.tap(find.text('lexiChat.visualizeButton'));
+      expect(visualizeTaps, 1);
+      expect(sentPrompt, isNull);
 
       // Tap the highlighted "likes" pill.
       await tester.tap(find.text('likes'));
@@ -56,9 +68,10 @@ void main() {
       await tester.tap(find.text('lexiChat.highlightVisualizeAction'));
       await tester.pumpAndSettle();
 
-      expect(sentPrompt, isNotNull);
-      expect(sentPrompt, contains('"likes"'));
-      expect(sentPrompt, contains('grammar formula or comparison card'));
+      expect(requestedFocus, 'likes');
+      expect(sentPrompt, isNull);
+      expect(find.byType(LexiHighlightSheet), findsOneWidget);
+      expect(find.text('Likes card'), findsOneWidget);
     },
   );
 
@@ -85,7 +98,7 @@ void main() {
             body: SingleChildScrollView(
               child: LexiDialogueBubble(
                 message: visualMessage,
-                onAskLexi: (_) {},
+                onVisualizeTap: () {},
               ),
             ),
           ),
@@ -94,6 +107,44 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Present Simple'), findsOneWidget);
+      expect(find.text('lexiChat.visualizeButton'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'the fetched card shows under the message and replaces the chip',
+    (tester) async {
+      Widget host({String? card, bool busy = false}) => MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LexiDialogueBubble(
+              message: LexiMessage(
+                id: 'msg-3',
+                role: 'assistant',
+                content: 'She **likes** tea.',
+                timestamp: DateTime(2026, 12, 22),
+              ),
+              onVisualizeTap: () {},
+              visualCard: card,
+              isVisualizing: busy,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(host(busy: true));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      await tester.pumpWidget(
+        host(
+          card:
+              '```grammar\ntitle: Third person -s\n'
+              'formula: [She] + [likes]\nright: She likes tea.\n```',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Third person -s'), findsOneWidget);
       expect(find.text('lexiChat.visualizeButton'), findsNothing);
     },
   );

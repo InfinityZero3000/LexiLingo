@@ -109,7 +109,12 @@ class _LexiChatPageState extends State<LexiChatPage>
   /// starting when that happened sees a different value and backs out.
   int _voiceEpoch = 0;
 
-  int _lastMessageCount = 0;
+  String? _lastMessageId;
+
+  /// The conversation whose opening scroll has been started.
+  String? _openedSessionId;
+  bool _isOpeningScroll = false;
+  bool _hideUntilOpeningScroll = false;
   List<String> get _quickReplies => [
     'lexiChat.quickReply1'.tr(),
     'lexiChat.quickReply2'.tr(),
@@ -396,12 +401,44 @@ class _LexiChatPageState extends State<LexiChatPage>
     );
   }
 
+  /// Runs from the oldest loaded message down to the newest one.
+  Future<void> _playOpeningScroll() async {
+    try {
+      // The oldest end is only an estimate, too far or too near, until it
+      // has been laid out.
+      for (var i = 0; i < 10; i++) {
+        if (!mounted || !_scrollController.hasClients) return;
+        final position = _scrollController.position;
+        if ((position.pixels - position.maxScrollExtent).abs() < 1) break;
+        position.jumpTo(position.maxScrollExtent);
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      if (!mounted || !_scrollController.hasClients) return;
+      setState(() => _hideUntilOpeningScroll = false);
+      final position = _scrollController.position;
+      if (position.pixels <= position.minScrollExtent) return;
+      await position.animateTo(
+        position.minScrollExtent,
+        duration: const Duration(milliseconds: 800),
+        curve: Curves.easeInOutCubic,
+      );
+    } finally {
+      _isOpeningScroll = false;
+      if (mounted && _hideUntilOpeningScroll) {
+        setState(() => _hideUntilOpeningScroll = false);
+      }
+    }
+  }
+
   void _scrollToBottom() {
+    if (_isOpeningScroll) return;
     if (_scrollController.hasClients) {
       Future.delayed(const Duration(milliseconds: 100), () {
-        if (!mounted || !_scrollController.hasClients) return;
+        if (!mounted || _isOpeningScroll || !_scrollController.hasClients) {
+          return;
+        }
         _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
+          _scrollController.position.minScrollExtent,
           duration: const Duration(milliseconds: 300),
           curve: Curves.easeOut,
         );
@@ -410,8 +447,9 @@ class _LexiChatPageState extends State<LexiChatPage>
   }
 
   void _handleTopReached() {
-    if (!_scrollController.hasClients) return;
-    if (_scrollController.position.pixels <= 30) {
+    if (_isOpeningScroll || !_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 30) {
       final provider = context.read<LexiChatProvider>();
       if (!provider.isLoadingMoreMessages && provider.hasMoreMessages) {
         unawaited(provider.loadOlderMessages());
@@ -444,6 +482,18 @@ class _LexiChatPageState extends State<LexiChatPage>
     if (context.read<LexiChatProvider>().isSending) return;
     _controller.text = text;
     await _sendMessage();
+  }
+
+  Future<void> _visualize(LexiMessage message) async {
+    final provider = context.read<LexiChatProvider>();
+    final ok = await provider.visualizeMessage(message);
+    if (!mounted) return;
+    if (!ok) {
+      AppNotifier.error('lexiChat.visualizeFailed'.tr());
+    } else if (provider.messages.isNotEmpty &&
+        provider.messages.last.id == message.id) {
+      _scrollToBottom();
+    }
   }
 
   // ── Web: Real-time STT via Browser Speech API ─────────────────────────────
@@ -664,9 +714,10 @@ class _LexiChatPageState extends State<LexiChatPage>
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final provider = context.watch<LexiChatProvider>();
-    final currentCount = provider.messages.length;
-    if (currentCount != _lastMessageCount) {
-      _lastMessageCount = currentCount;
+    // Older pages are added at the other end and must not move the reader.
+    final lastMessageId = provider.messages.lastOrNull?.id;
+    if (lastMessageId != _lastMessageId) {
+      _lastMessageId = lastMessageId;
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     }
 
@@ -1295,57 +1346,94 @@ class _LexiChatPageState extends State<LexiChatPage>
             ),
           );
         }
-        return ListView.builder(
-          controller: _scrollController,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.lg,
-            vertical: AppSpacing.md,
-          ),
-          itemCount: messages.length + (isResponding ? 1 : 0),
-          itemBuilder: (context, index) {
-            // Typing indicator at the end
-            if (index == messages.length && isResponding) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                child: LexiTypingIndicator(isThinking: provider.isLexiThinking),
-              );
-            }
-
-            final message = messages[index];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: LexiDialogueBubble(
-                message: message,
-                onPlayAudio: message.hasAudio
-                    ? () => provider.replayAudio(message)
-                    : null,
-                onShowCorrections:
-                    (message.hasCorrections ||
-                        message.nativeHint != null ||
-                        message.linkedConcepts.isNotEmpty)
-                    ? () => LexiCorrectionsSheet.show(context, message)
-                    : null,
-                onPronunciationScoreTap: message.pronunciationScore == null
-                    ? null
-                    : () => trackProductEvent(
-                        'pronunciation_score_tapped',
-                        source: 'lexi_chat',
-                        properties: {
-                          'message_id': message.id,
-                          'score': message.pronunciationScore!.overallScore,
-                        },
-                      ),
-                onSuggestedPracticeTap: (practice) =>
-                    _sendQuickReply(practice.prompt),
-                onAskLexi: _sendQuickReply,
-                captionHidden: provider.isCaptionHidden(message),
-                onRevealCaption: () => provider.revealCaption(message.id),
-                onMisheardTap: message.heardUncertain
-                    ? () => unawaited(_editMisheard(message))
-                    : null,
-              ),
+        final sessionId = provider.session?.sessionId;
+        if (sessionId != _openedSessionId) {
+          _openedSessionId = sessionId;
+          if (!isResponding &&
+              !_isOpeningScroll &&
+              !MediaQuery.disableAnimationsOf(context)) {
+            _isOpeningScroll = true;
+            _hideUntilOpeningScroll = true;
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => unawaited(_playOpeningScroll()),
             );
-          },
+          }
+        }
+        final typingRows = isResponding ? 1 : 0;
+        // Anchored at the newest message: a lazy list only estimates its far
+        // end, so opening at the top and scrolling down stopped midway.
+        return Align(
+          alignment: Alignment.topCenter,
+          child: Opacity(
+            opacity: _hideUntilOpeningScroll ? 0 : 1,
+            child: ListView.builder(
+              key: ValueKey(sessionId),
+              controller: _scrollController,
+              reverse: true,
+              // Keeps a short conversation at the top of the page.
+              shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.md,
+              ),
+              itemCount: messages.length + typingRows,
+              findChildIndexCallback: (key) {
+                final at = messages.indexWhere((m) => ValueKey(m.id) == key);
+                return at == -1 ? null : messages.length - 1 - at + typingRows;
+              },
+              itemBuilder: (context, index) {
+                if (index < typingRows) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                    child: LexiTypingIndicator(
+                      isThinking: provider.isLexiThinking,
+                    ),
+                  );
+                }
+
+                final message =
+                    messages[messages.length - 1 - index + typingRows];
+                return Padding(
+                  key: ValueKey(message.id),
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  child: LexiDialogueBubble(
+                    message: message,
+                    onPlayAudio: message.hasAudio
+                        ? () => provider.replayAudio(message)
+                        : null,
+                    onShowCorrections:
+                        (message.hasCorrections ||
+                            message.nativeHint != null ||
+                            message.linkedConcepts.isNotEmpty)
+                        ? () => LexiCorrectionsSheet.show(context, message)
+                        : null,
+                    onPronunciationScoreTap: message.pronunciationScore == null
+                        ? null
+                        : () => trackProductEvent(
+                            'pronunciation_score_tapped',
+                            source: 'lexi_chat',
+                            properties: {
+                              'message_id': message.id,
+                              'score': message.pronunciationScore!.overallScore,
+                            },
+                          ),
+                    onSuggestedPracticeTap: (practice) =>
+                        _sendQuickReply(practice.prompt),
+                    onAskLexi: _sendQuickReply,
+                    onVisualizeTap: () => unawaited(_visualize(message)),
+                    onVisualizeTerm: provider.fetchVisualization,
+                    visualCard: provider.visualCardFor(message.id),
+                    isVisualizing: provider.isVisualizing(message.id),
+                    captionHidden: provider.isCaptionHidden(message),
+                    onRevealCaption: () => provider.revealCaption(message.id),
+                    onMisheardTap: message.heardUncertain
+                        ? () => unawaited(_editMisheard(message))
+                        : null,
+                  ),
+                );
+              },
+            ),
+          ),
         );
       },
     );
@@ -1469,6 +1557,11 @@ class _LexiChatPageState extends State<LexiChatPage>
                     nativeLanguage: chat.nativeLanguage,
                     isDark: isDark,
                     onSend: _sendQuickReply,
+                    onVisualize:
+                        chat.visualCardFor(last.id) != null ||
+                            chat.isVisualizing(last.id)
+                        ? null
+                        : () => unawaited(_visualize(last)),
                   );
                 }
                 return SizedBox(
