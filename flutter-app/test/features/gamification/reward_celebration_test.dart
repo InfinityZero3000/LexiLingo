@@ -3,10 +3,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/achievements/domain/entities/unlocked_achievement.dart';
 import 'package:lexilingo_app/features/achievements/presentation/widgets/achievement_unlock_overlay.dart';
+import 'package:lexilingo_app/features/gamification/domain/entities/leaderboard_entry.dart';
 import 'package:lexilingo_app/features/gamification/presentation/screens/league_ceremony_screen.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/rank_asset_icon.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/rank_up_dialog.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/reward_celebration.dart';
 import 'package:lottie/lottie.dart';
 
 Future<BuildContext> _home(WidgetTester tester) async {
@@ -66,6 +70,61 @@ void main() {
       await done;
     }
   });
+
+  for (final size in [const Size(320, 568), const Size(1440, 900)]) {
+    testWidgets('each promotion uses its own art and accent at $size', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final context = await _home(tester);
+      const ranks = LeagueStatusEntity.leagueOrder;
+      for (var i = 1; i < ranks.length; i++) {
+        final rank = ranks[i];
+        final done = RankUpDialog.show(
+          context,
+          oldRank: ranks[i - 1],
+          newRank: rank,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 2));
+        final reward = tester.widget<RewardCelebration>(
+          find.byType(RewardCelebration),
+        );
+        final master = rank == LeagueStatusEntity.master;
+        expect(
+          reward.accent,
+          master
+              ? AppColors.masterGradient.first
+              : rankVisualDataFor(rank).color,
+          reason: rank,
+        );
+        expect(
+          reward.highlightAccent,
+          master ? AppColors.masterGradient.last : null,
+          reason: rank,
+        );
+        final asset = AssetImage('assets/ranking/${i + 1}-$rank.png');
+        final art = tester.renderObject<RenderBox>(find.image(asset));
+        final icon = tester.widget<RankAssetIcon>(find.byType(RankAssetIcon));
+        final crowned = const {'ruby', 'amethyst', 'master'}.contains(rank);
+        expect(icon.iconScale, crowned ? 1.0 : 1.14, reason: rank);
+
+        // The short emblems' painted center is at y=143 in a 256px canvas.
+        final center = art.localToGlobal(
+          Offset(
+            art.size.width / 2,
+            art.size.height * (crowned ? .5 : 143 / 256),
+          ),
+        );
+        final halo = tester.getCenter(find.byKey(const ValueKey('rank-halo')));
+        expect((center - halo).distance, lessThan(.1), reason: rank);
+        await _continue(tester);
+        await done;
+        expect(tester.hasRunningAnimations, isFalse, reason: rank);
+      }
+    });
+  }
 
   for (final reduced in [false, true]) {
     testWidgets('rank orbit after reveal, reduced=$reduced', (tester) async {
@@ -209,8 +268,8 @@ void main() {
       var continued = 0;
       final done = LeagueCeremonyScreen.show(
         await _home(tester),
-        previousLeague: promotion ? 'sapphire' : 'master',
-        newLeague: 'amethyst',
+        previousLeague: promotion ? 'sapphire' : 'silver',
+        newLeague: promotion ? 'amethyst' : 'bronze',
         type: type,
         onContinue: () => continued++,
       );
@@ -219,6 +278,10 @@ void main() {
         _expectBurst(tester, 'animation/rank-rise.json');
       } else {
         expect(find.byType(LottieBuilder), findsNothing);
+        expect(find.byKey(const ValueKey('rank-orbit')), findsNothing);
+        final icon = tester.widget<RankAssetIcon>(find.byType(RankAssetIcon));
+        expect(icon.iconScale, 1.0);
+        expect(icon.iconOffset, Offset.zero);
       }
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();

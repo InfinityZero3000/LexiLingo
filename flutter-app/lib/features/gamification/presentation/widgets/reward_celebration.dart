@@ -26,6 +26,7 @@ class RewardCelebration extends StatelessWidget {
     required this.moment,
     required this.eventId,
     required this.accent,
+    this.highlightAccent,
     required this.heading,
     required this.emblem,
     required this.details,
@@ -36,6 +37,7 @@ class RewardCelebration extends StatelessWidget {
   final RewardMoment moment;
   final String eventId;
   final Color accent;
+  final Color? highlightAccent;
   final String heading, action;
   final Widget Function(double size) emblem;
   final Widget details;
@@ -45,7 +47,7 @@ class RewardCelebration extends StatelessWidget {
   Widget build(BuildContext context) {
     final isBadge = moment == RewardMoment.badge;
     final muted = moment == RewardMoment.demotion;
-    final highlight = Color.lerp(accent, Colors.white, .36)!;
+    final highlight = Color.lerp(highlightAccent ?? accent, Colors.white, .36)!;
     // A fixed night sky in both themes: the medal art is lit for a dark ground.
     const ink = Color(0xff0c1230);
     final sky = Color.lerp(ink, accent, muted ? .06 : .11)!;
@@ -251,7 +253,6 @@ class _MedalLight extends StatelessWidget {
         !FxPolicy.reduced(context);
     final orbit =
         rank &&
-        !FxPolicy.isLite &&
         !FxPolicy.reduced(context) &&
         TickerMode.of(context) &&
         ModalRoute.isCurrentOf(context) != false;
@@ -549,13 +550,16 @@ class _SparklePainter extends CustomPainter {
     canvas.save();
     canvas.translate(size.width / 2, size.height / 2);
     canvas.scale(size.shortestSide / 640);
+    // Lite mode expires without a widget rebuild. Sample it on each repaint
+    // so only the extra lights pause and the orbit always keeps its phase.
+    final rich = orbit != null && !FxPolicy.isLite;
     if (reveal != null) {
       canvas.save();
       canvas.scale(.33 + .67 * open);
       canvas.rotate(angle - (1 - open) * .94);
       _paintArcs(canvas, paint..color = light.withValues(alpha: .52));
       paint.style = PaintingStyle.fill;
-      if (orbit != null) {
+      if (rich) {
         // Catch the light on the leading edge of two opposite arcs.
         final tip = Offset.fromDirection(1.25, 124);
         for (final point in [tip, -tip]) {
@@ -585,7 +589,7 @@ class _SparklePainter extends CustomPainter {
       canvas.restore();
 
       // Tiny lights travel in the opposite direction, between the stars.
-      if (orbit != null) {
+      if (rich) {
         final phase = i * math.pi / 4 - angle;
         final distance = i.isEven ? 176.0 : 198.0;
         paint.color = light.withValues(alpha: .7 * wave.abs());

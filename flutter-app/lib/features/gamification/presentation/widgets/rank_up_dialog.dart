@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/leaderboard_entry.dart';
 import 'rank_asset_icon.dart';
 import 'reward_celebration.dart';
@@ -71,7 +72,14 @@ class RankCelebration extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final visual = rankVisualDataFor(rank);
-    final accent = demoted ? const Color(0xff94b0db) : visual.color;
+    // Match the leaderboard's blue and gold for Master promotions.
+    final master = !demoted && visual.key == 'master';
+    final accent = demoted
+        ? const Color(0xff94b0db)
+        : master
+        ? AppColors.masterGradient.first
+        : visual.color;
+    final highlightAccent = master ? AppColors.masterGradient.last : null;
     final name = rankDisplayNameFor(rank);
     final old = previous;
     final message = demoted
@@ -92,6 +100,7 @@ class RankCelebration extends StatelessWidget {
       moment: demoted ? RewardMoment.demotion : RewardMoment.rank,
       eventId: 'rank:$rank',
       accent: accent,
+      highlightAccent: highlightAccent,
       heading: demoted ? 'leaderboard.title'.tr() : 'gamification.rankUp'.tr(),
       emblem: (side) => RankAssetIcon(
         rank: rank,
@@ -134,7 +143,11 @@ class RankCelebration extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: theme.headlineMedium?.copyWith(
                     height: 1.2,
-                    color: Color.lerp(accent, Colors.white, .44),
+                    color: Color.lerp(
+                      highlightAccent ?? accent,
+                      Colors.white,
+                      .44,
+                    ),
                     fontWeight: FontWeight.w900,
                   ),
                 ),
