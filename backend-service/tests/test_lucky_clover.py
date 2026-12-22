@@ -229,7 +229,7 @@ async def _complete(session, user_id, rescued_ids, *, answers=None):
     ), patch(
         "app.routes.games.update_user_streak", new_callable=AsyncMock
     ), patch(
-        "app.routes.games.record_exercise_results_for_user", new_callable=AsyncMock
+        "app.services.exercise_evidence.record_exercise_results_for_user", new_callable=AsyncMock
     ), patch(
         "app.routes.games.check_achievements_for_user",
         new_callable=AsyncMock, return_value=[],

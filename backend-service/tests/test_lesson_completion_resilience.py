@@ -3,7 +3,7 @@
 from httpx import AsyncClient
 from sqlalchemy import text
 
-from app.routes import learning
+from app.services import exercise_evidence
 
 
 async def test_completion_survives_a_failed_proficiency_statement(
@@ -23,7 +23,7 @@ async def test_completion_survives_a_failed_proficiency_statement(
     async def failing_update(db, current_user, results):
         await db.execute(text("SELECT * FROM table_that_does_not_exist"))
 
-    monkeypatch.setattr(learning, "record_exercise_results_for_user", failing_update)
+    monkeypatch.setattr(exercise_evidence, "record_exercise_results_for_user", failing_update)
 
     response = await async_client.post(
         f"/api/v1/learning/attempts/{attempt_id}/complete", headers=auth_headers

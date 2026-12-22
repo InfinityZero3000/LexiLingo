@@ -31,7 +31,7 @@ from app.services.proficiency_service import (
 from app.services.learner_error_service import record_learner_error
 from app.services.learner_state import record_concept_observation
 from app.services.lessons_completed import count_completed_lessons
-from app.clients.ai_service_client import diagnose_error, invalidate_learner_card
+from app.clients.ai_service_client import diagnose_error
 from app.services.cefr_level_service import (
     get_or_create_profile,
 )
@@ -397,20 +397,12 @@ async def record_exercise_results_for_user(
     if evidence:
         profile.last_assessment_at = datetime.now(timezone.utc)
 
-    # users.level can disagree with the profile (older rows), so settle it on
-    # the profile's assessed level — never on what the scores alone suggest.
-    # Rank reads the certified level, so this never moves it.
-    user_level_moved = current_user.level != profile.assessed_level
-    current_user.level = profile.assessed_level
+    # Practice never writes users.level: every level change goes through
+    # cefr_level_service.apply_level_change, which keeps the history row and
+    # bumps the learner-state epoch. scripts/report_working_level_drift.py
+    # lists the old rows where the two columns still disagree.
 
     await db.commit()
-
-    # Only on a level change, and only after the commit — Lexi re-reads the
-    # card the moment it is dropped, so dropping it earlier would just cache
-    # the old level again. XP and streak drift is what the card's TTL is for;
-    # invalidating on every exercise batch would be one request per answer.
-    if user_level_moved:
-        await invalidate_learner_card(current_user.id)
 
     return {
         "exercises_recorded": len(evidence),

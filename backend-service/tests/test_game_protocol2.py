@@ -339,7 +339,7 @@ async def test_quitting_records_only_the_answered_questions(async_client, auth_h
                                 json={"item_id": str(question["id"]), "answer": "nonsense"})
     with patch("app.routes.games.record_learner_error", autospec=True) as errors, \
          patch("app.routes.games.record_game_grammar_lapse", autospec=True) as lapses, \
-         patch("app.routes.games.record_exercise_results_for_user", autospec=True) as evidence, \
+         patch("app.services.exercise_evidence.record_exercise_results_for_user", autospec=True) as evidence, \
          patch("app.routes.games.datetime", wraps=datetime) as clock:
         clock.now.side_effect = lambda tz=None: datetime.now(tz) + timedelta(seconds=30)
         done = await async_client.post(f"{session}/complete", headers=auth_headers, json={
