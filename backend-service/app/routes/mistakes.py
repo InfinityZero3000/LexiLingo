@@ -1,6 +1,5 @@
 """Synced mistake notebook API routes."""
 
-import hashlib
 import uuid
 from datetime import UTC, datetime
 from typing import Literal
@@ -19,6 +18,7 @@ from app.schemas.mistakes import (
     MistakeNotebookEntryCreate,
     MistakeNotebookEntryResponse,
 )
+from app.services.mistake_notebook_service import upsert_mistake
 
 router = APIRouter(prefix="/mistakes", tags=["Mistakes"])
 
@@ -58,37 +58,7 @@ async def create_mistake(
     db: AsyncSession = Depends(get_db),
 ):
     """Create or refresh a mistake notebook entry for the current user."""
-    now = datetime.now(UTC)
-    existing = await _find_existing_entry(db, current_user.id, payload)
-
-    if existing:
-        _refresh_existing_entry(existing, payload, now)
-        await db.commit()
-        await db.refresh(existing)
-        return ApiResponse(data=_to_response(existing))
-
-    entry = MistakeNotebookEntry(
-        user_id=current_user.id,
-        client_id=payload.id or None,
-        source_type=payload.source_type,
-        source_id=payload.source_id,
-        source_title=payload.source_title,
-        question=payload.question,
-        question_hash=_question_hash(payload.question),
-        selected_answer=payload.selected_answer,
-        correct_answer=payload.correct_answer,
-        explanation=payload.explanation,
-        skill=payload.skill or "general",
-        status="open",
-        review_count=0,
-        attempt_count=1,
-        extra_data=payload.metadata,
-        created_at=now,
-        updated_at=now,
-        reviewed_at=None,
-        last_seen_at=now,
-    )
-    db.add(entry)
+    entry = await upsert_mistake(db, current_user.id, payload, datetime.now(UTC))
     await db.commit()
     await db.refresh(entry)
     return ApiResponse(data=_to_response(entry))
@@ -148,33 +118,6 @@ async def delete_mistake(
     return MessageResponse(message="Mistake deleted")
 
 
-async def _find_existing_entry(
-    db: AsyncSession,
-    user_id: uuid.UUID,
-    payload: MistakeNotebookEntryCreate,
-) -> MistakeNotebookEntry | None:
-    if payload.id:
-        result = await db.execute(
-            select(MistakeNotebookEntry).where(
-                MistakeNotebookEntry.user_id == user_id,
-                MistakeNotebookEntry.client_id == payload.id,
-            )
-        )
-        existing = result.scalar_one_or_none()
-        if existing:
-            return existing
-
-    result = await db.execute(
-        select(MistakeNotebookEntry).where(
-            MistakeNotebookEntry.user_id == user_id,
-            MistakeNotebookEntry.source_type == payload.source_type,
-            MistakeNotebookEntry.source_id == payload.source_id,
-            MistakeNotebookEntry.question_hash == _question_hash(payload.question),
-        )
-    )
-    return result.scalar_one_or_none()
-
-
 async def _get_user_entry(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -201,29 +144,6 @@ async def _get_user_entry(
     return entry
 
 
-def _refresh_existing_entry(
-    entry: MistakeNotebookEntry,
-    payload: MistakeNotebookEntryCreate,
-    now: datetime,
-) -> None:
-    entry.client_id = payload.id or entry.client_id
-    entry.source_type = payload.source_type
-    entry.source_id = payload.source_id
-    entry.source_title = payload.source_title
-    entry.question = payload.question
-    entry.question_hash = _question_hash(payload.question)
-    entry.selected_answer = payload.selected_answer
-    entry.correct_answer = payload.correct_answer
-    entry.explanation = payload.explanation
-    entry.skill = payload.skill or entry.skill
-    entry.extra_data = payload.metadata if payload.metadata is not None else entry.extra_data
-    entry.status = "open"
-    entry.reviewed_at = None
-    entry.attempt_count += 1
-    entry.last_seen_at = now
-    entry.updated_at = now
-
-
 def _to_response(entry: MistakeNotebookEntry) -> MistakeNotebookEntryResponse:
     return MistakeNotebookEntryResponse(
         id=entry.client_id or str(entry.id),
@@ -243,8 +163,3 @@ def _to_response(entry: MistakeNotebookEntry) -> MistakeNotebookEntryResponse:
         attempt_count=entry.attempt_count,
         metadata=entry.extra_data,
     )
-
-
-def _question_hash(question: str) -> str:
-    normalized = " ".join(question.lower().split())
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
