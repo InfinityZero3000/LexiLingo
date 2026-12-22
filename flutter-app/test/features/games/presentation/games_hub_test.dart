@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/games/data/repositories/games_repository.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
@@ -222,38 +223,44 @@ void main() {
     }
   }
 
-  testWidgets(
-    'daily challenge puts a framed Play action below progress, left of XP',
-    (tester) async {
-      progress.quests = [_quest('grammar_drill')];
-      await pumpHub(tester, width: 390);
-      final card = find.byType(DailyChallengeCard);
-      final play = find.descendant(
-        of: card,
-        matching: find.text('games.play'.tr()),
-      );
-      final chip = find
-          .ancestor(of: play, matching: find.byType(DecoratedBox))
-          .first;
-      final frame =
-          tester.widget<DecoratedBox>(chip).decoration as BoxDecoration;
-      expect(frame.borderRadius, isNotNull);
-      expect(
-        find.descendant(
-          of: chip,
-          matching: find.byIcon(Icons.play_arrow_rounded),
-        ),
-        findsOneWidget,
-      );
-      final xp = find.descendant(of: card, matching: find.text('+35 XP'));
-      expect(
-        tester.getTopLeft(chip).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(find.text('4/10')).dy),
-      );
-      expect(tester.getTopRight(chip).dx, lessThan(tester.getTopLeft(xp).dx));
-      expect(tester.widget<DailyChallengeCard>(card).onTap, isNotNull);
-    },
-  );
+  for (final width in [390.0, 1440.0]) {
+    testWidgets(
+      'daily challenge puts a framed Play action below progress, right of XP at ${width}px',
+      (tester) async {
+        progress.quests = [_quest('grammar_drill')];
+        await pumpHub(tester, width: width);
+        final card = find.byType(DailyChallengeCard);
+        final play = find.descendant(
+          of: card,
+          matching: find.text('games.play'.tr()),
+        );
+        final chip = find
+            .ancestor(of: play, matching: find.byType(DecoratedBox))
+            .first;
+        final frame =
+            tester.widget<DecoratedBox>(chip).decoration as BoxDecoration;
+        expect(frame.borderRadius, isNotNull);
+        expect(
+          find.descendant(
+            of: chip,
+            matching: find.byIcon(Icons.play_arrow_rounded),
+          ),
+          findsOneWidget,
+        );
+        final xp = find.descendant(of: card, matching: find.text('+35 XP'));
+        expect(
+          tester.getTopLeft(chip).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(find.text('4/10')).dy),
+        );
+        expect(tester.getTopRight(xp).dx, lessThan(tester.getTopLeft(chip).dx));
+        expect(
+          tester.getTopRight(chip).dx,
+          closeTo(tester.getTopRight(card).dx - AppSpacing.lg, 0.1),
+        );
+        expect(tester.widget<DailyChallengeCard>(card).onTap, isNotNull);
+      },
+    );
+  }
 
   testWidgets('claimed challenge cannot be played or claimed again', (
     tester,

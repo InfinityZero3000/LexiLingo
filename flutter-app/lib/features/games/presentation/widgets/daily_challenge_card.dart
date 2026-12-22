@@ -104,12 +104,33 @@ class DailyChallengeCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
+                    OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
                       spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                      overflowSpacing: AppSpacing.sm,
+                      overflowAlignment: OverflowBarAlignment.end,
                       children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: AppSpacing.xs,
+                          ),
+                          decoration: BoxDecoration(
+                            color: completed
+                                ? theme.colorScheme.surfaceContainerHighest
+                                : AppColors.accentYellow,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                          ),
+                          child: Text(
+                            '+${challenge.xpReward} XP',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: completed
+                                  ? foreground
+                                  : AppColors.textDark,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
                         if (claimed)
                           Text(
                             'unitRewards.claimed'.tr(),
@@ -155,27 +176,6 @@ class DailyChallengeCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: AppSpacing.xs,
-                          ),
-                          decoration: BoxDecoration(
-                            color: completed
-                                ? theme.colorScheme.surfaceContainerHighest
-                                : AppColors.accentYellow,
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                          ),
-                          child: Text(
-                            '+${challenge.xpReward} XP',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: completed
-                                  ? foreground
-                                  : AppColors.textDark,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ],
