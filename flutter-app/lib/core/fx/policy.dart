@@ -42,6 +42,9 @@ abstract final class FxPolicy {
 class FxFrameMonitor {
   FxFrameMonitor({Duration Function()? now}) : _now = now ?? _elapsed;
   static final instance = FxFrameMonitor();
+  // Starting an effect decodes art and can drop a frame or two on any device;
+  // only a sustained run means the device cannot keep up.
+  static const slowFrameLimit = 5;
   static final _watch = Stopwatch()..start();
   static Duration _elapsed() => _watch.elapsed;
   final Duration Function() _now;
@@ -82,14 +85,18 @@ class FxFrameMonitor {
 
   @visibleForTesting
   void record(Iterable<FrameTiming> frames, {required double refreshRate}) {
-    final budget = (
-      Duration.microsecondsPerSecond / (refreshRate > 0 ? refreshRate : 60)
-    ).round();
+    // A 90/120 Hz screen that falls back to 60 fps still looks smooth.
+    final hz = refreshRate > 0 && refreshRate < 60 ? refreshRate : 60;
+    final budget = (Duration.microsecondsPerSecond / hz).round();
     for (final frame in frames) {
       if (isLite) break;
       final slow = frame.buildDuration.inMicroseconds > budget || frame.rasterDuration.inMicroseconds > budget;
       _window = ((_window << 1) | (slow ? 1 : 0)) & 0xfff;
-      if ((_window & (_window - 1)) != 0) {
+      var slowFrames = 0;
+      for (var bits = _window; bits != 0; bits &= bits - 1) {
+        slowFrames++;
+      }
+      if (slowFrames >= slowFrameLimit) {
         _liteUntil = _now() + const Duration(seconds: 8);
         _window = 0;
       }

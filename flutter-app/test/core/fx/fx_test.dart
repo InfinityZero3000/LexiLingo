@@ -35,24 +35,40 @@ void main() {
     }
   });
 
-  test('12-frame window crosses batches, ages out, and uses display Hz', () {
+  test('12-frame window crosses batches, ages out and needs a sustained slowdown', () {
     var elapsed = Duration.zero;
     final monitor = FxFrameMonitor(now: () => elapsed);
-    final build = _frame(build: 9000);
-    final raster = _frame(raster: 9000);
-    monitor.record([build, raster], refreshRate: 60);
-    expect(monitor.isLite, isFalse);
-    monitor.record([build, ...List.filled(11, _frame())], refreshRate: 120);
-    monitor.record([raster], refreshRate: 120);
-    expect(monitor.isLite, isFalse);
-    monitor.record([...List.filled(10, _frame()), build], refreshRate: 120);
+    final build = _frame(build: 17000);
+    final raster = _frame(raster: 17000);
+    const limit = FxFrameMonitor.slowFrameLimit;
+    monitor.record(List.filled(limit - 1, build), refreshRate: 60);
+    expect(monitor.isLite, isFalse, reason: 'a start-up hitch');
+    monitor.record(List.filled(12, _frame()), refreshRate: 60);
+    monitor.record(List.filled(limit - 1, raster), refreshRate: 60);
+    expect(monitor.isLite, isFalse, reason: 'old slow frames aged out');
+    monitor.record([_frame(), build], refreshRate: 60);
     expect(monitor.isLite, isTrue);
     elapsed = const Duration(milliseconds: 7999);
     expect(monitor.isLite, isTrue);
     elapsed = const Duration(seconds: 8);
     expect(monitor.isLite, isFalse);
-    monitor.record([raster], refreshRate: 120);
+    monitor.record([raster], refreshRate: 60);
     expect(monitor.isLite, isFalse);
+  });
+
+  test('slow means under 60 fps on fast screens, under native on slower ones', () {
+    bool lite(int build, double hz) {
+      final monitor = FxFrameMonitor(now: () => Duration.zero);
+      monitor.record(List.filled(12, _frame(build: build)), refreshRate: hz);
+      return monitor.isLite;
+    }
+
+    expect(lite(9000, 120), isFalse);
+    expect(lite(17000, 120), isTrue);
+    expect(lite(17000, 60), isTrue);
+    expect(lite(17000, 0), isTrue);
+    expect(lite(17000, 50), isFalse);
+    expect(lite(21000, 50), isTrue);
   });
 
   testWidgets('monitor releases each active effect exactly once', (tester) async {

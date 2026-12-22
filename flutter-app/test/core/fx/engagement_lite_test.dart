@@ -19,7 +19,10 @@ void main() {
       rasterFinish: 25000,
       rasterFinishWallTime: 25000,
     );
-    FxFrameMonitor.instance.record([slow, slow], refreshRate: 60);
+    FxFrameMonitor.instance.record(
+      List.filled(FxFrameMonitor.slowFrameLimit, slow),
+      refreshRate: 60,
+    );
     expect(FxPolicy.isLite, isTrue);
     await tester.pumpWidget(
       MaterialApp(
