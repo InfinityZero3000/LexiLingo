@@ -9,14 +9,14 @@ import '../../domain/entities/lesson_complete.dart';
 enum LearningCue {
   enrolled('course-enrolled', 1200),
   lesson('lesson-complete', 1200),
-  unlock('lesson-unlocked', 350),
+  unlock('lesson-unlocked', 600),
   unit('unit-complete', 1600),
   course('course-complete', 2200),
   perfect('perfect-score', 1400),
-  correct('answer-correct', 300),
-  lost('heart-lost', 350),
-  five('combo-5', 350),
-  ten('combo-10', 350);
+  correct('answer-correct', 650),
+  lost('heart-lost', 700),
+  five('combo-5', 700),
+  ten('combo-10', 700);
 
   const LearningCue(this.name, this.ms);
   final String name;
@@ -213,5 +213,11 @@ class _InlineCueState extends State<InlineCue>
   @override
   Widget build(BuildContext context) => _clock.isCompleted
       ? const SizedBox.shrink()
-      : CueArt(widget.cue, _clock, size: widget.size);
+      : OverflowBox(
+          minWidth: widget.size,
+          maxWidth: widget.size,
+          minHeight: widget.size,
+          maxHeight: widget.size,
+          child: CueArt(widget.cue, _clock, size: widget.size),
+        );
 }

@@ -479,11 +479,14 @@ class _RoadUnlock extends StatefulWidget {
   State<_RoadUnlock> createState() => _RoadUnlockState();
 }
 
+// Trail 200-550 ms, unlock art 550-1150 ms, ring 1150-1400 ms.
+const _kUnlockMs = 1400;
+
 class _RoadUnlockState extends State<_RoadUnlock>
     with SingleTickerProviderStateMixin {
   late final _clock = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1150),
+    duration: const Duration(milliseconds: _kUnlockMs),
   );
   bool _running = false;
   @override
@@ -536,7 +539,9 @@ class _RoadUnlockState extends State<_RoadUnlock>
               top: a.dy - 30,
               child: CueArt(
                 LearningCue.correct,
-                _clock.drive(CurveTween(curve: const Interval(0, 200 / 1150))),
+                _clock.drive(
+                  CurveTween(curve: const Interval(0, 450 / _kUnlockMs)),
+                ),
                 size: 60,
               ),
             ),
@@ -546,7 +551,9 @@ class _RoadUnlockState extends State<_RoadUnlock>
               child: CueArt(
                 LearningCue.unlock,
                 _clock.drive(
-                  CurveTween(curve: const Interval(550 / 1150, 900 / 1150)),
+                  CurveTween(
+                    curve: const Interval(550 / _kUnlockMs, 1150 / _kUnlockMs),
+                  ),
                 ),
                 size: 70,
               ),
@@ -564,7 +571,7 @@ class _Trail extends CustomPainter {
   final Offset a, b;
   @override
   void paint(Canvas canvas, Size size) {
-    final ms = clock.value * 1150;
+    final ms = clock.value * _kUnlockMs;
     if (ms < 200) return;
     final paint = Paint()
       ..color = AppColors.greenSuccessBright
@@ -582,8 +589,8 @@ class _Trail extends CustomPainter {
         metric.extractPath(0, metric.length * (ms - 200) / 350),
         paint,
       );
-    } else if (ms >= 900) {
-      final t = (ms - 900) / 250;
+    } else if (ms >= 1150) {
+      final t = (ms - 1150) / 250;
       canvas.drawCircle(
         b,
         _kNodeRadius - 5 + 5 * sin(pi * t),
@@ -759,10 +766,7 @@ class _LessonNodeState extends State<_LessonNode>
                         : LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
-                            colors: [
-                              _mixWithWhite(color, 0.16),
-                              color,
-                            ],
+                            colors: [_mixWithWhite(color, 0.16), color],
                           ),
                     color: lesson.isLocked ? color : null,
                     shape: BoxShape.circle,
@@ -909,11 +913,7 @@ class _StarsBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.star_rounded,
-            size: 9,
-            color: context.status.onWarning,
-          ),
+          Icon(Icons.star_rounded, size: 9, color: context.status.onWarning),
           Text(
             '$stars',
             style: TextStyle(
