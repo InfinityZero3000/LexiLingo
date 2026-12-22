@@ -28,7 +28,7 @@ from app.core.database import get_db
 from app.core.dependencies import require_permission, require_resource
 from app.crud.course import CourseCRUD, LessonCRUD, UnitCRUD
 from app.crud.course_category import CourseCategoryCRUD
-from app.crud.vocabulary import vocabulary_crud
+from app.crud.vocabulary import USER_WORD_STATUS
 from app.models.content import GrammarItem, QuestionItem, TestExam
 from app.core.blank_contract import question_bank_problems
 from app.core.content_hash import exercises_of
@@ -73,6 +73,7 @@ from app.schemas.course import (
 from app.schemas.response import ApiResponse
 from app.services.open_courses import adapters, quality
 from app.services.vocabulary_provenance import invalidate_edited_provenance
+from app.services.vocabulary_catalog import publish_user_card
 from app.services.vocabulary_import_gate import import_gaps, translation_of
 from app.services.vocabulary_translation import (
     LOCALES as IMPORT_LOCALES,
@@ -1516,7 +1517,8 @@ async def bulk_import_vocabulary(
     translation (or vi), es, fr, ja, ko, zh, and definition_<locale> for the six locales.
     Only complete rows are imported (vocabulary_import_gate); every other row comes back in
     ``errors`` with what it lacks. A word already filed under that part of speech, or with
-    that definition under another one, is skipped as a duplicate.
+    that definition under another one, is skipped as a duplicate; a learner's private card is
+    not one: the row takes it over and counts as imported.
     """
     text = await _read_import_text(file)
     reader = csv.DictReader(io.StringIO(text))
@@ -1528,7 +1530,8 @@ async def bulk_import_vocabulary(
 
     for row_num, raw in enumerate(reader, start=2):
         cell = lambda name: (raw.get(name) or "").strip()  # noqa: E731
-        word = vocabulary_crud.normalize_word(cell("word"))
+        # Not crud.normalize_word: it strips characters, and the gate must see them to refuse.
+        word = " ".join(cell("word").lower().split())
         if not word:
             skipped += 1
             continue
@@ -1564,21 +1567,45 @@ async def bulk_import_vocabulary(
         }
 
     rows = []
+    published = 0
     if pending:
         filed = (
-            await db.execute(
-                select(VocabularyItem.word, VocabularyItem.part_of_speech, VocabularyItem.definition)
+            await db.scalars(
+                select(VocabularyItem)
                 .where(func.lower(VocabularyItem.word).in_({key[0] for key in pending}))
+                .order_by(VocabularyItem.id)
+                .with_for_update()
             )
-        ).tuples().all()
-        taken = {(w.lower(), PartOfSpeech(p).value) for w, p, _ in filed}
-        taken_senses = {(w.lower(), (d or "").strip().lower()) for w, _, d in filed}
+        ).all()
+        by_pos = {(c.word.lower(), PartOfSpeech(c.part_of_speech).value): c for c in filed}
+        by_sense = {(c.word.lower(), (c.definition or "").strip().lower()): c for c in filed}
         for (word, pos), value in pending.items():
-            if (word, pos) in taken or (word, value["definition"].lower()) in taken_senses:
-                skipped += 1
-            else:
+            sense = (word, value["definition"].lower())
+            card = by_sense.get(sense) or by_pos.get((word, pos))
+            if card is None:
                 rows.append(value)
-    created = await _bulk_insert_rows(
+                continue
+            if card.content_status != USER_WORD_STATUS:
+                skipped += 1
+                continue
+            # A learner's private card is not a catalogue duplicate: the complete row takes it over.
+            by_sense.pop((word, (card.definition or "").strip().lower()), None)
+            publish_user_card(
+                card,
+                definition=value["definition"],
+                translation=value["translation"],
+                level=value["difficulty_level"],
+                pronunciation=value["pronunciation"],
+                tags=None,
+            )
+            if (word, pos) not in by_pos:
+                by_pos.pop((word, PartOfSpeech(card.part_of_speech).value), None)
+                card.part_of_speech = value["part_of_speech"]
+                by_pos[(word, pos)] = card
+            by_sense[sense] = card
+            await db.flush()
+            published += 1
+    created = published + await _bulk_insert_rows(
         db,
         VocabularyItem,
         rows,

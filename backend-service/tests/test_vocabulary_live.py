@@ -326,3 +326,26 @@ async def test_translation_discards_stale_meaning(db_session, monkeypatch):
     await db_session.refresh(item)
     assert item.definition == "A company"
     assert "fr" not in item.translation
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "pos,definition", [("verb", "A sweet fruit"), ("noun", "what the learner typed")]
+)
+async def test_catalog_import_takes_over_a_private_card(db_session, pos, definition):
+    from scripts.sync_vocabulary import upsert
+
+    private = VocabularyItem(
+        word="pear", definition=definition, part_of_speech=pos, difficulty_level="C2",
+        translation={"vi": "learner text"}, content_status="user",
+    )
+    db_session.add(private)
+    await db_session.commit()
+
+    assert await upsert(db_session, full_row("pear", "A sweet fruit")) == ("updated", private.id)
+    await db_session.refresh(private)
+    assert (private.content_status, private.part_of_speech, private.definition) == (
+        "unverified", PartOfSpeech.NOUN, "A sweet fruit",
+    )
+    assert private.translation["vi"] == "quả lê"
+    assert private.difficulty_level == DifficultyLevel.A2

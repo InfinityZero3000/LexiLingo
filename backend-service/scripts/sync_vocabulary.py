@@ -13,9 +13,10 @@ import httpx
 from sqlalchemy import func, select
 
 from app.core.database import AsyncSessionLocal, close_db
-from app.crud.vocabulary import vocabulary_crud
+from app.crud.vocabulary import USER_WORD_STATUS, vocabulary_crud
 from app.models.vocabulary import DifficultyLevel, PartOfSpeech, VocabularyItem
 from app.services.vocabulary_audio import fill_media, lookup
+from app.services.vocabulary_catalog import publish_user_card
 from app.services.vocabulary_import_gate import import_gaps, known
 from app.services.vocabulary_translation import (
     LOCALES,
@@ -57,18 +58,41 @@ async def upsert(db, row):
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    new = item is None
-    if new and await db.scalar(
-        select(VocabularyItem.id)
+    holder = await db.scalar(
+        select(VocabularyItem)
         .where(
             func.lower(VocabularyItem.word) == word,
             func.lower(func.trim(VocabularyItem.definition)) == row["definition"].strip().lower(),
         )
+        .order_by(VocabularyItem.content_status == USER_WORD_STATUS, VocabularyItem.id)
         .limit(1)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if holder is not None and holder is not item and (
+        item is None
+        or item.content_status == USER_WORD_STATUS
+        or not vocabulary_crud.has_reviewable_definition(real_definition(item.definition))
     ):
-        # Same sense already filed under another part of speech: a second card is a duplicate.
-        await db.commit()
-        return "duplicate_sense", None
+        if holder.content_status != USER_WORD_STATUS or (
+            item is not None and item.content_status != USER_WORD_STATUS
+        ):
+            # Same sense already filed under another part of speech: a second card is a duplicate.
+            await db.commit()
+            return "duplicate_sense", None
+        if item is None:
+            holder.part_of_speech = pos
+        item = holder
+    new = item is None
+    if not new and item.content_status == USER_WORD_STATUS:
+        publish_user_card(
+            item,
+            definition=row["definition"],
+            translation=None,
+            level=DifficultyLevel(row["level"]),
+            pronunciation=row["pronunciation"],
+            tags=["catalog-import"],
+        )
     if new:
         item = VocabularyItem(
             word=word,
@@ -147,6 +171,9 @@ async def run(args):
             gaps = import_gaps(row)
             if args.translate and gaps and all(g.startswith(TRANSLATABLE) for g in gaps):
                 await translate_row(client, row, stats)
+                if import_gaps(row):
+                    # Pace Groq: without it, cooling keys fail every remaining row at once.
+                    await asyncio.sleep(6)
             gaps = import_gaps(row)
             if gaps:
                 stats["incomplete"] += 1

@@ -1,6 +1,9 @@
 """Bad admin input is refused with a 4xx that names the problem, never a 500 or a silent save."""
 
 import pytest
+from sqlalchemy import select
+
+from app.models.vocabulary import VocabularyItem
 
 API = "/api/v1/admin"
 
@@ -134,6 +137,50 @@ async def test_vocabulary_import_skips_case_and_sense_duplicates(async_client, a
         for batch in (rows[:1], rows)
     ]
     assert (first["created"], again["created"], again["skipped"], again["rejected"]) == (1, 0, 3, 0)
+
+
+async def _import_vocabulary(async_client, admin_headers, *rows):
+    response = await async_client.post(
+        f"{API}/vocabulary/bulk-import",
+        files={"file": ("rows.csv", "\n".join([VOCAB_HEADER, *rows]) + "\n", "text/csv")},
+        headers=admin_headers,
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+@pytest.mark.parametrize("word", ["a.m.", "café", "猫"])
+async def test_vocabulary_import_rejects_a_headword_it_would_have_to_rewrite(
+    async_client, admin_headers, db_session, word
+):
+    data = await _import_vocabulary(async_client, admin_headers, VOCAB_ROW.replace("ok,noun", f"{word},noun"))
+    assert (data["created"], data["skipped"], data["rejected"]) == (0, 0, 1)
+    assert data["errors"] == [f"Row 2 ({word}): missing word"]
+    assert not (await db_session.scalars(select(VocabularyItem))).all()
+
+
+@pytest.mark.parametrize(
+    "pos,definition", [("verb", "an agreement to something"), ("noun", "what the learner typed")]
+)
+async def test_vocabulary_import_takes_over_a_private_card(
+    async_client, admin_headers, db_session, pos, definition
+):
+    private = VocabularyItem(
+        word="ok", definition=definition, part_of_speech=pos, difficulty_level="C2",
+        translation={"vi": "learner text"}, content_status="user",
+    )
+    db_session.add(private)
+    await db_session.commit()
+
+    data = await _import_vocabulary(async_client, admin_headers, VOCAB_ROW)
+
+    assert (data["created"], data["skipped"]) == (1, 0)
+    await db_session.refresh(private)
+    assert (private.content_status, private.part_of_speech.value, private.definition) == (
+        "unverified", "noun", "an agreement to something",
+    )
+    assert private.translation["vi"] == "sự đồng ý"
+    assert len((await db_session.scalars(select(VocabularyItem))).all()) == 1
 
 
 ACHIEVEMENT = {"name": "A", "slug": "a", "description": "d", "condition_type": "lesson_complete"}

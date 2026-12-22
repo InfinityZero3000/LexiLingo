@@ -213,9 +213,11 @@ async def test_vocabulary_csv_deduplicates_by_word_and_part_of_speech(monkeypatc
         row("bye", "noun", "a word said when leaving"),
     ]) + "\n"
     query_result = MagicMock()
-    query_result.tuples.return_value.all.return_value = [("hello", "noun", "a friendly greeting")]
+    query_result.all.return_value = [
+        MagicMock(word="hello", part_of_speech="noun", definition="a friendly greeting")
+    ]
     db = MagicMock()
-    db.execute = AsyncMock(return_value=query_result)
+    db.scalars = AsyncMock(return_value=query_result)
     db.commit = AsyncMock()
     inserted = []
 
