@@ -257,9 +257,14 @@ void main() {
   tearDownAll(() async {
     // flutter_cache_manager's close() does `db!` and the sqflite database
     // never opens under the test binding, so dispose throws on a null db.
+    // Since 3.5.0 it also awaits the cache write, which the channel mock above
+    // never completes on Linux: bounded, or tearDownAll hangs until CI's 12 min.
     try {
-      await CourseImageCache.instance.dispose();
-    } on TypeError catch (_) {}
+      await CourseImageCache.instance.dispose().timeout(
+        const Duration(seconds: 2),
+      );
+    } on TypeError catch (_) {
+    } on TimeoutException catch (_) {}
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('plugins.flutter.io/path_provider'),
       null,
