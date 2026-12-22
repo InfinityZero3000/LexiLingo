@@ -1,5 +1,7 @@
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,7 +10,7 @@ import '../../../../core/di/service_locator.dart';
 import '../../../../core/services/podcast_audio_handler.dart';
 import '../../../../core/widgets/content_kit.dart';
 import '../../../../core/widgets/lottie_loading_widget.dart';
-import '../../../games/data/repositories/games_repository.dart';
+import '../../../../core/services/content_time_tracker.dart';
 import '../../data/repositories/podcast_repository.dart';
 import '../../data/services/listening_history_recorder.dart';
 import '../../domain/entities/podcast_entities.dart';
@@ -23,8 +25,8 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 /// registered in GetIt. This means playback survives screen pops and the
 /// user can control audio from the OS lock-screen / notification shade.
 ///
-/// XP is awarded via [GamesRepository.awardXP] when listen progress
-/// exceeds 80 % of total duration (fire-once, silently swallowed on error).
+/// Listening time is reported in 5-minute chunks by [ContentTimeTracker],
+/// fed with how far playback advanced, so seeking forward credits nothing.
 ///
 /// Phase 4: Podcast — skill: audio-format-optimization.
 class PodcastPlayerScreen extends StatefulWidget {
@@ -54,7 +56,15 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
   Duration _duration = Duration.zero;
   bool _isPlaying = false;
   double _playbackSpeed = 1.0;
-  bool _xpAwarded = false;
+  late final ContentTimeTracker _listenTime = ContentTimeTracker(
+    source: 'podcast',
+    // Guids are often long URLs; the award id must fit in 100 characters.
+    sourceIdPrefix:
+        'ep:${sha1.convert(utf8.encode(widget.episode.guid.isNotEmpty ? widget.episode.guid : widget.episode.audioUrl)).toString().substring(0, 20)}',
+    sourceDetail: 'listening_time',
+    countsWhileHidden: true,
+  );
+  final _sinceLastPosition = Stopwatch();
   bool _transcriptLoading = false;
   String? _transcript;
   bool _transcriptExpanded = false;
@@ -117,8 +127,8 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
         // just_audio ticks ~5x/s; rebuilding the whole screen that often is
         // what made reopening a background podcast stutter.
         if (!mounted || pos.inSeconds == _position.value.inSeconds) return;
+        _creditListening(_position.value, pos);
         _position.value = pos;
-        _checkXpAward(pos);
       }),
     );
 
@@ -215,30 +225,17 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
     }
   }
 
-  void _checkXpAward(Duration position) {
-    if (_xpAwarded) return;
-    if (_duration == Duration.zero) return;
-    final ratio = position.inMilliseconds / _duration.inMilliseconds;
-    if (ratio >= 0.8) {
-      _xpAwarded = true;
-      _awardXp(position);
-    }
-  }
-
-  Future<void> _awardXp(Duration listened) async {
-    try {
-      await sl<GamesRepository>().awardXP(
-        source: 'podcast',
-        baseXp: 20,
-        sourceId: widget.episode.guid,
-        // How far they actually got, not the episode's full length — the
-        // backend turns this into study-time minutes, and the award fires at
-        // 80% played, so the full length would overstate every listen.
-        durationSeconds: listened.inSeconds,
-      );
-    } catch (_) {
-      // Silently ignore — XP award must never crash the player.
-    }
+  /// Credit how far playback advanced, never more than the wall-clock time
+  /// since the last position: a seek or a 2x speed earns real time only.
+  void _creditListening(Duration previous, Duration current) {
+    final wall = _sinceLastPosition.elapsed;
+    _sinceLastPosition
+      ..reset()
+      ..start();
+    if (!(_handler?.playing ?? false)) return;
+    final advanced = current - previous;
+    if (advanced <= Duration.zero) return;
+    _listenTime.add(advanced < wall ? advanced : wall);
   }
 
   void _skipBack() {
@@ -257,6 +254,7 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
   @override
   void dispose() {
     _handlerRetry?.cancel();
+    _listenTime.stop();
     for (final sub in _subs) {
       sub.cancel();
     }

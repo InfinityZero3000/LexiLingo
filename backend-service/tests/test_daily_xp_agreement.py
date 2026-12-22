@@ -30,7 +30,7 @@ async def test_award_response_adds_to_the_real_total(
 
     response = await async_client.post(
         "/api/v1/xp/award",
-        json={"source": "news", "base_xp": 10, "source_id": "article-1"},
+        json={"source": "news", "base_xp": 10, "source_id": "read:article-1:0"},
         headers=auth_headers,
     )
 

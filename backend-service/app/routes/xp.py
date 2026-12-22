@@ -19,6 +19,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.achievement_checker_service import unlock_after_activity
 from app.services.content_quiz import QUIZ_ONLY_DETAILS
+from app.core.refusal import refusal
+from app.schemas.common import ErrorCodes
+from app.services.content_xp_policy import (
+    UnknownContentAward,
+    content_budget_exhausted,
+    price_content_award,
+)
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.models.user import User
@@ -31,6 +38,7 @@ from app.services.xp_service import (
     capped_duration_seconds,
     get_daily_activity_xp,
     get_streak_days,
+    lock_reward_user,
 )
 from app.crud.gamification import LeaderboardCRUD
 from app.crud.leaderboard import competition_ranks
@@ -67,8 +75,10 @@ XP_SOURCE_CAPS = {
 class XPAwardRequest(BaseModel):
     source: str = Field(..., description="XP source: game|news|youtube|podcast|book|lesson")
     base_xp: int = Field(..., ge=1, le=200, description="Base XP before multipliers")
-    source_id: Optional[str] = Field(None, description="ID of source (session UUID, article ID…)")
-    source_detail: Optional[str] = Field(None, description="Human-readable detail (word_scramble)")
+    source_id: Optional[str] = Field(
+        None, max_length=100, description="What was consumed: read:<id>:<chunk>, <videoId>:<chunk>, book_milestone_<id>_50pct"
+    )
+    source_detail: Optional[str] = Field(None, max_length=100, description="Ignored: the server sets it")
     duration_seconds: Optional[int] = Field(None, ge=0, description="Time spent (seconds)")
     score: Optional[int] = Field(None, description="Score if applicable (e.g. correct answers)")
     total_questions: Optional[int] = Field(None)
@@ -131,18 +141,11 @@ async def award_xp(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """
-    Award XP to the current user.
+    """Award content XP (news, YouTube, podcast, book) the client reports.
 
-    Anti-cheat checks:
-    - Duration must be ≥ MIN_GAME_DURATION seconds (for game sources)
-    - XP capped per source type
-    - Duplicate source_id prevention (same session can't earn twice)
-
-    Streak bonus:
-    - 3+ days → 1.2× multiplier
-    - 7+ days → 1.5× multiplier
-    - 30+ days → 2.0× multiplier
+    The server prices the award from its `source_id` and caps how fast content
+    XP accrues (`content_xp_policy.CONTENT_BUDGET`); the client's `base_xp` and
+    `source_detail` are ignored. Games, lessons and quizzes pay elsewhere.
     """
     if body.source in SERVER_ONLY_SOURCES:
         raise HTTPException(
@@ -162,14 +165,32 @@ async def award_xp(
             detail="Quiz XP is awarded when the quiz is graded.",
         )
 
+    # Every source left here is content: the client says what it consumed, the
+    # server prices it and refuses anything faster than real reading time.
+    try:
+        award = price_content_award(body.source, body.source_id)
+    except UnknownContentAward as exc:
+        raise refusal(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            str(exc),
+            {"reason": "unknown_content_award"},
+            code=ErrorCodes.VALIDATION_ERROR,
+        ) from None
+    user = await lock_reward_user(db, current_user)
+    if await content_budget_exhausted(db, user.id):
+        raise refusal(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Content XP is earned at reading speed. Try again in a few minutes.",
+            {"reason": "content_budget"},
+        )
     result = await award_xp_transaction(
         db=db,
-        user=current_user,
+        user=user,
         source=body.source,
-        base_xp=body.base_xp,
+        base_xp=award.base_xp,
         source_id=body.source_id,
-        source_detail=body.source_detail,
-        duration_seconds=body.duration_seconds,
+        source_detail=award.source_detail,
+        duration_seconds=award.duration_seconds,
         streak_loader=_get_streak_days,
     )
     await unlock_after_activity(db, current_user.id)

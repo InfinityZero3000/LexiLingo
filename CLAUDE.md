@@ -236,7 +236,22 @@ the version that last wrote them, so mixed versions in one table are expected.
   happened within `idleAfter` (2 min — a reading-speed knob, not a technical
   limit: too short undercounts the slowest readers, too long pays a phone left
   face-up). The video player instead feeds it position *advances* clamped to one
-  tick, so dragging the scrubber credits nothing.
+  tick, so dragging the scrubber credits nothing; the podcast player does the same
+  (`countsWhileHidden`, audio plays with the screen off; prefix `ep:<sha1 of guid>`).
+- **Content XP is priced by the server and paid no faster than real time**
+  (`services/content_xp_policy.py`, since 2026-12-22). #1097 removed the 500/day cap,
+  the only guard on `/xp/award`, and any token could then mint ~500k XP/h: `source_id`
+  was optional, the client chose `base_xp` and every id was new. Now `source_id` must be
+  a chunk (`read:<id>:<n>`, `<videoId>:<n>`, `ep:<hash>:<n>`), a book milestone
+  (`book_milestone_<id>_(50|100)pct`) or a legacy podcast guid; the server sets amount
+  (chunk 5, milestone 10/20, legacy podcast 5 and 300 s), `source_detail` and duration,
+  and ignores the client's. Every content award, **news/book quizzes included**, shares
+  one budget per user: 4 in 15 min and 16 in 60 min (`CONTENT_BUDGET`; a steady reader
+  makes 3 and 12, the slot of slack absorbs latency), checked under the user lock. Over
+  it `/xp/award` answers 429 `content_budget`; a quiz completes with `xp_awarded: 0` and
+  a 0 XP ledger row, so quests and badges still count it. Podcast chunks
+  (`ep:<hash>:<n>`) are grouped per episode by the badge reader, like YouTube's.
+  No daily cap: the ids are unverifiable, so the rate is what is bounded.
 - **`GET /xp/content-activity`** is the learner-facing record of the
   library/podcast/video/news surfaces, read straight off `XPTransaction`. Every
   content source is listed even at zero, and `tracks_minutes` must follow what

@@ -83,6 +83,24 @@ void main() {
       instance.stop();
     });
 
+    test('audio keeps counting with the screen off', () async {
+      final repository = _RecordingRepository();
+      final instance = ContentTimeTracker(
+        source: 'podcast',
+        sourceIdPrefix: 'ep:abc',
+        sourceDetail: 'listening_time',
+        countsWhileHidden: true,
+        awarder: repository,
+      );
+
+      instance.didChangeAppLifecycleState(AppLifecycleState.paused);
+      instance.add(const Duration(minutes: 5));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(repository.awards.map((a) => a.sourceId), ['ep:abc:0']);
+      instance.stop();
+    });
+
     test('ignores a negative or zero delta', () async {
       final repository = _RecordingRepository();
       final instance = tracker(repository);

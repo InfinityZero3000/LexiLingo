@@ -21,7 +21,13 @@ from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 from app.services.api_cache_service import APICacheService
 from app.services.content_quiz import BOOK_QUIZ_PREFIX, NEWS_QUIZ_PREFIX, quiz_xp
 from app.services.achievement_checker_service import unlock_after_activity
-from app.services.xp_service import award_xp_transaction, invalidate_reward_caches
+from app.services.content_xp_policy import content_budget_exhausted
+from app.services.xp_service import (
+    award_xp_transaction,
+    invalidate_reward_caches,
+    lock_reward_user,
+    record_xp_reward,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +125,9 @@ async def complete_quiz(
 ):
     quiz = await _quiz(db, body.quiz_key)
     questions = quiz["questions"]
+    # User lock first: inserting the attempt row takes a key lock on the user,
+    # and taking FOR UPDATE after it could deadlock two concurrent completions.
+    await lock_reward_user(db, current_user)
     attempt = await _attempt(db, current_user, body.quiz_key)
     award = quiz["award"]
     first_completion = attempt.completed_at is None
@@ -132,8 +141,24 @@ async def complete_quiz(
     results = [_result(q, answers.get(str(q["id"]))) for q in questions]
     correct = sum(r["correct"] for r in results)
 
+    xp_reason = None
     if first_completion:
         xp = quiz_xp(int(quiz.get("xp_reward") or 0), correct, len(questions))
+        # Quiz ids come from the client, so a quiz shares the content budget
+        # with reading time: graded, but not paid faster than reading.
+        if xp and await content_budget_exhausted(db, current_user.id):
+            xp, xp_reason = 0, "content_budget"
+            try:
+                # A 0 XP ledger row: the quest and badge readers count these rows,
+                # and the completion is real even if it is not paid.
+                async with db.begin_nested():
+                    await record_xp_reward(
+                        db=db, user=current_user, source=award["source"], amount=0,
+                        source_id=award["source_id"], source_detail=award["source_detail"],
+                    )
+            except HTTPException as exc:
+                if exc.status_code != status.HTTP_409_CONFLICT:
+                    raise
         if xp:
             try:
                 async with db.begin_nested():
@@ -158,6 +183,7 @@ async def complete_quiz(
         "total": len(questions),
         "xp_awarded": attempt.xp_awarded,
         "already_completed": not first_completion,
+        "xp_reason": xp_reason,
         "results": results,
     }
 

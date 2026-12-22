@@ -260,10 +260,13 @@ class AchievementCheckerService:
                         )
                     )
                 ).all()
-                # Videos report one "<videoId>:<chunk>" row per 5 minutes; an
-                # episode id is a feed guid and may itself contain colons.
-                if source == "youtube":
-                    ids = {i.rsplit(":", 1)[0] for i in ids}
+                # Videos and episodes report one "<id>:<chunk>" row per 5 minutes
+                # (episodes as "ep:<hash>:<chunk>"). An old episode award is a bare
+                # feed guid, which may itself contain colons, so it stays whole.
+                ids = {
+                    i.rsplit(":", 1)[0] if source == "youtube" or i.startswith("ep:") else i
+                    for i in ids
+                }
                 stats[name] = len(ids)
 
         if wanted("mistake_reviewed"):
