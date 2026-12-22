@@ -8072,6 +8072,18 @@
       }
     },
     {
+      "id": "lib/features/gamification/presentation/widgets/league_card.dart::LeagueCard::Navigator.pushNamed::0",
+      "path": "lib/features/gamification/presentation/widgets/league_card.dart",
+      "entryPoint": "imperativeRoute",
+      "symbol": "LeagueCard",
+      "callKind": "Navigator.pushNamed",
+      "ordinal": 0,
+      "line": 120,
+      "category": "eligible",
+      "group": 1,
+      "status": "inventoried"
+    },
+    {
       "id": "lib/features/gamification/presentation/widgets/league_card.dart::LeagueCard::Card::3",
       "path": "lib/features/gamification/presentation/widgets/league_card.dart",
       "entryPoint": "surface",
