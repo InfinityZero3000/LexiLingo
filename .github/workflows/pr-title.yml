@@ -5,9 +5,12 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
     branches: [dev]
+  # Started by the Python lock refresh, whose PR opens with GITHUB_TOKEN.
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   conventional:
@@ -17,7 +20,12 @@ jobs:
       - name: Title is a conventional commit subject
         env:
           TITLE: ${{ github.event.pull_request.title }}
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            TITLE="$(gh pr view "$BRANCH" --repo "$GITHUB_REPOSITORY" --json title -q .title)"
+          fi
           re='^(feat|fix|perf|refactor|docs|test|chore|ci|build|style|revert)(\([A-Za-z0-9._/, -]+\))?!?: .+'
           if [[ ! "$TITLE" =~ $re ]]; then
             echo "::error::PR title must look like 'fix(auth): stop the login spinner'. Types: feat fix perf refactor docs test chore ci build style revert."
