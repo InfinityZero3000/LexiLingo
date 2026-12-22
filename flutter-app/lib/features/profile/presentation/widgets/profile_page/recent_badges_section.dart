@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/achievements/domain/entities/achievement_
 import 'package:lexilingo_app/features/achievements/presentation/screens/achievements_screen.dart';
 import 'package:lexilingo_app/features/achievements/presentation/widgets/achievement_widgets.dart';
 import 'package:lexilingo_app/features/profile/presentation/providers/profile_provider.dart';
+import 'package:lexilingo_app/features/achievements/presentation/widgets/badge_rarity.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/storage/fresh_preferences.dart';
 
@@ -244,7 +245,7 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
                       if (_failed) {
                         setState(() => _failed = false);
                         if (!_ready) {
-                          _restore();
+                          _restore(startEditing: widget.picking);
                         } else if (editing) {
                           _save();
                         }
@@ -324,6 +325,10 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
                       for (final badge in visible)
                         SizedBox(
                           width: (box.maxWidth - (columns - 1) * 6) / columns,
+                          height: BadgeRarityTile.heightFor(
+                            context,
+                            artworkSize: 72,
+                          ),
                           child: _item(
                             badge,
                             draft?.contains(badge.achievement.id) ??
@@ -347,73 +352,35 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
     final theme = Theme.of(context);
     final editing = draft != null;
     final enabled = editing && !_saving && (selected || draft.length < _limit);
-    final tint = Color(a.rarityColorValue);
     final art = AchievementBadge(achievement: a, isUnlocked: true, size: 72);
+    final name = a.localizedName();
     return Tooltip(
-      message: '${a.name}\n${a.description}\n${badge.unlockedTimeAgo}',
+      message: '$name\n${a.localizedDescription()}\n${badge.unlockedTimeAgo}',
       child: Semantics(
         selected: editing ? selected : null,
-        child: Material(
-          borderRadius: BorderRadius.circular(16),
-          color: selected
-              ? theme.colorScheme.primaryContainer.withValues(alpha: .55)
-              : tint.withValues(alpha: .09),
-          child: InkWell(
-            key: ValueKey('badge-${a.id}'),
-            borderRadius: BorderRadius.circular(16),
-            onTap: enabled
-                ? () => setState(() {
-                    _selection = selected
-                        ? (draft..remove(a.id))
-                        : (draft..add(a.id));
-                  })
-                : null,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-              child: Column(
-                children: [
-                  Stack(
-                    alignment: Alignment.topRight,
-                    children: [
-                      Center(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: !editing && _hasImage(badge)
-                              ? _BadgeSweep(
-                                  controller: _badgeShineController,
-                                  child: art,
-                                )
-                              : art,
-                        ),
-                      ),
-                      if (selected)
-                        Icon(
-                          editing ? Icons.check_circle : Icons.push_pin_rounded,
-                          size: 17,
-                          color: theme.colorScheme.primary,
-                          semanticLabel: 'profile.pinned'.tr(),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    height: MediaQuery.textScalerOf(context).scale(34),
-                    child: Center(
-                      child: Text(
-                        a.name,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        child: BadgeRarityTile(
+          key: ValueKey('badge-${a.id}'),
+          achievement: a,
+          name: name,
+          isUnlocked: true,
+          artwork: !editing && _hasImage(badge)
+              ? _BadgeSweep(controller: _badgeShineController, child: art)
+              : art,
+          marker: selected
+              ? Icon(
+                  editing ? Icons.check_circle : Icons.push_pin_rounded,
+                  size: 17,
+                  color: theme.colorScheme.primary,
+                  semanticLabel: 'profile.pinned'.tr(),
+                )
+              : null,
+          onTap: enabled
+              ? () => setState(() {
+                  _selection = selected
+                      ? (draft..remove(a.id))
+                      : (draft..add(a.id));
+                })
+              : null,
         ),
       ),
     );

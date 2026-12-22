@@ -5,6 +5,7 @@ import 'package:lexilingo_app/features/achievements/domain/entities/achievement_
 import 'package:lexilingo_app/features/achievements/domain/repositories/achievement_repository.dart';
 import 'package:lexilingo_app/features/achievements/domain/usecases/get_recent_badges_usecase.dart';
 import 'package:lexilingo_app/features/achievements/presentation/widgets/achievement_widgets.dart';
+import 'package:lexilingo_app/features/achievements/presentation/widgets/badge_rarity.dart';
 import 'package:lexilingo_app/features/profile/presentation/providers/profile_provider.dart';
 import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page/recent_badges_section.dart';
 import 'package:lexilingo_app/features/user/domain/repositories/user_repository.dart';
@@ -15,24 +16,27 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _Users extends Fake implements UserRepository {}
 
-UserAchievementEntity _earned(int day, {String category = 'lessons'}) =>
-    UserAchievementEntity(
-      id: 'unlock-$day',
-      unlockedAt: DateTime(2026, 1, day),
-      progress: day,
-      achievement: AchievementEntity(
-        id: '$day',
-        slug: 'first_steps',
-        name: 'Badge $day',
-        description: 'Complete $day lessons',
-        conditionType: 'lessons',
-        conditionValue: day,
-        category: category,
-        xpReward: 10,
-        gemsReward: 0,
-        rarity: 'common',
-      ),
-    );
+UserAchievementEntity _earned(
+  int day, {
+  String category = 'lessons',
+  String rarity = 'common',
+}) => UserAchievementEntity(
+  id: 'unlock-$day',
+  unlockedAt: DateTime(2026, 1, day),
+  progress: day,
+  achievement: AchievementEntity(
+    id: '$day',
+    slug: 'first_steps',
+    name: 'Badge $day',
+    description: 'Complete $day lessons',
+    conditionType: 'lessons',
+    conditionValue: day,
+    category: category,
+    xpReward: 10,
+    gemsReward: 0,
+    rarity: rarity,
+  ),
+);
 
 class _Achievements extends Fake implements AchievementRepository {
   final earned = [
@@ -109,6 +113,38 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('the shelf and picker keep rarity visible while pinning', (
+    tester,
+  ) async {
+    final legendary = _earned(14, rarity: 'legendary');
+    repository.earned.add(legendary);
+    await profile.loadRecentBadges();
+    await show(tester, 'alice');
+
+    void expectLegendary() {
+      final tile = find.byKey(const ValueKey('badge-14'));
+      expect(
+        find.descendant(
+          of: tile,
+          matching: find.text(legendary.achievement.rarityDisplayName),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tile, matching: find.byType(LegendaryGlow)),
+        findsOneWidget,
+      );
+    }
+
+    expectLegendary();
+    await _openPicker(tester);
+    await _tap(tester, 'badge-14');
+    expectLegendary();
+    await _tap(tester, 'save-pins');
+    expectLegendary();
+    expect(find.byIcon(Icons.push_pin_rounded), findsOneWidget);
+  });
 
   testWidgets(
     'showcase includes older unlocks, excludes XP and caps pins at three',
