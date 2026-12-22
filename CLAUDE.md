@@ -307,6 +307,8 @@ the version that last wrote them, so mixed versions in one table are expected.
   `/complete` reports `xp_reduced_by_repeats` and the result screen explains it and a
   `practice` round. A quiz item without its `prompt` would share a key with every item of
   the same answer and options; `test_game_farming` pins that every item carries one.
+  Free-play rounds write no skill or concept evidence (only unit rounds do), so the
+  `grammar_drill` quest also reads `GameSession.session_data["challenge_answers"]`.
 - **Flashcard XP ignores the self-grade** (`routes/vocabulary.py` review): a flat
   `REVIEW_XP` (10), only when the card was due **and** 20 h have passed since its last
   review (re-saving makes a card due at once, so due alone could be farmed), never for a

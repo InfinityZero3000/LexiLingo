@@ -1486,7 +1486,7 @@ async def get_hangman_word(
     If the category is empty, relax the category only, never the level.
     """
     level = _game_level(level)
-    words = await _words_at_level(db, level, 1, max_letters=100)
+    words = await _words_at_level(db, level, 8, max_letters=100)
     if category:
         words = [word for word in words if word.category == category] or words
     word_obj = random.choice(words)

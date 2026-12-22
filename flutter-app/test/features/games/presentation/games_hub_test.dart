@@ -309,6 +309,12 @@ void main() {
       final cards = find.byType(GameCard);
       expect(cards, findsNWidgets(GameType.values.length));
       expect(
+        tester.getSemantics(
+          find.descendant(of: cards.first, matching: find.byType(InkWell)),
+        ),
+        containsSemantics(isButton: true, isEnabled: true, hasTapAction: true),
+      );
+      expect(
         find.descendant(of: cards, matching: find.text('games.play'.tr())),
         findsNWidgets(GameType.values.length),
       );

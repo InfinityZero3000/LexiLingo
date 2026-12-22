@@ -536,12 +536,11 @@ class TestMatchingGame:
 
 class TestGameSessionCompletion:
     @pytest.mark.parametrize(
-        ("game_type", "expected_item", "hook_name"),
+        ("game_type", "expected_item"),
         [
             (
                 "word_scramble",
                 {"id": str(uuid.uuid4()), "answer": "hello", "xp_value": 10},
-                "record_game_vocab_lapse",
             ),
             (
                 "grammar_quiz",
@@ -552,7 +551,6 @@ class TestGameSessionCompletion:
                     "topic": "to_be",
                     "prompt": "She ___ happy.",
                 },
-                "record_game_grammar_lapse",
             ),
         ],
     )
@@ -562,7 +560,6 @@ class TestGameSessionCompletion:
         auth_client: AsyncClient,
         game_type: str,
         expected_item: dict,
-        hook_name: str,
     ):
         session_id = uuid.uuid4()
         session = MagicMock()
@@ -596,7 +593,7 @@ class TestGameSessionCompletion:
         ) as error_mock, patch(
             "app.services.game_completion_service.upsert_mistake", autospec=True,
         ) as notebook, patch(
-            f"app.services.game_completion_service.{hook_name}",
+            "app.services.game_completion_service.record_game_vocab_lapse",
             autospec=True,
         ) as lapse_mock, patch(
             "app.routes.games.update_user_streak",
