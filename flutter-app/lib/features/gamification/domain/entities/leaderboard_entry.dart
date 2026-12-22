@@ -72,6 +72,15 @@ class LeagueStatusEntity extends Equatable {
   final String? cefrRequired;
   final bool blockedByCefr;
 
+  /// The tier this week's board is in (fixed when the learner joined), and
+  /// whether they have joined: a learner joins with their first XP of the week.
+  final String? boardLeague;
+  final bool joined;
+
+  /// Where the learner finished last week, once that week has settled.
+  final int? lastWeekRank;
+  final int lastWeekGems;
+
   const LeagueStatusEntity({
     required this.league,
     this.rankName = 'Bronze',
@@ -91,6 +100,10 @@ class LeagueStatusEntity extends Equatable {
     this.xpToNextRank,
     this.cefrRequired,
     this.blockedByCefr = false,
+    this.boardLeague,
+    this.joined = true,
+    this.lastWeekRank,
+    this.lastWeekGems = 0,
   });
 
   /// League types
@@ -154,7 +167,18 @@ class LeagueStatusEntity extends Equatable {
       cefrRequired: (json['cefr_required'] ?? json['cefrRequired']) as String?,
       blockedByCefr:
           (json['blocked_by_cefr'] ?? json['blockedByCefr'] ?? false) as bool,
+      boardLeague: json['board_league'] as String?,
+      joined: (json['joined'] ?? true) as bool,
+      lastWeekRank: _settledLastWeek(json)?['rank'] as int?,
+      lastWeekGems: (_settledLastWeek(json)?['gems'] ?? 0) as int,
     );
+  }
+
+  static Map<String, dynamic>? _settledLastWeek(Map<String, dynamic> json) {
+    final lastWeek = json['last_week'];
+    return lastWeek is Map<String, dynamic> && lastWeek['settled'] == true
+        ? lastWeek
+        : null;
   }
 
   @override
@@ -168,6 +192,10 @@ class LeagueStatusEntity extends Equatable {
     nextRank,
     xpToNextRank,
     cefrRequired,
+    boardLeague,
+    joined,
+    lastWeekRank,
+    lastWeekGems,
   ];
 }
 

@@ -1,7 +1,7 @@
 import { fillText } from "../lib/deletion";
 import { useI18n } from "../lib/i18n";
 import React, { useCallback, useEffect, useState } from "react";
-import { Award, Eye, Plus, RotateCcw, Trophy, Zap } from "lucide-react";
+import { Award, Eye, Plus, Trophy, Zap } from "lucide-react";
 
 import { RankingAgentDrawer } from "../components/ranking-agent/RankingAgentDrawer";
 import { RankingAgentModal } from "../components/ranking-agent/RankingAgentModal";
@@ -18,7 +18,7 @@ import {
 import { RowAction } from "../components/RowAction";
 
 const JOB_TYPE_ICONS: Record<string, React.ReactNode> = {
-  league_reset: <RotateCcw className="w-4 h-4" />,
+  weekly_settlement: <Trophy className="w-4 h-4" />,
   xp_event: <Zap className="w-4 h-4" />,
   achievement_batch: <Award className="w-4 h-4" />,
 };
@@ -149,7 +149,7 @@ export function RankingAgentPage() {
                       >
                         {JOB_TYPE_ICONS[job.job_type]}
                       </span>
-                      <span className="font-medium">{JOB_TYPE_LABELS[job.job_type]}</span>
+                      <span className="font-medium">{JOB_TYPE_LABELS[job.job_type] ?? job.job_type}</span>
                     </span>
                   </td>
                   <td>

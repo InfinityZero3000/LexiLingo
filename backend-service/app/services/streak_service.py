@@ -1,7 +1,7 @@
 import logging
 from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
-from sqlalchemy import select, and_
+from sqlalchemy import and_, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.gamification import LeaderboardEntry
@@ -81,14 +81,52 @@ async def get_or_create_daily_activity(
     return created
 
 
+COHORT_SIZE = 30
+
+
+def week_start_of(moment: datetime) -> datetime:
+    """Monday 00:00 UTC of the week holding `moment`; `LeaderboardCRUD.get_current_week_range` agrees."""
+    return (moment - timedelta(days=moment.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+
+
+async def open_cohort(db: AsyncSession, week_start: datetime, league: str) -> int:
+    """The lowest cohort of this tier and week with a free seat, else a new one."""
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        # Two first awards of one tier at once would both see the same free seat.
+        await db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+            {"key": f"league:{week_start.date()}:{league}"},
+        )
+    sizes = dict(
+        (
+            await db.execute(
+                select(LeaderboardEntry.cohort, func.count())
+                .where(
+                    LeaderboardEntry.week_start == week_start,
+                    LeaderboardEntry.league == league,
+                    LeaderboardEntry.cohort.is_not(None),
+                )
+                .group_by(LeaderboardEntry.cohort)
+            )
+        ).all()
+    )
+    return next(
+        (cohort for cohort in sorted(sizes) if sizes[cohort] < COHORT_SIZE),
+        max(sizes, default=0) + 1,
+    )
+
+
 async def record_weekly_leaderboard_activity(
     db: AsyncSession, user_id: UUID, xp: int, *, lessons: int = 0,
-    league: str | None = None,
+    league: str | None = None, week_start: datetime | None = None,
 ) -> None:
-    """Add XP and completed lessons to this week's entry. Never commits.
+    """Add league XP and completed lessons to this week's entry. Never commits.
 
-    Monday-based week, matching `LeaderboardCRUD.get_current_week_range` — the
-    two must agree or a learner gets two rows for one week.
+    A learner joins the week with their first XP: the entry takes `league`, the
+    tier that award leaves them in, and a seat in one of its cohorts, and keeps
+    both until the week ends, whatever tier they reach meanwhile.
 
     Callers must not commit on our behalf: lesson completion and challenge
     claims hold a row lock and finish their own transaction.
@@ -96,11 +134,8 @@ async def record_weekly_leaderboard_activity(
     if xp <= 0 and lessons <= 0:
         return
 
-    now = datetime.now(timezone.utc)
-    week_start = (now - timedelta(days=now.weekday())).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
-    staged = next(
+    week_start = week_start or week_start_of(datetime.now(timezone.utc))
+    entry = next(
         (
             row
             for row in db.new
@@ -110,37 +145,34 @@ async def record_weekly_leaderboard_activity(
         ),
         None,
     )
-    if staged is not None:
-        staged.xp_earned = (staged.xp_earned or 0) + xp
-        staged.lessons_completed = (staged.lessons_completed or 0) + lessons
-        if league:
-            staged.league = league
-        return
-
-    await db.flush()
-    result = await db.execute(
-        select(LeaderboardEntry)
-        .where(
-            LeaderboardEntry.user_id == user_id,
-            LeaderboardEntry.week_start == week_start,
-        )
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    entry = result.scalar_one_or_none()
+    if entry is None:
+        await db.flush()
+        entry = (
+            await db.execute(
+                select(LeaderboardEntry)
+                .where(
+                    LeaderboardEntry.user_id == user_id,
+                    LeaderboardEntry.week_start == week_start,
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
     if entry is not None:
         entry.xp_earned = (entry.xp_earned or 0) + xp
         entry.lessons_completed = (entry.lessons_completed or 0) + lessons
-        if league:
-            entry.league = league
+        return
+    if xp <= 0:
         return
 
+    league = league or "bronze"
     db.add(
         LeaderboardEntry(
             user_id=user_id,
             week_start=week_start,
             week_end=week_start + timedelta(days=7),
-            league=league or "bronze",
+            league=league,
+            cohort=await open_cohort(db, week_start, league),
             xp_earned=xp,
             lessons_completed=lessons,
         )
@@ -156,6 +188,7 @@ async def record_daily_activity(
     study_time_minutes: int = 0,
     vocabulary_reviewed: int = 0,
     league: str | None = None,
+    league_xp: int | None = None,
     today: date | None = None,
 ) -> DailyActivity:
     """Add a finished activity to today's totals and this week's leaderboard.
@@ -165,10 +198,10 @@ async def record_daily_activity(
     0 by every creator of this row, which is why the progress page reported
     zero study time however much anyone practised — pass the real duration.
 
-    `xp_earned` also goes to the weekly leaderboard, because only 2 of the 8
-    places that raised `User.total_xp` updated it: a learner who did lessons and
-    vocabulary ranked below anyone who had played one game, however much XP
-    their profile showed. Call this instead of touching either row by hand.
+    The weekly leaderboard gets `league_xp` (default `xp_earned`): only 2 of the 8
+    places that raised `User.total_xp` used to update it, so a learner who did
+    lessons and vocabulary ranked below anyone who had played one game. Call this
+    instead of touching either row by hand.
     """
     daily = await get_or_create_daily_activity(db, user_id, today)
     daily.xp_earned = (daily.xp_earned or 0) + xp_earned
@@ -179,7 +212,15 @@ async def record_daily_activity(
         daily.daily_goal_met = True
     db.add(daily)
     await record_weekly_leaderboard_activity(
-        db, user_id, xp_earned, lessons=lessons_completed, league=league
+        db,
+        user_id,
+        xp_earned if league_xp is None else league_xp,
+        lessons=lessons_completed,
+        league=league,
+        # The week of the day row, so one award never straddles midnight Sunday.
+        week_start=week_start_of(
+            datetime.combine(daily.activity_date, datetime.min.time(), tzinfo=timezone.utc)
+        ),
     )
     return daily
 

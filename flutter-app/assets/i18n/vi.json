@@ -1598,7 +1598,10 @@
       "fightBack": "Phản công!",
       "promoted": "Bạn đã được thăng lên giải {to}!\nHãy giữ phong độ trong tuần này.",
       "promotedFrom": "Bạn đã được thăng từ giải {from} lên giải {to}!\nHãy giữ phong độ trong tuần này.",
-      "demoted": "Bạn đã xuống giải {league}.\nNhà vô địch nào cũng bắt đầu từ dưới đáy — hãy quay lại mạnh mẽ hơn!"
+      "demoted": "Bạn đã xuống giải {league}.\nNhà vô địch nào cũng bắt đầu từ dưới đáy — hãy quay lại mạnh mẽ hơn!",
+      "notJoined": "Kiếm XP để vào bảng tuần này",
+      "lastWeek": "Tuần trước: hạng #{rank}",
+      "lastWeekGems": "Tuần trước: hạng #{rank} · +{gems} gem"
     },
     "dailyReward": {
       "giftLabel": "Quà hằng ngày",
@@ -2088,7 +2091,7 @@
     "participants": "{count} người tham gia",
     "moreRanks": "Xếp hạng khác",
     "noRankingsYet": "Chưa có xếp hạng",
-    "firstToCompete": "Hãy là người đầu tiên thi đấu tuần này!",
+    "firstToCompete": "Kiếm XP trong tuần để vào một nhóm 30 người. Top 10 có thể nhận gem vào thứ Hai.",
     "aboutLeagues": "Về các Giải đấu",
     "bronzeDesc": "Khởi đầu hành trình. Tích lũy điểm để thăng hạng!",
     "silverDesc": "Bắt đầu nóng lên! Hãy tiếp tục học để tiến xa hơn.",
@@ -3637,7 +3640,7 @@
       "warnings": "{} cảnh báo",
       "warningsLabel": "Cảnh báo:\n{}",
       "blockingLabel": "Lỗi chặn:\n{}",
-      "typeLeague": "League reset",
+      "typeLeague": "Chốt tuần",
       "typeXp": "XP event",
       "typeAchievement": "Phát thành tích",
       "jobType": "Loại job",

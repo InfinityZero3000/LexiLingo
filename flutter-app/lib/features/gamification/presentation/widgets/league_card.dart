@@ -89,16 +89,34 @@ class LeagueCard extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
-                    'gamification.rankWeekly'.tr(
-                      namedArgs: {
-                        'rank': '${status.currentRank}',
-                        'xp': '${status.xpEarned}',
-                      },
-                    ),
+                    status.joined
+                        ? 'gamification.rankWeekly'.tr(
+                            namedArgs: {
+                              'rank': '${status.currentRank}',
+                              'xp': '${status.xpEarned}',
+                            },
+                          )
+                        : 'gamification.league.notJoined'.tr(),
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(color: AppColors.grey600),
                   ),
+                  if (status.lastWeekRank case final rank?)
+                    Text(
+                      status.lastWeekGems > 0
+                          ? 'gamification.league.lastWeekGems'.tr(
+                              namedArgs: {
+                                'rank': '$rank',
+                                'gems': '${status.lastWeekGems}',
+                              },
+                            )
+                          : 'gamification.league.lastWeek'.tr(
+                              namedArgs: {'rank': '$rank'},
+                            ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: AppColors.grey600),
+                    ),
                   const SizedBox(height: AppSpacing.xs),
                   Wrap(
                     spacing: 8,

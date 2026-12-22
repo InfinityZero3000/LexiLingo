@@ -143,3 +143,24 @@ async def test_xp_event_defaults_when_config_empty() -> None:
     assert result["duration_hours"] == 24
     assert result["event_name"] == "XP Event"
     assert result["target"] == "all"
+
+
+@pytest.mark.asyncio
+async def test_xp_event_targets_query_real_columns(db_session) -> None:
+    """Mocks hid that the CEFR target read a column that does not exist."""
+    from app.models.user import User
+
+    b1_gold = User(email="b1@example.com", username="b1", hashed_password="x",
+                   certified_level="B1", rank="gold")
+    a1_bronze = User(email="a1@example.com", username="a1", hashed_password="x",
+                     certified_level="A1", rank="bronze")
+    db_session.add_all([b1_gold, a1_bronze])
+    await db_session.commit()
+
+    engine = XPEventEngine()
+    by_cefr = await engine.calculate(db_session, {"target": "cefr:b1"})
+    by_tier = await engine.calculate(db_session, {"target": "league:bronze"})
+
+    assert [row["user_id"] for row in by_cefr["sample_users"]] == [str(b1_gold.id)]
+    assert str(a1_bronze.id) in {row["user_id"] for row in by_tier["sample_users"]}
+    assert str(b1_gold.id) not in {row["user_id"] for row in by_tier["sample_users"]}

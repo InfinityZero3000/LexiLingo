@@ -164,9 +164,10 @@ if Celery is not None:
             "task": "app.tasks.skill_history.snapshot_skill_scores",
             "schedule": crontab(hour=3, minute=0, day_of_week=1),
         },
-        "auto-league-reset": {
-            "task": "app.tasks.ranking_agent.auto_league_reset",
-            "schedule": crontab(hour=0, minute=5, day_of_week=1),
+        # Hourly so a week the worker missed is still settled (each settles once).
+        "settle-weekly-leagues": {
+            "task": "app.tasks.ranking_agent.settle_weekly_leagues",
+            "schedule": crontab(minute=5),
         },
         "prefetch-news": {
             "task": "app.tasks.content_prefetch_schedule.prefetch_news",
@@ -241,9 +242,9 @@ else:
                         "task": "app.tasks.auth_tokens.prune_refresh_tokens",
                         "schedule": 86400,
                     },
-                    "auto-league-reset": {
-                        "task": "app.tasks.ranking_agent.auto_league_reset",
-                        "schedule": 604800,  # weekly fallback
+                    "settle-weekly-leagues": {
+                        "task": "app.tasks.ranking_agent.settle_weekly_leagues",
+                        "schedule": 3600,
                     },
                 },
             )

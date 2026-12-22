@@ -141,7 +141,7 @@ Có cache (`api_cache`) + quota manager cho API bên thứ ba, và Celery prefet
 | `skill_history.prune_exercise_attempts` | 02:45 hằng ngày |
 | `event_worker.prune_product_events` | 03:45 hằng ngày |
 | `skill_history.snapshot_skill_scores` | 03:00 thứ Hai |
-| `ranking_agent.auto_league_reset` | 00:05 thứ Hai |
+| `ranking_agent.settle_weekly_leagues` | phút 05 mỗi giờ (chốt tuần đã xong, mỗi tuần một lần) |
 | `content_prefetch_schedule.prefetch_news` | Mỗi 6 giờ |
 | `content_prefetch_schedule.prefetch_youtube` | Mỗi 12 giờ |
 | `content_prefetch_schedule.prefetch_podcasts` | 00:00 hằng ngày |

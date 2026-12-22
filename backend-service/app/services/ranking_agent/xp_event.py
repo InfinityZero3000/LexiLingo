@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.gamification import LeaderboardEntry
 from app.models.user import User
 
 _VALID_LEAGUES = {"bronze", "silver", "gold", "platinum", "sapphire", "ruby", "amethyst", "master"}
@@ -25,18 +24,12 @@ class XPEventEngine:
 
         query = select(User.id, User.username, User.email)
 
+        # Same audience as apply (_apply_xp_event): the tier a learner holds and the
+        # CEFR level a test certified.
         if target.startswith("league:"):
-            league = target.split(":", 1)[1]
-            from app.crud.gamification import LeaderboardCRUD
-            week_start, week_end = LeaderboardCRUD.get_current_week_range()
-            league_user_ids = select(LeaderboardEntry.user_id).where(
-                LeaderboardEntry.week_start == week_start,
-                LeaderboardEntry.league == league,
-            )
-            query = query.where(User.id.in_(league_user_ids))
+            query = query.where(User.rank == target.split(":", 1)[1])
         elif target.startswith("cefr:"):
-            level = target.split(":", 1)[1].upper()
-            query = query.where(User.proficiency_level == level)
+            query = query.where(User.certified_level == target.split(":", 1)[1].upper())
 
         query = query.where(User.is_active.is_(True))
 

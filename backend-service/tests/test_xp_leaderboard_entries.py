@@ -9,7 +9,7 @@ from app.models.games import XPTransaction
 from app.models.gamification import LeaderboardEntry
 from app.models.user import User
 from app.routes.xp import get_leaderboard
-from app.services.xp_service import record_xp_reward
+from app.services.xp_service import NON_LEAGUE_SOURCES, record_xp_reward
 
 
 async def _user(db, name: str, total_xp: int = 0, active: bool = True) -> User:
@@ -36,10 +36,13 @@ async def _earn(db, user: User, source: str, amount: int) -> None:
 
 
 async def _ledger_ranking(db, week_start):
-    """The pre-#entries query: weekly sum straight off the XP ledger."""
+    """The week straight off the XP ledger: base XP, achievements excluded."""
     weekly = (
-        select(XPTransaction.user_id, func.sum(XPTransaction.amount).label("wk"))
-        .where(XPTransaction.created_at >= week_start)
+        select(XPTransaction.user_id, func.sum(XPTransaction.base_amount).label("wk"))
+        .where(
+            XPTransaction.created_at >= week_start,
+            XPTransaction.source.not_in(NON_LEAGUE_SOURCES),
+        )
         .group_by(XPTransaction.user_id)
         .subquery()
     )
@@ -60,7 +63,7 @@ async def test_matches_ledger_ranking_across_sources(db_session, test_user):
     cat = await _user(db_session, "cat")
     await _earn(db_session, ann, "lesson", 40)
     await _earn(db_session, ann, "game", 25)
-    await _earn(db_session, bob, "achievement", 200)  # uncapped source
+    await _earn(db_session, bob, "achievement", 200)  # not league XP: bob is not on the board
     await _earn(db_session, cat, "vocabulary_review", 10)
     await _earn(db_session, test_user, "lesson", 5)
 
@@ -68,9 +71,10 @@ async def test_matches_ledger_ranking_across_sources(db_session, test_user):
 
     expected = await _ledger_ranking(db_session, week_start)
     assert [(e["user_id"], e["weekly_xp"]) for e in body["entries"]] == expected
-    assert [e["rank"] for e in body["entries"]] == [1, 2, 3, 4]
+    assert str(bob.id) not in {e["user_id"] for e in body["entries"]}
+    assert [e["rank"] for e in body["entries"]] == [1, 2, 3]
     assert body["current_user"]["weekly_xp"] == 5
-    assert body["current_user"]["rank"] == 4
+    assert body["current_user"]["rank"] == 3
     assert body["week_start"] == week_start.isoformat()
 
 
@@ -182,3 +186,17 @@ async def test_query_count_does_not_grow_with_users_or_xp_rows(db_session, test_
     large = await measure()
 
     assert small == large == 3
+
+
+@pytest.mark.asyncio
+async def test_week_counts_base_xp_not_multipliers(db_session, test_user):
+    await record_xp_reward(
+        db=db_session, user=test_user, source="lesson", source_id=str(uuid.uuid4()),
+        amount=30, base_amount=10, multiplier=3.0,
+    )
+    await db_session.commit()
+
+    entry = await LeaderboardCRUD.get_entry(db_session, test_user.id)
+    assert entry.xp_earned == 10
+    await db_session.refresh(test_user)
+    assert test_user.total_xp == 30

@@ -1598,7 +1598,10 @@
       "fightBack": "Ripostez !",
       "promoted": "Vous êtes promu en ligue {to} !\nGardez le rythme cette semaine.",
       "promotedFrom": "Vous passez de {from} à la ligue {to} !\nGardez le rythme cette semaine.",
-      "demoted": "Vous descendez en ligue {league}.\nMais tout champion part d'en bas — revenez plus fort !"
+      "demoted": "Vous descendez en ligue {league}.\nMais tout champion part d'en bas — revenez plus fort !",
+      "notJoined": "Gagnez de l'XP pour entrer au classement de la semaine",
+      "lastWeek": "Semaine dernière : n° {rank}",
+      "lastWeekGems": "Semaine dernière : n° {rank} · +{gems} gemmes"
     },
     "dailyReward": {
       "giftLabel": "Cadeau quotidien",
@@ -1952,7 +1955,7 @@
     "participants": "Participants {count}",
     "moreRanks": "Plus de classements",
     "noRankingsYet": "Pas encore de classement",
-    "firstToCompete": "Soyez le premier à concourir cette semaine !",
+    "firstToCompete": "Gagnez de l'XP cette semaine pour rejoindre un groupe de 30. Les 10 premiers peuvent gagner des gemmes le lundi.",
     "aboutLeagues": "À propos des ligues",
     "bronzeDesc": "La ligne de départ. Gagnez de l'XP pour progresser !",
     "silverDesc": "Ça chauffe ! Continuez pour atteindre les niveaux supérieurs.",
@@ -3637,7 +3640,7 @@
       "warnings": "{} warnings",
       "warningsLabel": "Warnings:\n{}",
       "blockingLabel": "Blocking errors:\n{}",
-      "typeLeague": "League reset",
+      "typeLeague": "Clôture hebdomadaire",
       "typeXp": "XP event",
       "typeAchievement": "Achievement batch",
       "jobType": "Job type",

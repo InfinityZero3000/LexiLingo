@@ -330,7 +330,8 @@ async def test_stored_ui_type_overrides_stale_base_type(
 async def test_zero_xp_lesson_activity_updates_weekly_entry_without_extra_xp(
     db_session, test_user, persist_between_calls
 ):
-    """Unpaid replays still count as lessons, including before an entry is flushed."""
+    """A learner joins the week with XP; unpaid replays then still count as lessons,
+    including before the entry is flushed. A replay alone joins nothing."""
     from app.models.gamification import LeaderboardEntry
     from app.services.streak_service import record_daily_activity
 
@@ -338,13 +339,17 @@ async def test_zero_xp_lesson_activity_updates_weekly_entry_without_extra_xp(
         await record_daily_activity(
             db_session, test_user.id, xp_earned=0, lessons_completed=1
         )
+        assert not [row for row in db_session.new if isinstance(row, LeaderboardEntry)]
+        await record_daily_activity(
+            db_session, test_user.id, xp_earned=5, lessons_completed=1
+        )
         if persist_between_calls:
             await db_session.commit()
         else:
             staged = [row for row in db_session.new if isinstance(row, LeaderboardEntry)]
             assert len(staged) == 1
             assert staged[0].lessons_completed == 1
-            assert staged[0].xp_earned == 0
+            assert staged[0].xp_earned == 5
         await record_daily_activity(
             db_session, test_user.id, xp_earned=0, lessons_completed=1
         )
@@ -354,12 +359,11 @@ async def test_zero_xp_lesson_activity_updates_weekly_entry_without_extra_xp(
     ))).all()
     assert len(rows) == 1
     assert rows[0].lessons_completed == 2
-    assert rows[0].xp_earned == 0
-    await db_session.refresh(test_user)
-    assert test_user.total_xp == 0
+    assert rows[0].xp_earned == 5
+    assert rows[0].cohort == 1
 
 
-async def test_first_zero_xp_replay_of_week_keeps_current_nonbronze_league(
+async def test_first_zero_xp_replay_of_week_does_not_join_the_board(
     async_client, db_session, auth_headers, test_user, test_lesson_attempt
 ):
     from datetime import UTC, datetime, timedelta
@@ -392,15 +396,12 @@ async def test_first_zero_xp_replay_of_week_keeps_current_nonbronze_league(
     assert completed.status_code == 200, completed.text
     assert completed.json()["data"]["passed"] is True
     assert completed.json()["data"]["total_xp_earned"] == 0
-    # Read the stored row before the leaderboard GET can repair league labels.
     entry = await db_session.scalar(select(LeaderboardEntry).where(
         LeaderboardEntry.user_id == test_user.id
     ))
     await db_session.refresh(test_user)
     assert test_user.rank == previous_rank
-    assert entry.league == test_user.rank
-    assert entry.lessons_completed == 1
-    assert entry.xp_earned == 0
+    assert entry is None
     assert test_user.total_xp == previous_total
 
 

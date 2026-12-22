@@ -36,6 +36,9 @@ XP_SOURCE_CAPS = {
 }
 # Paid exactly as advertised: no per-award ceiling and no streak bonus.
 UNCAPPED_SOURCES: frozenset[str] = frozenset({"achievement"})
+# The weekly league counts work, not rewards for it: base XP only, and nothing
+# for achievements (no streak, item or achievement bonus decides a week).
+NON_LEAGUE_SOURCES: frozenset[str] = frozenset({"achievement", "achievement_batch"})
 # Sources where the same activity must never be awarded twice.
 # source_id is required for these to enforce idempotency via the DB partial unique index.
 REPEAT_SENSITIVE_SOURCES: frozenset[str] = frozenset(
@@ -272,6 +275,10 @@ async def record_xp_reward(
         db, user.id, xp_earned=amount, lessons_completed=lessons_completed,
         vocabulary_reviewed=vocabulary_reviewed,
         study_time_minutes=study_time_minutes, league=rank_info.rank.value,
+        league_xp=(
+            0 if source in NON_LEAGUE_SOURCES
+            else min(amount, amount if base_amount is None else base_amount)
+        ),
         today=datetime.now(timezone.utc).date(),
     )
     await db.flush()

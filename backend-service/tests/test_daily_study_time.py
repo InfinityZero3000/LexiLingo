@@ -26,6 +26,8 @@ class _FakeSession:
     not pre-staged here, so the query it runs must answer "no entry yet".
     """
 
+    bind = None
+
     def __init__(self, staged=()):
         self.new = list(staged)
 
@@ -41,6 +43,10 @@ class _FakeSession:
             @staticmethod
             def scalar_one_or_none():
                 return None
+
+            @staticmethod
+            def all():
+                return []
 
         return _Empty()
 

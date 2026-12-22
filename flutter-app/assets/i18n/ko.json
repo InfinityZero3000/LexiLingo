@@ -1598,7 +1598,10 @@
       "fightBack": "반격하세요!",
       "promoted": "{to} 리그로 승급했어요!\n이번 주도 기세를 이어가세요.",
       "promotedFrom": "{from}에서 {to} 리그로 승급했어요!\n이번 주도 기세를 이어가세요.",
-      "demoted": "{league} 리그로 강등됐어요.\n하지만 모든 챔피언은 바닥에서 시작해요 — 더 강해져서 돌아오세요!"
+      "demoted": "{league} 리그로 강등됐어요.\n하지만 모든 챔피언은 바닥에서 시작해요 — 더 강해져서 돌아오세요!",
+      "notJoined": "XP를 얻어 이번 주 순위표에 참여하세요",
+      "lastWeek": "지난주: #{rank}위",
+      "lastWeekGems": "지난주: #{rank}위 · +{gems} 젬"
     },
     "dailyReward": {
       "giftLabel": "일일 보상 선물",
@@ -1952,7 +1955,7 @@
     "participants": "{count} 참가자",
     "moreRanks": "더 많은 순위",
     "noRankingsYet": "아직 순위가 없습니다",
-    "firstToCompete": "이번 주에 가장 먼저 경쟁해보세요!",
+    "firstToCompete": "이번 주 XP를 얻으면 30명 그룹에 참여해요. 상위 10명은 월요일에 젬을 받을 수 있어요.",
     "aboutLeagues": "리그 안내",
     "bronzeDesc": "출발선이에요. XP를 모아 승급하세요!",
     "silverDesc": "열기가 오르고 있어요! 계속 배워 더 높이 올라가세요.",
@@ -3637,7 +3640,7 @@
       "warnings": "{} warnings",
       "warningsLabel": "Warnings:\n{}",
       "blockingLabel": "Blocking errors:\n{}",
-      "typeLeague": "League reset",
+      "typeLeague": "주간 정산",
       "typeXp": "XP event",
       "typeAchievement": "Achievement batch",
       "jobType": "Job type",

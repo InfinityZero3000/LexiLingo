@@ -2,15 +2,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.routes.gamification import (
-    is_in_demotion_zone,
-    is_in_promotion_zone,
-)
 from app.services.level_service import total_xp_for_level
 from app.services.rank_service import (
     LEVEL_FLOORS,
     RankTier,
+    apply_rank_info_to_user,
     calculate_rank,
+    heal_stored_rank,
     rank_for_user,
 )
 
@@ -86,9 +84,13 @@ def test_the_level_comes_from_xp_not_a_stale_column():
     assert info.rank is RankTier.SILVER and info.blocked_by_cefr is False
 
 
-def test_league_zones_use_actual_participant_count_without_overlap():
-    assert is_in_promotion_zone(3, 10) is True
-    assert is_in_promotion_zone(4, 10) is False
-    assert is_in_demotion_zone(8, 10) is True
-    assert is_in_demotion_zone(7, 10) is False
-    assert is_in_demotion_zone(3, 3) is False
+@pytest.mark.asyncio
+async def test_a_read_locks_and_writes_nothing_when_the_stored_rank_is_current():
+    user = SimpleNamespace(total_xp=0, certified_level="A1", rank="bronze")
+    apply_rank_info_to_user(user, rank_for_user(user))
+
+    class NoTouch:
+        def __getattr__(self, name):
+            raise AssertionError(f"db.{name} used on a read with nothing to heal")
+
+    assert await heal_stored_rank(NoTouch(), user, rank_for_user(user)) is user

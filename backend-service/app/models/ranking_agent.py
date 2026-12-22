@@ -25,7 +25,7 @@ class RankingAgentJob(Base):
     )
     job_type: Mapped[str] = mapped_column(
         String(32), nullable=False, index=True
-    )  # league_reset | xp_event | achievement_batch
+    )  # xp_event | achievement_batch | weekly_settlement
     status: Mapped[str] = mapped_column(
         String(32), default="queued", nullable=False, index=True
     )

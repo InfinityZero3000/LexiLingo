@@ -1598,7 +1598,10 @@
       "fightBack": "Fight Back!",
       "promoted": "You've been promoted to the {to} League!\nKeep the momentum going this week.",
       "promotedFrom": "You've been promoted from {from} to the {to} League!\nKeep the momentum going this week.",
-      "demoted": "You dropped to the {league} League.\nBut every champion starts from the bottom — come back stronger!"
+      "demoted": "You dropped to the {league} League.\nBut every champion starts from the bottom — come back stronger!",
+      "notJoined": "Earn XP to join this week's board",
+      "lastWeek": "Last week: #{rank}",
+      "lastWeekGems": "Last week: #{rank} · +{gems} gems"
     },
     "dailyReward": {
       "giftLabel": "Daily reward gift",
@@ -2088,7 +2091,7 @@
     "participants": "{count} participants",
     "moreRanks": "More Ranks",
     "noRankingsYet": "No rankings yet",
-    "firstToCompete": "Be the first to compete this week!",
+    "firstToCompete": "Earn XP this week to join a group of 30. The top 10 can win gems on Monday.",
     "aboutLeagues": "About Leagues",
     "bronzeDesc": "The starting line. Compete and earn XP to advance!",
     "silverDesc": "Heating up! Keep learning to reach higher tiers.",
@@ -3637,7 +3640,7 @@
       "warnings": "{} warnings",
       "warningsLabel": "Warnings:\n{}",
       "blockingLabel": "Blocking errors:\n{}",
-      "typeLeague": "League reset",
+      "typeLeague": "Weekly settlement",
       "typeXp": "XP event",
       "typeAchievement": "Achievement batch",
       "jobType": "Job type",

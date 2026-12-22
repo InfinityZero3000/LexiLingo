@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 describe.each([
-  { Page: RankingAgentPage, type: "league_reset", status: "calculating" },
+  { Page: RankingAgentPage, type: "xp_event", status: "calculating" },
   { Page: NotificationCampaignPage, type: "targeted_push", status: "generating" },
 ])("$type polling", ({ Page, type, status }) => {
   const job = {

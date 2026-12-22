@@ -77,7 +77,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
         if (!mounted) return;
       }
 
-      final currentLeague = provider.leagueStatus?.league.toLowerCase();
+      // The tier this week's board is in; it stays fixed when the tier rises.
+      final currentLeague =
+          (provider.leagueStatus?.boardLeague ?? provider.leagueStatus?.league)
+              ?.toLowerCase();
       final league = _leagues.contains(currentLeague)
           ? currentLeague!
           : _leagues.first;
@@ -196,8 +199,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                                 return;
                               }
                               // Jump to user's league tab
+                              final status = provider.leagueStatus!;
                               final index = _leagues.indexOf(
-                                provider.leagueStatus!.league.toLowerCase(),
+                                (status.boardLeague ?? status.league)
+                                    .toLowerCase(),
                               );
                               if (index >= 0) {
                                 _tabController.animateTo(index);
@@ -214,8 +219,11 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                   ).colorScheme.onSurfaceVariant,
                   indicatorColor: primaryColor,
                   tabs: _leagues.map((league) {
+                    final status = provider.leagueStatus;
                     final isCurrentLeague =
-                        provider.leagueStatus?.league.toLowerCase() == league;
+                        (status?.boardLeague ?? status?.league)
+                            ?.toLowerCase() ==
+                        league;
                     return Tab(
                       child: Row(
                         mainAxisSize: MainAxisSize.min,

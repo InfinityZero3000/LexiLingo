@@ -157,6 +157,22 @@ the version that last wrote them, so mixed versions in one table are expected.
   carries `next_rank`, `xp_to_next_rank`, `cefr_required` and `blocked_by_cefr`, and the
   league card sends a learner blocked by CEFR to `/level-exam`.
   `scripts/recompute_ranks.py` applies the rule to learners who have not been back.
+- **The weekly league is cohorts that settle themselves** (2026-12-22). A learner joins the
+  week (Monday 00:00 UTC) with their first league XP: `record_weekly_leaderboard_activity`
+  gives the entry the tier that award leaves them in and a seat in a cohort of at most
+  `COHORT_SIZE` (30),
+  under a `pg_advisory_xact_lock` per (week, tier), and both stay fixed all week. Reads never
+  create a row. **The week counts base XP and nothing for achievements** (`NON_LEAGUE_SOURCES`;
+  `league_xp` on `record_daily_activity`), so streak, Double XP and badges do not decide it.
+  `/leaderboard` shows the viewer's cohort (`scope: "cohort"`) or a tier's best weeks
+  (`"tier"`). `settle_weekly_leagues` (beat, minute 5 hourly, catches up from
+  `FIRST_SETTLED_WEEK`, 15 min after a week ends so late commits land) ranks each cohort and pays 50/30/20 gems to places 1-3 and 10 to
+  4-10 (ties share the higher prize) in cohorts with 5+ eligible members: verified, not
+  `test`/seed, 100+ XP, 2+ days with league XP (an achievement day does not count), at most
+  `HELD_ABOVE_XP` (above it held for an admin).
+  One `UserRewardGrant` `league_week:<monday>` per payout, one completed `weekly_settlement`
+  RankingAgentJob per week (the record that it settled). Weeks never move a tier.
+  `league_reset` is gone (it reached preview only, and its apply was undone by `User.rank`).
 - One weighted overall score, `ProficiencyService.weighted_overall`. There were
   four different formulas; two overwrote each other, so the number a learner
   saw was not the number their promotion was judged on.
@@ -209,7 +225,8 @@ the version that last wrote them, so mixed versions in one table are expected.
   `User.total_xp` used to touch the leaderboard, so a learner who did lessons
   and vocabulary — the core loop — ranked below anyone who had played one game,
   however much XP their profile showed. Never write either row by hand.
-  `ranking_agent/apply.py` is the one exception: it batch-UPSERTs both.
+  `ranking_agent/apply.py` is the one exception: it batch-UPSERTs `DailyActivity`
+  (achievement XP is not league XP, so no leaderboard row).
   `GET /xp/leaderboard` (Games) reads that same `LeaderboardEntry` week (overall, all leagues,
   active users), not a GROUP BY over `XPTransaction`; keep it that way so both boards agree.
 - **Lessons, vocabulary reviews and challenge claims pay through `record_xp_reward`**

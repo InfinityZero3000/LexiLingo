@@ -199,8 +199,11 @@ async def test_achievement_rewards_batch_xp_and_gem_ledgers():
     assert user.total_xp == 150
     assert wallet.gems == 15
     assert wallet.total_gems_earned == 15
-    assert len(db.execute_calls) == 4
+    # xp ledger, daily activity, wallet rows: achievements are not league XP, so
+    # no leaderboard write.
+    assert len(db.execute_calls) == 3
     assert "xp_transactions" in str(db.execute_calls[0])
+    assert not any("leaderboard_entries" in str(call) for call in db.execute_calls)
     assert all(
         "ANY" not in str(statement.compile(dialect=sqlite.dialect()))
         for statement in db.scalar_statements

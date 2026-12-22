@@ -7,7 +7,7 @@ void main() {
     () {
       final job = RankingAgentJob.fromJson({
         'id': 5,
-        'job_type': 'league_reset',
+        'job_type': 'weekly_settlement',
         'status': 'applying',
         'created_at': '2026-08-06T08:30:00Z',
         'progress': {'percent': 120},
@@ -19,7 +19,7 @@ void main() {
       });
 
       expect(job.id, '5');
-      expect(job.jobType, 'league_reset');
+      expect(job.jobType, 'weekly_settlement');
       expect(job.status, 'applying');
       expect(job.progressPercent, 100, reason: 'progress should clamp to 100');
       expect(job.config['league'], 'gold');

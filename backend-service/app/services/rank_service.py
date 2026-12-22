@@ -169,6 +169,26 @@ def apply_rank_info_to_user(user, rank_info: RankInfo) -> None:
     user.rank_proficiency_score = rank_info.proficiency_score
 
 
+async def heal_stored_rank(db, user, rank_info: RankInfo):
+    """Leaderboards filter on the stored rank, so a read repairs it, but only when it
+    drifted (constants changed). In the steady state nothing is locked or written.
+    Returns the user row to read from (the locked, refreshed one after a repair)."""
+    if (
+        user.rank == rank_info.rank.value
+        and float(user.rank_score or 0) == float(rank_info.score)
+        and float(user.rank_level_score or 0) == float(rank_info.level_score)
+        and float(user.rank_proficiency_score or 0) == float(rank_info.proficiency_score)
+    ):
+        return user
+    from app.services.xp_service import lock_reward_user
+
+    # Refreshed under the lock: a promotion committed since this row was read wins.
+    locked = await lock_reward_user(db, user)
+    apply_rank_info_to_user(locked, rank_for_user(locked))
+    await db.commit()
+    return locked
+
+
 def rank_proficiency_level(user) -> str:
     """The CEFR level rank is computed from: the certified one.
 

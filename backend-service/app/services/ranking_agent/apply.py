@@ -4,18 +4,15 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from sqlalchemy import and_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.crud.gamification import LeaderboardCRUD
 from app.models.games import XPTransaction
 from app.models.gamification import (
     Achievement,
-    ActivityFeed,
-    LeaderboardEntry,
     ShopItem,
     UserAchievement,
     UserInventory,
@@ -29,7 +26,6 @@ from app.services.level_service import calculate_numeric_level
 from app.services.rank_service import apply_rank_info_to_user, rank_for_user
 from app.services.ranking_agent_jobs import RankingAgentJobService
 
-_LEAGUE_ORDER = ["bronze", "silver", "gold", "platinum", "sapphire", "ruby", "amethyst", "master"]
 _QUERY_CHUNK_SIZE = 10_000
 
 
@@ -50,9 +46,7 @@ class RankingAgentApplyService:
 
         await RankingAgentJobService.transition(db, job, "applying", percent=100)
 
-        if job.job_type == "league_reset":
-            result = await _apply_league_reset(db, job.artifact)
-        elif job.job_type == "xp_event":
+        if job.job_type == "xp_event":
             result = await _apply_xp_event(db, job.artifact, job.config)
         elif job.job_type == "achievement_batch":
             result = await _apply_achievement_batch(db, job.artifact, job.config)
@@ -66,205 +60,33 @@ class RankingAgentApplyService:
         return job, result
 
 
-async def _apply_league_reset(db: AsyncSession, artifact: dict) -> dict:
-    week_start = datetime.fromisoformat(artifact["week_start"])
-    week_end = datetime.fromisoformat(artifact["week_end"])
-    next_week_start = week_end
-    next_week_end = next_week_start + timedelta(days=7)
-
-    promoted_ids: list[str] = []
-    demoted_ids: list[str] = []
-
-    for entry_data in artifact.get("promotions", []):
-        await _process_league_change(
-            db,
-            entry_data=entry_data,
-            old_league=entry_data["league"],
-            new_league=entry_data["to"],
-            week_start=week_start,
-            next_week_start=next_week_start,
-            next_week_end=next_week_end,
-            is_promotion=True,
-        )
-        promoted_ids.append(entry_data["user_id"])
-
-    for entry_data in artifact.get("demotions", []):
-        await _process_league_change(
-            db,
-            entry_data=entry_data,
-            old_league=entry_data["league"],
-            new_league=entry_data["to"],
-            week_start=week_start,
-            next_week_start=next_week_start,
-            next_week_end=next_week_end,
-            is_promotion=False,
-        )
-        demoted_ids.append(entry_data["user_id"])
-
-    # Create next-week entries for unchanged users
-    unchanged_entries = await db.execute(
-        select(LeaderboardEntry).where(
-            and_(
-                LeaderboardEntry.week_start == week_start,
-                LeaderboardEntry.is_promoted.is_(False),
-                LeaderboardEntry.is_demoted.is_(False),
-            )
-        )
-    )
-    for entry in unchanged_entries.scalars():
-        if str(entry.user_id) not in promoted_ids and str(entry.user_id) not in demoted_ids:
-            await _upsert_next_week_entry(
-                db, entry.user_id, entry.league, next_week_start, next_week_end
-            )
-
-    return {
-        "promoted_user_ids": promoted_ids,
-        "demoted_user_ids": demoted_ids,
-        "week_start": artifact["week_start"],
-        "week_end": artifact["week_end"],
-    }
-
-
-async def _process_league_change(
-    db: AsyncSession,
-    *,
-    entry_data: dict,
-    old_league: str,
-    new_league: str,
-    week_start: datetime,
-    next_week_start: datetime,
-    next_week_end: datetime,
-    is_promotion: bool,
-) -> None:
-    user_id = uuid.UUID(entry_data["user_id"])
-
-    # Mark old entry
-    old_entry = await db.scalar(
-        select(LeaderboardEntry).where(
-            and_(
-                LeaderboardEntry.user_id == user_id,
-                LeaderboardEntry.week_start == week_start,
-            )
-        )
-    )
-    if old_entry:
-        if is_promotion:
-            old_entry.is_promoted = True
-        else:
-            old_entry.is_demoted = True
-        await db.flush()
-
-    # Create new week entry in new league
-    await _upsert_next_week_entry(db, user_id, new_league, next_week_start, next_week_end)
-
-    # Update User.rank
-    user = await db.get(User, user_id)
-    if user:
-        apply_rank_info_to_user(user, rank_for_user(user))
-        await db.flush()
-
-    # Activity feed entry
-    direction = "promoted" if is_promotion else "demoted"
-    db.add(
-        ActivityFeed(
-            user_id=user_id,
-            activity_type="league_change",
-            activity_data={
-                "from_league": old_league,
-                "to_league": new_league,
-                "direction": direction,
-            },
-            message=(
-                f"You were {direction} to {new_league.capitalize()} league!"
-                if is_promotion
-                else f"You were moved to {new_league.capitalize()} league."
-            ),
-            is_public=True,
-        )
-    )
-    await db.flush()
-
-
-async def _upsert_next_week_entry(
-    db: AsyncSession,
-    user_id: uuid.UUID,
-    league: str,
-    week_start: datetime,
-    week_end: datetime,
-) -> None:
-    existing = await db.scalar(
-        select(LeaderboardEntry).where(
-            and_(
-                LeaderboardEntry.user_id == user_id,
-                LeaderboardEntry.week_start == week_start,
-            )
-        )
-    )
-    if existing:
-        existing.league = league
-    else:
-        db.add(
-            LeaderboardEntry(
-                user_id=user_id,
-                week_start=week_start,
-                week_end=week_end,
-                league=league,
-            )
-        )
-    await db.flush()
-
-
 async def _apply_xp_event(db: AsyncSession, artifact: dict, config: dict) -> dict:
     expires_at = datetime.fromisoformat(artifact["expires_at"])
     target = artifact.get("target", "all")
     duration_hours = int(config.get("duration_hours", 24))
     event_name = artifact.get("event_name", "XP Event")
 
-    # Find or create double_xp ShopItem
-    shop_item = await db.scalar(
-        select(ShopItem).where(
-            and_(
-                ShopItem.item_type == "double_xp",
-                ShopItem.is_available.is_(True),
-            )
-        )
+    # Each event gets its own item with its own multiplier. It is never sold: an
+    # available 0-gem item made the shop give the boost away, and reusing any
+    # double_xp item ignored the multiplier the admin chose.
+    multiplier = float(config.get("multiplier", artifact.get("multiplier", 2.0)))
+    shop_item = ShopItem(
+        name=event_name,
+        description=f"System XP boost: {multiplier}x for {duration_hours}h",
+        item_type="double_xp",
+        price_gems=0,
+        effects={"duration_hours": duration_hours, "multiplier": multiplier},
+        is_available=False,
     )
-    if shop_item is None:
-        shop_item = ShopItem(
-            name=event_name,
-            description=f"System XP boost: {artifact.get('multiplier', 2.0)}x for {duration_hours}h",
-            item_type="double_xp",
-            price_gems=0,
-            effects={
-                "duration_hours": duration_hours,
-                "multiplier": artifact.get("multiplier", 2.0),
-            },
-            is_available=True,
-        )
-        db.add(shop_item)
-        await db.flush()
-
-    # Determine target users from artifact sample + full query
-    from app.models.gamification import LeaderboardEntry
-    from app.models.user import User
+    db.add(shop_item)
+    await db.flush()
 
     query = select(User.id).where(User.is_active.is_(True))
     if target.startswith("league:"):
-        league = target.split(":", 1)[1]
-        week_start, _ = LeaderboardCRUD.get_current_week_range()
-        query = query.where(
-            User.id.in_(
-                select(LeaderboardEntry.user_id).where(
-                    and_(
-                        LeaderboardEntry.week_start == week_start,
-                        LeaderboardEntry.league == league,
-                    )
-                )
-            )
-        )
+        query = query.where(User.rank == target.split(":", 1)[1])
     elif target.startswith("cefr:"):
         level = target.split(":", 1)[1].upper()
-        query = query.where(User.proficiency_level == level)
+        query = query.where(User.certified_level == level)
 
     result = await db.execute(query)
     user_ids = result.scalars().all()
@@ -476,30 +298,7 @@ async def _grant_achievement_rewards(
             ),
             daily_rows,
         )
-
-        week_start, week_end = LeaderboardCRUD.get_current_week_range()
-        leaderboard_rows = [
-            {
-                "id": uuid.uuid4(),
-                "user_id": user_id,
-                "week_start": week_start,
-                "week_end": week_end,
-                "league": users_by_id[user_id].rank,
-                "xp_earned": xp,
-            }
-            for user_id, xp in xp_by_user.items()
-        ]
-        leaderboard_insert = pg_insert(LeaderboardEntry)
-        await db.execute(
-            leaderboard_insert.on_conflict_do_update(
-                constraint="uq_leaderboard_user_week",
-                set_={
-                    "xp_earned": LeaderboardEntry.xp_earned + leaderboard_insert.excluded.xp_earned,
-                    "league": leaderboard_insert.excluded.league,
-                },
-            ),
-            leaderboard_rows,
-        )
+        # No leaderboard row: achievements are not league XP (NON_LEAGUE_SOURCES).
 
     gem_grants = [
         (user_id, achievement)

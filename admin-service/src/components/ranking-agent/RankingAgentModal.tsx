@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { RangeField } from "../RangeField";
-import { Award, Brain, RotateCcw, Trophy, X, Zap } from "lucide-react";
+import { Award, Brain, Trophy, X, Zap } from "lucide-react";
 
 import {
   createRankingAgentJob,
@@ -19,14 +19,9 @@ type Props = {
   onJobCreated: (job: RankingAgentJob) => void;
 };
 
-type Tab = RankingAgentJobType;
+type Tab = Exclude<RankingAgentJobType, "weekly_settlement">;
 
 const TAB_INFO: Record<Tab, { label: string; icon: React.ReactNode; description: string }> = {
-  league_reset: {
-    label: "League Reset",
-    icon: <RotateCcw className="w-4 h-4" />,
-    description: "Calculate weekly promotions and demotions across all leagues.",
-  },
   xp_event: {
     label: "XP Event",
     icon: <Zap className="w-4 h-4" />,
@@ -41,12 +36,9 @@ const TAB_INFO: Record<Tab, { label: string; icon: React.ReactNode; description:
 
 export function RankingAgentModal({ onClose, onJobCreated }: Props) {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState<Tab>("league_reset");
+  const [activeTab, setActiveTab] = useState<Tab>("xp_event");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // League Reset config
-  const [weekStart, setWeekStart] = useState("");
 
   // XP Event config
   const [eventName, setEventName] = useState("Weekend Boost");
@@ -78,13 +70,7 @@ export function RankingAgentModal({ onClose, onJobCreated }: Props) {
     try {
       let payload: Parameters<typeof createRankingAgentJob>[0];
 
-      if (activeTab === "league_reset") {
-        payload = {
-          job_type: "league_reset",
-          config: weekStart ? { week_start: weekStart } : {},
-          use_ai_insights: useAiInsights,
-        };
-      } else if (activeTab === "xp_event") {
+      if (activeTab === "xp_event") {
         payload = {
           job_type: "xp_event",
           config: {
@@ -173,24 +159,6 @@ export function RankingAgentModal({ onClose, onJobCreated }: Props) {
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
           <p className="text-sm text-slate-500">{TAB_INFO[activeTab].description}</p>
-
-          {activeTab === "league_reset" && (
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Target week (optional)
-              </label>
-              <input
-                type="date"
-                value={weekStart}
-                onChange={(e) => setWeekStart(e.target.value)}
-                className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-600"
-                placeholder="Leave blank for last completed week"
-              />
-              <p className="text-xs text-slate-400 mt-1">
-                Leave blank to use the most recently completed week (last Monday).
-              </p>
-            </div>
-          )}
 
           {activeTab === "xp_event" && (
             <div className="space-y-4">

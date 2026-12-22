@@ -13,15 +13,6 @@ from pydantic import BaseModel, Field, model_validator
 # Per-type job configs
 # ---------------------------------------------------------------------------
 
-class LeagueResetConfig(BaseModel):
-    job_type: Literal["league_reset"] = "league_reset"
-    week_start: str | None = Field(
-        None,
-        description="ISO date (YYYY-MM-DD) for the Monday of the target week. "
-        "Defaults to the most recently completed week.",
-    )
-
-
 class XPEventConfig(BaseModel):
     job_type: Literal["xp_event"] = "xp_event"
     name: str = Field(..., min_length=1, max_length=100)
@@ -85,9 +76,7 @@ class RankingAgentJobCreate(BaseModel):
     def _parse_config(self) -> "RankingAgentJobCreate":
         jt = self.job_type
         cfg = {"job_type": jt, **self.config}
-        if jt == "league_reset":
-            LeagueResetConfig.model_validate(cfg)
-        elif jt == "xp_event":
+        if jt == "xp_event":
             XPEventConfig.model_validate(cfg)
         elif jt == "achievement_batch":
             AchievementBatchConfig.model_validate(cfg)

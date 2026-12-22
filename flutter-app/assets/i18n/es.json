@@ -1598,7 +1598,10 @@
       "fightBack": "¡Contraataca!",
       "promoted": "¡Has ascendido a la liga {to}!\nMantén el impulso esta semana.",
       "promotedFrom": "¡Has ascendido de {from} a la liga {to}!\nMantén el impulso esta semana.",
-      "demoted": "Bajaste a la liga {league}.\nPero todo campeón empieza desde abajo: ¡vuelve más fuerte!"
+      "demoted": "Bajaste a la liga {league}.\nPero todo campeón empieza desde abajo: ¡vuelve más fuerte!",
+      "notJoined": "Gana XP para entrar en la tabla de esta semana",
+      "lastWeek": "Semana pasada: #{rank}",
+      "lastWeekGems": "Semana pasada: #{rank} · +{gems} gemas"
     },
     "dailyReward": {
       "giftLabel": "Regalo diario",
@@ -1952,7 +1955,7 @@
     "participants": "Participantes de {count}",
     "moreRanks": "Más rangos",
     "noRankingsYet": "Aún no hay clasificaciones",
-    "firstToCompete": "¡Sé el primero en competir esta semana!",
+    "firstToCompete": "Gana XP esta semana para unirte a un grupo de 30. Los 10 mejores pueden ganar gemas el lunes.",
     "aboutLeagues": "Sobre las ligas",
     "bronzeDesc": "La línea de salida. ¡Gana XP para ascender!",
     "silverDesc": "¡Esto se calienta! Sigue aprendiendo para subir de nivel.",
@@ -3637,7 +3640,7 @@
       "warnings": "{} warnings",
       "warningsLabel": "Warnings:\n{}",
       "blockingLabel": "Blocking errors:\n{}",
-      "typeLeague": "League reset",
+      "typeLeague": "Cierre semanal",
       "typeXp": "XP event",
       "typeAchievement": "Achievement batch",
       "jobType": "Job type",
