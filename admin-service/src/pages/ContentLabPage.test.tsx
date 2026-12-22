@@ -80,7 +80,7 @@ describe("question form", () => {
     fireEvent.change(screen.getByLabelText("Option 2"), { target: { value: "Rome" } });
     fireEvent.click(screen.getByRole("button", { name: "+ Add option" }));
     fireEvent.click(screen.getByLabelText("Mark option 1 as the correct answer"));
-    fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(api.createQuestion).toHaveBeenCalledTimes(1));
     expect(api.createQuestion.mock.calls[0][0]).toMatchObject({
       prompt: "Capital of France?",
@@ -96,7 +96,7 @@ describe("question form", () => {
     await openTab("Question Bank");
     fireEvent.change(screen.getByLabelText("Option 1"), { target: { value: "a" } });
     fireEvent.change(screen.getByLabelText("Option 2"), { target: { value: "A " } });
-    fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(await screen.findByText(/same once extra spaces/)).toBeTruthy();
     expect(screen.getByText("Mark exactly one option as correct.")).toBeTruthy();
     expect(api.createQuestion).not.toHaveBeenCalled();
@@ -110,7 +110,7 @@ describe("question form", () => {
     expect((screen.getByLabelText("Mark option 2 as the correct answer") as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("Mark option 1 as the correct answer") as HTMLInputElement).checked).toBe(false);
     expect(screen.getByRole("button", { name: "Remove tag nouns" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Cập nhật" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
     await waitFor(() => expect(api.updateQuestion).toHaveBeenCalled());
     expect(api.updateQuestion.mock.calls[0][1]).toMatchObject({ answer: "table", options: ["run", "table", "quickly"], tags: ["nouns"] });
   });
@@ -133,7 +133,7 @@ describe("question form", () => {
     fireEvent.change(screen.getByLabelText("Type"), { target: { value: "fill_blank" } });
     fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "She ___ home." } });
     fireEvent.change(screen.getByLabelText("Answer"), { target: { value: "went" } });
-    fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(api.createQuestion).toHaveBeenCalled());
     expect(api.createQuestion.mock.calls[0][0]).toMatchObject({ question_type: "fill_blank", answer: "went", options: null });
   });
@@ -160,7 +160,7 @@ describe("test exam picker", () => {
     fireEvent.click(screen.getByLabelText(/Question c/));
     fireEvent.click(screen.getByLabelText(/Question a/));
     expect(screen.getByText("Selected (2)")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(api.createTestExam).toHaveBeenCalled());
     expect(api.createTestExam.mock.calls[0][0].question_ids).toEqual(["id-c", "id-a"]);
   });
@@ -178,7 +178,7 @@ describe("test exam picker", () => {
     fireEvent.click(screen.getByLabelText(/Question a/));
     fireEvent.change(screen.getByLabelText("How many"), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "Pick 3 random" }));
-    fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(api.createTestExam).toHaveBeenCalled());
     const ids: string[] = api.createTestExam.mock.calls[0][0].question_ids;
     expect(ids).toHaveLength(4);

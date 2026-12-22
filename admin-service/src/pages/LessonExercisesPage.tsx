@@ -555,7 +555,7 @@ export const LessonExercisesPage = () => {
       <section className="panel lesson-summary">
         <div className="lesson-summary-title">
           <span className="stat-icon"><BookOpen size={18} aria-hidden="true" /></span>
-          <h1>{lesson?.title ?? "Bài học"}</h1>
+          <h1>{lesson?.title ?? t.authSession.untitledLesson}</h1>
           {lesson?.lesson_type && (
             <span className="status-pill info">
               {lesson.lesson_type}

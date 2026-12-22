@@ -1,4 +1,5 @@
 import React from "react";
+import { useI18n } from "../../lib/i18n";
 import {
   BarChart,
   Bar,
@@ -27,6 +28,7 @@ type Props = {
 const PALETTE = ["#FF4D00", "#FF7A00", "#FB923C", "#FDBA74", "#EA580C"];
 
 export const CompletionFunnelChart: React.FC<Props> = ({ data, loading, error }) => {
+  const { t } = useI18n();
   if (loading) {
     return (
       <div className="chart-container" aria-busy="true">
@@ -36,11 +38,11 @@ export const CompletionFunnelChart: React.FC<Props> = ({ data, loading, error })
   }
 
   if (error) {
-    return <div className="chart-state error">Không tải được dữ liệu.</div>;
+    return <div className="chart-state error">{t.charts.loadFailed}</div>;
   }
 
   if (!data || data.length === 0) {
-    return <div className="chart-state">Chưa có dữ liệu funnel</div>;
+    return <div className="chart-state">{t.charts.noFunnelData}</div>;
   }
 
   const barChartHeight = Math.max(210, data.length * 46);
@@ -77,7 +79,7 @@ export const CompletionFunnelChart: React.FC<Props> = ({ data, loading, error })
           />
           <Bar
             dataKey="count"
-            name="Số lượng"
+            name={t.charts.count}
             radius={[10, 10, 10, 10]}
             barSize={22}
             background={{ fill: "var(--panel-soft)", radius: 10 }}

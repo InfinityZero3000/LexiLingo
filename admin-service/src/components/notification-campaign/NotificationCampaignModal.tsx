@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Bell, Calendar, MessageSquare, Radio, Sparkles, X } from "lucide-react";
+import { useI18n } from "../../lib/i18n";
 
 import {
   createNotificationCampaignJob,
@@ -39,6 +40,8 @@ const TAB_INFO: Record<Tab, { label: string; icon: React.ReactNode; description:
 
 export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
   const [activeTab, setActiveTab] = useState<Tab>("targeted_push");
+  const { t: i18n } = useI18n();
+  const nc = i18n.notificationCampaigns;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -80,7 +83,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
 
     // An in-app broadcast needs no device token; requiring one drops users who have none.
     if (activeTab === "scheduled_push" && (!sendAt || Number.isNaN(new Date(sendAt).getTime()))) {
-      setError("Chọn thời gian gửi cho thông báo đã lên lịch.");
+      setError(nc.scheduleRequired);
       return;
     }
 
@@ -130,7 +133,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
             <div className="w-9 h-9 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center">
               <Radio className="w-5 h-5" />
             </div>
-            <h2 className="font-semibold text-slate-900">Tạo Notification Campaign</h2>
+            <h2 className="font-semibold text-slate-900">{nc.modalTitle}</h2>
           </div>
           <button
             type="button"
@@ -164,39 +167,39 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
           <p className="text-sm text-slate-500">{TAB_INFO[activeTab].description}</p>
 
           <div className="space-y-4 border border-slate-200 bg-slate-50/40 rounded-2xl p-4">
-            <h3 className="text-sm font-semibold text-slate-700">Nội dung thông báo</h3>
+            <h3 className="text-sm font-semibold text-slate-700">{nc.contentSection}</h3>
 
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">
-                Tiêu đề <span className="text-red-500">*</span>
+                {nc.fieldTitle} <span className="text-red-500">*</span>
               </label>
               <input
                 className="input-field"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={100}
-                placeholder="Ví dụ: Weekend Boost đã bắt đầu!"
+                placeholder={nc.titlePlaceholder}
               />
               <p className="text-xs text-slate-400 mt-0.5">{title.length}/100</p>
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">
-                Nội dung <span className="text-red-500">*</span>
+                {nc.fieldBody} <span className="text-red-500">*</span>
               </label>
               <textarea
                 className="input-field min-h-[80px] resize-none"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 maxLength={300}
-                placeholder="Ví dụ: Học ngay hôm nay để nhận 2× XP trong 48 giờ!"
+                placeholder={nc.bodyPlaceholder}
               />
               <p className="text-xs text-slate-400 mt-0.5">{body.length}/300</p>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Loại thông báo</label>
+                <label className="block text-xs font-medium text-slate-600 mb-1">{nc.fieldType}</label>
                 <input
                   className="input-field"
                   value={notifType}
@@ -205,7 +208,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Deep link (tùy chọn)</label>
+                <label className="block text-xs font-medium text-slate-600 mb-1">{nc.deepLink}</label>
                 <input
                   className="input-field"
                   value={deepLink}
@@ -224,13 +227,13 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
               />
               <span className="text-sm text-slate-700 flex items-center gap-1">
                 <Sparkles className="w-3.5 h-3.5 text-orange-600" />
-                Dùng AI (Groq) để cải thiện nội dung
+                {nc.aiCopy}
               </span>
             </label>
           </div>
 
           <div className="space-y-3 border border-slate-200 bg-slate-50/40 rounded-2xl p-4">
-            <h3 className="text-sm font-semibold text-slate-700">Đối tượng</h3>
+            <h3 className="text-sm font-semibold text-slate-700">{nc.audience}</h3>
 
             <div className="flex gap-3">
               {(["all", "segment"] as const).map((t) => (
@@ -242,7 +245,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
                     className="w-4 h-4 text-orange-600"
                   />
                   <span className="text-sm text-slate-700">
-                    {t === "all" ? "Tất cả users" : "Lọc theo tiêu chí"}
+                    {t === "all" ? nc.audienceAll : nc.audienceSegment}
                   </span>
                 </label>
               ))}
@@ -292,25 +295,25 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Min streak (ngày)</label>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">{nc.minStreak}</label>
                     <input
                       type="number"
                       className="input-field"
                       value={minStreak}
                       onChange={(e) => setMinStreak(e.target.value)}
                       min={0}
-                      placeholder="Tùy chọn"
+                      placeholder={nc.optional}
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Không hoạt động (ngày)</label>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">{nc.inactiveDays}</label>
                     <input
                       type="number"
                       className="input-field"
                       value={inactiveDays}
                       onChange={(e) => setInactiveDays(e.target.value)}
                       min={1}
-                      placeholder="Tùy chọn"
+                      placeholder={nc.optional}
                     />
                   </div>
                 </div>
@@ -320,8 +323,8 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
 
           {activeTab === "scheduled_push" && (
             <div className="space-y-1 border border-slate-200 bg-slate-50/40 rounded-2xl p-4">
-              <h3 className="text-sm font-semibold text-slate-700">Lên lịch gửi</h3>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Thời gian gửi</label>
+              <h3 className="text-sm font-semibold text-slate-700">{nc.schedule}</h3>
+              <label className="block text-xs font-medium text-slate-600 mb-1">{nc.sendAt}</label>
               <input
                 type="datetime-local"
                 className="input-field"
@@ -337,10 +340,10 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
 
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={onClose} className="ghost-button rounded-full" style={{ borderRadius: 9999 }}>
-              Hủy
+              {i18n.common.cancel}
             </button>
             <button type="submit" disabled={submitting} className="primary-button rounded-full" style={{ borderRadius: 9999 }}>
-              {submitting ? "Đang tạo..." : "Tạo Job"}
+              {submitting ? nc.creating : nc.createJob}
             </button>
           </div>
         </form>

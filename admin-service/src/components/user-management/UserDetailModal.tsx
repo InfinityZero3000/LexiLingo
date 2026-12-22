@@ -241,7 +241,7 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
   };
   const previewDesc =
     giftType === 'gems' ? `${amount} Gems`
-    : giftType === 'course' ? `Khóa học: ${pickedName(coursesList, selectedCourseId)}`
+    : giftType === 'course' ? t.authSession.giftCourse.replace("{name}", pickedName(coursesList, selectedCourseId))
     : giftType === 'avatar' ? `1x ${pickedName(avatarsList, selectedShopItemId)}`
     : `${amount}x ${pickedName(consumablesList, selectedShopItemId)}`;
 

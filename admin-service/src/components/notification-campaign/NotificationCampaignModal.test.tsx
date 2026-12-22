@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { I18nProvider } from "../../lib/i18n";
 import { NotificationCampaignModal } from "./NotificationCampaignModal";
 
 const api = vi.hoisted(() => ({ createNotificationCampaignJob: vi.fn() }));
@@ -22,7 +23,7 @@ const submit = (container: HTMLElement) => fireEvent.submit(container.querySelec
 describe("NotificationCampaignModal audience", () => {
   it("requires an FCM token for a push", async () => {
     api.createNotificationCampaignJob.mockResolvedValue({ id: "j" });
-    const { container } = render(<NotificationCampaignModal onClose={vi.fn()} onJobCreated={vi.fn()} />);
+    const { container } = render(<I18nProvider><NotificationCampaignModal onClose={vi.fn()} onJobCreated={vi.fn()} /></I18nProvider>);
     fill(container);
     submit(container);
     await waitFor(() => expect(api.createNotificationCampaignJob).toHaveBeenCalled());
@@ -31,7 +32,7 @@ describe("NotificationCampaignModal audience", () => {
 
   it("does not require one for an in-app broadcast", async () => {
     api.createNotificationCampaignJob.mockResolvedValue({ id: "j" });
-    const { container } = render(<NotificationCampaignModal onClose={vi.fn()} onJobCreated={vi.fn()} />);
+    const { container } = render(<I18nProvider><NotificationCampaignModal onClose={vi.fn()} onJobCreated={vi.fn()} /></I18nProvider>);
     fireEvent.click(screen.getByRole("button", { name: /In-App Broadcast/ }));
     fill(container);
     submit(container);
@@ -42,16 +43,16 @@ describe("NotificationCampaignModal audience", () => {
   });
 
   it("refuses a scheduled push without a send time", async () => {
-    const { container } = render(<NotificationCampaignModal onClose={vi.fn()} onJobCreated={vi.fn()} />);
+    const { container } = render(<I18nProvider><NotificationCampaignModal onClose={vi.fn()} onJobCreated={vi.fn()} /></I18nProvider>);
     fireEvent.click(screen.getByRole("button", { name: /Scheduled Push/ }));
     fill(container);
     submit(container);
-    expect(await screen.findByText("Chọn thời gian gửi cho thông báo đã lên lịch.")).toBeTruthy();
+    expect(await screen.findByText("Choose a send time for a scheduled notification.")).toBeTruthy();
     expect(api.createNotificationCampaignJob).not.toHaveBeenCalled();
   });
 
   it("does not call the send time UTC, since it is entered in local time", () => {
-    render(<NotificationCampaignModal onClose={vi.fn()} onJobCreated={vi.fn()} />);
+    render(<I18nProvider><NotificationCampaignModal onClose={vi.fn()} onJobCreated={vi.fn()} /></I18nProvider>);
     fireEvent.click(screen.getByRole("button", { name: /Scheduled Push/ }));
     expect(screen.queryByText(/UTC/)).toBeNull();
   });
