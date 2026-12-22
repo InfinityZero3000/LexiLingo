@@ -1,4 +1,5 @@
 import React from "react";
+import { useI18n } from "../../lib/i18n";
 import {
   BarChart,
   Bar,
@@ -26,6 +27,7 @@ type Props = {
 };
 
 export const EngagementChart: React.FC<Props> = ({ data, loading, error }) => {
+  const { t } = useI18n();
   if (loading) {
     return (
       <div className="chart-container" aria-busy="true">
@@ -35,11 +37,11 @@ export const EngagementChart: React.FC<Props> = ({ data, loading, error }) => {
   }
 
   if (error) {
-    return <div className="chart-state error">Không tải được dữ liệu.</div>;
+    return <div className="chart-state error">{t.charts.loadFailed}</div>;
   }
 
   if (!data || data.length === 0) {
-    return <div className="chart-state">Chưa có dữ liệu</div>;
+    return <div className="chart-state">{t.charts.noData}</div>;
   }
 
   return (

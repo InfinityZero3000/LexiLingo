@@ -40,7 +40,7 @@ import { RowAction } from "../components/RowAction";
 type BulkImportResult = { created: number; skipped: number; errors: string[] };
 
 const tabs = [
-  { key: "grammar", label: "Ngữ pháp" },
+  { key: "grammar", label: "Grammar" },
   { key: "questions", label: "Question Bank" },
   { key: "tests", label: "Test Exams" }
 ] as const;
@@ -70,6 +70,7 @@ const BASE_QUESTION_TYPES = ["mcq", "fill_blank", "true_false"];
 export const ContentLabPage = () => {
   const confirm = useConfirm();
   const { t, locale } = useI18n();
+  const cl = t.contentLabPage;
   const [tab, setTab] = useState<TabKey>("grammar");
   const [grammar, setGrammar] = useState<GrammarItem[]>([]);
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
@@ -167,7 +168,7 @@ export const ContentLabPage = () => {
       setQuestions(q.data || []);
       setTests(t.data || []);
     } catch (err: any) {
-      setError(err?.message || "Không tải được dữ liệu content lab");
+      setError(err?.message || cl.loadFailed);
     } finally {
       setLoading(false);
     }
@@ -191,7 +192,7 @@ export const ContentLabPage = () => {
       setImportResult(res.data || null);
       await loadAll();
     } catch (err: any) {
-      setError(err?.message || "Import thất bại");
+      setError(err?.message || cl.importFailed);
     } finally {
       setImporting(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -235,7 +236,7 @@ export const ContentLabPage = () => {
       handleCancelGrammar();
       await loadAll();
     } catch (err: any) {
-      setError(err?.message || (editingGrammarId ? "Cập nhật grammar thất bại" : "Tạo grammar thất bại"));
+      setError(err?.message || (editingGrammarId ? cl.grammarUpdateFailed : cl.grammarCreateFailed));
     } finally {
       lock.end();
     }
@@ -304,7 +305,7 @@ export const ContentLabPage = () => {
       handleCancelQuestion();
       await loadAll();
     } catch (err: any) {
-      setError(err?.message || (editingQuestionId ? "Cập nhật question thất bại" : "Tạo question thất bại"));
+      setError(err?.message || (editingQuestionId ? cl.questionUpdateFailed : cl.questionCreateFailed));
     } finally {
       lock.end();
     }
@@ -349,7 +350,7 @@ export const ContentLabPage = () => {
       handleCancelTest();
       await loadAll();
     } catch (err: any) {
-      setError(err?.message || (editingTestId ? "Cập nhật test exam thất bại" : "Tạo test exam thất bại"));
+      setError(err?.message || (editingTestId ? cl.testUpdateFailed : cl.testCreateFailed));
     } finally {
       lock.end();
     }
@@ -380,7 +381,7 @@ export const ContentLabPage = () => {
             style={{ borderRadius: 999 }}
             onClick={() => setTab(t.key)}
           >
-            {t.label}
+            {t.key === "grammar" ? cl.tabGrammar : t.label}
           </button>
         ))}
       </div>
@@ -468,7 +469,7 @@ export const ContentLabPage = () => {
         </div>
       </div>
       {error && <div className="form-error">{error}</div>}
-      {loading && <div className="loading">Đang tải dữ liệu...</div>}
+      {loading && <div className="loading">{cl.loadingData}</div>}
       {importResult && (
         <div
           className="panel"
@@ -479,7 +480,7 @@ export const ContentLabPage = () => {
             borderRadius: 14,
           }}
         >
-          <strong>Import hoàn tất:</strong> {importResult.created} tạo mới, {importResult.skipped} bỏ qua
+          <strong>{cl.importDone}</strong> {cl.importCounts.replace("{created}", String(importResult.created)).replace("{skipped}", String(importResult.skipped))}
           {importResult.errors.length > 0 && (
             <ul style={{ margin: "4px 0 0", paddingLeft: 20, color: "var(--danger, #DC2626)" }}>
               {importResult.errors.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}
@@ -501,7 +502,7 @@ export const ContentLabPage = () => {
                 hidden
               />
               <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={() => grammarFileRef.current?.click()} disabled={importing}>
-                {importing ? "Đang import..." : "Import CSV/PDF"}
+                {importing ? cl.importing : cl.importCsvPdf}
               </button>
             </div>
             <BulkBar
@@ -515,7 +516,7 @@ export const ContentLabPage = () => {
               columns={[
                 grammarSelection.column,
                 {
-                  header: "Tiêu đề",
+                  header: cl.fieldTitle,
                   sortValue: (row) => row.title,
                   render: (row) => (
                     <div>
@@ -559,10 +560,10 @@ export const ContentLabPage = () => {
             />
           </div>
           <div className="panel-inner">
-            <SectionHeader title={editingGrammarId ? "Sửa Grammar" : "Tạo Grammar"} />
+            <SectionHeader title={editingGrammarId ? cl.editGrammar : cl.createGrammar} />
             <form className="form" onSubmit={handleCreateGrammar}>
               <label>
-                Tiêu đề
+                {cl.fieldTitle}
                 <input value={grammarForm.title} onChange={(e) => setGrammarForm({ ...grammarForm, title: e.target.value })} />
               </label>
               <label>
@@ -594,9 +595,9 @@ export const ContentLabPage = () => {
                 onChange={(tags) => setGrammarForm({ ...grammarForm, tags })}
               />
               <div className="form-row">
-                <button className="primary-button" type="submit" disabled={lock.busy}>{lock.busy ? "Đang lưu…" : editingGrammarId ? "Cập nhật" : "Tạo"}</button>
+                <button className="primary-button" type="submit" disabled={lock.busy}>{lock.busy ? cl.saving : editingGrammarId ? t.common.update : t.common.create}</button>
                 {editingGrammarId && (
-                  <button className="ghost-button" type="button" onClick={handleCancelGrammar}>Huỷ</button>
+                  <button className="ghost-button" type="button" onClick={handleCancelGrammar}>{t.common.cancel}</button>
                 )}
               </div>
             </form>
@@ -617,7 +618,7 @@ export const ContentLabPage = () => {
                 hidden
               />
               <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={() => questionFileRef.current?.click()} disabled={importing}>
-                {importing ? "Đang import..." : "Import CSV/PDF"}
+                {importing ? cl.importing : cl.importCsvPdf}
               </button>
             </div>
             <BulkBar
@@ -675,7 +676,7 @@ export const ContentLabPage = () => {
             />
           </div>
           <div className="panel-inner">
-            <SectionHeader title={editingQuestionId ? "Sửa Question" : "Tạo Question"} />
+            <SectionHeader title={editingQuestionId ? cl.editQuestion : cl.createQuestion} />
             <form className="form" onSubmit={handleCreateQuestion}>
               <label>
                 Prompt
@@ -740,9 +741,9 @@ export const ContentLabPage = () => {
                 onChange={(tags) => setQuestionForm({ ...questionForm, tags })}
               />
               <div className="form-row">
-                <button className="primary-button" type="submit" disabled={lock.busy}>{lock.busy ? "Đang lưu…" : editingQuestionId ? "Cập nhật" : "Tạo"}</button>
+                <button className="primary-button" type="submit" disabled={lock.busy}>{lock.busy ? cl.saving : editingQuestionId ? t.common.update : t.common.create}</button>
                 {editingQuestionId && (
-                  <button className="ghost-button" type="button" onClick={handleCancelQuestion}>Huỷ</button>
+                  <button className="ghost-button" type="button" onClick={handleCancelQuestion}>{t.common.cancel}</button>
                 )}
               </div>
             </form>
@@ -763,7 +764,7 @@ export const ContentLabPage = () => {
                 hidden
               />
               <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={() => testFileRef.current?.click()} disabled={importing}>
-                {importing ? "Đang import..." : "Import CSV/PDF"}
+                {importing ? cl.importing : cl.importCsvPdf}
               </button>
             </div>
             <BulkBar
@@ -777,7 +778,7 @@ export const ContentLabPage = () => {
               columns={[
                 testSelection.column,
                 {
-                  header: "Bài test",
+                  header: cl.testColumn,
                   sortValue: (row) => row.title,
                   render: (row) => (
                     <div>
@@ -821,7 +822,7 @@ export const ContentLabPage = () => {
             />
           </div>
           <div className="panel-inner">
-            <SectionHeader title={editingTestId ? "Sửa Test Exam" : "Tạo Test Exam"} />
+            <SectionHeader title={editingTestId ? cl.editTest : cl.createTest} />
             <form className="form" onSubmit={handleCreateTest}>
               <label>
                 Title
@@ -861,9 +862,9 @@ export const ContentLabPage = () => {
                 Publish
               </label>
               <div className="form-row">
-                <button className="primary-button" type="submit" disabled={lock.busy}>{lock.busy ? "Đang lưu…" : editingTestId ? "Cập nhật" : "Tạo"}</button>
+                <button className="primary-button" type="submit" disabled={lock.busy}>{lock.busy ? cl.saving : editingTestId ? t.common.update : t.common.create}</button>
                 {editingTestId && (
-                  <button className="ghost-button" type="button" onClick={handleCancelTest}>Huỷ</button>
+                  <button className="ghost-button" type="button" onClick={handleCancelTest}>{t.common.cancel}</button>
                 )}
               </div>
             </form>

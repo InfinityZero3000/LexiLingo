@@ -22,9 +22,9 @@ export const ENV = {
   isDev:  env === "development",
   isProd: env === "production",
 
-  /** Backend primary URL — local (dev) hoặc Render.com (prod) */
+  /** Backend primary URL: local (dev) or the production host */
   backendUrl,
-  /** Backend fallback URL — thử khi primary không reach được */
+  /** Backend fallback URL: tried when the primary cannot be reached */
   backendUrlFallback: (import.meta.env.VITE_BACKEND_URL_FALLBACK as string) || "",
 
   /** AI service primary URL */
