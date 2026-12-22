@@ -1593,6 +1593,7 @@
     "reachedRank": "You have reached {rank}",
     "rankUpMessage": "Congratulations! You leaped from {from} to {to}. Keep up the great work!",
     "league": {
+      "needsCefr": "Certify",
       "claimSpot": "Claim Your Spot!",
       "fightBack": "Fight Back!",
       "promoted": "You've been promoted to the {to} League!\nKeep the momentum going this week.",

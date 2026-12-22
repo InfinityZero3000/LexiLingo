@@ -1593,6 +1593,7 @@
     "reachedRank": "{rank}에 도달했습니다",
     "rankUpMessage": "축하해요! {from}에서 {to}(으)로 올라갔어요. 계속 힘내세요!",
     "league": {
+      "needsCefr": "인증 필요",
       "claimSpot": "자리를 차지하세요!",
       "fightBack": "반격하세요!",
       "promoted": "{to} 리그로 승급했어요!\n이번 주도 기세를 이어가세요.",

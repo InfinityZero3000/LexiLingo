@@ -65,6 +65,13 @@ class LeagueStatusEntity extends Equatable {
   final bool isInDemotionZone;
   final int weekEndsInHours;
 
+  /// The next tier, and what stands between: XP still to earn, or the
+  /// certified CEFR level it needs ([blockedByCefr]: the XP is already there).
+  final String? nextRank;
+  final int? xpToNextRank;
+  final String? cefrRequired;
+  final bool blockedByCefr;
+
   const LeagueStatusEntity({
     required this.league,
     this.rankName = 'Bronze',
@@ -80,6 +87,10 @@ class LeagueStatusEntity extends Equatable {
     this.isInPromotionZone = false,
     this.isInDemotionZone = false,
     this.weekEndsInHours = 0,
+    this.nextRank,
+    this.xpToNextRank,
+    this.cefrRequired,
+    this.blockedByCefr = false,
   });
 
   /// League types
@@ -138,6 +149,11 @@ class LeagueStatusEntity extends Equatable {
           json['is_in_demotion_zone'] ?? json['isInDemotionZone'] ?? false,
       weekEndsInHours:
           json['week_ends_in_hours'] ?? json['weekEndsInHours'] ?? 0,
+      nextRank: (json['next_rank'] ?? json['nextRank']) as String?,
+      xpToNextRank: (json['xp_to_next_rank'] ?? json['xpToNextRank']) as int?,
+      cefrRequired: (json['cefr_required'] ?? json['cefrRequired']) as String?,
+      blockedByCefr:
+          (json['blocked_by_cefr'] ?? json['blockedByCefr'] ?? false) as bool,
     );
   }
 
@@ -149,6 +165,9 @@ class LeagueStatusEntity extends Equatable {
     rankScore,
     numericLevel,
     proficiencyLevel,
+    nextRank,
+    xpToNextRank,
+    cefrRequired,
   ];
 }
 

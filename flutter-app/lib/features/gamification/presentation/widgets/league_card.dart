@@ -104,11 +104,20 @@ class LeagueCard extends StatelessWidget {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      _RankMetricChip(
-                        label: 'gamification.score'.tr(),
-                        value: status.rankScore.toStringAsFixed(0),
-                        color: leagueData.color,
-                      ),
+                      if (status.nextRank case final next?)
+                        status.cefrRequired != null
+                            ? _RankMetricChip(
+                                label: 'gamification.league.needsCefr'.tr(),
+                                value: status.cefrRequired!,
+                                color: leagueData.color,
+                                onTap: () =>
+                                    Navigator.pushNamed(context, '/level-exam'),
+                              )
+                            : _RankMetricChip(
+                                label: '→ ${rankDisplayNameFor(next)}',
+                                value: '${status.xpToNextRank ?? 0} XP',
+                                color: leagueData.color,
+                              ),
                       _RankMetricChip(
                         label: status.proficiencyLevel,
                         value: 'Lv ${status.numericLevel}',
@@ -357,15 +366,33 @@ class _RankMetricChip extends StatelessWidget {
   final String label;
   final String value;
   final Color color;
+  final VoidCallback? onTap;
 
   const _RankMetricChip({
     required this.label,
     required this.value,
     required this.color,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final chip = _chip(context);
+    if (onTap == null) return chip;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kMinTapTarget),
+          child: Align(widthFactor: 1, child: chip),
+        ),
+      ),
+    );
+  }
+
+  Widget _chip(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.sm,

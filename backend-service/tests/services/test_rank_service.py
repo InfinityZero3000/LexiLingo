@@ -1,60 +1,82 @@
+from types import SimpleNamespace
+
 import pytest
 
-from app.services.rank_service import (
-    RANK_THRESHOLDS,
-    RankTier,
-    calculate_rank,
-    calculate_rank_score,
-    check_rank_change,
-)
 from app.routes.gamification import (
     is_in_demotion_zone,
     is_in_promotion_zone,
+)
+from app.services.level_service import total_xp_for_level
+from app.services.rank_service import (
+    LEVEL_FLOORS,
+    RankTier,
+    calculate_rank,
+    rank_for_user,
 )
 
 
 @pytest.mark.parametrize(
     ("numeric_level", "cefr", "expected"),
     [
-        (1, "A1", RankTier.BRONZE),
-        (23, "A1", RankTier.SILVER),
-        (37, "A2", RankTier.GOLD),
-        (50, "B1", RankTier.PLATINUM),
-        (56, "B2", RankTier.SAPPHIRE),
-        (73, "B2", RankTier.RUBY),
-        (67, "C2", RankTier.AMETHYST),
-        (92, "C2", RankTier.MASTER),
+        (1, "C2", RankTier.BRONZE),     # a certificate alone buys nothing
+        (4, "A1", RankTier.SILVER),
+        (99, "A1", RankTier.SILVER),    # grinding stops at what A1 allows
+        (6, "A2", RankTier.GOLD),
+        (8, "B1", RankTier.PLATINUM),
+        (10, "B2", RankTier.SAPPHIRE),
+        (14, "B2", RankTier.RUBY),
+        (30, "B2", RankTier.RUBY),
+        (18, "C1", RankTier.AMETHYST),
+        (23, "C2", RankTier.AMETHYST),
+        (24, "C2", RankTier.MASTER),
     ],
 )
-def test_rank_tiers_cover_every_threshold(numeric_level, cefr, expected):
+def test_tier_is_the_lower_of_level_and_certificate(numeric_level, cefr, expected):
     assert calculate_rank(numeric_level, cefr).rank is expected
 
 
-def test_numeric_level_is_clamped_to_zero_and_one_hundred():
-    assert calculate_rank_score(-10, "A1") == calculate_rank_score(0, "A1")
-    assert calculate_rank_score(999, "C2") == 100.0
+def test_floors_rise_with_every_tier():
+    floors = [LEVEL_FLOORS[tier] for tier in RankTier]
+    assert floors == sorted(floors) and len(set(floors)) == len(floors)
 
 
-def test_invalid_cefr_falls_back_to_a1():
-    assert calculate_rank_score(40, "invalid") == calculate_rank_score(40, "A1")
+def test_missing_or_invalid_cefr_counts_as_a1():
+    assert calculate_rank(40, "invalid").rank is calculate_rank(40, None).rank is RankTier.SILVER
 
 
-def test_thresholds_are_contiguous():
-    for current, following in zip(RANK_THRESHOLDS, RANK_THRESHOLDS[1:]):
-        assert current[3] == following[2]
+def test_next_tier_names_the_xp_still_needed():
+    info = calculate_rank(5, "A2")
+    assert (info.rank, info.next_rank) == (RankTier.SILVER, "gold")
+    assert info.next_rank_xp == total_xp_for_level(LEVEL_FLOORS[RankTier.GOLD])
+    assert info.cefr_required is None and info.blocked_by_cefr is False
 
 
-def test_rank_change_distinguishes_promotion_demotion_and_unchanged():
-    promotion = check_rank_change(1, "A1", 100, "C2")
-    demotion = check_rank_change(100, "C2", 1, "A1")
-    unchanged = check_rank_change(1, "A1", 2, "A1")
+def test_a_learner_with_the_xp_but_not_the_certificate_is_told_so():
+    info = calculate_rank(12, "A1")
+    assert (info.rank, info.next_rank, info.cefr_required) == (RankTier.SILVER, "gold", "A2")
+    assert info.blocked_by_cefr is True
 
-    assert promotion.direction == "promotion"
-    assert promotion.changed is True
-    assert demotion.direction == "demotion"
-    assert demotion.changed is True
-    assert unchanged.direction == "unchanged"
-    assert unchanged.changed is False
+
+def test_master_is_the_top():
+    info = calculate_rank(50, "C2")
+    assert (info.next_rank, info.next_rank_xp, info.score) == (None, None, 100.0)
+
+
+def test_score_climbs_the_ladder_without_jumps():
+    scores = [calculate_rank(level, "C2").score for level in range(1, 26)]
+    assert scores == sorted(scores) and scores[0] == 0.0 and scores[-1] == 100.0
+
+
+def test_a_stored_rank_is_never_lowered():
+    # Earned under the old additive formula (C1 at level 4 was Gold).
+    user = SimpleNamespace(rank="gold", numeric_level=4, certified_level="C1")
+    assert calculate_rank(4, "C1").rank is RankTier.SILVER
+    assert rank_for_user(user).rank is RankTier.GOLD
+
+
+def test_rank_for_user_rises_past_the_stored_rank():
+    user = SimpleNamespace(rank="silver", numeric_level=8, certified_level="B1")
+    assert rank_for_user(user).rank is RankTier.PLATINUM
 
 
 def test_league_zones_use_actual_participant_count_without_overlap():

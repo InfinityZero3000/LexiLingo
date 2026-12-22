@@ -1,28 +1,23 @@
 """
 Rank Service
 
-Calculates user rank based on weighted score of:
-- Numeric Level (60% weight)
-- Proficiency Level A1-C2 (40% weight)
+A rank tier (Bronze .. Master) is how far a learner has come: XP earns the
+level, and the certified CEFR level caps the tier that level can reach, so
+grinding alone never buys a high rank and a certificate alone never does
+either. Neither input ever goes down, and the stored rank never drops (owner
+decision 2026-12-22): ranks earned under the old additive formula are kept.
 
-Rank Tiers:
-- Bronze: 0-19 points
-- Silver: 20-34 points
-- Gold: 35-49 points
-- Platinum: 50-59 points
-- Sapphire: 60-69 points
-- Ruby: 70-79 points
-- Amethyst: 80-94 points
-- Master: 95+ points
+Rank = min(tier the numeric level reaches, highest tier the certified CEFR allows)
 """
 
 from dataclasses import dataclass
-from typing import Literal, Optional
 from enum import Enum
+from typing import Optional
+
+from app.services.level_service import total_xp_for_level
 
 
 class RankTier(str, Enum):
-    """Rank tier enumeration."""
     BRONZE = "bronze"
     SILVER = "silver"
     GOLD = "gold"
@@ -33,181 +28,131 @@ class RankTier(str, Enum):
     MASTER = "master"
 
 
+TIERS = list(RankTier)
+CEFR_ORDER = ("A1", "A2", "B1", "B2", "C1", "C2")
+
+# Calibrated on prod 2026-12-22: the most active learner earns ~1,000 XP a week,
+# the median ~170. At the top pace Silver takes a week, Sapphire ~3 months and
+# Master ~2 years (107k XP).
+LEVEL_FLOORS: dict[RankTier, int] = {
+    RankTier.BRONZE: 1,
+    RankTier.SILVER: 4,
+    RankTier.GOLD: 6,
+    RankTier.PLATINUM: 8,
+    RankTier.SAPPHIRE: 10,
+    RankTier.RUBY: 14,
+    RankTier.AMETHYST: 18,
+    RankTier.MASTER: 24,
+}
+# The highest tier each certified level allows; no certificate counts as A1.
+CEFR_CAPS: dict[str, RankTier] = {
+    "A1": RankTier.SILVER,
+    "A2": RankTier.GOLD,
+    "B1": RankTier.PLATINUM,
+    "B2": RankTier.RUBY,
+    "C1": RankTier.AMETHYST,
+    "C2": RankTier.MASTER,
+}
+
+_CDN = "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/ranking"
+_DISPLAY: dict[RankTier, tuple[str, str, str, str]] = {
+    RankTier.BRONZE: ("Bronze", "#CD7F32", "🥉", f"{_CDN}/1-bronze.png"),
+    RankTier.SILVER: ("Silver", "#C0C0C0", "🥈", f"{_CDN}/2-silver.png"),
+    RankTier.GOLD: ("Gold", "#FFD700", "🥇", f"{_CDN}/3-gold.png"),
+    RankTier.PLATINUM: ("Platinum", "#E5E4E2", "💎", f"{_CDN}/4-platinum.png"),
+    RankTier.SAPPHIRE: ("Sapphire", "#4783EB", "🔹", f"{_CDN}/5-sapphire.png"),
+    RankTier.RUBY: ("Ruby", "#E14242", "🔻", f"{_CDN}/6-ruby.png"),
+    RankTier.AMETHYST: ("Amethyst", "#9652E3", "🔮", f"{_CDN}/7-amethyst.png"),
+    RankTier.MASTER: ("Master", "#9966CC", "👑", f"{_CDN}/8-master.png"),
+}
+
+
 @dataclass
 class RankInfo:
-    """Rank information."""
     rank: RankTier
     name: str
+    # 0-100 along the whole ladder: tier index plus progress to the next tier.
     score: float
+    # Where the level alone and the certificate alone would put the learner, 0-100.
     level_score: float
     proficiency_score: float
     color: str
     icon: str
     icon_url: str
-    min_score: int
-    max_score: Optional[int]
+    next_rank: Optional[str] = None
+    # Total XP at which the level reaches the next tier.
+    next_rank_xp: Optional[int] = None
+    # The certified level the next tier needs, when the learner lacks it.
+    cefr_required: Optional[str] = None
+    # Enough XP for the next tier; only the certificate is missing.
+    blocked_by_cefr: bool = False
 
 
-@dataclass(frozen=True)
-class RankChange:
-    changed: bool
-    direction: Literal["promotion", "demotion", "unchanged"]
-    old_rank: str
-    new_rank: str
+def _cefr(proficiency_level: str | None) -> str:
+    level = str(proficiency_level or "").strip().upper()
+    return level if level in CEFR_ORDER else "A1"
 
 
-# Proficiency value mapping (A1 to C2)
-PROFICIENCY_VALUES = {
-    "A1": 10,
-    "A2": 20,
-    "B1": 30,
-    "B2": 40,
-    "C1": 50,
-    "C2": 60,
-}
-
-# Rank tier definitions with thresholds (min_score inclusive, max_score exclusive except Master)
-# Using only min_score for determination: score >= min_s picks the rank
-RANK_THRESHOLDS = [
-    (RankTier.BRONZE, "Bronze", 0, 20, "#CD7F32", "🥉", "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/ranking/1-bronze.png"),
-    (RankTier.SILVER, "Silver", 20, 35, "#C0C0C0", "🥈", "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/ranking/2-silver.png"),
-    (RankTier.GOLD, "Gold", 35, 50, "#FFD700", "🥇", "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/ranking/3-gold.png"),
-    (RankTier.PLATINUM, "Platinum", 50, 60, "#E5E4E2", "💎", "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/ranking/4-platinum.png"),
-    (RankTier.SAPPHIRE, "Sapphire", 60, 70, "#4783EB", "🔹", "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/ranking/5-sapphire.png"),
-    (RankTier.RUBY, "Ruby", 70, 80, "#E14242", "🔻", "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/ranking/6-ruby.png"),
-    (RankTier.AMETHYST, "Amethyst", 80, 95, "#9652E3", "🔮", "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/ranking/7-amethyst.png"),
-    (RankTier.MASTER, "Master", 95, 101, "#9966CC", "👑", "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/ranking/8-master.png"),
-]
+def _tier_by_level(numeric_level: int) -> RankTier:
+    return max(
+        (tier for tier in TIERS if numeric_level >= LEVEL_FLOORS[tier]),
+        key=TIERS.index,
+        default=RankTier.BRONZE,
+    )
 
 
-def get_proficiency_value(proficiency_level: str) -> int:
-    """
-    Get numeric value for proficiency level.
-    
-    Args:
-        proficiency_level: CEFR level code (A1-C2)
-        
-    Returns:
-        Numeric value for ranking calculation
-    """
-    return PROFICIENCY_VALUES.get(proficiency_level.upper(), 10)
+def _min_cefr_for(tier: RankTier) -> str:
+    return next(c for c in CEFR_ORDER if TIERS.index(CEFR_CAPS[c]) >= TIERS.index(tier))
 
 
-def calculate_rank_score(numeric_level: int, proficiency_level: str) -> float:
-    """
-    Calculate weighted rank score.
-    
-    Formula:
-    - Level Score = min(numeric_level, 100) / 100 * 60 (max 60 points)
-    - Proficiency Score = proficiency_value * 40 / 60 (max 40 points)
-    - Total Score = Level Score + Proficiency Score (0-100 points)
-    
-    Args:
-        numeric_level: User's numeric level (1, 2, 3, ...)
-        proficiency_level: User's CEFR proficiency (A1-C2)
-        
-    Returns:
-        Weighted score (0-100)
-    """
-    # Level contributes 60% of score (capped at level 100)
-    capped_level = max(0, min(numeric_level, 100))
-    level_score = (capped_level / 100) * 60
-    
-    # Proficiency contributes 40% of score
-    prof_value = get_proficiency_value(proficiency_level)
-    proficiency_score = (prof_value / 60) * 40
-    
-    total_score = level_score + proficiency_score
-    
-    return round(total_score, 2)
+def _ladder_score(index: int) -> float:
+    return round(index / (len(TIERS) - 1) * 100, 2)
+
+
+def _rank_info(tier: RankTier, numeric_level: int, cefr: str) -> RankInfo:
+    by_level, cap = _tier_by_level(numeric_level), CEFR_CAPS[cefr]
+    index = TIERS.index(tier)
+    name, color, icon, icon_url = _DISPLAY[tier]
+    info = RankInfo(
+        rank=tier, name=name, score=100.0,
+        level_score=_ladder_score(TIERS.index(by_level)),
+        proficiency_score=_ladder_score(TIERS.index(cap)),
+        color=color, icon=icon, icon_url=icon_url,
+    )
+    if tier is RankTier.MASTER:
+        return info
+    following = TIERS[index + 1]
+    floor, next_floor = LEVEL_FLOORS[tier], LEVEL_FLOORS[following]
+    progress = min(max((numeric_level - floor) / (next_floor - floor), 0.0), 0.99)
+    needs = _min_cefr_for(following)
+    info.score = round((index + progress) / (len(TIERS) - 1) * 100, 2)
+    info.next_rank = following.value
+    info.next_rank_xp = total_xp_for_level(next_floor)
+    info.cefr_required = needs if CEFR_ORDER.index(cefr) < CEFR_ORDER.index(needs) else None
+    info.blocked_by_cefr = info.cefr_required is not None and numeric_level >= next_floor
+    return info
 
 
 def calculate_rank(numeric_level: int, proficiency_level: str) -> RankInfo:
-    """
-    Calculate user's rank based on level and proficiency.
-    
-    Args:
-        numeric_level: User's numeric level
-        proficiency_level: User's CEFR proficiency (A1-C2)
-        
-    Returns:
-        RankInfo with rank details
-    """
-    score = calculate_rank_score(numeric_level, proficiency_level)
-    
-    # Determine rank tier from score
-    rank_tier = RankTier.BRONZE
-    rank_name = "Bronze"
-    min_score = 0
-    max_score = 20
-    color = "#CD7F32"
-    icon = "🥉"
-    icon_url = "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/ranking/1-bronze.png"
-    
-    for tier, name, min_s, max_s, c, i, u in RANK_THRESHOLDS:
-        if min_s <= score < max_s:
-            rank_tier = tier
-            rank_name = name
-            min_score = min_s
-            max_score = max_s
-            color = c
-            icon = i
-            icon_url = u
-            break
-        elif score >= 95:  # Master is special case
-            rank_tier = RankTier.MASTER
-            rank_name = "Master"
-            min_score = 95
-            max_score = 100
-            color = "#9966CC"
-            icon = "👑"
-            icon_url = "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/ranking/8-master.png"
-            break
-    
-    # Calculate component scores
-    capped_level = max(0, min(numeric_level, 100))
-    level_score = (capped_level / 100) * 60
-    
-    prof_value = get_proficiency_value(proficiency_level)
-    proficiency_score = (prof_value / 60) * 40
-    
-    return RankInfo(
-        rank=rank_tier,
-        name=rank_name,
-        score=score,
-        level_score=round(level_score, 2),
-        proficiency_score=round(proficiency_score, 2),
-        color=color,
-        icon=icon,
-        icon_url=icon_url,
-        min_score=min_score,
-        max_score=max_score if rank_tier != RankTier.MASTER else None,
-    )
+    """The tier this level and certified CEFR level reach, with what the next one needs."""
+    cefr = _cefr(proficiency_level)
+    level = max(int(numeric_level or 1), 1)
+    tier = min(_tier_by_level(level), CEFR_CAPS[cefr], key=TIERS.index)
+    return _rank_info(tier, level, cefr)
 
 
-def check_rank_change(
-    old_level: int, old_proficiency: str,
-    new_level: int, new_proficiency: str
-) -> RankChange:
-    """Describe a rank promotion, demotion, or unchanged result."""
-    old_rank = calculate_rank(old_level, old_proficiency)
-    new_rank = calculate_rank(new_level, new_proficiency)
-
-    old_index = list(RankTier).index(old_rank.rank)
-    new_index = list(RankTier).index(new_rank.rank)
-    if new_index > old_index:
-        direction = "promotion"
-    elif new_index < old_index:
-        direction = "demotion"
-    else:
-        direction = "unchanged"
-
-    return RankChange(
-        changed=direction != "unchanged",
-        direction=direction,
-        old_rank=old_rank.rank.value,
-        new_rank=new_rank.rank.value,
-    )
+def rank_for_user(user, numeric_level: int | None = None) -> RankInfo:
+    """The learner's rank: computed, but never below the rank already stored."""
+    level = max(int(numeric_level or getattr(user, "numeric_level", None) or 1), 1)
+    cefr = rank_proficiency_level(user)
+    computed = calculate_rank(level, cefr)
+    try:
+        stored = RankTier(str(getattr(user, "rank", None) or "bronze").lower())
+    except ValueError:
+        stored = RankTier.BRONZE
+    if TIERS.index(stored) <= TIERS.index(computed.rank):
+        return computed
+    return _rank_info(stored, level, cefr)
 
 
 def apply_rank_info_to_user(user, rank_info: RankInfo) -> None:
@@ -224,5 +169,4 @@ def rank_proficiency_level(user) -> str:
     `user.level` is the working level a learner may pick themselves; ranking on
     it would let anyone climb by editing their profile.
     """
-    level = str(getattr(user, "certified_level", None) or "").strip().upper()
-    return level if level in ("A1", "A2", "B1", "B2", "C1", "C2") else "A1"
+    return _cefr(getattr(user, "certified_level", None))

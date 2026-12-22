@@ -145,6 +145,18 @@ the version that last wrote them, so mixed versions in one table are expected.
   choice, answer not exactly one of its options) is left out of the paper.
   Refusals carry `error.details.reason` — raise them through `_refusal`, never
   with a dict `detail`, which the global handler turns into a Python repr.
+- **Rank tier = min(tier the numeric level reaches, tier the certified CEFR allows)**
+  (`rank_service`, 2026-12-22). The old formula *added* 60% level and 40% CEFR, so C1 at
+  level 4 was Gold and A1 at level 90 Sapphire. `LEVEL_FLOORS` (Silver 4, Gold 6,
+  Platinum 8, Sapphire 10, Ruby 14, Amethyst 18, Master 24) were calibrated on prod: the
+  most active learner earns ~1,000 XP a week, so Master is ~2 years at that pace.
+  `CEFR_CAPS`: none/A1 → Silver, A2 → Gold, B1 → Platinum, B2 → Ruby, C1 → Amethyst,
+  C2 → Master. **A stored rank is never lowered** (owner decision): every caller goes
+  through `rank_for_user(user)`, which returns the higher of the computed and stored tier;
+  call `calculate_rank` directly only for a hypothetical. `/gamification/leaderboard/me`
+  carries `next_rank`, `xp_to_next_rank`, `cefr_required` and `blocked_by_cefr`, and the
+  league card sends a learner blocked by CEFR to `/level-exam`.
+  `scripts/recompute_ranks.py` applies the rule to learners who have not been back.
 - One weighted overall score, `ProficiencyService.weighted_overall`. There were
   four different formulas; two overwrote each other, so the number a learner
   saw was not the number their promotion was judged on.

@@ -1593,6 +1593,7 @@
     "reachedRank": "你已达到 {rank}",
     "rankUpMessage": "恭喜！你从{from}晋升到了{to}，继续加油！",
     "league": {
+      "needsCefr": "需要认证",
       "claimSpot": "占领你的位置！",
       "fightBack": "奋起直追！",
       "promoted": "你已晋级到{to}联赛！\n本周继续保持势头。",

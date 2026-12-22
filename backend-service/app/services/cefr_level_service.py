@@ -31,7 +31,7 @@ from app.services.feature_processor import INSIGHTS_CACHE_PREFIX
 from app.services.learner_state import bump_learner_state_epoch
 from app.services.rank_service import (
     apply_rank_info_to_user,
-    calculate_rank,
+    rank_for_user,
     rank_proficiency_level,
 )
 
@@ -57,13 +57,7 @@ def level_verified(user: User) -> bool:
 
 
 def refresh_rank(user: User) -> None:
-    apply_rank_info_to_user(
-        user,
-        calculate_rank(
-            numeric_level=user.numeric_level or 1,
-            proficiency_level=rank_proficiency_level(user),
-        ),
-    )
+    apply_rank_info_to_user(user, rank_for_user(user))
 
 
 async def get_or_create_profile(db: AsyncSession, user: User) -> UserProficiencyProfile:
