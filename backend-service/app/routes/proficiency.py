@@ -59,8 +59,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/proficiency", tags=["proficiency"])
 
 
-# ==============# Placement Test Data
-# ==============
+# =====================
+# Placement Test Data
+# =====================
 PLACEMENT_QUESTIONS = [
     # --- A1 (4 questions, 5 pts each) ---
     {
@@ -458,8 +459,9 @@ async def get_level_history(
     }
 
 
-# ==============# Placement Test Endpoints
-# ==============
+# =====================
+# Placement Test Endpoints
+# =====================
 class WorkingLevelUpdate(BaseModel):
     level: str
 
