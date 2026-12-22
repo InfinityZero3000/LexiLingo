@@ -126,6 +126,31 @@ void main() {
     });
   }
 
+  testWidgets('large text stacks the rank names and keeps Continue reachable', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final done = RankUpDialog.show(
+      await _home(tester),
+      oldRank: 'ruby',
+      newRank: 'amethyst',
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    final oldName = find.text(rankDisplayNameFor('ruby'));
+    final newName = find.text(rankDisplayNameFor('amethyst'));
+    expect(
+      tester.getBottomLeft(oldName).dy,
+      lessThan(tester.getTopLeft(newName).dy),
+    );
+    await _continue(tester);
+    await done;
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
   for (final reduced in [false, true]) {
     testWidgets('rank orbit after reveal, reduced=$reduced', (tester) async {
       tester.platformDispatcher.accessibilityFeaturesTestValue =

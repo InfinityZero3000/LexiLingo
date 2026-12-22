@@ -96,6 +96,49 @@ class RankCelebration extends StatelessWidget {
           _ => false,
         };
     final scale = compactArt ? 1.14 : 1.0;
+    // Stack at large text sizes so neither name is constrained to half
+    // the available width or scaled back down against the user's preference.
+    final stacked = MediaQuery.textScalerOf(context).scale(16) > 16;
+    final rankNames = Flex(
+      direction: stacked ? Axis.vertical : Axis.horizontal,
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (old != null && old.isNotEmpty && !demoted) ...[
+          Flexible(
+            child: Text(
+              rankDisplayNameFor(old),
+              textAlign: TextAlign.center,
+              style: theme.titleMedium?.copyWith(
+                color: const Color(0xffbdcde5),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Icon(
+              stacked
+                  ? Icons.keyboard_double_arrow_down_rounded
+                  : Icons.keyboard_double_arrow_right_rounded,
+              size: 28,
+              color: Color.lerp(accent, Colors.white, .3),
+            ),
+          ),
+        ],
+        Flexible(
+          child: Text(
+            name,
+            textAlign: TextAlign.center,
+            style: theme.headlineMedium?.copyWith(
+              height: 1.2,
+              color: Color.lerp(highlightAccent ?? accent, Colors.white, .44),
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+      ],
+    );
     return RewardCelebration(
       moment: demoted ? RewardMoment.demotion : RewardMoment.rank,
       eventId: 'rank:$rank',
@@ -114,46 +157,10 @@ class RankCelebration extends StatelessWidget {
       details: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (old != null && old.isNotEmpty && !demoted) ...[
-                Flexible(
-                  child: Text(
-                    rankDisplayNameFor(old),
-                    textAlign: TextAlign.center,
-                    style: theme.titleMedium?.copyWith(
-                      color: const Color(0xffbdcde5),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Icon(
-                    Icons.keyboard_double_arrow_right_rounded,
-                    size: 28,
-                    color: Color.lerp(accent, Colors.white, .3),
-                  ),
-                ),
-              ],
-              Flexible(
-                child: Text(
-                  name,
-                  textAlign: TextAlign.center,
-                  style: theme.headlineMedium?.copyWith(
-                    height: 1.2,
-                    color: Color.lerp(
-                      highlightAccent ?? accent,
-                      Colors.white,
-                      .44,
-                    ),
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          if (stacked)
+            rankNames
+          else
+            FittedBox(fit: BoxFit.scaleDown, child: rankNames),
           const SizedBox(height: 12),
           Text(
             message,
