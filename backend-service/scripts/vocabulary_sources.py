@@ -57,7 +57,7 @@ def _deck_pos(definition: str, levels: dict[str, str]) -> str:
     return ""
 
 
-def iter_words(root: Path) -> Iterator[dict[str, str]]:
+def iter_words(root: Path) -> Iterator[dict]:
     """Yield one card per case-insensitive headword, complete deck cards first.
 
     Keep punctuation (e.g. 'a.m.' is distinct from 'am'). The importing service
@@ -85,12 +85,17 @@ def iter_words(root: Path) -> Iterator[dict[str, str]]:
 
     deck = root / "scripts/categorized_words_final.json"
     for row in json.loads(deck.read_text(encoding="utf-8")):
-        item = card(row["word"], deck.name)
+        # Rows added by enrich_vocabulary_deck keep their dictionary source and sense.
+        item = card(row["word"], row.get("source") or deck.name)
         translations = row.get("translation") or {}
         if not item["definition"] and translations.get("en"):
             item.update(
                 definition=translations["en"].strip(),
                 pronunciation=(row.get("phonetic") or "").strip(),
+                pos=row.get("pos") if row.get("pos") in POS else "",
+                level=row.get("level") or "",
+                definitions=translations.get("definitions") or {},
+                examples=translations.get("examples") or [],
                 **{key: (translations.get(key) or "").strip() for key in LOCALES},
             )
 
@@ -121,7 +126,7 @@ def iter_words(root: Path) -> Iterator[dict[str, str]]:
             options.setdefault(row["pos"], row["cefr"])
     for word, levels in profiles.items():
         item = cards[word]
-        if item["definition"]:
+        if item["definition"] and not item["pos"]:
             item["pos"] = _deck_pos(item["definition"], levels)
         elif not item["pos"]:
             item["pos"] = next(iter(levels), "")

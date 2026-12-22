@@ -227,6 +227,67 @@ def test_deck_sense_and_locale_checks():
 
 
 @pytest.mark.asyncio
+async def test_deck_definitions_reach_the_db(db_session):
+    from scripts.sync_vocabulary import upsert
+
+    gloss = dict(vi="quả lê", es="pera", fr="poire", ja="梨", zh="梨", ko="배")
+    row = dict(word="pear", pos="noun", definition="A sweet fruit", level="A2", source="deck",
+               definitions={"vi": "một loại quả ngọt"}, examples=["A ripe pear."], **gloss)
+    _, item_id = await upsert(db_session, row)
+    item = await db_session.get(VocabularyItem, item_id)
+    assert item.translation["definitions"] == {"vi": "một loại quả ngọt"}
+    assert item.translation["examples"] == ["A ripe pear."]
+
+
+def test_deck_enrichment_merges_only_valid_answers(tmp_path, monkeypatch):
+    import json
+
+    from scripts import enrich_vocabulary_deck as enrich
+
+    gloss = dict(vi="kéo lê", es="arrastrar", fr="traîner", ja="引きずる", ko="끌다", zh="拖")
+    deck = [
+        {"word": "issue", "definition": "An issue is a topic.", "index": 1, "tags": "society",
+         "translation": dict(gloss, en="a problem to deal with", vi="An issue is a topic.")},
+        {"word": "on", "index": 2, "translation": dict(gloss, en="at a position")},
+    ]
+    cards = [
+        dict(word=w, pos="verb", level="B1", definition="to pull with force", source="kaikki_reference",
+             pronunciation="/dræɡ/")
+        for w in ("drag", "haul", "lug")
+    ] + [dict(word="issue", pos=""), dict(word="on", pos="")]
+    monkeypatch.setattr(enrich, "DECK", tmp_path / "deck.json")
+    monkeypatch.setattr(enrich, "iter_words", lambda root: iter(cards))
+    monkeypatch.setattr(enrich, "pos_options", lambda: {"on": ["adverb", "preposition"]})
+    enrich.save_deck(deck)
+
+    def batch(name, rows, items):
+        (tmp_path / f"{name}.rows.json").write_text(json.dumps(rows))
+        (tmp_path / f"{name}.result.json").write_text(json.dumps({"items": items}))
+
+    answer = dict(gloss=gloss, definition_translation={}, example="Drag it.", topic="nope", keep=True)
+    batch("new-000", [{"id": w} for w in ("drag", "haul", "lug")], [
+        dict(answer, id="drag"),
+        dict(answer, id="haul", keep=False),
+        dict(answer, id="lug", gloss=dict(gloss, ja="drag")),  # Latin ja is an untranslated copy
+    ])
+    batch("fix-000", [{"id": "issue"}, {"id": "on", "definition": "a sense planned earlier"}], [
+        dict(answer, id="issue", gloss=dict(gloss, vi="vấn đề")),
+        dict(answer, id="on", gloss=dict(gloss, vi="trên")),
+    ])
+    batch("pos-000", [{"id": "on"}, {"id": "issue"}],
+          [{"id": "on", "part_of_speech": "preposition"}, {"id": "issue", "part_of_speech": "verb"}])
+
+    stats = enrich.apply(tmp_path)
+    assert stats == dict(added=1, rejected=1, incomplete=1, fixed=1, typed=2, invalid=1)
+    rows = {r["word"]: r for r in json.loads(enrich.DECK.read_text())}
+    assert rows["drag"]["tags"] == "general" and rows["drag"]["index"] == 3
+    assert rows["drag"]["translation"]["examples"] == ["Drag it."]
+    assert rows["issue"]["translation"]["vi"] == rows["issue"]["definition"] == "vấn đề"
+    assert rows["on"]["pos"] == "preposition"
+    assert enrich.apply(tmp_path)["added"] == 0
+
+
+@pytest.mark.asyncio
 async def test_translation_discards_stale_meaning(db_session, monkeypatch):
     from sqlalchemy import update
 

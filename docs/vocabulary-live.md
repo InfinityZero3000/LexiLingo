@@ -29,9 +29,27 @@ python -m scripts.sync_vocabulary --offset 0 --limit 20 --crawl --apply
 
 Đặt VOCAB_AUDIO_ENABLED=true trong môi trường backend và worker để lấy audio khi lưu nhanh và quét bổ sung 10 mục mỗi 5 phút. Mặc định tắt. Redis giữ vị trí quét và khóa chống chạy trùng. Cần chạy Redis, Celery worker và một Celery Beat. Quét nền bỏ qua cụm có khoảng trắng, gửi từ đơn đến Free Dictionary API và mã bản ghi đến Wikimedia Commons. Lệnh --crawl chủ động tra cả cụm từ. Chỉ lưu URL, IPA và thông tin ghi công. Bản ghi có thể bị chặn theo mạng hoặc thiết bị. App dùng TTS khi phát thất bại.
 
-Đặt VOCAB_AUTO_TRANSLATE_ENABLED=true và cấp GROQ_API_KEY hoặc GROQ_API_KEYS qua cấu hình bí mật. Khởi động lại API, worker và beat. Dịch nền sẵn có xử lý từ vừa lưu, thử lại khi bị giới hạn và quét định kỳ 30 phút. Lệnh --translate gọi trực tiếp Groq, tách biệt với cờ dịch nền. Dịch vụ nhận từ, từ loại, định nghĩa và ví dụ. Nếu hết hạn mức, chạy lại sau. Có thể dùng scripts/translate_vocabulary.py cho toàn DB theo hướng dẫn trong tệp. Không dùng --all nếu cần giữ bản dịch biên tập. Tiếng Anh dùng definition, sáu nghĩa ngắn nằm trong translation và sáu định nghĩa dịch nằm trong translation.definitions. Trường ví dụ là translation.examples.
+Dịch nền bật theo mặc định (VOCAB_AUTO_TRANSLATE_ENABLED, đặt false để tắt) và cần GROQ_API_KEY hoặc GROQ_API_KEYS qua cấu hình bí mật. Đổi cờ thì khởi động lại API, worker và beat. Dịch nền sẵn có xử lý từ vừa lưu, thử lại khi bị giới hạn và quét định kỳ 30 phút. Lệnh --translate gọi trực tiếp Groq, tách biệt với cờ dịch nền. Dịch vụ nhận từ, từ loại, định nghĩa và ví dụ. Nếu hết hạn mức, chạy lại sau. Có thể dùng scripts/translate_vocabulary.py cho toàn DB theo hướng dẫn trong tệp. Không dùng --all nếu cần giữ bản dịch biên tập. Tiếng Anh dùng definition, sáu nghĩa ngắn nằm trong translation và sáu định nghĩa dịch nằm trong translation.definitions. Trường ví dụ là translation.examples.
 
 Flutter kiểm tra GET /api/v1/vocabulary/items/revision mỗi 15 giây khi đang xem thư viện. Backend lưu phiên bản trong 3 giây, dựa trên số dòng và tổng thời điểm cập nhật. Khi sửa bằng SQL ngoài ORM phải cập nhật updated_at. Đây là đồng bộ gần thời gian thực. Không có cam kết thời gian hoàn tất dịch hoặc audio. Danh sách cá nhân giữ giới hạn 100 từ, được tải lại khi phiên bản thay đổi hoặc sau khoảng 2 phút để nhận cả các từ vừa được lưu trên thiết bị khác.
+
+## Mở rộng deck
+
+scripts/categorized_words_final.json là nguồn đầu tiên của bước nhập. Mỗi dòng giữ word, phonetic, tags (một chủ đề) và translation gồm en (định nghĩa tiếng Anh), sáu nghĩa ngắn, definitions và examples, cùng cấu trúc với cột translation trong DB. Dòng có pos, level và source thì bước nhập dùng nguyên giá trị đó thay vì đoán lại.
+
+`scripts/enrich_vocabulary_deck.py` bổ sung deck mà không gọi DB hay Groq. `plan` chia việc còn thiếu thành từng lô: new là từ đủ điều kiện từ nguồn khác chưa có trong deck, fix là thẻ có nghĩa ngắn không hợp lệ hoặc ô vi chứa câu tiếng Anh, pos là thẻ chưa xác định được từ loại nên trước đây bị bỏ qua khi nhập. Một LLM bất kỳ trả lời từng tệp prompt theo schema đi kèm. `apply` kiểm tra mọi câu trả lời bằng cùng quy tắc với dịch nền, chỉ thêm từ đủ sáu nghĩa ngắn và không bị đánh dấu keep false, chỉ sửa phần còn thiếu và không ghi đè bản dịch hợp lệ. Chạy lại an toàn, kể cả khi còn thiếu kết quả.
+
+```sh
+cd backend-service
+python -m scripts.enrich_vocabulary_deck plan /tmp/deck
+# Mỗi lô: chạy ở chế độ chỉ đọc, kết quả ghi vào <lô>.result.json
+codex exec --sandbox read-only --skip-git-repo-check --output-schema /tmp/deck/schema-new.json \
+  -o /tmp/deck/new-000.result.json - < /tmp/deck/new-000.prompt.txt
+python -m scripts.enrich_vocabulary_deck apply /tmp/deck
+python scripts/vocabulary_sources.py
+```
+
+Lô lớn không dùng hạn mức Groq của chat. Sau khi apply, kiểm tra ngẫu nhiên vài chục từ mới trước khi commit, rồi nhập vào DB bằng sync_vocabulary như trên.
 
 ## Dữ liệu và kiểm tra
 
