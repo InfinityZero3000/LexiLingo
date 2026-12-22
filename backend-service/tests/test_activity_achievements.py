@@ -72,6 +72,19 @@ async def test_activity_unlocks_only_what_was_done(db_session):
 
 
 @pytest.mark.asyncio
+async def test_chunks_of_one_episode_are_one_episode(db_session):
+    user = await _learner(db_session)
+    for n in range(5):
+        db_session.add(XPTransaction(
+            user_id=user.id, amount=5, base_amount=5, source="podcast",
+            source_id=f"ep:0123456789abcdef0123:{n}", duration_seconds=300,
+        ))
+    await db_session.commit()
+
+    assert "podcast_explorer" not in await _slugs(db_session, user)
+
+
+@pytest.mark.asyncio
 async def test_unlocked_badges_are_not_measured_again(db_session, monkeypatch):
     user = await _learner(db_session)
     for row in await db_session.scalars(select(Achievement).where(Achievement.condition_type == "news_quiz")):

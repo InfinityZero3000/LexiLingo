@@ -26,10 +26,12 @@ class ContentTimeTracker with WidgetsBindingObserver {
     this.chunk = const Duration(minutes: 5),
     this.xpPerChunk = 5,
     this.idleAfter = const Duration(minutes: 2),
+    this.countsWhileHidden = false,
     GamesRepository? awarder,
   }) : _awarder = awarder;
 
-  /// `news` | `book` | `youtube` — must exist in the backend's XP_SOURCE_CAPS.
+  /// `news` | `book` | `youtube` | `podcast`. The backend prices the chunk
+  /// itself and pays content no faster than real time (`content_xp_policy`).
   final String source;
 
   /// Unique per piece of content. The award id is `<prefix>:<chunkIndex>`.
@@ -49,6 +51,10 @@ class ContentTimeTracker with WidgetsBindingObserver {
   /// scrolling, so a short window would quietly undercount exactly the learners
   /// who read slowest. Too long and a phone left face-up earns XP.
   final Duration idleAfter;
+
+  /// Audio keeps playing with the screen off; reading and video do not.
+  /// Only [add] honours it: the ticker is for reading.
+  final bool countsWhileHidden;
 
   final GamesRepository? _awarder;
 
@@ -110,7 +116,7 @@ class ContentTimeTracker with WidgetsBindingObserver {
   /// `start()` the ticker still need `stop()` in `dispose`.
   void add(Duration delta) {
     _observe();
-    if (!_foreground || delta <= Duration.zero) return;
+    if ((!_foreground && !countsWhileHidden) || delta <= Duration.zero) return;
     _elapsed += delta;
     _reportCompletedChunks();
   }

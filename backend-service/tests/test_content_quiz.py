@@ -68,6 +68,53 @@ class TestContentQuiz:
         assert resp.status_code == 422
         assert "correct_index" not in resp.text
 
+    async def test_quizzes_share_the_content_budget(
+        self, async_client, auth_headers, db_session: AsyncSession, test_user: User
+    ):
+        # Quiz ids come from the client, so a farmed run of fake articles must
+        # stop at reading speed like any other content award.
+        from datetime import datetime, timezone
+        for i in range(4):
+            db_session.add(XPTransaction(
+                user_id=test_user.id, source="news", source_id=f"read:a:{i}", amount=5,
+                base_amount=5, created_at=datetime.now(timezone.utc),
+            ))
+        await db_session.commit()
+        quiz = await _news_quiz(async_client, auth_headers)
+        key = await _right_answers(async_client, auth_headers, quiz)
+        done = await async_client.post("/api/v1/content-quiz/complete", headers=auth_headers, json={
+            "quiz_key": quiz["quiz_key"], "answers": key,
+        })
+        assert done.status_code == 200, done.text
+        assert done.json()["score"] > 0
+        assert (done.json()["xp_awarded"], done.json()["xp_reason"]) == (0, "content_budget")
+        # Unpaid, but still a completed quiz for the quest and badge readers.
+        unpaid = (await db_session.execute(select(XPTransaction.amount).where(
+            XPTransaction.user_id == test_user.id, XPTransaction.source_detail == "news_quiz",
+        ))).scalars().all()
+        assert unpaid == [0]
+
+    async def test_a_paid_quiz_uses_a_slot_of_the_reading_budget(
+        self, async_client, auth_headers, db_session: AsyncSession, test_user: User
+    ):
+        from datetime import datetime, timezone
+        for i in range(3):
+            db_session.add(XPTransaction(
+                user_id=test_user.id, source="book", source_id=f"read:b:{i}", amount=5,
+                base_amount=5, created_at=datetime.now(timezone.utc),
+            ))
+        await db_session.commit()
+        quiz = await _news_quiz(async_client, auth_headers)
+        key = await _right_answers(async_client, auth_headers, quiz)
+        done = await async_client.post("/api/v1/content-quiz/complete", headers=auth_headers, json={
+            "quiz_key": quiz["quiz_key"], "answers": key,
+        })
+        assert done.json()["xp_awarded"] > 0
+        chunk = await async_client.post("/api/v1/xp/award", headers=auth_headers, json={
+            "source": "news", "source_id": "read:after-quiz:0", "base_xp": 5,
+        })
+        assert chunk.status_code == 429, chunk.text
+
     async def test_completing_pays_once_and_counts_for_the_quest(
         self, async_client, auth_headers, db_session: AsyncSession, test_user: User
     ):

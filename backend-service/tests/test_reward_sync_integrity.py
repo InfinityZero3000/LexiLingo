@@ -279,19 +279,24 @@ async def test_client_source_detail_cannot_hide_xp_from_the_daily_total(
     ))
     await db_session.commit()
     response = await async_client.post('/api/v1/xp/award', headers=auth_headers, json={
-        'source': 'news', 'source_id': 'forged-marker', 'base_xp': 10,
+        'source': 'news', 'source_id': 'read:forged:0', 'base_xp': 10,
         'source_detail': 'server_reward:any',
     })
     assert response.status_code == 200, response.text
-    assert response.json()['xp_awarded'] == 10
-    assert await get_daily_xp(test_user.id, db_session) == 500
+    assert response.json()['xp_awarded'] == 5
+    assert await get_daily_xp(test_user.id, db_session) == 495
+    # The server names the detail; the client's label never reaches the ledger.
+    details = (await db_session.execute(
+        select(XPTransaction.source_detail).where(XPTransaction.source_id == 'read:forged:0')
+    )).scalars().all()
+    assert details == ['reading_time']
 
     more = await async_client.post('/api/v1/xp/award', headers=auth_headers, json={
-        'source': 'news', 'source_id': 'past-old-cap', 'base_xp': 10,
+        'source': 'news', 'source_id': 'read:forged:1', 'base_xp': 10,
         'source_detail': 'server_reward:any',
     })
     assert more.status_code == 200, more.text
-    assert more.json()['xp_awarded'] == 10
+    assert more.json()['xp_awarded'] == 5
 
 
 @pytest.mark.parametrize('source', ['lesson', 'daily_challenge'])

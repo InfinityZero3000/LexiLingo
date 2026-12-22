@@ -1,0 +1,53 @@
+import pytest
+
+from app.services.content_xp_policy import (
+    CHUNK_SECONDS,
+    CHUNK_XP,
+    UnknownContentAward,
+    price_content_award,
+)
+
+
+@pytest.mark.parametrize(
+    ("source", "source_id", "detail"),
+    [
+        ("news", "read:3f2a9c:0", "reading_time"),
+        ("book", "read:1342:12", "reading_time"),
+        ("youtube", "dQw4w9WgXcQ:3", "video_watch"),
+        ("podcast", "https://feed.example/ep/7:2", "listening_time"),
+    ],
+)
+def test_time_chunks_are_priced_by_the_server(source, source_id, detail):
+    award = price_content_award(source, source_id)
+    assert (award.base_xp, award.source_detail, award.duration_seconds) == (
+        CHUNK_XP, detail, CHUNK_SECONDS,
+    )
+
+
+@pytest.mark.parametrize(("pct", "xp", "detail"), [("50", 10, "reading_50pct"), ("100", 20, "reading_complete")])
+def test_book_milestones(pct, xp, detail):
+    award = price_content_award("book", f"book_milestone_1342_{pct}pct")
+    assert (award.base_xp, award.source_detail, award.duration_seconds) == (xp, detail, None)
+
+
+def test_legacy_podcast_guid_is_paid_like_one_chunk():
+    award = price_content_award("podcast", "episode-guid-1")
+    assert (award.base_xp, award.duration_seconds) == (5, CHUNK_SECONDS)
+
+
+@pytest.mark.parametrize(
+    ("source", "source_id"),
+    [
+        ("news", None),
+        ("news", ""),
+        ("news", "free-form"),
+        ("youtube", "has space:1"),
+        ("news", "book_milestone_x_50pct"),
+        ("book", "book_milestone_x_75pct"),
+        ("game", "read:x:0"),
+        ("lesson", "read:x:0"),
+    ],
+)
+def test_anything_else_is_refused(source, source_id):
+    with pytest.raises(UnknownContentAward):
+        price_content_award(source, source_id)
