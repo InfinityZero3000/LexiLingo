@@ -85,7 +85,23 @@ class _Repository extends Fake implements LexiChatRepository {
   Future<Map<String, String>> getMemory() async => const {};
 }
 
-Future<_Repository> _open(WidgetTester tester, int count) async {
+Future<void> _pumpFrames(WidgetTester tester, int count) async {
+  for (var i = 0; i < count; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<_Repository> _open(
+  WidgetTester tester,
+  int count, {
+  bool settle = true,
+  bool reduceMotion = false,
+}) async {
+  if (reduceMotion) {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  }
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -129,9 +145,7 @@ Future<_Repository> _open(WidgetTester tester, int count) async {
       ),
     ),
   );
-  for (var i = 0; i < 12; i++) {
-    await tester.pump(const Duration(milliseconds: 100));
-  }
+  if (settle) await _pumpFrames(tester, 25);
   return repository;
 }
 
@@ -171,6 +185,78 @@ void main() {
     expect(newest.bottom, inInclusiveRange(list.top, list.bottom));
     expect(list.bottom - newest.bottom, lessThan(120));
     expect(repository.cursors, isNot(contains('older')));
+    await _unmount(tester);
+  });
+
+  testWidgets('opening runs from the oldest loaded message to the newest', (
+    tester,
+  ) async {
+    final repository = await _open(tester, 50, settle: false);
+    final offsets = <double>[];
+    var startedAtOldest = false;
+    for (var i = 0; i < 150; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (_list.evaluate().isEmpty) continue;
+      final shown =
+          tester
+              .widget<Opacity>(
+                find.ancestor(of: _list, matching: find.byType(Opacity)).first,
+              )
+              .opacity ==
+          1;
+      if (!shown) continue;
+      if (offsets.isEmpty) {
+        // Not hitTestable: a list ignores pointers while it animates.
+        final oldest = _bubble('new-0');
+        startedAtOldest =
+            oldest.evaluate().isNotEmpty &&
+            tester.getRect(oldest.first).top >= tester.getRect(_list).top;
+      }
+      offsets.add(tester.widget<ListView>(_list).controller!.position.pixels);
+    }
+    expect(startedAtOldest, isTrue);
+    expect(offsets.first, greaterThan(1000));
+    for (var i = 1; i < offsets.length; i++) {
+      expect(offsets[i], lessThanOrEqualTo(offsets[i - 1] + 0.01));
+    }
+    expect(offsets.last, 0);
+    expect(repository.cursors, isNot(contains('older')));
+    await _unmount(tester);
+  });
+
+  testWidgets('touching the chat stops the opening scroll', (tester) async {
+    await _open(tester, 50, settle: false);
+    for (var i = 0; i < 100; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (_list.evaluate().isEmpty) continue;
+      final position = tester.widget<ListView>(_list).controller!.position;
+      if (position.pixels > 0 &&
+          position.pixels < position.maxScrollExtent * 0.7) {
+        break;
+      }
+    }
+    final gesture = await tester.startGesture(tester.getCenter(_list));
+    await gesture.moveBy(const Offset(0, 40));
+    await tester.pump();
+    await gesture.up();
+    await _pumpFrames(tester, 20);
+    expect(
+      tester.widget<ListView>(_list).controller!.position.pixels,
+      greaterThan(0),
+    );
+    await _unmount(tester);
+  });
+
+  testWidgets('reduced motion opens on the newest message directly', (
+    tester,
+  ) async {
+    await _open(tester, 50, settle: false, reduceMotion: true);
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (_list.evaluate().isEmpty) continue;
+      expect(tester.widget<ListView>(_list).controller!.position.pixels, 0);
+    }
+    expect(_bubble('new-49').hitTestable(), findsWidgets);
     await _unmount(tester);
   });
 
