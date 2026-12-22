@@ -10,7 +10,8 @@ Design:
 * Curated fields (non-blank definition, non-null translation, pronunciation,
   audio_url) are never overwritten by content-agent data.
 * The exception is a row a learner added (``content_status == "user"``): their
-  text is not curated, so the course's text takes the row over.
+  text is not curated, so the course's text takes the row over, also when the
+  course reaches the row through its sense rather than its part of speech.
 """
 
 from __future__ import annotations
@@ -58,6 +59,35 @@ def normalize_word(word: str) -> str:
     return normalized
 
 
+def publish_user_card(
+    row: VocabularyItem,
+    *,
+    definition: str,
+    translation: dict[str, Any] | None,
+    level: str | None,
+    pronunciation: str | None,
+    tags: Any,
+) -> None:
+    """Make a learner's private card catalogue content, so nobody else sees what they typed."""
+    row.definition = definition
+    row.translation = translation
+    row.difficulty_level = level or row.difficulty_level
+    row.pronunciation = pronunciation or row.pronunciation
+    row.tags = tags
+    row.content_status = "unverified"
+
+
+def _publish_from(row: VocabularyItem, item: dict[str, Any]) -> None:
+    publish_user_card(
+        row,
+        definition=item["definition"],
+        translation=item.get("translation"),
+        level=item.get("difficulty_level"),
+        pronunciation=item.get("pronunciation"),
+        tags=_catalogue_tags(item),
+    )
+
+
 async def upsert_vocabulary_batch(
     session: AsyncSession,
     vocab_items: list[dict[str, Any]],
@@ -88,48 +118,64 @@ async def upsert_vocabulary_batch(
             seen[key] = item
 
     keys = list(seen.keys())
-    norm_words = [k[0] for k in keys]
-    pos_values = [k[1] for k in keys]
+    norm_words = {k[0] for k in keys}
+    pos_values = {k[1] for k in keys}
 
     # --- Step 2: Lock existing rows (FOR UPDATE) so concurrent writers wait ---
+    # Every part of speech of these words: a sense is shared across them.
     # SQLite doesn't support FOR UPDATE; skip locking for test environments.
     dialect = session.bind.dialect.name if session.bind else "postgresql"  # type: ignore[union-attr]
 
+    lock_q = (
+        select(VocabularyItem)
+        .where(func.lower(VocabularyItem.word).in_(norm_words))
+        .order_by(VocabularyItem.id)
+    )
     if dialect == "postgresql":
-        lock_q = (
-            select(VocabularyItem)
-            .where(
-                VocabularyItem.word.in_(norm_words),
-                VocabularyItem.part_of_speech.in_(pos_values),
-            )
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    else:
-        lock_q = select(VocabularyItem).where(
-            VocabularyItem.word.in_(norm_words),
-            VocabularyItem.part_of_speech.in_(pos_values),
-        )
+        lock_q = lock_q.with_for_update().execution_options(populate_existing=True)
 
-    existing_rows = (await session.scalars(lock_q)).all()
+    cards = (await session.scalars(lock_q)).all()
     existing: dict[tuple[str, str], VocabularyItem] = {
-        (normalize_word(row.word), row.part_of_speech): row for row in existing_rows
+        key: row for row in cards if (key := (normalize_word(row.word), row.part_of_speech)) in seen
     }
+    senses: dict[tuple[str, str], VocabularyItem | tuple[str, str]] = {
+        (normalize_word(row.word), sense): row for row in cards if (sense := _sense(row.definition))
+    }
+    # A key whose definition another card of the same word already has is that sense:
+    # link to it, because uq_vocab_word_sense refuses a second copy.
+    twins: dict[tuple[str, str], VocabularyItem | tuple[str, str]] = {}
+    claimed = set(existing.values())
+
+    async def link(key: tuple[str, str], holder: VocabularyItem | tuple[str, str]) -> None:
+        twins[key] = holder
+        if isinstance(holder, VocabularyItem) and holder.content_status == USER_WORD_STATUS:
+            _publish_from(holder, seen[key])
+            # A key with no row of its own leaves (word, pos) free for this card.
+            if key not in existing and holder not in claimed:
+                holder.part_of_speech = key[1]
+            await session.flush()
 
     # --- Step 3: Update curated fields on existing rows (never overwrite non-blank) ---
     for key, item in seen.items():
         row = existing.get(key)
         if row is None:
             continue
-        if row.content_status == USER_WORD_STATUS and item.get("definition"):
-            # A course must not show what one learner typed.
-            row.definition = item["definition"]
-            row.translation = item.get("translation")
-            row.difficulty_level = item.get("difficulty_level") or row.difficulty_level
-            row.tags = _catalogue_tags(item)
-            row.content_status = "unverified"
-        if not (row.definition or "").strip():
-            row.definition = item.get("definition") or ""
+        private = row.content_status == USER_WORD_STATUS and bool(item.get("definition"))
+        if private or not (row.definition or "").strip():
+            sense = _sense(item.get("definition"))
+            holder = senses.get((key[0], sense)) if sense else None
+            if holder is not None and holder is not row:
+                await link(key, holder)
+                continue
+            senses.pop((key[0], _sense(row.definition)), None)
+            if private:
+                _publish_from(row, item)
+            else:
+                row.definition = item.get("definition") or ""
+            if sense:
+                senses[(key[0], sense)] = row
+            # One row at a time, so a released sense is free before another row takes it.
+            await session.flush()
         if row.translation is None:
             translation = item.get("translation")
             if translation:
@@ -141,31 +187,18 @@ async def upsert_vocabulary_batch(
     await session.flush()
 
     # --- Step 4: Insert missing rows (ON CONFLICT DO NOTHING on PostgreSQL) ---
-    missing_keys = [k for k in keys if k not in existing]
-    # A key whose definition some card of the same word already has (under another
-    # part of speech) is that sense: link to it rather than insert a twin, which
-    # uq_vocab_word_sense would refuse.
-    twins: dict[tuple[str, str], uuid.UUID | tuple[str, str]] = {}
-    if missing_keys:
-        same_word = await session.execute(
-            select(VocabularyItem.id, VocabularyItem.word, VocabularyItem.definition).where(
-                func.lower(VocabularyItem.word).in_({k[0] for k in missing_keys})
-            )
-        )
-        senses: dict[tuple[str, str], uuid.UUID | tuple[str, str]] = {
-            (normalize_word(word), sense): item_id
-            for item_id, word, definition in same_word
-            if (sense := _sense(definition))
-        }
-        for key in missing_keys:
-            sense = _sense(seen[key].get("definition"))
-            if sense is None:
-                continue
-            if (key[0], sense) in senses:
-                twins[key] = senses[(key[0], sense)]
-            else:
-                senses[(key[0], sense)] = key  # first key of this sense in the batch
-        missing_keys = [k for k in missing_keys if k not in twins]
+    missing_keys: list[tuple[str, str]] = []
+    for key in keys:
+        if key in existing:
+            continue
+        sense = _sense(seen[key].get("definition"))
+        holder = senses.get((key[0], sense)) if sense else None
+        if holder is not None:
+            await link(key, holder)
+            continue
+        if sense:
+            senses[(key[0], sense)] = key  # first key of this sense in the batch
+        missing_keys.append(key)
     if missing_keys:
         if dialect == "postgresql":
             rows_to_insert = []
@@ -217,7 +250,7 @@ async def upsert_vocabulary_batch(
     final_rows = (
         await session.scalars(
             select(VocabularyItem).where(
-                VocabularyItem.word.in_(norm_words),
+                func.lower(VocabularyItem.word).in_(norm_words),
                 VocabularyItem.part_of_speech.in_(pos_values),
             )
         )
@@ -228,5 +261,5 @@ async def upsert_vocabulary_batch(
         for row in final_rows
     }
     for key, twin in twins.items():
-        identity[key] = identity[twin] if isinstance(twin, tuple) else twin
+        identity[key] = identity[twin] if isinstance(twin, tuple) else twin.id
     return identity

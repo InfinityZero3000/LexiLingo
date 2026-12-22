@@ -821,7 +821,7 @@ export type VocabItem = {
   id: string;
   word: string;
   definition?: string;
-  translation?: Record<string, string>;
+  translation?: Record<string, any>;
   part_of_speech: string;
   pronunciation?: string;
   difficulty_level: string;

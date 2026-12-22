@@ -28,6 +28,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 const POS_OPTIONS = ["noun", "verb", "adjective", "adverb", "pronoun", "preposition", "conjunction", "interjection"];
 const LEVEL_OPTIONS = ["A1", "A2", "B1", "B2", "C1", "C2"];
+const LOCALES = ["vi", "es", "fr", "ja", "ko", "zh"];
 
 export const VocabularyPage = () => {
   const { t, locale } = useI18n();
@@ -173,18 +174,25 @@ export const VocabularyPage = () => {
   };
 
   const handleExport = () => {
+    // Column names are the ones bulk import reads, so an export can be imported again.
     downloadCSV(
       "vocabulary.csv",
-      ["word", "definition", "translation", "part_of_speech", "pronunciation", "difficulty_level", "created_at"],
-      items.map((v) => [
-        v.word,
-        v.definition || "",
-        typeof v.translation === "object" ? v.translation?.vi || "" : v.translation || "",
-        v.part_of_speech,
-        v.pronunciation || "",
-        v.difficulty_level,
-        v.created_at || "",
-      ])
+      ["word", "part_of_speech", "difficulty_level", "pronunciation", "definition", "example",
+        "translation", ...LOCALES.slice(1), ...LOCALES.map((l) => `definition_${l}`), "created_at"],
+      items.map((v) => {
+        const tr = typeof v.translation === "object" ? v.translation ?? {} : { vi: v.translation };
+        return [
+          v.word,
+          v.part_of_speech,
+          v.difficulty_level,
+          v.pronunciation || "",
+          v.definition || "",
+          tr.examples?.[0] || "",
+          ...LOCALES.map((l) => tr[l] || ""),
+          ...LOCALES.map((l) => tr.definitions?.[l] || ""),
+          v.created_at || "",
+        ];
+      })
     );
   };
 

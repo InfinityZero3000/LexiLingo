@@ -256,3 +256,68 @@ async def test_unicode_variant_maps_to_same_row(vocab_db: AsyncSession) -> None:
     # After NFKC normalization both should collapse to the same row
     rows = (await vocab_db.scalars(select(VocabularyItem))).all()
     assert len(rows) == 1
+
+
+# ---------------------------------------------------------------------------
+# PostgreSQL only: the unique indexes on lower(word) and on the sense
+# ---------------------------------------------------------------------------
+
+
+async def _card(db: AsyncSession, word: str, pos: str, definition: str, **extra) -> VocabularyItem:
+    card = VocabularyItem(
+        word=word, part_of_speech=pos, definition=definition, difficulty_level="A1", **extra
+    )
+    db.add(card)
+    await db.commit()
+    return card
+
+
+@pytest.mark.asyncio
+async def test_capitalised_word_is_matched_not_inserted_again(db_session: AsyncSession) -> None:
+    monday = await _card(db_session, "Monday", "noun", "The first day of the working week.")
+    identity = await upsert_vocabulary_batch(db_session, [_item("monday", definition="A weekday.")])
+    await db_session.commit()
+    assert identity == {("monday", "noun"): monday.id}
+    assert monday.definition == "The first day of the working week."
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status,definition", [("user", "typed by a learner"), ("unverified", "")])
+async def test_sense_held_by_a_sibling_is_linked_not_assigned(
+    db_session: AsyncSession, status: str, definition: str
+) -> None:
+    noun = await _card(db_session, "plant", "noun", definition, content_status=status)
+    verb = await _card(db_session, "plant", "verb", "A living thing.")
+    identity = await upsert_vocabulary_batch(db_session, [_item("plant", definition="A living thing.")])
+    await db_session.commit()
+    assert identity == {("plant", "noun"): verb.id}
+    assert (noun.definition, noun.content_status) == (definition, status)
+
+
+@pytest.mark.asyncio
+async def test_two_blank_rows_cannot_take_one_sense(db_session: AsyncSession) -> None:
+    await _card(db_session, "plant", "noun", "")
+    await _card(db_session, "plant", "verb", "")
+    identity = await upsert_vocabulary_batch(
+        db_session,
+        [_item("plant", definition="A living thing."), _item("plant", "verb", "A living thing.")],
+    )
+    await db_session.commit()
+    assert identity[("plant", "noun")] == identity[("plant", "verb")]
+
+
+@pytest.mark.asyncio
+async def test_private_twin_under_another_pos_is_published(db_session: AsyncSession) -> None:
+    private = await _card(
+        db_session, "brisk", "noun", "quick and lively", content_status="user",
+        translation={"vi": "learner text"},
+    )
+    identity = await upsert_vocabulary_batch(
+        db_session, [_item("brisk", "adjective", "Quick and lively")]
+    )
+    await db_session.commit()
+    await db_session.refresh(private)
+    assert identity == {("brisk", "adjective"): private.id}
+    assert (private.content_status, private.part_of_speech.value, private.translation) == (
+        "unverified", "adjective", None,
+    )
