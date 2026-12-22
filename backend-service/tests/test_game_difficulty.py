@@ -55,6 +55,21 @@ async def test_requested_level_matches_session_content(
         assert {word.cefr_level for word in words} == {level}
 
 
+async def test_hangman_tops_up_a_level_with_one_word(async_client, auth_headers, db_session):
+    db_session.add(
+        GameWord(
+            word="hat", definition="Headwear", cefr_level="A1", category="clothes", letter_count=3
+        )
+    )
+    await db_session.commit()
+    response = await async_client.get(
+        f"{BASE}/hangman", headers=auth_headers, params={"protocol": 2, "level": "A1"}
+    )
+    assert response.status_code == 200, response.text
+    pool = (await db_session.scalars(select(GameWord.cefr_level))).all()
+    assert len(pool) >= 8 and set(pool) == {"A1"}
+
+
 @pytest.mark.parametrize("path", QUIZZES)
 def test_advanced_quizzes_have_distinct_questions_and_valid_answers(path):
     bank, prompt, feedback = QUIZZES[path]

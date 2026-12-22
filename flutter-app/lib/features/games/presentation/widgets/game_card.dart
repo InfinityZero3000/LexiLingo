@@ -84,119 +84,128 @@ class GameCard extends StatelessWidget {
             ),
             Material(
               color: Colors.transparent,
-              child: InkWell(
-                onTap: onTap,
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Icon(
-                            gameType.icon,
-                            color: foregroundColor,
-                            size: 28,
-                            shadows: textShadows,
-                          ),
-                          if (bestScore != null)
-                            Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.sm,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: foregroundColor.withValues(
-                                      alpha: .2,
+              child: Semantics(
+                button: true,
+                enabled: onTap != null,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Icon(
+                              gameType.icon,
+                              color: foregroundColor,
+                              size: 28,
+                              shadows: textShadows,
+                            ),
+                            if (bestScore != null)
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.sm,
+                                      vertical: 2,
                                     ),
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.sm,
+                                    decoration: BoxDecoration(
+                                      color: foregroundColor.withValues(
+                                        alpha: .2,
+                                      ),
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.sm,
+                                      ),
                                     ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.star,
-                                        color: foregroundColor,
-                                        size: 11,
-                                      ),
-                                      const SizedBox(width: 2),
-                                      Text(
-                                        '$bestScore',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: foregroundColor,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                      ),
-                                    ],
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.star,
+                                          color: foregroundColor,
+                                          size: 11,
+                                        ),
+                                        const SizedBox(width: 2),
+                                        Text(
+                                          '$bestScore',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: foregroundColor,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: '${gameType.displayName}\n',
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: foregroundColor,
+                                        fontWeight: FontWeight.bold,
+                                        height: 1.6,
+                                        shadows: textShadows,
+                                      ),
+                                ),
+                                TextSpan(
+                                  text: gameType.description,
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: foregroundColor,
+                                        height: 1.4,
+                                        shadows: textShadows,
+                                      ),
+                                ),
+                              ],
+                            ),
+                            overflow: TextOverflow.fade,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: Opacity(
+                            opacity: onTap == null ? .5 : 1,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm,
+                                vertical: AppSpacing.xs,
+                              ),
+                              decoration: BoxDecoration(
+                                color: playChipBg,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
+                              ),
+                              child: Text(
+                                'games.play'.tr(),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: playChipFg,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Expanded(
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: '${gameType.displayName}\n',
-                                style: Theme.of(context).textTheme.bodyMedium
-                                    ?.copyWith(
-                                      color: foregroundColor,
-                                      fontWeight: FontWeight.bold,
-                                      height: 1.6,
-                                      shadows: textShadows,
-                                    ),
-                              ),
-                              TextSpan(
-                                text: gameType.description,
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: foregroundColor,
-                                      height: 1.4,
-                                      shadows: textShadows,
-                                    ),
-                              ),
-                            ],
-                          ),
-                          overflow: TextOverflow.fade,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: AppSpacing.xs,
-                          ),
-                          decoration: BoxDecoration(
-                            color: playChipBg,
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                          ),
-                          child: Text(
-                            'games.play'.tr(),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: playChipFg,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

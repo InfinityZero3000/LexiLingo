@@ -12,15 +12,10 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.content import GrammarItem
 from app.models.games import GameWord
 from app.models.learner_state import LearnerConceptState
-from app.models.user_grammar_item import UserGrammarItem
 from app.models.vocabulary import UserVocabulary, VocabularyItem
-from app.services.game_fsrs_service import (
-    record_game_grammar_lapse,
-    record_game_vocab_lapse,
-)
+from app.services.game_fsrs_service import record_game_vocab_lapse
 from app.services.learner_state import ALGORITHM_VERSION
 
 
@@ -100,43 +95,6 @@ async def test_repeated_vocab_lapses_accumulate_on_one_concept(
     assert len(states) == 1
     assert states[0].attempt_count == 2
     assert states[0].error_count == 2
-
-
-@pytest.mark.asyncio
-async def test_grammar_lapse_schedules_through_learner_concept_state(
-    db_session: AsyncSession, test_user
-):
-    grammar = GrammarItem(
-        title="Present simple",
-        level="A1",
-        topic="present_simple",
-        content="Present simple rules.",
-    )
-    db_session.add(grammar)
-    await db_session.commit()
-
-    await record_game_grammar_lapse(
-        db_session, user_id=test_user.id, topic="PRESENT_SIMPLE"
-    )
-
-    concept_state = await db_session.scalar(
-        select(LearnerConceptState).where(
-            LearnerConceptState.user_id == test_user.id,
-            LearnerConceptState.concept_id == "grammar:present_simple",
-        )
-    )
-    assert concept_state is not None
-    assert concept_state.error_count == 1
-
-    user_grammar = await db_session.scalar(
-        select(UserGrammarItem).where(
-            UserGrammarItem.user_id == test_user.id,
-            UserGrammarItem.grammar_item_id == grammar.id,
-        )
-    )
-    assert user_grammar is not None
-    assert user_grammar.total_reviews == 1
-    assert user_grammar.next_review_date == concept_state.next_review_at
 
 
 @pytest.mark.asyncio

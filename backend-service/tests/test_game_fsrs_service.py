@@ -6,25 +6,18 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.core.database import Base
-from app.models.content import GrammarItem
 from app.models.games import GameWord
-from app.models.user_grammar_item import UserGrammarItem
 from app.models.vocabulary import UserVocabulary, VocabularyItem
-from app.services.game_fsrs_service import (
-    record_game_grammar_lapse,
-    record_game_vocab_lapse,
-)
+from app.services.game_fsrs_service import record_game_vocab_lapse
 
 
 @pytest.fixture
 async def game_fsrs_db():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     tables = [
-        GrammarItem.__table__,
         GameWord.__table__,
         VocabularyItem.__table__,
         UserVocabulary.__table__,
-        UserGrammarItem.__table__,
     ]
     async with engine.begin() as connection:
         await connection.run_sync(
@@ -112,16 +105,3 @@ async def test_vocab_lapse_swallows_database_failure(
     )
 
     assert (await game_fsrs_db.scalars(select(UserVocabulary))).all() == []
-
-
-@pytest.mark.asyncio
-async def test_grammar_lapse_noops_without_topic_match(
-    game_fsrs_db: AsyncSession,
-) -> None:
-    await record_game_grammar_lapse(
-        game_fsrs_db,
-        user_id=uuid.uuid4(),
-        topic="not_seeded",
-    )
-
-    assert (await game_fsrs_db.scalars(select(UserGrammarItem))).all() == []

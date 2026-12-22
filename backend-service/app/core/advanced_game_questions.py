@@ -114,7 +114,7 @@ ADVANCED_BLANKS = {
             "C2",
             "Try ___ she might, the curator could not date the fragment.",
             "as",
-            ["however", "whatever", "despite"],
+            ["so", "whatever", "despite"],
             "Try as she might is a fronted concessive clause.",
         ),
         _blank(
@@ -207,7 +207,7 @@ ADVANCED_QUIZZES = {
             "C1",
             "___ the report twice, I am ready to sign it.",
             "Having read",
-            ["Having been read", "To have been read", "Being read"],
+            ["To have reading", "Having reading", "Have read"],
             "The perfect participle marks an earlier action by the same subject.",
             "participles",
         ),

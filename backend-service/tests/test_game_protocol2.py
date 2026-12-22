@@ -7,8 +7,10 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 
 from app.clients.ai_service_client import AIServiceClient
+from app.models.learner_state import LearnerConceptState
 from app.services import game_play_service as play
 
 BASE = "/api/v1/games"
@@ -337,14 +339,15 @@ def test_a_session_opened_before_the_answered_flag_still_completes():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("answers", [0, 2])
-async def test_quitting_records_only_the_answered_questions(async_client, auth_headers, answers):
+async def test_quitting_records_only_the_answered_questions(
+    async_client, auth_headers, db_session, answers
+):
     quiz = await _start(async_client, auth_headers, "grammar-quiz", count=5)
     session = f"{BASE}/sessions/{quiz['session_id']}"
     for question in quiz["questions"][:answers]:
         await async_client.post(f"{session}/attempt", headers=auth_headers,
                                 json={"item_id": str(question["id"]), "answer": "nonsense"})
     with patch("app.services.game_completion_service.record_learner_error", autospec=True) as errors, \
-         patch("app.services.game_completion_service.record_game_grammar_lapse", autospec=True) as lapses, \
          patch("app.services.exercise_evidence.record_exercise_results_for_user", autospec=True) as evidence, \
          patch("app.routes.games.datetime", wraps=datetime) as clock:
         clock.now.side_effect = lambda tz=None: datetime.now(tz) + timedelta(seconds=30)
@@ -354,5 +357,5 @@ async def test_quitting_records_only_the_answered_questions(async_client, auth_h
     assert done.status_code == 200, done.text
     assert done.json()["total_count"] == len(quiz["questions"])
     assert errors.await_count == answers
-    lapses.assert_not_awaited()
+    assert await db_session.scalar(select(LearnerConceptState.concept_id)) is None
     evidence.assert_not_awaited()

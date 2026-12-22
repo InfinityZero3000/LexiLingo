@@ -54,131 +54,140 @@ class DailyChallengeCard extends StatelessWidget {
                       end: Alignment.bottomRight,
                     ),
             ),
-            child: InkWell(
-              borderRadius: radius,
-              onTap: claimed ? null : onTap,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: AppSpacing.md,
-                  children: [
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 26,
-                          backgroundColor: foreground.withValues(alpha: .18),
-                          child: Icon(
-                            icon,
-                            color: completed
-                                ? theme.colorScheme.primary
-                                : foreground,
-                            size: 26,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: AppSpacing.xs,
-                            children: [
-                              Text(
-                                description.isEmpty
-                                    ? challenge.title
-                                    : description,
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  color: foreground,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              if (!completed && challenge.target > 0)
-                                Text(
-                                  '${challenge.current}/${challenge.target}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: foreground,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    OverflowBar(
-                      alignment: MainAxisAlignment.spaceBetween,
-                      spacing: AppSpacing.sm,
-                      overflowSpacing: AppSpacing.sm,
-                      overflowAlignment: OverflowBarAlignment.end,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: AppSpacing.xs,
-                          ),
-                          decoration: BoxDecoration(
-                            color: completed
-                                ? theme.colorScheme.surfaceContainerHighest
-                                : AppColors.accentYellow,
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                          ),
-                          child: Text(
-                            '+${challenge.xpReward} XP',
-                            style: theme.textTheme.titleSmall?.copyWith(
+            child: Semantics(
+              button: true,
+              enabled: !claimed && onTap != null,
+              child: InkWell(
+                borderRadius: radius,
+                onTap: claimed ? null : onTap,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: AppSpacing.md,
+                    children: [
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 26,
+                            backgroundColor: foreground.withValues(alpha: .18),
+                            child: Icon(
+                              icon,
                               color: completed
-                                  ? foreground
-                                  : AppColors.textDark,
-                              fontWeight: FontWeight.bold,
+                                  ? theme.colorScheme.primary
+                                  : foreground,
+                              size: 26,
                             ),
                           ),
-                        ),
-                        if (claimed)
-                          Text(
-                            'unitRewards.claimed'.tr(),
-                            style: theme.textTheme.labelLarge,
-                          )
-                        else
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                              border: Border.all(color: actionColor),
-                              color: actionColor.withValues(alpha: .12),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.md,
-                                vertical: AppSpacing.sm,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    completed
-                                        ? Icons.redeem_rounded
-                                        : Icons.play_arrow_rounded,
-                                    size: 20,
-                                    color: actionColor,
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: AppSpacing.xs,
+                              children: [
+                                Text(
+                                  description.isEmpty
+                                      ? challenge.title
+                                      : description,
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                    color: foreground,
+                                    fontWeight: FontWeight.bold,
                                   ),
-                                  const SizedBox(width: AppSpacing.xs),
-                                  Flexible(
-                                    child: Text(
-                                      (completed
-                                              ? 'home.claimReward'
-                                              : 'games.play')
-                                          .tr(),
-                                      style: theme.textTheme.labelLarge
-                                          ?.copyWith(
-                                            color: actionColor,
-                                            fontWeight: FontWeight.bold,
-                                          ),
+                                ),
+                                if (!completed && challenge.target > 0)
+                                  Text(
+                                    '${challenge.current}/${challenge.target}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: foreground,
                                     ),
                                   ),
-                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      OverflowBar(
+                        alignment: MainAxisAlignment.spaceBetween,
+                        spacing: AppSpacing.sm,
+                        overflowSpacing: AppSpacing.sm,
+                        overflowAlignment: OverflowBarAlignment.end,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: AppSpacing.xs,
+                            ),
+                            decoration: BoxDecoration(
+                              color: completed
+                                  ? theme.colorScheme.surfaceContainerHighest
+                                  : AppColors.accentYellow,
+                              borderRadius: BorderRadius.circular(AppRadius.sm),
+                            ),
+                            child: Text(
+                              '+${challenge.xpReward} XP',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: completed
+                                    ? foreground
+                                    : AppColors.textDark,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                  ],
+                          if (claimed)
+                            Text(
+                              'unitRewards.claimed'.tr(),
+                              style: theme.textTheme.labelLarge,
+                            )
+                          else
+                            Opacity(
+                              opacity: onTap == null ? .5 : 1,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.md,
+                                  ),
+                                  border: Border.all(color: actionColor),
+                                  color: actionColor.withValues(alpha: .12),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.md,
+                                    vertical: AppSpacing.sm,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        completed
+                                            ? Icons.redeem_rounded
+                                            : Icons.play_arrow_rounded,
+                                        size: 20,
+                                        color: actionColor,
+                                      ),
+                                      const SizedBox(width: AppSpacing.xs),
+                                      Flexible(
+                                        child: Text(
+                                          (completed
+                                                  ? 'home.claimReward'
+                                                  : 'games.play')
+                                              .tr(),
+                                          style: theme.textTheme.labelLarge
+                                              ?.copyWith(
+                                                color: actionColor,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
