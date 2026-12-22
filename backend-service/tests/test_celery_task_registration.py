@@ -54,3 +54,14 @@ def test_declared_task_names_match_their_module(registered_tasks: set[str]):
             if not name.startswith(f"app.tasks.{path.stem}."):
                 mismatched.append(f"{path.name}: {name}")
     assert not mismatched, f"Task names not matching their module: {mismatched}"
+
+
+def test_beat_keeps_its_schedule_out_of_a_file():
+    """The file-backed scheduler dies at random when beat is embedded in the worker."""
+    from celery.beat import PersistentScheduler
+    from celery.utils.imports import symbol_by_name
+
+    scheduler = symbol_by_name(celery_app.conf.beat_scheduler)
+    assert not issubclass(scheduler, PersistentScheduler)
+    entries = scheduler(app=celery_app, schedule_filename="/nonexistent/schedule").schedule
+    assert set(celery_app.conf.beat_schedule) <= set(entries)

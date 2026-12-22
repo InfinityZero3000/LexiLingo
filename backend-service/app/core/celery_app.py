@@ -47,6 +47,10 @@ if Celery is not None:
     celery_app.conf.enable_utc = True
     celery_app.conf.task_acks_late = True
     celery_app.conf.worker_prefetch_multiplier = 1
+    # In memory, not the default SQLite file: `worker --beat` forks and closes inherited
+    # descriptors, then a leftover object closes one again. When that number had gone to the
+    # schedule file, beat died at start with "locking protocol". The file was lost on every deploy anyway.
+    celery_app.conf.beat_scheduler = "celery.beat:Scheduler"
 
     @worker_ready.connect
     def _warm_video_pool(**_kwargs) -> None:
