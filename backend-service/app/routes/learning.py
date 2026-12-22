@@ -66,7 +66,7 @@ from app.services import check_achievements_for_user, unit_milestones
 from app.services.proficiency_service import ProficiencyService
 from app.services.skill_attribution import attribute_exercises
 from app.schemas.proficiency import ExerciseResult, GradedBatch, ProficiencyLevel, SkillType
-from app.services.exercise_evidence import record_exercise_results_for_user
+from app.services.exercise_evidence import record_exercise_results_best_effort
 from app.crud.course import LessonCRUD
 from app.crud.progress import ProgressCRUD
 
@@ -1511,15 +1511,13 @@ async def complete_lesson(
                 course=course,
                 lesson_skill=lesson_skill,
             )
-            await record_exercise_results_for_user(
-                db,
-                current_user,
-                results,
+            await record_exercise_results_best_effort(
+                db, current_user, results, refresh=(attempt, lesson)
             )
     except Exception as e:
         logger.warning("Proficiency update error: %s", e)
-        # A failed statement aborts the transaction: without this every query
-        # below fails too and the finished lesson is answered with a 500.
+        # The lookup above can fail too: without this every query below fails
+        # and the finished lesson is answered with a 500.
         await db.rollback()
         for instance in (current_user, attempt, lesson):
             await db.refresh(instance)

@@ -54,7 +54,7 @@ async def _record_turn_skill_evidence(
     must not be withheld because the skill pass had a problem.
     """
     from app.models.user import User
-    from app.services.exercise_evidence import record_exercise_results_for_user
+    from app.services.exercise_evidence import record_exercise_results_best_effort
     from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 
     scored = [
@@ -84,28 +84,25 @@ async def _record_turn_skill_evidence(
             level = user.level if user.level in valid_levels else ProficiencyLevel.B1.value
 
         score = float(payload.get("score") or 0.0)
-        try:
-            await record_exercise_results_for_user(
-                db,
-                user,
-                [
-                    ExerciseResult(
-                        exercise_type="conversation_turn",
-                        skill=skill,
-                        difficulty_level=ProficiencyLevel(level),
-                        # An error-free turn is the "correct" case; the
-                        # observation's own outcome says the same thing.
-                        is_correct=item.outcome == "correct",
-                        score=score,
-                        # No concept_id: the same observation is already
-                        # scheduling this concept through the outbox.
-                    )
-                ],
-            )
-        except Exception:
-            logger.exception(
-                "Failed to record turn skill evidence for user=%s", item.user_id
-            )
+        # Best-effort per turn: a failure is rolled back so it cannot take the
+        # rest of the batch and the chat streak credit down with it.
+        await record_exercise_results_best_effort(
+            db,
+            user,
+            [
+                ExerciseResult(
+                    exercise_type="conversation_turn",
+                    skill=skill,
+                    difficulty_level=ProficiencyLevel(level),
+                    # An error-free turn is the "correct" case; the
+                    # observation's own outcome says the same thing.
+                    is_correct=item.outcome == "correct",
+                    score=score,
+                    # No concept_id: the same observation is already
+                    # scheduling this concept through the outbox.
+                )
+            ],
+        )
 
     await _credit_chat_streak(db, {item.user_id for item in scored})
 

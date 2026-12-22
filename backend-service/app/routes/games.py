@@ -59,7 +59,7 @@ from app.services import check_achievements_for_user, unit_milestones
 from app.services.streak_service import update_user_streak
 from app.services.proficiency_service import ProficiencyService
 from app.schemas.proficiency import GradedBatch, ProficiencyLevel
-from app.services.exercise_evidence import record_exercise_results_for_user
+from app.services.exercise_evidence import record_exercise_results_best_effort
 
 logger = logging.getLogger(__name__)
 
@@ -2139,34 +2139,28 @@ async def complete_game_session(
     # counting each answered item. Best-effort — must not fail a session the user already
     # completed. The `completed_at`/`xp_awarded` guard above is this
     # route's idempotency boundary, so this only runs once per session.
-    try:
-        level_code = session.cefr_level or current_user.level
-        if answered and level_code in {lvl.value for lvl in ProficiencyLevel}:
-            total = len(answered)
-            correct = len(answered - score.incorrect_ids)
-            await record_exercise_results_for_user(
-                db,
-                current_user,
-                [
-                    GradedBatch(
-                        answered_count=total,
-                        correct_count=correct,
-                        exercise_type="game",
-                        skill=ProficiencyService.skill_for_game(session.game_type),
-                        difficulty_level=ProficiencyLevel(level_code),
-                        is_correct=correct >= total,
-                        score=100.0 * correct / total,
-                        time_spent_seconds=duration_seconds,
-                    )
-                ],
-            )
-    except Exception as e:
-        logger.warning("Proficiency update error: %s", e)
-        # A failed statement aborts the transaction; the response and the
-        # achievement check below still need the session.
-        await db.rollback()
-        for instance in (current_user, session):
-            await db.refresh(instance)
+    level_code = session.cefr_level or current_user.level
+    if answered and level_code in {lvl.value for lvl in ProficiencyLevel}:
+        total = len(answered)
+        correct = len(answered - score.incorrect_ids)
+        await record_exercise_results_best_effort(
+            db,
+            current_user,
+            [
+                GradedBatch(
+                    answered_count=total,
+                    correct_count=correct,
+                    exercise_type="game",
+                    skill=ProficiencyService.skill_for_game(session.game_type),
+                    difficulty_level=ProficiencyLevel(level_code),
+                    is_correct=correct >= total,
+                    score=100.0 * correct / total,
+                    time_spent_seconds=duration_seconds,
+                )
+            ],
+            # The response and the achievement check below still read it.
+            refresh=(session,),
+        )
 
     try:
         unlocked_achievements = await check_achievements_for_user(

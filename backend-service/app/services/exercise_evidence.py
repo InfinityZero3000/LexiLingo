@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from typing import List, Optional
+from typing import List, Optional, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -142,6 +142,32 @@ async def roll_up_daily_stats(
                 },
             )
         )
+
+
+async def record_exercise_results_best_effort(
+    db: AsyncSession,
+    current_user: User,
+    results: List[ExerciseResult],
+    *,
+    refresh: Sequence[object] = (),
+) -> bool:
+    """Record evidence after the caller has committed its own work; never raise.
+
+    A failed statement leaves the session unusable until it is rolled back, so
+    every caller that swallowed the error had to roll back and reload what it
+    still reads. One caller forgot, and the rest of its batch failed with it.
+    """
+    try:
+        await record_exercise_results_for_user(db, current_user, results)
+        return True
+    except Exception:
+        logger.warning(
+            "Skill evidence failed for user=%s", getattr(current_user, "id", None), exc_info=True
+        )
+        await db.rollback()
+        for instance in (current_user, *refresh):
+            await db.refresh(instance)
+        return False
 
 
 async def record_exercise_results_for_user(

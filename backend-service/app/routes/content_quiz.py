@@ -16,7 +16,7 @@ from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.models.content_quiz import ContentQuizAttempt
 from app.models.user import User
-from app.services.exercise_evidence import record_exercise_results_for_user
+from app.services.exercise_evidence import record_exercise_results_best_effort
 from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 from app.services.api_cache_service import APICacheService
 from app.services.content_quiz import BOOK_QUIZ_PREFIX, NEWS_QUIZ_PREFIX, quiz_xp
@@ -212,8 +212,5 @@ async def _record_skill_evidence(
     ]
     if not evidence:
         return
-    try:
-        await record_exercise_results_for_user(db, user, evidence)
-    except Exception:  # evidence is best-effort; the grade and XP are committed
-        logger.warning("Content quiz skill evidence failed", exc_info=True)
-        await db.rollback()
+    # Best-effort: the grade and XP are committed by now.
+    await record_exercise_results_best_effort(db, user, evidence)

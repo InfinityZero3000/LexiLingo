@@ -106,7 +106,7 @@ async def _record_review_proficiency(
     from sqlalchemy import select
 
     from app.models.vocabulary import VocabularyItem
-    from app.services.exercise_evidence import record_exercise_results_for_user
+    from app.services.exercise_evidence import record_exercise_results_best_effort
     from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 
     item = await db.scalar(
@@ -121,7 +121,7 @@ async def _record_review_proficiency(
             level.value for level in ProficiencyLevel
         } else ProficiencyLevel.A1.value
 
-    await record_exercise_results_for_user(
+    await record_exercise_results_best_effort(
         db,
         current_user,
         [
@@ -137,6 +137,7 @@ async def _record_review_proficiency(
                 # time from the same answer.
             )
         ],
+        refresh=(user_vocab,),
     )
 
 
