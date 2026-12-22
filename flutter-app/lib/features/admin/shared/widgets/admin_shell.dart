@@ -135,7 +135,7 @@ class _MobileDock extends StatelessWidget {
                                   : () => context.go(item!.route),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  vertical: 7,
+                                  vertical: 8,
                                   horizontal: 2,
                                 ),
                                 child: Column(

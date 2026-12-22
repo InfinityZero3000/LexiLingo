@@ -535,7 +535,12 @@ class _PrimaryKpiCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: context.ac.primary,
+        color: Theme.of(context).brightness == Brightness.light
+            ? Color.alphaBlend(
+                Colors.black.withValues(alpha: 0.23),
+                context.ac.primary,
+              )
+            : context.ac.primary,
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Row(
@@ -548,7 +553,7 @@ class _PrimaryKpiCard extends StatelessWidget {
                   'adminUi.dashboard.totalUsers'.tr(),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: context.ac.surface.withValues(alpha: 0.75),
+                    color: context.ac.onPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -556,7 +561,7 @@ class _PrimaryKpiCard extends StatelessWidget {
                   _format(value),
                   style: Theme.of(context).textTheme.headlineLarge?.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: context.ac.surface,
+                    color: context.ac.onPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -564,14 +569,14 @@ class _PrimaryKpiCard extends StatelessWidget {
                   'adminUi.dashboard.nActiveInTheLast'.tr(
                     args: [_format(activeUsers)],
                   ),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: context.ac.surface.withValues(alpha: 0.75),
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: context.ac.onPrimary),
                 ),
               ],
             ),
           ),
-          Icon(Icons.group_outlined, color: context.ac.surface, size: 32),
+          Icon(Icons.group_outlined, color: context.ac.onPrimary, size: 32),
         ],
       ),
     );

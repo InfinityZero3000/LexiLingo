@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/admin/core/theme/admin_theme_controller.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:lexilingo_app/features/admin/features/dashboard/presentation/dashboard_screen.dart';
@@ -120,6 +121,7 @@ void main() {
             onExit: onExit ?? () {},
             child: MultiProvider(
               providers: [
+                ChangeNotifierProvider(create: (_) => AdminThemeController()),
                 ChangeNotifierProvider<AuthProvider>.value(value: auth),
                 ChangeNotifierProvider<AdminPermissions>.value(value: perms),
               ],
@@ -164,6 +166,15 @@ void main() {
       AdminShell.openDrawer();
       await tester.pumpAndSettle();
       expect(find.text('Tìm công cụ'), findsOneWidget);
+      final system = find.byTooltip('Tự động');
+      expect(system, findsOneWidget);
+      expect(tester.getSize(system).height, greaterThanOrEqualTo(48));
+      await tester.tap(system);
+      await tester.pumpAndSettle();
+      expect(
+        tester.element(system).read<AdminThemeController>().mode,
+        ThemeMode.system,
+      );
       expect(tester.takeException(), isNull);
     },
   );
