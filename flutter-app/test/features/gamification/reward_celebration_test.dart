@@ -68,9 +68,7 @@ void main() {
   });
 
   for (final reduced in [false, true]) {
-    testWidgets('rank art stays after a single reveal, reduced=$reduced', (
-      tester,
-    ) async {
+    testWidgets('rank orbit after reveal, reduced=$reduced', (tester) async {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           FakeAccessibilityFeatures(disableAnimations: reduced);
       addTearDown(
@@ -90,7 +88,10 @@ void main() {
       }
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
-      expect(tester.hasRunningAnimations, isFalse);
+      expect(tester.hasRunningAnimations, !reduced);
+      // Wait beyond a full orbit without replaying the one-shot reward.
+      await tester.pump(const Duration(seconds: 20));
+      expect(tester.hasRunningAnimations, !reduced);
       expect(find.byType(LottieBuilder), findsNothing);
       expect(
         find.image(const AssetImage('assets/ranking/3-gold.png')),
@@ -100,8 +101,49 @@ void main() {
       await _continue(tester);
       await done;
       expect(find.byType(RankUpDialog), findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
     });
   }
+
+  testWidgets('rank sparkles pause when covered and respect motion changes', (
+    tester,
+  ) async {
+    final done = RankUpDialog.show(
+      await _home(tester),
+      oldRank: 'bronze',
+      newRank: 'silver',
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isTrue);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push<void>(
+      PageRouteBuilder<void>(
+        opaque: false,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => const SizedBox.shrink(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isFalse);
+    navigator.pop();
+    await tester.pump();
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isTrue);
+    expect(find.byType(LottieBuilder), findsNothing);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isFalse);
+    await _continue(tester);
+    await done;
+  });
 
   for (final type in LeagueCeremonyType.values) {
     testWidgets('weekly ${type.name} can be closed on a short viewport', (
@@ -126,6 +168,10 @@ void main() {
       } else {
         expect(find.byType(LottieBuilder), findsNothing);
       }
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(tester.hasRunningAnimations, promotion);
+      expect(find.byType(LottieBuilder), findsNothing);
       expect(tester.takeException(), isNull);
       await _continue(tester);
       await tester.pumpAndSettle();
@@ -176,6 +222,37 @@ void main() {
     await done;
     expect(dismissed, 1);
     expect(FxFrameMonitor.instance.activeEffects, 0);
+  });
+
+  testWidgets('badge art settles after reveal without a rank orbit', (
+    tester,
+  ) async {
+    // Disable the badge queue's own three-second dismissal ticker.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final done = AchievementUnlockOverlay.show(
+      await _home(tester),
+      achievements: const [
+        UnlockedAchievement(
+          id: 'week_warrior',
+          name: 'Seven days',
+          description: 'Study every day',
+          category: 'streak',
+          rarity: 'rare',
+          xpReward: 0,
+          gemsReward: 0,
+        ),
+      ],
+      onDismiss: () {},
+    );
+    await tester.pump();
+    _expectBurst(tester, 'animation/badge-unlock.json');
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isFalse);
+    await _continue(tester);
+    await done;
   });
 
   testWidgets('screen readers can finish reading before advancing', (

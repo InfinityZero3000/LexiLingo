@@ -7,7 +7,8 @@ import 'package:lottie/lottie.dart';
 
 enum RewardMoment { rank, badge, demotion }
 
-/// A single, finite reveal. The backdrop follows the medal, even in a short
+/// A one-shot reveal, followed by ambient sparkles for promotions only.
+/// The backdrop follows the medal, even in a short
 /// landscape viewport or when large text pushes the content into a scroller.
 class RewardCelebration extends StatelessWidget {
   static String _path(RewardMoment moment) => moment == RewardMoment.rank
@@ -243,6 +244,13 @@ class _MedalLight extends StatelessWidget {
         clock != kAlwaysCompleteAnimation &&
         !FxPolicy.isLite &&
         !FxPolicy.reduced(context);
+    final orbit =
+        moment == RewardMoment.rank &&
+        clock == kAlwaysCompleteAnimation &&
+        !FxPolicy.isLite &&
+        !FxPolicy.reduced(context) &&
+        TickerMode.of(context) &&
+        ModalRoute.isCurrentOf(context) != false;
     // Keep the image subtree mounted when the burst retires, so a network
     // badge never reloads or replays its shine at the end of the reveal.
     final enter = burst
@@ -270,6 +278,12 @@ class _MedalLight extends StatelessWidget {
                     RepaintBoundary(
                       child: CustomPaint(painter: _HaloPainter(accent, moment)),
                     ),
+                    if (moment != RewardMoment.demotion)
+                      RepaintBoundary(
+                        child: orbit
+                            ? _RankOrbit(accent)
+                            : CustomPaint(painter: _SparklePainter(accent)),
+                      ),
                     if (burst)
                       RepaintBoundary(
                         child: Lottie.asset(
@@ -310,7 +324,7 @@ class _MedalLight extends StatelessWidget {
   }
 }
 
-/// Still artwork is also the final frame and the reduced-motion treatment.
+/// The halo and rays stay cached while the sparkles move.
 class _HaloPainter extends CustomPainter {
   const _HaloPainter(this.accent, this.moment);
   final Color accent;
@@ -374,36 +388,115 @@ class _HaloPainter extends CustomPainter {
       );
       canvas.rotate(math.pi / 2);
     }
-    p.style = PaintingStyle.fill;
-    for (final (x, y, r) in const [
-      (-153.0, -58.0, 11.0),
-      (152.0, 49.0, 12.0),
-      (-122.0, 92.0, 7.0),
-      (121.0, -102.0, 8.0),
-      (182.0, -30.0, 5.0),
-      (-193.0, 27.0, 5.0),
-      (-87.0, -112.0, 4.0),
-      (73.0, 120.0, 4.0),
-    ]) {
-      p.color = r > 8 ? Colors.white : light;
-      canvas.drawPath(
-        Path()
-          ..moveTo(x, y - r * 1.3)
-          ..lineTo(x + r * .27, y - r * .25)
-          ..lineTo(x + r, y)
-          ..lineTo(x + r * .27, y + r * .25)
-          ..lineTo(x, y + r * 1.3)
-          ..lineTo(x - r * .27, y + r * .25)
-          ..lineTo(x - r, y)
-          ..lineTo(x - r * .27, y - r * .25)
-          ..close(),
-        p,
-      );
-    }
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_HaloPainter old) =>
       old.accent != accent || old.moment != moment;
+}
+
+/// Mounted only while the promotion is visible and awaiting confirmation.
+class _RankOrbit extends StatefulWidget {
+  const _RankOrbit(this.accent);
+  final Color accent;
+
+  @override
+  State<_RankOrbit> createState() => _RankOrbitState();
+}
+
+class _RankOrbitState extends State<_RankOrbit>
+    with SingleTickerProviderStateMixin {
+  late final _orbit = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 18),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _orbit.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _SparklePainter(widget.accent, _orbit));
+}
+
+class _SparklePainter extends CustomPainter {
+  _SparklePainter(this.accent, [this.orbit]) : super(repaint: orbit);
+
+  final Color accent;
+  final Animation<double>? orbit;
+
+  // Start exactly where the reveal leaves each star. Elliptical paths keep
+  // the tallest arcs clear of the heading and the rank names.
+  static const _stars = [
+    (-153.0, -58.0, 11.0),
+    (152.0, 49.0, 12.0),
+    (-122.0, 92.0, 7.0),
+    (121.0, -102.0, 8.0),
+    (182.0, -30.0, 5.0),
+    (-193.0, 27.0, 5.0),
+    (-87.0, -112.0, 4.0),
+    (73.0, 120.0, 4.0),
+  ];
+
+  static final _star = Path()
+    ..moveTo(0, -1.3)
+    ..lineTo(.27, -.25)
+    ..lineTo(1, 0)
+    ..lineTo(.27, .25)
+    ..lineTo(0, 1.3)
+    ..lineTo(-.27, .25)
+    ..lineTo(-1, 0)
+    ..lineTo(-.27, -.25)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final angle = (orbit?.value ?? 0) * 2 * math.pi;
+    final cos = math.cos(angle);
+    final sin = math.sin(angle);
+    const aspect = .8;
+    final light = Color.lerp(accent, Colors.white, .55)!;
+    final paint = Paint();
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(size.shortestSide / 640);
+    for (final (i, (x, y, radius)) in _stars.indexed) {
+      // Whole cycles give each sparkle a different beat without a loop seam.
+      final wave = math.sin(angle * (5 + i % 5)) * (i.isEven ? 1 : -1);
+      final dim = wave > 0 ? wave * wave : 0.0;
+      final scale = radius * (1 - .32 * dim);
+      paint.color = (radius > 8 ? Colors.white : light).withValues(
+        alpha: 1 - .55 * dim,
+      );
+      canvas.save();
+      canvas.translate(x * cos - y * sin / aspect, y * cos + x * sin * aspect);
+      canvas.scale(scale);
+      canvas.drawPath(_star, paint);
+      canvas.restore();
+
+      // Tiny lights travel in the opposite direction, between the stars.
+      if (orbit != null) {
+        final phase = i * math.pi / 4 - angle;
+        final distance = i.isEven ? 176.0 : 198.0;
+        paint.color = light.withValues(alpha: .7 * wave.abs());
+        canvas.drawCircle(
+          Offset(
+            distance * math.cos(phase),
+            distance * aspect * math.sin(phase),
+          ),
+          2.1,
+          paint,
+        );
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SparklePainter old) =>
+      old.accent != accent || old.orbit != orbit;
 }
