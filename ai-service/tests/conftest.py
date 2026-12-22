@@ -67,15 +67,6 @@ def mock_kg_service():
 
 
 @pytest.fixture
-def mock_logging_service():
-    """Mock LoggingService for testing."""
-    service = AsyncMock()
-    service.log_interaction = AsyncMock(return_value="mock_interaction_id")
-    service.log_model_metric = AsyncMock()
-    return service
-
-
-@pytest.fixture
 def mock_redis():
     """Mock Redis client."""
     redis = AsyncMock()

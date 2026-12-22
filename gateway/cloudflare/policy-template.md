@@ -1,16 +1,18 @@
 # Cloudflare API Gateway Policy Template (LexiLingo)
 
-This template mirrors the Kong policy set: authz, quota, and observability.
+This template lists optional Cloudflare edge policies for access, rate limiting, and observability.
 
 ## 1) Edge Access Model
 
 - Put public API behind Cloudflare proxied DNS.
-- Configure origin as Kong gateway (`https://api.lexilingo.com` -> Kong).
+- Set the nginx gateway as the origin for `https://api.lexilingo.me`.
 - Block direct origin access by allowing only Cloudflare IP ranges at origin firewall.
 
 ## 2) Authentication and Authorization
 
-### API token header enforcement (WAF custom rule)
+### Optional API token header enforcement (WAF custom rule)
+
+Use this rule only with clients provisioned to send `X-Api-Key`.
 
 Expression:
 ```
@@ -60,7 +62,7 @@ Create Cloudflare Rate Limiting rules:
   - `ClientIP`
   - `WAFAction`
   - `OriginResponseTime`
-- Propagate `cf-ray` and `x-request-id` headers to Kong.
+- Propagate `cf-ray` and `x-request-id` headers to nginx.
 
 ## 5) Security Hardening
 

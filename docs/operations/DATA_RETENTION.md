@@ -107,7 +107,7 @@ updated per answer and at completion.
 ## 3. `learner_errors`
 
 **Written:** one row per *wrong* graded answer, on every graded surface: `record_exercise_results_for_user`
-(`routes/proficiency.py`, called from lessons, games, vocabulary, content quizzes and chat evidence) and per wrong
+(`services/exercise_evidence.py`, called from lessons, games, vocabulary, content quizzes and chat evidence) and per wrong
 game item at completion (`routes/games.py`). Via `learner_error_service.record_learner_error`, best effort.
 Stores `submitted_answer`, `correct_answer`, a JSON `context` (lesson/course/concept ids).
 

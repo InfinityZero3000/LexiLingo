@@ -466,33 +466,6 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         )
 
 
-class ErrorHandlerMiddleware(BaseHTTPMiddleware):
-    """
-    Global error handler middleware.
-    Phase 5: Catch unhandled exceptions and return standardized error responses.
-    """
-    
-    async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        """Catch and handle exceptions."""
-        try:
-            response = await call_next(request)
-            return response
-        except Exception as exc:
-            logger.exception("Unhandled exception: %s", exc)
-            
-            error_response = ErrorResponse(
-                error=ErrorDetail(
-                    code=ErrorCodes.INTERNAL_ERROR,
-                    message="An internal server error occurred",
-                )
-            )
-            
-            return JSONResponse(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                content=error_response.model_dump(mode="json")
-            )
-
-
 class RequestLoggingMiddleware:
     """
     Request/Response logging middleware.

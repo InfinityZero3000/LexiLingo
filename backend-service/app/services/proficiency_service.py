@@ -259,28 +259,6 @@ class ProficiencyService:
         }
 
     @staticmethod
-    def apply_exam_gated_promotion(
-        current_level: ProficiencyLevel,
-        exam_level: ProficiencyLevel,
-        passed: bool,
-        score: float,
-        passing_score: float = 70.0,
-    ) -> tuple[ProficiencyLevel, dict[str, object]]:
-        """Apply exam-gated decision and return resulting level plus decision payload."""
-        decision = ProficiencyService.evaluate_exam_gated_promotion(
-            current_level=current_level,
-            exam_level=exam_level,
-            passed=passed,
-            score=score,
-            passing_score=passing_score,
-        )
-
-        promoted_to = decision.get("promoted_to")
-        if decision.get("promoted") and isinstance(promoted_to, ProficiencyLevel):
-            return promoted_to, decision
-        return current_level, decision
-
-    @staticmethod
     def calculate_skill_score(
         exercises: list[ExerciseResult],
         skill: SkillType,
@@ -694,7 +672,7 @@ class ProficiencyService:
     ) -> ProficiencyAssessmentResult:
         """
         UNUSED. Nothing calls this, in app or tests; the live path is
-        `record_exercise_results_for_user` in routes/proficiency.py, which
+        `record_exercise_results_for_user` in services/exercise_evidence.py, which
         persists rows instead of returning a computed result. Kept only because
         it is pure and writes nothing — delete it rather than wiring it up.
 

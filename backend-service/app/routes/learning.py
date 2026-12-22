@@ -66,7 +66,7 @@ from app.services import check_achievements_for_user, unit_milestones
 from app.services.proficiency_service import ProficiencyService
 from app.services.skill_attribution import attribute_exercises
 from app.schemas.proficiency import ExerciseResult, GradedBatch, ProficiencyLevel, SkillType
-from app.routes.proficiency import record_exercise_results_for_user
+from app.services.exercise_evidence import record_exercise_results_for_user
 from app.crud.course import LessonCRUD
 from app.crud.progress import ProgressCRUD
 

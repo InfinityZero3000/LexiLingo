@@ -22,8 +22,8 @@ CONCEPTS = {p.concept_id for p in ISOMORPHIC_CONCEPT_PAIRS}
 
 @pytest.fixture(autouse=True)
 def no_ai_diagnosis():
-    with patch("app.routes.proficiency.diagnose_error", autospec=True, return_value=None), patch(
-        "app.routes.proficiency.invalidate_learner_card", autospec=True, return_value=None
+    with patch("app.services.exercise_evidence.diagnose_error", autospec=True, return_value=None), patch(
+        "app.services.exercise_evidence.invalidate_learner_card", autospec=True, return_value=None
     ):
         yield
 

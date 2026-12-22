@@ -42,7 +42,7 @@ through the spool and `ingest_observations`):
 | `source` | Writer | Base confidence | Format |
 |---|---|---|---|
 | `lesson_answer` | `bs/routes/learning.py:882` (only when the exercise carries `concept_id`; withheld for free-form writing) | 0.8 | exercise `question_type` |
-| `exercise` | `bs/routes/proficiency.py:571` (client-reported results) | 0.8 | `question_format` |
+| `exercise` | `bs/services/exercise_evidence.py` (`record_exercise_results_for_user`) | 0.8 | `question_format` |
 | `vocab_review` | `bs/crud/vocabulary.py:672` | from `grade_to_observation` (`:205`) | `self_grade` |
 | `game_lapse` | `bs/services/game_fsrs_service.py:70` | grade 1 (`GAME_LAPSE_QUALITY`, `:38`) | none |
 | `chat` (always, for this route) | `bs/routes/learner_state.py`, from ai-service | 0.8 on a detected error, 0.6 otherwise (`ai/services/learner_observation_spool.py:622-623`); stored as evidence only, `apply_observation_event` never evolves a state from it (`CHAT_SOURCE`) | none |
@@ -63,7 +63,7 @@ They share a name and nothing else.
 | Range | 0 to 1 | 0 to 1 |
 | Defined | `grade_to_observation` `bs/services/learner_state.py:205` (0.2 + 0.8 * decisiveness of the 0-5 grade); times `FORMAT_CONFIDENCE` (`:95`) | `ProficiencyService._score_confidence` `bs/services/proficiency_service.py:385`: `min(1, counted exercises / 50)`; `CONFIDENCE_FULL_EXERCISES` = 50 (`:46`) |
 | Scope | Per event | Cumulative `exercises_completed`; `conversation_turn` is not counted (`UNCOUNTED_EXERCISE_TYPES`, `:83`) |
-| Written by | The writers in section 1 | `record_exercise_results_for_user` (`bs/routes/proficiency.py`) |
+| Written by | The writers in section 1 | `record_exercise_results_for_user` (`bs/services/exercise_evidence.py`) |
 | Read by | `evolve_state` | `weighted_confidence` (`:363`; a missing measured skill counts as 0, speaking and writing are ignored) feeds the level-check progress display against `LevelThreshold.min_skill_confidence`: A2 0.2, B1 0.35, B2 0.5, C1 0.7, C2 0.85 (`bs/schemas/proficiency.py:155,168,182,197,212`). The promotion exam does not read it. |
 
 Suggestion, not implemented: rename the first `evidence_weight` and the second
@@ -80,9 +80,10 @@ and writing are not measured (`UNMEASURED_SKILLS`): no score is written, require
 the old rows were deleted by migration `f7a8b9c0d1e2` (daily attempts kept, graded columns
 zeroed), the profile, learner card and recommender skip them anyway and `overall_score` is
 recomputed on read; the stored `user_proficiency_profiles.overall_score` is not read by anything.
-Two exceptions still write `LearnerConceptState`: a flashcard self-grade (`crud/vocabulary.py`,
-FSRS review timing only: `schedule_only`, it never moves mastery) and chat diagnoses (only when
-wrong, so they pull a review sooner, never raise a score).
+A flashcard self-grade schedules its concept through `crud/vocabulary.py`, using
+`schedule_only` to update FSRS review timing without changing mastery.
+`apply_observation_event` marks events with `source="chat"` applied without writing
+`LearnerConceptState` or changing the review date.
 
 | Term | Value | Defined |
 |---|---|---|
@@ -130,13 +131,13 @@ component. It never decays and carries no meaning beyond "something graded chang
 
 ## 6. Mastery cut-offs (no shared definition)
 
-Each consumer picked its own threshold on the same `mastery_probability`. They are not
-derived from each other.
+Each consumer defines its own thresholds. The struggling hint also uses recent chat
+errors and practice activity.
 
 | Consumer | Rule | Defined |
 |---|---|---|
 | Concept card band | `new` < 0.40, `developing` < 0.70, else `mastered` | `ai/services/trace_cag/concept_cards.py:22-23` |
-| "Struggling" hint | `error_count >= 2` and `mastery < 0.55` | `ai/services/trace_cag/cache_utils.py:847-855` |
+| "Struggling" hint | First root cause with 2+ chat errors in the past 14 days and a last error in that window, or with 3+ graded practice attempts, mastery < 0.40, and a last interaction in the past 14 days. The current chat turn is stored after the reply. | `struggling_concept` in `ai/services/trace_cag/cache_utils.py` |
 | Recommendation reason `gap` | `mastery_gap >= 0.6`, where gap = mean(1 - mastery) over the item's concepts | `ai/services/rec_graph/nodes.py:182`, `scoring.py:78-82` |
 | Unseen concept in recommendations | assumed mastery `UNSEEN_MASTERY` = 0.30 | `ai/services/rec_graph/scoring.py:17` |
 | Unseen concept in the TRACE-CAG overlay | assumed mastery `prior_mastery` = 0.5 | `ai/services/learner_overlay.py:67` |

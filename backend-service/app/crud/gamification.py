@@ -377,27 +377,6 @@ class LeaderboardCRUD:
         return entry
     
     @staticmethod
-    async def add_xp(
-        db: AsyncSession,
-        user_id: UUID,
-        xp: int,
-        lessons: int = 0
-    ) -> LeaderboardEntry:
-        """Add XP and lessons to user's leaderboard entry"""
-        entry = await LeaderboardCRUD.get_or_create_entry(db, user_id)
-        result = await db.execute(
-            select(LeaderboardEntry)
-            .where(LeaderboardEntry.id == entry.id)
-            .with_for_update()
-        )
-        entry = result.scalar_one()
-        entry.xp_earned += xp
-        entry.lessons_completed += lessons
-        await db.commit()
-        await db.refresh(entry)
-        return entry
-    
-    @staticmethod
     async def get_leaderboard(
         db: AsyncSession,
         league: str,

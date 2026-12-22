@@ -14,7 +14,7 @@ from app.models.learner_state import LearnerConceptState, LearnerObservationEven
 from app.models.proficiency import SkillType as ModelSkillType
 from app.models.proficiency import SkillDailyStat, UserProficiencyProfile, UserSkillScore
 from app.models.vocabulary import UserVocabulary, VocabularyItem, VocabularyStatus
-from app.routes.proficiency import record_exercise_results_for_user
+from app.services.exercise_evidence import record_exercise_results_for_user
 from app.routes.vocabulary import _record_review_proficiency
 from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 from app.services.proficiency_service import ProficiencyService

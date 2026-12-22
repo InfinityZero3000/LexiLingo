@@ -69,7 +69,7 @@ The system is organized into 8 architectural layers:
 | **AI Service** | LLM orchestration, knowledge graph, voice pipeline | Python 3.11, FastAPI, LangGraph, KuzuDB, Faster-Whisper, Piper, HuBERT |
 | **Admin Dashboard** | Content management and monitoring SPA | TypeScript, React 18, Vite, Zustand, Recharts |
 | **MCP Agent Server** | IDE integration tools via Model Context Protocol | Python, MCP SDK, stdio transport |
-| **Infrastructure & Deployment** | Container orchestration, API gateway, observability | Docker Compose, Kong Gateway, PostgreSQL, Redis, MongoDB |
+| **Infrastructure & Deployment** | Container orchestration, API gateway, observability | Docker Compose, nginx, PostgreSQL, Redis, MongoDB |
 | **CI/CD Pipelines** | Automated test, build, deploy, i18n sync | GitHub Actions |
 | **Documentation** | Architecture docs, feature plans, i18n guides | Markdown |
 
@@ -127,7 +127,7 @@ The system is organized into 8 architectural layers:
 | **Cache / Sessions** | Redis 7 |
 | **AI Logs / History** | MongoDB (Motor async driver) |
 | **Auth** | JWT (PyJWT), Firebase Admin SDK, Google OAuth 2.0 |
-| **API Gateway** | Kong (rate limiting, auth, routing) |
+| **API Gateway** | nginx (TLS, rate limiting, routing) |
 | **Container** | Docker Compose (production multi-service stack) |
 | **CI/CD** | GitHub Actions (ci.yml, cd.yml, crowdin-sync.yml) |
 | **i18n** | Crowdin (synced via GitHub Action) |
@@ -259,7 +259,7 @@ pytest tests/          # run tests
 
 ## 8. API Overview
 
-All requests route through **Kong Gateway** (`:80`/`:443` in production). Interactive OpenAPI docs at `http://localhost:8000/docs` (backend) and `http://localhost:8001/docs` (AI service).
+Production API requests route through **nginx** (`:80`/`:443`). Interactive OpenAPI docs are available locally at `http://localhost:8000/docs` (backend) and `http://localhost:8001/docs` (AI service).
 
 **Backend `/api/v1/`** — auth, users, courses, vocabulary, learning, progress, gamification, challenges, games, proficiency, admin, analytics, monitoring, content feeds (books/news/podcasts/youtube)
 

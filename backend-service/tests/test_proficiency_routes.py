@@ -306,7 +306,7 @@ class TestRecordExercises:
     async def test_record_exercises_counts_activity_and_records_no_evidence(self, auth_client):
         with (
             patch(
-                "app.routes.proficiency.record_exercise_results_for_user", autospec=True
+                "app.services.exercise_evidence.record_exercise_results_for_user", autospec=True
             ) as evidence,
             patch(
                 "app.routes.proficiency.ProficiencyService.calculate_skill_score",

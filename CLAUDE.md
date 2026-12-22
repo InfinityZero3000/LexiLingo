@@ -50,19 +50,19 @@ profile totals/accuracy, learner errors and lesson concept evidence.**
 Unverified activity (a self-graded flashcard's skill credit, chat turn scores, client-reported
 `/proficiency/record-exercises` results, on-device pronunciation, anything speaking or writing)
 counts as activity only (`SkillDailyStat.attempts`, read by daily quests and voice achievements,
-like XP; correct/score/difficulty stay 0 for it). Two deliberate exceptions still write
-`LearnerConceptState`, both outside `record_exercise_results_for_user` and left alone on purpose:
-a flashcard self-grade schedules its concept through `crud/vocabulary.py` (FSRS review timing),
-and chat diagnoses reach concept state (recorded only when wrong, so they pull a review sooner
-and never raise a score). A self-grade moves stability and the review date only, never
-mastery (`SCHEDULE_ONLY_FORMATS`, `delta-fsrs-v5`), so "mastered" cannot be reached by pressing Easy. Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): nothing on the server
+like XP; correct/score/difficulty stay 0 for it). A flashcard self-grade schedules its concept
+through `crud/vocabulary.py` outside `record_exercise_results_for_user`. Chat observations
+are stored with `source="chat"` and `apply_observation_event` marks them applied without
+writing `LearnerConceptState` or changing the review date. A self-grade updates stability and
+the review date without changing mastery (`SCHEDULE_ONLY_FORMATS`, `delta-fsrs-v5`), so
+"mastered" cannot be reached by pressing Easy. Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): nothing on the server
 grades them, so no score is written, required or shown. Migration `f7a8b9c0d1e2` deleted the old rows (daily attempts kept, graded columns zeroed). Progress is XP (effort) and the certified
 level (server-graded exam). The one filter is `is_objective_evidence` in
 `record_exercise_results_for_user`; a new graded surface must be server-graded to pass it:
 
 | Engine | Table | Written by |
 |---|---|---|
-| CEFR skill scores | `UserSkillScore` | `record_exercise_results_for_user` (`routes/proficiency.py`) |
+| CEFR skill scores | `UserSkillScore` | `record_exercise_results_for_user` (`services/exercise_evidence.py`) |
 | Delta-rule + FSRS schedule | `LearnerConceptState` | `record_concept_observation` (`services/learner_state.py`) |
 
 **The scheduler is FSRS; the mastery update is not BKT.** `ALGORITHM_VERSION`
@@ -108,7 +108,7 @@ the version that last wrote them, so mixed versions in one table are expected.
 - **Chat turns are activity, not evidence** (`conversation_turn` is in
   `UNVERIFIED_EXERCISE_TYPES`; `UNCOUNTED_EXERCISE_TYPES` still keeps them out of volume
   and confidence). Turns under `MIN_SCORED_TURN_WORDS` (5, ai-service) are not scored at
-  all; their errors still reach the concepts through the observation channel.
+  all. The observation channel stores chat diagnoses as events for the struggling hint.
 - Self-graded flashcards (`question_format="self_grade"`) are schedule-only: they move
   stability and the review date, never mastery, and `vocab_review` gives no skill credit. `skill:<skill>` observations get no concept row and never come due.
 - **`POST /proficiency/record-exercises` is a client claim** (voice practice grades
@@ -282,9 +282,10 @@ the version that last wrote them, so mixed versions in one table are expected.
   ai-service route is stored `source="chat"` whatever its payload says, and `apply_observation_event` marks it applied
   with no `LearnerConceptState` write and no epoch bump. Chat errors survive only as events: `get_states_for_concepts`
   returns `chat_errors` (count and last time in 14 days) and the "struggling" hint reads them (`struggling_concept`:
-  2 chat errors in 14 days, or graded practice with 3+ attempts, mastery < 0.4, seen in 14 days). Old rows moved by chat
+  2+ chat errors in the past 14 days with a last error in that window, or 3+ graded practice attempts
+  with mastery < 0.4 and a last interaction in the past 14 days). Old rows moved by chat
   stay until `scripts/cleanup_chat_only_concept_states.py --write --i-understand` runs (needs owner confirmation).
-- **Lexi's suggested practice is a retrieval question, in English** (`_build_suggested_practice`): the chip sends `prompt` verbatim, so it asks Lexi to quiz the learner; a correct answer only moves the skill score, because chat moves no concept state.
+- **Lexi's suggested practice is a retrieval question, in English** (`_build_suggested_practice`). The chip sends `prompt` verbatim to ask Lexi to quiz the learner. The answer counts as chat activity.
 - **Written and read-aloud lesson answers are shadow-graded, not scored** (`LESSON_PRODUCTIVE_GRADING_MODE=shadow`;
   default `off`). `submit_answer` and `POST /learning/attempts/{id}/questions/{qid}/spoken-grade` schedule
   `lesson_productive_grading.grade_in_background`, which calls ai-service `/api/v1/internal/lesson-grade`

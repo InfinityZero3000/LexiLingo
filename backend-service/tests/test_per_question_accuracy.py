@@ -12,7 +12,7 @@ from app.models.progress import QuestionAttempt
 from app.models.proficiency import ExerciseAttempt, SkillDailyStat, UserProficiencyProfile, UserSkillScore
 from app.routes.challenges import DAILY_CHALLENGE_TEMPLATES
 from app.routes.learning import _skill_results_for_attempt
-from app.routes.proficiency import record_exercise_results_for_user
+from app.services.exercise_evidence import record_exercise_results_for_user
 from app.schemas.proficiency import ExerciseResult, GradedBatch, ProficiencyLevel, SkillType
 from app.services.proficiency_service import ProficiencyService, answer_counts
 

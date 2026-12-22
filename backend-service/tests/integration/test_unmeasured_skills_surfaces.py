@@ -16,7 +16,8 @@ from app.models.proficiency import SkillType as ModelSkillType
 from app.models.user import User
 from app.routes.learner_card import get_learner_card
 from app.routes.learning import _skill_results_for_attempt
-from app.routes.proficiency import get_proficiency_profile, record_exercise_results_for_user
+from app.routes.proficiency import get_proficiency_profile
+from app.services.exercise_evidence import record_exercise_results_for_user
 
 
 async def _seed_scores(db: AsyncSession, user: User) -> None:

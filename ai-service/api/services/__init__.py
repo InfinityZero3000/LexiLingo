@@ -1,12 +1,6 @@
 """Services package initialization."""
 
 try:
-    from api.services.context_manager import ContextManager, PromptBuilder
-except ImportError:
-    ContextManager = None  # type: ignore
-    PromptBuilder = None  # type: ignore
-
-try:
     from api.services.metrics import ExecutionMetrics, get_metrics
 except ImportError:
     ExecutionMetrics = None  # type: ignore
@@ -20,8 +14,6 @@ except ImportError:
     get_trace_cag = None  # type: ignore
 
 __all__ = [
-    "ContextManager",
-    "PromptBuilder",
     "ExecutionMetrics",
     "get_metrics",
     "TraceCAGPipeline",

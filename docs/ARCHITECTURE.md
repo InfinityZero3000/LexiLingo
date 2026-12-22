@@ -28,7 +28,7 @@ graph TB
  end
 
  subgraph GATEWAY[" Gateway Layer"]
- KONG["Kong API Gateway<br/>Port 80/443<br/>Rate Limiting · Auth · Routing"]
+ NGINX["nginx API Gateway<br/>Port 80/443<br/>TLS · Rate Limiting · Routing"]
  end
 
  subgraph BACKEND[" Backend API Service<br/>FastAPI · Python 3.11 · Port 8000"]
@@ -67,13 +67,13 @@ graph TB
  end
 
  %% Client → Gateway
- MOBILE -->|"HTTPS REST / WebSocket"| KONG
- ADMINUI -->|"HTTPS REST"| KONG
+ MOBILE -->|"HTTPS REST / WebSocket"| NGINX
+ ADMINUI -->|"HTTPS REST"| NGINX
  IDE -->|"stdio MCP"| MCP
 
  %% Gateway → Services
- KONG -->|"/api/v1/*"| BACKEND
- KONG -->|"/ai/* /chat/*"| AI
+ NGINX -->|"/api/v1/*"| BACKEND
+ NGINX -->|"/ai/* /chat/*"| AI
 
  %% Backend → Data
  BACKEND --> POSTGRES
@@ -111,7 +111,7 @@ graph TB
  class BACKEND,AI,MCP service
  class POSTGRES,REDIS,MONGO,KUZU data
  class MOBILE,ADMINUI,IDE client
- class KONG gateway
+ class NGINX gateway
  class CICD,DOCKER infra
 ```
 
@@ -159,7 +159,7 @@ flutter-app/lib/features/
 **Luồng dữ liệu:**
 ```
 UI Widget → Provider (ChangeNotifier) → UseCase → Repository
-→ RemoteDataSource (HTTP/WS) → Kong Gateway → Backend/AI
+→ RemoteDataSource (HTTP/WS) → nginx Gateway → Backend/AI
 → LocalDataSource (sqflite) ← cache
 ```
 
@@ -174,7 +174,7 @@ UI Widget → Provider (ChangeNotifier) → UseCase → Repository
 | **DB** | PostgreSQL (primary), Redis (cache/sessions) |
 | **Auth** | JWT (RS256) + Firebase Admin SDK |
 | **Migrations** | Alembic |
-| **Port** | 8000 (internal), exposed qua Kong |
+| **Port** | 8000 (internal), exposed qua nginx |
 
 **24 route groups:**
 
@@ -311,7 +311,7 @@ Speaking Practice:
 | **State** | Zustand |
 | **Charts** | Recharts |
 | **Auth** | JWT (same Backend API) + RBAC roles |
-| **Deploy** | Vercel / Netlify |
+| **Deploy** | Vercel |
 | **i18n** | Vietnamese + English |
 
 **Pages (18 pages):**
@@ -377,7 +377,7 @@ MCP Tools:
 [Mobile] User reviews word
  │
  ▼
-[Kong] → [Backend /api/v1/vocabulary/review]
+[nginx] → [Backend /api/v1/vocabulary/review]
  │
  ▼
 [Backend] Calculate SM-2 interval
@@ -395,7 +395,7 @@ MCP Tools:
 [Mobile] User sends message
  │
  ▼
-[Kong] → [AI Service /api/v1/lexi/chat (WebSocket SSE)]
+[nginx] → [AI Service /api/v1/lexi/chat (WebSocket SSE)]
  │
  ▼
 [TraceCag Pipeline]
@@ -432,7 +432,7 @@ MCP Tools:
 ```
 Production Stack (docker-compose.production.yml):
 ┌─────────────────────────────────────────────────┐
-│ Kong Gateway :80/:443 │
+│ nginx Gateway :80/:443 │
 │ │ │
 │ ├── backend-service (FastAPI) │
 │ │ └── PostgreSQL (primary DB) │
@@ -443,7 +443,7 @@ Production Stack (docker-compose.production.yml):
 │ └── KuzuDB (knowledge graph) │
 │ └── Redis (subgraph cache) │
 │ │
-│ Admin Dashboard (Vercel/Netlify) │
+│ Admin Dashboard (Vercel) │
 │ Flutter Web (Vercel) │
 └─────────────────────────────────────────────────┘
 
@@ -461,13 +461,13 @@ CI/CD (.github/workflows/):
 
 | | Mobile | Backend | AI Service | Admin | MCP |
 |---|:---:|:---:|:---:|:---:|:---:|
-| **Kong Gateway** | ← | ← | ← | ← | — |
+| **nginx Gateway** | ← | ← | ← | ← | — |
 | **PostgreSQL** | — | Y | — | — | — |
 | **Redis** | — | Y | Y | — | Y |
 | **MongoDB** | — | — | Y | — | Y |
 | **KuzuDB** | — | — | Y | — | Y |
 | **Firebase** | Y | Y | — | — | — |
-| **AI Service** | via Kong | proxy | — | via Kong | direct |
+| **AI Service** | via nginx | proxy | — | via nginx | direct |
 
 ---
 
@@ -482,7 +482,7 @@ CI/CD (.github/workflows/):
 | **SM-2 / FSRS spaced repetition** | Proven algorithm với EF per-user — vocabulary retention tối ưu hoá theo từng người |
 | **Provider (không Riverpod/Bloc)** | Simpler learning curve cho contributor, đủ mạnh cho scale hiện tại |
 | **Monorepo** | 5 services trong 1 repo — dễ atomic commits, shared CI/CD, cross-service refactor |
-| **Kong Gateway** | Centralized rate limiting + auth offload — backend không cần handle DDoS logic |
+| **nginx Gateway** | TLS, định tuyến và giới hạn lưu lượng tại gateway. Dịch vụ đích xác thực yêu cầu. |
 | **MCP Server** | AI agents (Claude Code) có thể gọi trực tiếp voice models và i18n tools trong IDE |
 # Scalable TRACE-CAG learner state
 

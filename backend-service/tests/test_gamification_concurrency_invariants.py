@@ -38,9 +38,6 @@ def test_gamification_updates_lock_rows_and_claim_is_idempotent() -> None:
     assert "with_for_update" in _function_calls(
         "app/crud/gamification.py", "get_or_create_entry", "LeaderboardCRUD"
     )
-    assert "with_for_update" in _function_calls(
-        "app/crud/gamification.py", "add_xp", "LeaderboardCRUD"
-    )
     claim_calls = _function_calls(
         "app/routes/challenges.py", "claim_challenge_reward"
     )

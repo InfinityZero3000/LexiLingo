@@ -9,7 +9,6 @@ pyspellchecker==0.9.1
 
 # PostgreSQL (production)
 asyncpg>=0.32.0
-psycopg2-binary>=2.9.13
 
 # SQLite (dev/test only)
 aiosqlite>=0.22.1
@@ -27,18 +26,15 @@ email-validator>=2.3.0
 
 # Security
 PyJWT[crypto]>=2.10
-passlib[bcrypt]>=1.7.4
 bcrypt>=5.0.0
 firebase-admin>=7.7.0
 google-auth>=2.62.1
-google-auth-oauthlib>=1.5.0
 
 # Environment
 python-dotenv>=1.2.4
 
 # Logging and Error Tracking
-loguru>=0.7.3
-sentry-sdk[fastapi,sqlalchemy,loguru]>=2.74.0
+sentry-sdk[fastapi,sqlalchemy]>=2.74.0
 
 # HTTP Client (optional - for calling AI service)
 httpx>=0.28.1
