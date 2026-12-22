@@ -41,6 +41,7 @@ from app.services.game_scoring_service import (
     score_game,
 )
 from app.services.learner_error_service import record_learner_error
+from app.services.mistake_notebook_service import game_mistake_entry, upsert_mistake
 from app.services.game_fsrs_service import (
     record_game_grammar_lapse,
     record_game_vocab_lapse,
@@ -1602,6 +1603,7 @@ async def get_fill_blank(
                 "xp_value": XP_BY_LEVEL.get(level, 15),
                 "options": question["options"],
                 "reveal": _reveal(question, "correct_answer", "grammar_tip"),
+                "prompt": question["sentence"],
             }
             for question in questions
         ],
@@ -1686,6 +1688,7 @@ async def get_grammar_quiz(
                 "topic": question["topic"],
                 "options": question["options"],
                 "reveal": _reveal(question, "correct_answer", "explanation"),
+                "prompt": question["question"],
             }
             for question in questions
         ],
@@ -1946,6 +1949,11 @@ async def complete_game_session(
                     "session_id": str(session.id),
                 },
             )
+            mistake = game_mistake_entry(
+                session.game_type, expected, submitted_answer, str(session.id)
+            )
+            if mistake is not None:
+                await upsert_mistake(db, current_user.id, mistake, completed_at)
             if session.game_type in {
                 "word_scramble",
                 "spelling_bee",
