@@ -14,10 +14,9 @@ logger = logging.getLogger(__name__)
 _GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 _ESTIMATED_TOKENS = 480
 
-_VALID_JOB_TYPES = frozenset({"league_reset", "xp_event", "achievement_batch"})
+_VALID_JOB_TYPES = frozenset({"xp_event", "achievement_batch"})
 
 # Hard limits to prevent huge prompts or oversized API payloads
-_MAX_LEAGUES_IN_PROMPT = 5   # max league entries in summary
 _MAX_SLUGS_IN_PROMPT = 5     # max achievement slugs
 _MAX_FIELD_STR_LEN = 120     # max chars for any single string field
 
@@ -28,26 +27,6 @@ def _trunc(value: object, max_len: int = _MAX_FIELD_STR_LEN) -> str:
 
 
 def _build_prompt(job_type: str, artifact: dict[str, Any]) -> str:
-    if job_type == "league_reset":
-        promotions = len(artifact.get("promotions", []))
-        demotions = len(artifact.get("demotions", []))
-        total = artifact.get("total_participants", 0)
-        week = _trunc(artifact.get("week", "unknown week"))
-        summary = artifact.get("league_summary", {})
-        top_leagues = ", ".join(
-            f"{lg}: {v.get('promoted', 0)} promoted"
-            for lg, v in list(summary.items())[:_MAX_LEAGUES_IN_PROMPT]
-            if v.get("promoted", 0) > 0
-        ) or "none promoted yet"
-        return (
-            f"/no_think\n"
-            f"You are a gamification analyst for LexiLingo, a language learning app.\n"
-            f"A weekly league reset preview shows: week={week}, total_participants={total}, "
-            f"promotions={promotions}, demotions={demotions}. Top leagues: {top_leagues}.\n"
-            f"Write a 2-sentence admin insight: highlight what the numbers mean for learner engagement "
-            f"and suggest one action the admin could take based on this data. Be concise and factual."
-        )
-
     if job_type == "xp_event":
         count = artifact.get("target_user_count", 0)
         multiplier = artifact.get("multiplier", 1.0)

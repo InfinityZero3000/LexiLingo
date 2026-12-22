@@ -14,17 +14,13 @@ def _make_app() -> FastAPI:
     return app
 
 
-_LEAGUE_RESET_PAYLOAD = {
-    "job_type": "league_reset",
+_XP_EVENT_PAYLOAD = {
+    "job_type": "xp_event",
     "artifact": {
-        "week": "2026-W24",
-        "total_participants": 250,
-        "promotions": [{"user_id": "u1"}, {"user_id": "u2"}],
-        "demotions": [{"user_id": "u3"}],
-        "league_summary": {
-            "Gold": {"promoted": 2, "demoted": 0},
-            "Silver": {"promoted": 0, "demoted": 1},
-        },
+        "target_user_count": 250,
+        "multiplier": 2.0,
+        "duration_hours": 24,
+        "estimated_total_xp_delta": 12500,
     },
 }
 
@@ -37,7 +33,7 @@ async def test_insights_missing_key_returns_403(monkeypatch):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
             "/api/v1/internal/ranking-agent/insights",
-            json=_LEAGUE_RESET_PAYLOAD,
+            json=_XP_EVENT_PAYLOAD,
         )
 
     assert response.status_code == 403
@@ -51,7 +47,7 @@ async def test_insights_wrong_key_returns_403(monkeypatch):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
             "/api/v1/internal/ranking-agent/insights",
-            json=_LEAGUE_RESET_PAYLOAD,
+            json=_XP_EVENT_PAYLOAD,
             headers={"X-Admin-Api-Key": "wrong-key"},
         )
 
@@ -66,7 +62,7 @@ async def test_insights_no_env_key_returns_503(monkeypatch):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
             "/api/v1/internal/ranking-agent/insights",
-            json=_LEAGUE_RESET_PAYLOAD,
+            json=_XP_EVENT_PAYLOAD,
             headers={"X-Admin-Api-Key": "any-key"},
         )
 
@@ -79,7 +75,7 @@ async def test_insights_returns_insight_string_when_groq_responds(monkeypatch):
     monkeypatch.setenv("AI_ADMIN_API_KEY", "valid-admin-key")
     app = _make_app()
 
-    insight_text = "2 promotions out of 250 participants suggests healthy but selective advancement. Consider extending the XP event window to drive more engagement."
+    insight_text = "A 2x boost for 250 learners over a day is modest. Consider a weekend window to reach more of them."
 
     mock_groq_pool = MagicMock()
 
@@ -90,7 +86,7 @@ async def test_insights_returns_insight_string_when_groq_responds(monkeypatch):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.post(
                 "/api/v1/internal/ranking-agent/insights",
-                json=_LEAGUE_RESET_PAYLOAD,
+                json=_XP_EVENT_PAYLOAD,
                 headers={"X-Admin-Api-Key": "valid-admin-key"},
             )
 
@@ -114,7 +110,7 @@ async def test_insights_returns_skipped_true_when_groq_returns_none(monkeypatch)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.post(
                 "/api/v1/internal/ranking-agent/insights",
-                json=_LEAGUE_RESET_PAYLOAD,
+                json=_XP_EVENT_PAYLOAD,
                 headers={"X-Admin-Api-Key": "valid-admin-key"},
             )
 

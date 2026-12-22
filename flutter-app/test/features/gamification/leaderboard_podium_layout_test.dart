@@ -85,4 +85,36 @@ void main() {
       expect(tester.takeException(), isNull, reason: '$size');
     }
   });
+
+  testWidgets('tied places share a badge number on the podium', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 700);
+    final tied = [
+      for (final (i, place) in [(1, 1), (2, 1), (3, 3)])
+        LeaderboardEntryEntity(
+          rank: place,
+          userId: 't$i',
+          username: 'tied$i',
+          displayName: 'Tied $i',
+          xpEarned: 50,
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LeaderboardPodium(
+            league: 'bronze',
+            topThree: tied,
+            entries: tied,
+            totalParticipants: 3,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    // Podium badges and list rows alike: 1, 1, 3 — never a "2" for a tie.
+    expect(find.text('1'), findsAtLeastNWidgets(2));
+    expect(find.text('2'), findsNothing);
+  });
 }

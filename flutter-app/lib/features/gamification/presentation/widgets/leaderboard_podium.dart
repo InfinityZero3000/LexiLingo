@@ -198,7 +198,9 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
     final primaryColor = AppColorRoles.primary(isDark);
     final slot = layout.slot(rank);
     final avatarSize = slot.diameter;
-    final rankColor = _getRankColor(rank);
+    // The slot is the position; the badge is the place, which ties share (1, 1, 3).
+    final place = entry?.rank ?? rank;
+    final rankColor = _getRankColor(place);
 
     return Positioned(
       left: slot.left,
@@ -278,7 +280,7 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
                       ],
                     ),
                     child: Text(
-                      '$rank',
+                      '$place',
                       style: TextStyle(
                         color: AppColors.surfaceLight,
                         fontSize: avatarSize * 0.17,

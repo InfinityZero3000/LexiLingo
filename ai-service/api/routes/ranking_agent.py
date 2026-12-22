@@ -36,7 +36,7 @@ async def _verify_admin_key(
         )
 
 
-_JobType = Literal["league_reset", "xp_event", "achievement_batch"]
+_JobType = Literal["xp_event", "achievement_batch"]
 
 
 class InsightsRequest(BaseModel):
