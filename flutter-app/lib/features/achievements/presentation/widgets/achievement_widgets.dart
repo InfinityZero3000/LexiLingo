@@ -3,7 +3,7 @@ library;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/achievements/presentation/widgets/badge_rarity.dart';
 import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:lexilingo_app/core/network/badge_image_cache.dart';
@@ -342,74 +342,15 @@ class AchievementCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final Color rarityColor = Color(achievement.rarityColorValue);
-
-    return Card(
-      elevation: isUnlocked ? 4 : 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(
-          color: isUnlocked ? rarityColor : AppColors.grey300,
-          width: isUnlocked ? 2 : 1,
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          child: Column(
-            children: [
-              // The art takes whatever the name and rarity leave of the cell.
-              Expanded(
-                child: Center(
-                  child: FittedBox(
-                    child: AchievementBadge(
-                      achievement: achievement,
-                      isUnlocked: isUnlocked,
-                      size: 96,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                achievement.localizedName(),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: isUnlocked
-                      ? null
-                      : Theme.of(context).colorScheme.outline,
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 2),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: 2,
-                ),
-                decoration: BoxDecoration(
-                  color: rarityColor.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                child: Text(
-                  achievement.rarityDisplayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: rarityColor,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 10,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+    return BadgeRarityTile(
+      achievement: achievement,
+      name: achievement.localizedName(),
+      isUnlocked: isUnlocked,
+      onTap: onTap,
+      artwork: AchievementBadge(
+        achievement: achievement,
+        isUnlocked: isUnlocked,
+        size: 96,
       ),
     );
   }
