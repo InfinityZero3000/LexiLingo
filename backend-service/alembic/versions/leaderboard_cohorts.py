@@ -50,6 +50,12 @@ def upgrade() -> None:
         WHERE ranked.id = le.id
         """
     )
+    # league_reset is gone; a job left mid-flight could only fail on apply.
+    op.execute(
+        "UPDATE ranking_agent_jobs SET status = 'cancelled' "
+        "WHERE job_type = 'league_reset' "
+        "AND status NOT IN ('completed', 'failed', 'cancelled')"
+    )
 
 
 def downgrade() -> None:

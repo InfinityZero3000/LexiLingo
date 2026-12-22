@@ -194,7 +194,9 @@ class _RankingAgentScreenState extends State<RankingAgentScreen> {
 String rankingTypeLabel(String value) => switch (value) {
   'weekly_settlement' => 'adminGrowth.ranking.typeLeague'.tr(),
   'xp_event' => 'adminGrowth.ranking.typeXp'.tr(),
-  _ => 'adminGrowth.ranking.typeAchievement'.tr(),
+  'achievement_batch' => 'adminGrowth.ranking.typeAchievement'.tr(),
+  // A job type this build has no label for (an old league_reset row).
+  _ => value,
 };
 
 String _date(String value) {

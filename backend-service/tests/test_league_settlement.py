@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models.gamification import LeaderboardEntry, UserWallet
-from app.models.progress import DailyActivity
+from app.models.games import XPTransaction
 from app.models.ranking_agent import RankingAgentJob
 from app.models.rbac import Role
 from app.models.reward_grant import UserRewardGrant
@@ -35,8 +35,9 @@ async def _member(db, xp, *, week=LAST_WEEK, cohort=1, league="bronze", days=2, 
         league=league, cohort=cohort, xp_earned=xp,
     ))
     for day in range(days):
-        db.add(DailyActivity(
-            user_id=user.id, activity_date=(week + timedelta(days=day)).date(), xp_earned=10,
+        db.add(XPTransaction(
+            user_id=user.id, amount=10, base_amount=10, source="lesson",
+            source_id=str(uuid.uuid4()), created_at=week + timedelta(days=day, hours=12),
         ))
     await db.flush()
     return user
@@ -129,3 +130,30 @@ async def test_catches_up_missed_weeks_but_never_the_current_one(db_session, mon
         select(func.count()).select_from(RankingAgentJob)
         .where(RankingAgentJob.job_type == "weekly_settlement")
     ) == 2
+
+
+async def test_achievement_xp_is_not_a_day_of_practice(db_session):
+    paid = [await _member(db_session, 200 + i) for i in range(5)]
+    badge_only = await _member(db_session, 300, days=1)
+    db_session.add(XPTransaction(
+        user_id=badge_only.id, amount=50, base_amount=50, source="achievement",
+        source_id=str(uuid.uuid4()), created_at=LAST_WEEK + timedelta(days=3),
+    ))
+    await db_session.commit()
+
+    await settle_due_weeks(db_session, NOW)
+    await db_session.commit()
+
+    assert await _gems(db_session, badge_only) == 0
+    assert await _gems(db_session, paid[-1]) == 50
+
+
+async def test_a_week_waits_for_late_commits_before_settling(db_session):
+    for i in range(5):
+        await _member(db_session, 150 + i)
+    await db_session.commit()
+    this_monday = week_start_of(NOW)
+
+    assert await settle_due_weeks(db_session, this_monday + timedelta(minutes=5)) == []
+    settled = await settle_due_weeks(db_session, this_monday + timedelta(minutes=20))
+    assert [week["week_start"] for week in settled] == [LAST_WEEK.date().isoformat()]

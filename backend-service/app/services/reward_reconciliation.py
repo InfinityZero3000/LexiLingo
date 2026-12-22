@@ -22,6 +22,7 @@ from app.models.progress import DailyActivity, LessonAttempt
 from app.models.user import User
 from app.services.level_service import calculate_numeric_level
 from app.services.rank_service import apply_rank_info_to_user, rank_for_user
+from app.services.streak_service import open_cohort
 from app.services.xp_service import NON_LEAGUE_SOURCES, lock_reward_user
 
 
@@ -314,6 +315,8 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
                                     week_start=key,
                                     week_end=key + timedelta(days=7),
                                     league=derived_after["rank"],
+                                    # A seat like any first award, not a cohort of its own.
+                                    cohort=await open_cohort(db, key, derived_after["rank"]),
                                     xp_earned=amount,
                                 )
                             db.add(row)

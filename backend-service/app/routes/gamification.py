@@ -41,7 +41,7 @@ from app.schemas.gamification import (
 )
 from app.schemas.response import ApiResponse
 from app.core.shop_catalog import BUNDLE_PACKS
-from app.services.rank_service import apply_rank_info_to_user, rank_for_user, rank_proficiency_level
+from app.services.rank_service import heal_stored_rank, rank_for_user, rank_proficiency_level
 from app.services.starter_reward_service import StarterRewardService
 from app.services import level_rewards as level_rewards_service
 
@@ -467,12 +467,9 @@ async def get_my_league_status(
     current_user: User = Depends(get_current_user)
 ):
     """The learner's tier, their place in this week's cohort and last week's result."""
-    from app.services.xp_service import lock_reward_user
-
-    current_user = await lock_reward_user(db, current_user)
     rank_info = rank_for_user(current_user)
-    apply_rank_info_to_user(current_user, rank_info)
-    await db.commit()
+    current_user = await heal_stored_rank(db, current_user, rank_info)
+    rank_info = rank_for_user(current_user)
 
     week_start, week_end = LeaderboardCRUD.get_current_week_range()
     entry = await LeaderboardCRUD.get_entry(db, current_user.id, week_start)

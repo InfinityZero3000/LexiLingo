@@ -149,7 +149,7 @@ export function RankingAgentPage() {
                       >
                         {JOB_TYPE_ICONS[job.job_type]}
                       </span>
-                      <span className="font-medium">{JOB_TYPE_LABELS[job.job_type]}</span>
+                      <span className="font-medium">{JOB_TYPE_LABELS[job.job_type] ?? job.job_type}</span>
                     </span>
                   </td>
                   <td>

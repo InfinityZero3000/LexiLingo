@@ -81,7 +81,7 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
           <div>
             <div className="flex items-center gap-2">
               <span className="font-semibold text-slate-900 text-sm">
-                {JOB_TYPE_LABELS[job.job_type]}
+                {JOB_TYPE_LABELS[job.job_type] ?? job.job_type}
               </span>
               {jobTypeIcon}
             </div>

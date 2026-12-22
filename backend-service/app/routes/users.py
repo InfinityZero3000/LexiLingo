@@ -40,7 +40,12 @@ from app.schemas.level import (
     WeeklyActivityResponse,
 )
 from app.services.level_service import LevelService, get_numeric_level_progress
-from app.services.rank_service import apply_rank_info_to_user, rank_for_user, rank_proficiency_level
+from app.services.rank_service import (
+    apply_rank_info_to_user,
+    heal_stored_rank,
+    rank_for_user,
+    rank_proficiency_level,
+)
 from app.services.user_stats_service import (
     get_user_stats,
     get_weekly_activity,
@@ -68,24 +73,6 @@ def _safe_int(value, default: int) -> int:
 
 def _profile_dict(value: object) -> dict | None:
     return value if isinstance(value, dict) and value else None
-
-
-async def _heal_stored_rank(db: AsyncSession, user: User, rank_info) -> None:
-    """Leaderboards filter on the stored rank, so a read repairs it, but only when it drifted
-    (constants changed). In the steady state nothing is written and no commit is made."""
-    if (
-        user.rank == rank_info.rank.value
-        and float(user.rank_score or 0) == float(rank_info.score)
-        and float(user.rank_level_score or 0) == float(rank_info.level_score)
-        and float(user.rank_proficiency_score or 0) == float(rank_info.proficiency_score)
-    ):
-        return
-    from app.services.xp_service import lock_reward_user
-
-    # Refreshed under the lock: a promotion committed since this row was read wins.
-    locked = await lock_reward_user(db, user)
-    apply_rank_info_to_user(locked, rank_for_user(locked))
-    await db.commit()
 
 
 def _serialize_user_response(user: User, lessons_completed: int = 0, rank_info=None) -> UserResponse:
@@ -150,7 +137,7 @@ async def get_current_user_profile(
     Requires authentication.
     """
     rank_info = rank_for_user(current_user)
-    await _heal_stored_rank(db, current_user, rank_info)
+    await heal_stored_rank(db, current_user, rank_info)
     return _serialize_user_response(
         current_user, await count_completed_lessons(db, current_user.id), rank_info=rank_info
     )
@@ -358,7 +345,7 @@ async def get_user_level_full(
     
     # Rank info
     rank_info = rank_for_user(current_user, numeric_level=level_info.numeric_level)
-    await _heal_stored_rank(db, current_user, rank_info)
+    await heal_stored_rank(db, current_user, rank_info)
     return ApiResponse(
         success=True,
         data=LevelFullResponse(

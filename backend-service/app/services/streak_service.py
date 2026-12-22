@@ -91,7 +91,7 @@ def week_start_of(moment: datetime) -> datetime:
     )
 
 
-async def _open_cohort(db: AsyncSession, week_start: datetime, league: str) -> int:
+async def open_cohort(db: AsyncSession, week_start: datetime, league: str) -> int:
     """The lowest cohort of this tier and week with a free seat, else a new one."""
     if db.bind is not None and db.bind.dialect.name == "postgresql":
         # Two first awards of one tier at once would both see the same free seat.
@@ -120,13 +120,13 @@ async def _open_cohort(db: AsyncSession, week_start: datetime, league: str) -> i
 
 async def record_weekly_leaderboard_activity(
     db: AsyncSession, user_id: UUID, xp: int, *, lessons: int = 0,
-    league: str | None = None,
+    league: str | None = None, week_start: datetime | None = None,
 ) -> None:
     """Add league XP and completed lessons to this week's entry. Never commits.
 
-    A learner joins the week with their first XP: the entry takes the tier they
-    hold then (`league`) and a seat in one of its cohorts, and keeps both until
-    the week ends, whatever tier they reach meanwhile.
+    A learner joins the week with their first XP: the entry takes `league`, the
+    tier that award leaves them in, and a seat in one of its cohorts, and keeps
+    both until the week ends, whatever tier they reach meanwhile.
 
     Callers must not commit on our behalf: lesson completion and challenge
     claims hold a row lock and finish their own transaction.
@@ -134,7 +134,7 @@ async def record_weekly_leaderboard_activity(
     if xp <= 0 and lessons <= 0:
         return
 
-    week_start = week_start_of(datetime.now(timezone.utc))
+    week_start = week_start or week_start_of(datetime.now(timezone.utc))
     entry = next(
         (
             row
@@ -172,7 +172,7 @@ async def record_weekly_leaderboard_activity(
             week_start=week_start,
             week_end=week_start + timedelta(days=7),
             league=league,
-            cohort=await _open_cohort(db, week_start, league),
+            cohort=await open_cohort(db, week_start, league),
             xp_earned=xp,
             lessons_completed=lessons,
         )
@@ -217,6 +217,10 @@ async def record_daily_activity(
         xp_earned if league_xp is None else league_xp,
         lessons=lessons_completed,
         league=league,
+        # The week of the day row, so one award never straddles midnight Sunday.
+        week_start=week_start_of(
+            datetime.combine(daily.activity_date, datetime.min.time(), tzinfo=timezone.utc)
+        ),
     )
     return daily
 

@@ -20,12 +20,13 @@ from app.core.real_users import SEED_EMAIL_DOMAINS
 from app.crud.gamification import WalletCRUD
 from app.crud.leaderboard import competition_ranks
 from app.models.gamification import ActivityFeed, LeaderboardEntry
-from app.models.progress import DailyActivity
+from app.models.games import XPTransaction
 from app.models.ranking_agent import RankingAgentJob
 from app.models.rbac import Role
 from app.models.reward_grant import UserRewardGrant
 from app.models.user import User
 from app.services.streak_service import week_start_of
+from app.services.xp_service import NON_LEAGUE_SOURCES
 
 JOB_TYPE = "weekly_settlement"
 FIRST_SETTLED_WEEK = datetime(2026, 12, 21, tzinfo=UTC)
@@ -39,6 +40,9 @@ MIN_ACTIVE_DAYS = 2
 # above it is held for an admin, not paid. Move to a per-tier percentile once tiers
 # have hundreds of entrants.
 HELD_ABOVE_XP = 5000
+# A week is settled this long after it ends, so an award still committing at
+# Sunday midnight is on the board first.
+SETTLE_GRACE = timedelta(minutes=15)
 
 
 def gems_for_place(place: int) -> int:
@@ -57,7 +61,7 @@ def _is_seed(email: str | None) -> bool:
 
 async def settle_due_weeks(db: AsyncSession, now: datetime | None = None) -> list[dict]:
     """Settle every finished week since FIRST_SETTLED_WEEK that has no record yet. Caller commits."""
-    current = week_start_of(now or datetime.now(UTC))
+    current = week_start_of((now or datetime.now(UTC)) - SETTLE_GRACE)
     if db.bind is not None and db.bind.dialect.name == "postgresql":
         await db.execute(text("SELECT pg_advisory_xact_lock(hashtext('league_settlement'))"))
     done = {
@@ -86,16 +90,21 @@ async def settle_week(db: AsyncSession, week_start: datetime) -> dict:
             .order_by(LeaderboardEntry.xp_earned.desc(), User.id)
         )
     ).all()
+    # Days with league XP: an achievement granted on a second day is not practice.
     active_days = dict(
         (
             await db.execute(
-                select(DailyActivity.user_id, func.count())
-                .where(
-                    DailyActivity.activity_date >= week_start.date(),
-                    DailyActivity.activity_date < (week_start + timedelta(days=7)).date(),
-                    DailyActivity.xp_earned > 0,
+                select(
+                    XPTransaction.user_id,
+                    func.count(func.distinct(func.date(XPTransaction.created_at))),
                 )
-                .group_by(DailyActivity.user_id)
+                .where(
+                    XPTransaction.created_at >= week_start,
+                    XPTransaction.created_at < week_start + timedelta(days=7),
+                    XPTransaction.source.not_in(NON_LEAGUE_SOURCES),
+                    XPTransaction.base_amount > 0,
+                )
+                .group_by(XPTransaction.user_id)
             )
         ).all()
     )
