@@ -167,6 +167,8 @@ class GamesRepository {
     await _cache.invalidate('xp:leaderboard:limit:20');
     return XPAwardResult.fromJson({
       ...xpData,
+      'award_status': data['award_status'],
+      'xp_reduced_by_repeats': data['xp_reduced_by_repeats'],
       if (data['bonus_gems_awarded'] case final int gems)
         'bonus_gems_awarded': gems,
       if (data['score'] case final int score) 'game_score': score,

@@ -2058,7 +2058,9 @@
     "playAgainButton": "もう一度プレイする",
     "backToGamesButton": "ゲームに戻る",
     "xpNotAwarded": "XP は付与されませんでした。ゲーム結果は保存されています。",
-    "retryXp": "XP の付与を再試行"
+    "retryXp": "XP の付与を再試行",
+    "practiceRoundNote": "このラウンドはXPを獲得済みの別のラウンドと時間が重なったため、練習扱いになります。",
+    "repeatXpNote": "今日すでにXPを獲得した単語や問題では、もらえるXPが少なくなります（{xp} XP減少）。"
   },
   "spellingBee": {
     "shieldRetry": "シールドを使用しました。この単語のつづりをもう一度試してください。",

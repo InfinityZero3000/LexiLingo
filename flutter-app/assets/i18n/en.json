@@ -2194,7 +2194,9 @@
     "streakBonusLabel": "Streak bonus: {multiplier}x",
     "boostBonusLabel": "XP boost: {multiplier}x",
     "playAgainButton": "Play Again",
-    "backToGamesButton": "Back to Games"
+    "backToGamesButton": "Back to Games",
+    "practiceRoundNote": "This round overlapped another rewarded round, so it counts as practice.",
+    "repeatXpNote": "Words and questions already rewarded today pay less ({xp} XP fewer)."
   },
   "spellingBee": {
     "shieldRetry": "Shield used. Try spelling this word again.",

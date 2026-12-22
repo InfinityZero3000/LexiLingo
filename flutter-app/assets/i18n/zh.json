@@ -2058,7 +2058,9 @@
     "playAgainButton": "再玩一次",
     "backToGamesButton": "返回游戏",
     "xpNotAwarded": "XP 未发放，游戏结果已保留。",
-    "retryXp": "重新发放 XP"
+    "retryXp": "重新发放 XP",
+    "practiceRoundNote": "本轮与另一轮已获得经验值的游戏在时间上重叠，因此仅计为练习。",
+    "repeatXpNote": "今天已经获得过经验值奖励的单词和题目再次作答时，奖励会减少（少 {xp} XP）。"
   },
   "spellingBee": {
     "shieldRetry": "已使用护盾，请重新拼写该单词。",

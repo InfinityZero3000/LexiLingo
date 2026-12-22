@@ -2058,7 +2058,9 @@
     "playAgainButton": "다시 플레이",
     "backToGamesButton": "게임으로 돌아가기",
     "xpNotAwarded": "XP가 지급되지 않았어요. 게임 결과는 보존돼요.",
-    "retryXp": "XP 지급 다시 시도"
+    "retryXp": "XP 지급 다시 시도",
+    "practiceRoundNote": "이번 라운드는 이미 XP를 받은 다른 라운드와 시간이 겹쳐 연습으로 처리돼요.",
+    "repeatXpNote": "오늘 이미 XP를 받은 단어나 문제는 다시 풀면 XP를 적게 받아요({xp} XP 감소)."
   },
   "spellingBee": {
     "shieldRetry": "방패를 사용했어요. 이 단어의 철자를 다시 입력하세요.",

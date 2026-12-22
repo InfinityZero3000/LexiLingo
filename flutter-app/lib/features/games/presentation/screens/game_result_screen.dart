@@ -1,5 +1,6 @@
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/core/l10n/locale_keys.g.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/games/presentation/theme/game_palette.dart';
@@ -324,6 +325,20 @@ class _GameResultScreenState extends State<GameResultScreen> {
       );
     }
 
+    final String? xpNote;
+    if (xpResult.isPracticeRound) {
+      xpNote = LocaleKeys.gameResult_practiceRoundNote.tr();
+    } else if (xpResult.xpReducedByRepeats > 0) {
+      xpNote = LocaleKeys.gameResult_repeatXpNote.tr(
+        namedArgs: {'xp': xpResult.xpReducedByRepeats.toString()},
+      );
+    } else {
+      xpNote = null;
+    }
+    final mutedStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: AppColors.textInverted.withValues(alpha: 0.7),
+    );
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -337,12 +352,7 @@ class _GameResultScreenState extends State<GameResultScreen> {
       ),
       child: Column(
         children: [
-          Text(
-            'gameResult.xpEarnedLabel'.tr(),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.textInverted.withValues(alpha: 0.7),
-            ),
-          ),
+          Text('gameResult.xpEarnedLabel'.tr(), style: mutedStyle),
           const SizedBox(height: AppSpacing.sm),
           FxCount(
             value: xpResult.xpAwarded,
@@ -358,6 +368,10 @@ class _GameResultScreenState extends State<GameResultScreen> {
               ),
             ),
           ),
+          if (xpNote != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(xpNote, textAlign: TextAlign.center, style: mutedStyle),
+          ],
           const SizedBox(height: AppSpacing.sm),
           _xpStatRow('gameResult.totalXpLabel'.tr(), '${xpResult.newTotalXp}'),
           _xpStatRow(
