@@ -69,14 +69,21 @@ def test_score_climbs_the_ladder_without_jumps():
 
 def test_a_stored_rank_is_never_lowered():
     # Earned under the old additive formula (C1 at level 4 was Gold).
-    user = SimpleNamespace(rank="gold", numeric_level=4, certified_level="C1")
+    user = SimpleNamespace(rank="gold", total_xp=total_xp_for_level(4), certified_level="C1")
     assert calculate_rank(4, "C1").rank is RankTier.SILVER
     assert rank_for_user(user).rank is RankTier.GOLD
 
 
 def test_rank_for_user_rises_past_the_stored_rank():
-    user = SimpleNamespace(rank="silver", numeric_level=8, certified_level="B1")
+    user = SimpleNamespace(rank="silver", total_xp=total_xp_for_level(8), certified_level="B1")
     assert rank_for_user(user).rank is RankTier.PLATINUM
+
+
+def test_the_level_comes_from_xp_not_a_stale_column():
+    # A cached numeric_level ahead of the XP must not promote, nor say "XP done".
+    user = SimpleNamespace(rank="bronze", numeric_level=6, total_xp=1600, certified_level="A1")
+    info = rank_for_user(user)
+    assert info.rank is RankTier.SILVER and info.blocked_by_cefr is False
 
 
 def test_league_zones_use_actual_participant_count_without_overlap():

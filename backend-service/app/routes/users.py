@@ -80,7 +80,11 @@ async def _heal_stored_rank(db: AsyncSession, user: User, rank_info) -> None:
         and float(user.rank_proficiency_score or 0) == float(rank_info.proficiency_score)
     ):
         return
-    apply_rank_info_to_user(user, rank_info)
+    from app.services.xp_service import lock_reward_user
+
+    # Refreshed under the lock: a promotion committed since this row was read wins.
+    locked = await lock_reward_user(db, user)
+    apply_rank_info_to_user(locked, rank_for_user(locked))
     await db.commit()
 
 
@@ -186,6 +190,9 @@ async def update_current_user_profile(
     if {"goal", "interest", "onboarding_profile"} & update_dict.keys():
         await bump_learner_state_epoch(db, current_user.id, datetime.now(UTC))
 
+    from app.services.xp_service import lock_reward_user
+
+    current_user = await lock_reward_user(db, current_user)
     rank_info = rank_for_user(current_user)
     apply_rank_info_to_user(current_user, rank_info)
     

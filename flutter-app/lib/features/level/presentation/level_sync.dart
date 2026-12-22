@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/level_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
@@ -17,11 +18,14 @@ abstract final class LevelSync {
     final level = _maybe<LevelProvider>(context);
     final home = _maybe<HomeProvider>(context);
     final lexi = _maybe<LexiChatProvider>(context);
+    // A certified level can lift the rank tier and change what the next one needs.
+    final gamification = _maybe<GamificationProvider>(context);
 
     await Future.wait([
       if (auth != null) auth.refreshCurrentUser(),
       if (proficiency != null) proficiency.refreshAfterLevelChange(),
       if (level != null) level.fetchLevelFull(),
+      if (gamification != null) gamification.loadLeagueStatus(),
     ]);
     final current = auth?.currentUser?.cefrLevel;
     if (current != null) lexi?.setLearnerLevel(current);

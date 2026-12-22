@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 
-from app.services.level_service import total_xp_for_level
+from app.services.level_service import calculate_numeric_level, total_xp_for_level
 
 
 class RankTier(str, Enum):
@@ -142,8 +142,14 @@ def calculate_rank(numeric_level: int, proficiency_level: str) -> RankInfo:
 
 
 def rank_for_user(user, numeric_level: int | None = None) -> RankInfo:
-    """The learner's rank: computed, but never below the rank already stored."""
-    level = max(int(numeric_level or getattr(user, "numeric_level", None) or 1), 1)
+    """The learner's rank: computed, but never below the rank already stored.
+
+    The level is derived from total XP, not read from the cached column, so the
+    tier, `blocked_by_cefr` and the XP still needed always agree. A caller that
+    writes the result should hold the user lock (`lock_reward_user`), or a stale
+    row could overwrite a promotion another request just committed.
+    """
+    level = max(int(numeric_level or calculate_numeric_level(getattr(user, "total_xp", 0) or 0)), 1)
     cefr = rank_proficiency_level(user)
     computed = calculate_rank(level, cefr)
     try:

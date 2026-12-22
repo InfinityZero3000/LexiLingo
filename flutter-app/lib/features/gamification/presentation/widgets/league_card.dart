@@ -104,20 +104,21 @@ class LeagueCard extends StatelessWidget {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      if (status.nextRank case final next?)
-                        status.cefrRequired != null
-                            ? _RankMetricChip(
-                                label: 'gamification.league.needsCefr'.tr(),
-                                value: status.cefrRequired!,
-                                color: leagueData.color,
-                                onTap: () =>
-                                    Navigator.pushNamed(context, '/level-exam'),
-                              )
-                            : _RankMetricChip(
-                                label: '→ ${rankDisplayNameFor(next)}',
-                                value: '${status.xpToNextRank ?? 0} XP',
-                                color: leagueData.color,
-                              ),
+                      if (status.nextRank case final next?
+                          when !status.blockedByCefr)
+                        _RankMetricChip(
+                          label: '→ ${rankDisplayNameFor(next)}',
+                          value: '${status.xpToNextRank ?? 0} XP',
+                          color: leagueData.color,
+                        ),
+                      if (status.cefrRequired case final cefr?)
+                        _RankMetricChip(
+                          label: 'gamification.league.needsCefr'.tr(),
+                          value: cefr,
+                          color: leagueData.color,
+                          onTap: () =>
+                              Navigator.pushNamed(context, '/level-exam'),
+                        ),
                       _RankMetricChip(
                         label: status.proficiencyLevel,
                         value: 'Lv ${status.numericLevel}',

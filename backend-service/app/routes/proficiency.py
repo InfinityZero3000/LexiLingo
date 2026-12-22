@@ -660,6 +660,6 @@ async def submit_placement_test(
         "level_changed": change is not None,
         "previous_level": old_level,
         "test_level": assessed_level,
-        "rank": current_user.rank,
+        "rank": rank_for_user(current_user).rank.value,
         "rank_name": rank_for_user(current_user).name,
     }

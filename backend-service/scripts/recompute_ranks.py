@@ -30,7 +30,8 @@ from app.services.rank_service import apply_rank_info_to_user, rank_for_user
 async def recompute(write: bool) -> Counter:
     moves: Counter = Counter()
     async with AsyncSessionLocal() as db:
-        users = (await db.scalars(select(User).order_by(User.id))).all()
+        # Locked: an XP award committing a promotion mid-run must not be overwritten.
+        users = (await db.scalars(select(User).order_by(User.id).with_for_update())).all()
         for user in users:
             info = rank_for_user(user)
             if info.rank.value != user.rank:

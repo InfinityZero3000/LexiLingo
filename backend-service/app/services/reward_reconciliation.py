@@ -21,7 +21,7 @@ from app.models.gamification import ChallengeRewardClaim, LeaderboardEntry
 from app.models.progress import DailyActivity, LessonAttempt
 from app.models.user import User
 from app.services.level_service import calculate_numeric_level
-from app.services.rank_service import rank_for_user
+from app.services.rank_service import apply_rank_info_to_user, rank_for_user
 from app.services.xp_service import lock_reward_user
 
 
@@ -430,8 +430,12 @@ async def undo_reward_reconciliation(
             row.xp_earned = snapshot["before"]
             if snapshot["projection"] == "daily":
                 row.daily_goal_met = snapshot["goal_before"]
+        rank_now = user.rank
         for name, value in report["derived_before"].items():
             setattr(user, name, value)
+        # The rank never goes down: keep the current tier and re-derive its scores.
+        user.rank = rank_now
+        apply_rank_info_to_user(user, rank_for_user(user))
         await db.flush()
     return {
         "version": 1,

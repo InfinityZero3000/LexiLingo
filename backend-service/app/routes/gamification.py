@@ -530,6 +530,9 @@ async def get_my_league_status(
     
     Returns league, rank, and promotion/demotion zone status.
     """
+    from app.services.xp_service import lock_reward_user
+
+    current_user = await lock_reward_user(db, current_user)
     rank_info = rank_for_user(current_user)
     apply_rank_info_to_user(current_user, rank_info)
     await db.commit()

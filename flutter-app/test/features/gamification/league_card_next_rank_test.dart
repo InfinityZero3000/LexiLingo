@@ -63,6 +63,24 @@ void main() {
     expect(find.textContaining('Certify'), findsNothing);
   });
 
+  testWidgets('shows both when XP and a certificate are still missing', (
+    tester,
+  ) async {
+    await pumpCard(
+      tester,
+      const LeagueStatusEntity(
+        league: 'silver',
+        currentRank: 1,
+        xpEarned: 65,
+        nextRank: 'gold',
+        xpToNextRank: 900,
+        cefrRequired: 'A2',
+      ),
+    );
+    expect(find.textContaining('900 XP'), findsOneWidget);
+    expect(find.text('Certify · A2'), findsOneWidget);
+  });
+
   testWidgets('sends a learner blocked by CEFR to the level exam', (
     tester,
   ) async {
