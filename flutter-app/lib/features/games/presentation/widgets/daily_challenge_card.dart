@@ -2,7 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/progress/domain/entities/daily_challenge_entity.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
-import 'package:lexilingo_app/features/games/presentation/theme/game_palette.dart';
+import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'daily_challenge_mapper.dart';
 
 class DailyChallengeCard extends StatelessWidget {
@@ -21,7 +21,10 @@ class DailyChallengeCard extends StatelessWidget {
     final theme = Theme.of(context);
     final description = localizedChallengeDescription(challenge);
     final completed = challenge.isCompleted;
-    final foreground = completed ? theme.colorScheme.onSurface : Colors.white;
+    final isDark = theme.brightness == Brightness.dark;
+    final foreground = completed
+        ? theme.colorScheme.onSurface
+        : theme.colorScheme.onPrimary;
     final icon = completed
         ? Icons.check_circle_rounded
         : gameTypeForDailyChallenge(challenge).icon;
@@ -45,10 +48,7 @@ class DailyChallengeCard extends StatelessWidget {
               gradient: completed
                   ? null
                   : LinearGradient(
-                      colors: [
-                        for (final color in GamePalette.skySoftGradient)
-                          Color.alphaBlend(Colors.black26, color),
-                      ],
+                      colors: AppColorRoles.primaryGradient(isDark),
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -106,7 +106,7 @@ class DailyChallengeCard extends StatelessWidget {
                                       ? theme
                                             .colorScheme
                                             .surfaceContainerHighest
-                                      : Colors.amber,
+                                      : AppColors.accentYellow,
                                   borderRadius: BorderRadius.circular(
                                     AppRadius.sm,
                                   ),
@@ -116,7 +116,7 @@ class DailyChallengeCard extends StatelessWidget {
                                   style: theme.textTheme.titleSmall?.copyWith(
                                     color: completed
                                         ? foreground
-                                        : Colors.black87,
+                                        : AppColors.textDark,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),

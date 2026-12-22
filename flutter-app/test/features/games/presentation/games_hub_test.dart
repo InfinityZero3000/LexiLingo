@@ -5,8 +5,10 @@ import 'dart:io';
 import 'package:dartz/dartz.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
+import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/games/data/repositories/games_repository.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
@@ -193,7 +195,51 @@ void main() {
       expect(bar.color, theme.colorScheme.primary);
       expect(bar.backgroundColor, theme.colorScheme.primaryContainer);
     });
+
+    for (final completed in [false, true]) {
+      testWidgets(
+        'daily challenge gradient in $brightness, completed=$completed',
+        (tester) async {
+          progress.quests = [_quest('grammar_drill', ready: completed)];
+          await pumpHub(tester, theme: ThemeData(brightness: brightness));
+          final ink = tester.widget<Ink>(
+            find.descendant(
+              of: find.byType(DailyChallengeCard),
+              matching: find.byType(Ink),
+            ),
+          );
+          final gradient = (ink.decoration! as BoxDecoration).gradient;
+          if (completed) {
+            expect(gradient, isNull);
+          } else {
+            expect(
+              gradient?.colors,
+              AppColorRoles.primaryGradient(brightness == Brightness.dark),
+            );
+          }
+        },
+      );
+    }
   }
+
+  testWidgets('each game uses its own decodable bundled cover', (tester) async {
+    await pumpHub(tester, width: 390);
+    for (final type in GameType.values) {
+      final card = find.byWidgetPredicate(
+        (w) => w is GameCard && w.gameType == type,
+      );
+      final image = tester.widget<Image>(
+        find.descendant(of: card, matching: find.byType(Image)),
+      );
+      final path = 'assets/game-covers/${type.apiKey}.jpg';
+      expect(image.image, AssetImage(path));
+      await tester.runAsync(() async {
+        final data = await rootBundle.load(path);
+        final decoded = await decodeImageFromList(Uint8List.sublistView(data));
+        decoded.dispose();
+      });
+    }
+  });
 
   testWidgets(
     'mobile shows difficulty chips and two columns of playable cards',

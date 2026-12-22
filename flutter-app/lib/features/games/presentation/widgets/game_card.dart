@@ -30,33 +30,15 @@ class GameCard extends StatelessWidget {
     GameType.hangman: GamePalette.hangmanGradient,
   };
 
-  static const Map<GameType, String> _bgImages = {
-    // Scrabble letter tiles on wooden surface — word scramble game
-    GameType.wordScramble:
-        'https://images.unsplash.com/photo-1611532736597-de2d4265fba3?auto=format&fit=crop&q=80&w=400&h=300',
-    // Open notebook with pen — fill-in-the-blank writing exercise
-    GameType.fillBlank:
-        'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&q=80&w=400&h=300',
-    // Playing cards spread out — matching/memory card game
-    GameType.matching:
-        'https://images.unsplash.com/photo-1606167668584-78701c57f13d?auto=format&fit=crop&q=80&w=400&h=300',
-    // Macro bee on flower — spelling bee game
-    GameType.spellingBee:
-        'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?auto=format&fit=crop&q=80&w=400&h=300',
-    // Colorful books stacked — grammar quiz / study
-    GameType.grammarQuiz:
-        'https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&q=80&w=400&h=300',
-    // Letter tiles on table — hangman word-guessing game
-    GameType.hangman:
-        'https://images.unsplash.com/photo-1517770413964-df8ca61194a6?auto=format&fit=crop&q=80&w=400&h=300',
-  };
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final colors =
         _gradients[gameType] ?? [AppColors.primary, AppColors.primary];
-    final foregroundColor = AppColors.textInverted;
+    const foregroundColor = AppColors.textInverted;
+    const textShadows = [
+      Shadow(color: Colors.black54, blurRadius: 3, offset: Offset(0, 1)),
+    ];
 
     final playChipBg = isDark
         ? Theme.of(context).shadowColor.withValues(alpha: 0.30)
@@ -80,7 +62,8 @@ class GameCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.passthrough,
           children: [
-            // Keep the gradient visible even when the photo is offline.
+            // A 15% photo over the opaque gradient reproduces the original
+            // 85% tint while keeping the card painted during image decode.
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -90,8 +73,8 @@ class GameCard extends StatelessWidget {
                     end: Alignment.bottomRight,
                   ),
                 ),
-                child: Image.network(
-                  _bgImages[gameType]!,
+                child: Image.asset(
+                  'assets/game-covers/${gameType.apiKey}.jpg',
                   fit: BoxFit.cover,
                   opacity: const AlwaysStoppedAnimation(.15),
                   excludeFromSemantics: true,
@@ -100,9 +83,7 @@ class GameCard extends StatelessWidget {
               ),
             ),
             Material(
-              color: Colors.black.withValues(
-                alpha: gameType == GameType.spellingBee ? .32 : .24,
-              ),
+              color: Colors.transparent,
               child: InkWell(
                 onTap: onTap,
                 child: Padding(
@@ -113,7 +94,12 @@ class GameCard extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Icon(gameType.icon, color: foregroundColor, size: 28),
+                          Icon(
+                            gameType.icon,
+                            color: foregroundColor,
+                            size: 28,
+                            shadows: textShadows,
+                          ),
                           if (bestScore != null)
                             Flexible(
                               child: FittedBox(
@@ -169,6 +155,7 @@ class GameCard extends StatelessWidget {
                                       color: foregroundColor,
                                       fontWeight: FontWeight.bold,
                                       height: 1.6,
+                                      shadows: textShadows,
                                     ),
                               ),
                               TextSpan(
@@ -177,6 +164,7 @@ class GameCard extends StatelessWidget {
                                     ?.copyWith(
                                       color: foregroundColor,
                                       height: 1.4,
+                                      shadows: textShadows,
                                     ),
                               ),
                             ],
