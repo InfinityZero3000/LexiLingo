@@ -1,0 +1,69 @@
+name: Python lock refresh
+
+# Builds install requirements.lock, so a new release reaches production only through a PR.
+# Once a month this opens that PR: minor/patch releases at least a week old (scripts/lock-deps.sh --upgrade).
+# A PR opened with GITHUB_TOKEN starts no pull_request workflow, so the required checks are dispatched here.
+on:
+  schedule:
+    - cron: "45 2 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-lock-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh Python lockfiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Upgrade within the allowed range
+        run: |
+          pip install uv packaging
+          for svc in backend-service ai-service; do cp "$svc/requirements.lock" "$RUNNER_TEMP/$svc.before"; done
+          scripts/lock-deps.sh --upgrade
+
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- '*/requirements.lock'; then
+            echo "Every package is already at its newest allowed release."
+            exit 0
+          fi
+          branch="deps/python-lock-$(date -u +%Y%m%d)-${GITHUB_RUN_ID}"
+          title="build(deps): refresh Python lockfiles"
+          python3 .github/scripts/lock_diff.py "$RUNNER_TEMP" > "$RUNNER_TEMP/body.md"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -qam "$title"
+          git push -q origin "$branch"
+
+          for old in $(gh pr list --base dev --state open --search "head:deps/python-lock-" --json number -q '.[].number'); do
+            gh pr close "$old" --delete-branch --comment "Superseded by a newer lock refresh."
+          done
+          gh pr create --base dev --head "$branch" --title "$title" --label dependencies --body-file "$RUNNER_TEMP/body.md" \
+            || gh pr create --base dev --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+
+          for workflow in ci.yml security.yml pr-title.yml; do
+            gh workflow run "$workflow" --ref "$branch"
+          done
