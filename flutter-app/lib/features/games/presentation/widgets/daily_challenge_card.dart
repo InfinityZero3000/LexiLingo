@@ -1,6 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/progress/domain/entities/daily_challenge_entity.dart';
+import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/games/presentation/theme/game_palette.dart';
 import 'daily_challenge_mapper.dart';
 
 class DailyChallengeCard extends StatelessWidget {
@@ -18,91 +20,152 @@ class DailyChallengeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final description = localizedChallengeDescription(challenge);
-    final ready = challenge.isCompleted && !claimed;
-    return Material(
-      color: theme.colorScheme.surface,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 10,
-          children: [
-            Row(
-              spacing: 10,
-              children: [
-                Icon(
-                  claimed
-                      ? Icons.task_alt_rounded
-                      : Icons.track_changes_rounded,
-                  size: 28,
-                  color: theme.colorScheme.primary,
-                ),
-                Expanded(
-                  child: Text(
-                    'gamesHub.dailyChallengeLabel'.tr(),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              description.isEmpty ? challenge.title : description,
-              style: theme.textTheme.bodyMedium,
-            ),
-            if (!challenge.isCompleted && challenge.target > 0)
-              Row(
-                children: [
-                  Expanded(
-                    child: LinearProgressIndicator(
-                      value: challenge.progress,
-                      borderRadius: BorderRadius.circular(8),
-                      minHeight: 7,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    '${challenge.current}/${challenge.target}',
-                    style: theme.textTheme.labelLarge,
-                  ),
-                ],
-              ),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 10,
-              runSpacing: 6,
-              children: [
-                Text(
-                  '+${challenge.xpReward} XP',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                if (claimed)
-                  Text(
-                    'unitRewards.claimed'.tr(),
-                    style: theme.textTheme.labelLarge,
-                  )
-                else
-                  FilledButton.icon(
-                    onPressed: onTap,
-                    icon: Icon(
-                      ready ? Icons.redeem_rounded : Icons.play_arrow_rounded,
-                      size: 18,
-                    ),
-                    label: Text(
-                      (ready ? 'home.claimReward' : 'games.play').tr(),
-                    ),
-                  ),
-              ],
-            ),
-          ],
+    final completed = challenge.isCompleted;
+    final foreground = completed ? theme.colorScheme.onSurface : Colors.white;
+    final icon = completed
+        ? Icons.check_circle_rounded
+        : gameTypeForDailyChallenge(challenge).icon;
+    final radius = BorderRadius.circular(AppRadius.lg);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.sm,
+      children: [
+        Text(
+          'gamesHub.dailyChallengeLabel'.tr(),
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
         ),
-      ),
+        Material(
+          color: theme.colorScheme.surface,
+          borderRadius: radius,
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              gradient: completed
+                  ? null
+                  : LinearGradient(
+                      colors: [
+                        for (final color in GamePalette.skySoftGradient)
+                          Color.alphaBlend(Colors.black26, color),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+            ),
+            child: InkWell(
+              borderRadius: radius,
+              onTap: claimed ? null : onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 26,
+                      backgroundColor: foreground.withValues(alpha: .18),
+                      child: Icon(
+                        icon,
+                        color: completed
+                            ? theme.colorScheme.primary
+                            : foreground,
+                        size: 26,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: AppSpacing.xs,
+                        children: [
+                          Text(
+                            description.isEmpty ? challenge.title : description,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: foreground,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          if (!completed && challenge.target > 0)
+                            Text(
+                              '${challenge.current}/${challenge.target}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: foreground,
+                              ),
+                            ),
+                          Wrap(
+                            spacing: AppSpacing.sm,
+                            runSpacing: AppSpacing.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                  vertical: AppSpacing.xs,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: completed
+                                      ? theme
+                                            .colorScheme
+                                            .surfaceContainerHighest
+                                      : Colors.amber,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.sm,
+                                  ),
+                                ),
+                                child: Text(
+                                  '+${challenge.xpReward} XP',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: completed
+                                        ? foreground
+                                        : Colors.black87,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              if (claimed)
+                                Text(
+                                  'unitRewards.claimed'.tr(),
+                                  style: theme.textTheme.labelLarge,
+                                )
+                              else if (completed)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.redeem_rounded,
+                                      size: 18,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Flexible(
+                                      child: Text(
+                                        'home.claimReward'.tr(),
+                                        style: theme.textTheme.labelLarge
+                                            ?.copyWith(
+                                              color: theme.colorScheme.primary,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              else
+                                Text(
+                                  'games.play'.tr(),
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: foreground,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

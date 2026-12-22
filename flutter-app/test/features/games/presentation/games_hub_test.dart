@@ -30,6 +30,7 @@ class _Games extends Fake implements GamesRepository {
   int profiles = 0;
   Completer<XPProfile>? pending;
   int boards = 0;
+  int leaderboardSize = 1;
 
   @override
   Future<XPProfile> getXPProfile() async {
@@ -55,6 +56,8 @@ class _Games extends Fake implements GamesRepository {
           'username': 'Long leaderboard username',
           'weekly_xp': 12345,
         },
+        for (var rank = 2; rank <= leaderboardSize; rank++)
+          {'rank': rank, 'username': 'Player $rank', 'weekly_xp': 100 - rank},
       ],
     };
   }
@@ -175,7 +178,7 @@ void main() {
       await pumpHub(tester, theme: theme);
       final panel = find
           .ancestor(
-            of: find.byIcon(Icons.sports_esports_rounded),
+            of: find.byIcon(Icons.bolt_rounded),
             matching: find.byType(Material),
           )
           .first;
@@ -192,11 +195,71 @@ void main() {
     });
   }
 
+  testWidgets(
+    'mobile shows difficulty chips and two columns of playable cards',
+    (tester) async {
+      await pumpHub(tester, width: 390);
+      expect(find.byType(ChoiceChip), findsNWidgets(6));
+      final cards = find.byType(GameCard);
+      expect(cards, findsNWidgets(GameType.values.length));
+      expect(
+        find.descendant(of: cards, matching: find.text('games.play'.tr())),
+        findsNWidgets(GameType.values.length),
+      );
+      expect(
+        tester.getTopLeft(cards.first).dy,
+        tester.getTopLeft(cards.at(1)).dy,
+      );
+      expect(
+        tester.getTopLeft(cards.at(2)).dy,
+        greaterThan(tester.getBottomLeft(cards.first).dy),
+      );
+    },
+  );
+
+  testWidgets(
+    'desktop puts the winner between the runners-up above rank four',
+    (tester) async {
+      games.leaderboardSize = 4;
+      await pumpHub(tester);
+      expect(find.byIcon(Icons.workspace_premium_rounded), findsNWidgets(3));
+      final winner = tester.getCenter(find.text('Long leaderboard username'));
+      final second = tester.getCenter(find.text('Player 2'));
+      final third = tester.getCenter(find.text('Player 3'));
+      expect(winner.dx, inExclusiveRange(second.dx, third.dx));
+      expect(winner.dy, lessThan(second.dy));
+      expect(tester.getCenter(find.text('Player 4')).dy, greaterThan(third.dy));
+    },
+  );
+
+  testWidgets('one XP short of a level never reads as complete', (
+    tester,
+  ) async {
+    games.pending = Completer<XPProfile>()
+      ..complete(
+        const XPProfile(
+          userId: 'u1',
+          totalXp: 1700,
+          numericLevel: 4,
+          currentXpInLevel: 799,
+          xpForNextLevel: 800,
+        ),
+      );
+    await pumpHub(tester, width: 390);
+    expect(
+      find.text('games.percentToNextLevel'.tr(namedArgs: {'percent': '99'})),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('320px at 200% text stacks all games and keeps CEFR selectable', (
     tester,
   ) async {
     progress.quests = [_quest('grammar_drill')];
+    games.leaderboardSize = 4;
     await pumpHub(tester, width: 320, scale: 2);
+    expect(find.byIcon(Icons.workspace_premium_rounded), findsNothing);
+    expect(find.text('Player 3'), findsOneWidget);
     final cards = find.byType(GameCard);
     expect(cards, findsNWidgets(GameType.values.length));
     expect(
