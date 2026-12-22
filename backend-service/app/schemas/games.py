@@ -48,4 +48,6 @@ class GameSessionCompleteResponse(BaseModel):
     award_status: str
     duration_seconds: int
     rescued_count: int = 0
+    # XP not paid because the same word or question was rewarded in the last 24 h.
+    xp_reduced_by_repeats: int = 0
     xp_result: dict[str, Any] | None = None
