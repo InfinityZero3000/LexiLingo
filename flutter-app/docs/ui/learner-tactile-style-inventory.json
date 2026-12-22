@@ -948,44 +948,6 @@
       "status": "inventoried"
     },
     {
-      "id": "lib/core/widgets/lottie_animation_widget.dart::AnimatedSuccessDialog::BoxDecoration::0",
-      "path": "lib/core/widgets/lottie_animation_widget.dart",
-      "entryPoint": "surface",
-      "symbol": "AnimatedSuccessDialog",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 272,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/core/widgets/lottie_animation_widget.dart::AnimatedSuccessDialog::showDialog::0",
-      "path": "lib/core/widgets/lottie_animation_widget.dart",
-      "entryPoint": "overlay",
-      "symbol": "AnimatedSuccessDialog",
-      "callKind": "showDialog",
-      "ordinal": 0,
-      "line": 247,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried"
-    },
-    {
       "id": "lib/core/widgets/lottie_loading_widget.dart::LottieLoadingWidget::BoxDecoration::0",
       "path": "lib/core/widgets/lottie_loading_widget.dart",
       "entryPoint": "surface",
