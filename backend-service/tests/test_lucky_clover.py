@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from collections import Counter
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -11,6 +12,17 @@ from app.routes.games import complete_game_session
 from app.schemas.games import GameSessionCompleteRequest
 from app.services import game_play_service as play
 from app.services.item_effects_service import ItemEffectsService
+
+
+@pytest.fixture(autouse=True)
+def _no_other_sessions():
+    """Completion reads the learner's other sessions (overlap, decay); a mock db has none."""
+    with patch("app.routes.games.lock_reward_user", new_callable=AsyncMock), patch(
+        "app.routes.games._overlaps_a_paid_session", new_callable=AsyncMock, return_value=False,
+    ), patch(
+        "app.routes.games._reward_keys_paid_since", new_callable=AsyncMock, return_value=Counter(),
+    ):
+        yield
 
 
 def _service(item_type="lucky_clover", effects=None):
