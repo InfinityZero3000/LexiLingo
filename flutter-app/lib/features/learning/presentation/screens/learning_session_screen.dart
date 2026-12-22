@@ -387,6 +387,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                             height: 44,
                             child: Stack(
                               alignment: Alignment.center,
+                              clipBehavior: Clip.none,
                               children: [
                                 Center(
                                   child: ClipRRect(
@@ -424,7 +425,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                                   InlineCue(
                                     welcome ? LearningCue.enrolled : _feedback!,
                                     key: ValueKey((attempt, _feedbackId)),
-                                    size: 44,
+                                    size: 64,
                                   ),
                               ],
                             ),

@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/fx/motion_assets.dart';
-import 'package:lexilingo_app/core/widgets/lottie_animation_widget.dart';
+import 'package:lexilingo_app/core/widgets/celebration_widget.dart';
 import 'package:lexilingo_app/features/learning/presentation/widgets/learning_motion.dart';
+import 'package:lottie/lottie.dart';
 
 class _SlowBundle extends CachingAssetBundle {
   final bytes = Completer<ByteData>();
@@ -44,9 +45,18 @@ void main() {
     var count = 0;
     Widget view() => _host(
       bundle,
-      StarBurstOverlay(
-        showCelebration: true,
-        onAnimationComplete: () => count++,
+      CelebrationOverlay(
+        show: true,
+        duration: const Duration(milliseconds: 1500),
+        onComplete: () => count++,
+        effectBuilder: (clock) => Lottie.asset(
+          'animation/Confetti.json',
+          controller: clock,
+          repeat: false,
+          frameBuilder: (_, child, loaded) =>
+              loaded == null ? MotionPulse(clock, color: Colors.amber) : child,
+          errorBuilder: (_, _, _) => MotionPulse(clock, color: Colors.amber),
+        ),
         child: const SizedBox.expand(),
       ),
     );

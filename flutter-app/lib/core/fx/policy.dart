@@ -65,6 +65,9 @@ class FxFrameMonitor {
   }
 
   void _frames(List<FrameTiming> frames) {
+    // Debug frame times are not representative; lite mode there hid every
+    // Lottie behind its static fallback while the app was being tried out.
+    if (kDebugMode) return;
     if (
       !_active.values.any(
         (r) => r == null || (
