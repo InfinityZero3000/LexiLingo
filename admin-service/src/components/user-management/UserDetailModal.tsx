@@ -6,6 +6,7 @@ import { Dialog } from "../Dialog";
 import { useConfirm } from "../ConfirmDialog";
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { requestDone, requestKeyFor } from '../../lib/requestKeys';
 import { BookOpen, Gem, ShoppingBag, UserRound } from 'lucide-react';
 import {
   getUserDetail,
@@ -159,9 +160,10 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
   });
 
   const giftMutation = useMutation({
-    mutationFn: (payload: GiftRequest) => giftToUser(userId, payload),
-    onSuccess: (res) => {
+    mutationFn: (payload: GiftRequest) => giftToUser(userId, payload, requestKeyFor(`gift:${userId}`, payload)),
+    onSuccess: (res, payload) => {
       if (res.success) {
+        requestDone(`gift:${userId}`, payload);
         setSuccessMessage(t.userDetail.giftSent.replace('{desc}', res.data?.gift_description || ''));
         setErrorMessage(null);
         queryClient.invalidateQueries({ queryKey: ['user-detail', userId] });

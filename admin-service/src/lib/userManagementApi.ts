@@ -234,12 +234,14 @@ export interface GiftRequest {
 
 export async function giftToUser(
   userId: string,
-  data: GiftRequest
+  data: GiftRequest,
+  requestKey: string
 ): Promise<{ success: boolean; message: string; data: { gift_description: string } }> {
   return apiFetch<{ success: boolean; message: string; data: { gift_description: string } }>(
     `${ENV.backendUrl}/admin/users/${userId}/gift`,
     {
       method: 'POST',
+      headers: { 'X-Idempotency-Key': requestKey },
       body: JSON.stringify(data),
     }
   );

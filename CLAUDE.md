@@ -182,6 +182,11 @@ the version that last wrote them, so mixed versions in one table are expected.
 - `SKILL_WEIGHTS` is balanced around the four skills (20% each) with
   vocabulary and grammar at 10% — they are CEFR *resources*, not pillars.
 
+- **Admin gifts and wallet adjustments are applied once per `X-Idempotency-Key`** (`services/admin_receipts.py`,
+  `admin_request_receipts`): lock the shop item, then the learner, then the admin (`lock_users`), then `replayed_response`; the receipt, audit row,
+  ledger, gems or items and notification share one commit. No header = the old behaviour (released clients). A client keeps
+  its key until that body succeeds. A new admin route that hands something out follows the same order.
+
 **Data growth is bounded on purpose:**
 
 - Tables with no retention yet (`question_attempts`, `learner_errors`, `vocabulary_reviews`,
@@ -518,6 +523,8 @@ A lesson is playable only if `content.exercises` is non-empty. Consequences:
 - Publishing a course goes through one gate, `content_evidence.course_readiness` (`CourseCRUD.publish_blockers` delegates to it); it fires on the draft→published transition only and every publish writes a `CoursePublishRecord`. Checks: playable, per-lesson review, AI evidence, can-do outcome, source licence, level fit, item quality. Only `level_fit`, `ai_evidence_legacy` and `item_quality` can be waived, with a stored reason of 20+ characters. Level fit is measured by ai-service (`/internal/cefr-profile`, `AI_ADMIN_API_KEY`) because the CEFR-J list is commercially licensed and stays there: only per-level counts cross the boundary, and an unreachable service gives verdict `unknown` ("level service unavailable"), never a failed publish request.
 - **AI content must carry evidence the server wrote.** `Lesson.content["provenance"]` (origin, model, prompt version, per-exercise `verified|unverifiable|dropped|edited`) is stripped from client content and rebuilt in `content_evidence`; an exercise is `verified` only if its producer says so. Each lesson has a review state (`needs_review|approved|legacy`) bound to a hash of its whole learner-visible content, so any edit withdraws approval. Why: model-written lessons used to go live on a single click. AI exercises are never saved into a published course, and importer/seed/crawl publish only through the gate (`--restore-published --reason` is the one disaster-recovery bypass, for courses missing from the DB).
 - All admin lesson edits must go through `_apply_lesson_update` in `routes/admin_courses.py` — both `PUT /lessons/{id}` and `PUT /lessons/{id}/content` share it.
+  `/content` keeps stored content keys the client did not send (`source` carries the licence); `PUT /lessons/{id}` replaces them.
+  Editors send back `content_hash` as `expected_content_hash`; if the content changed since, the save is a 409 `lesson_changed`.
 - `scripts/audit_course_content.py` reports/repairs existing data (`--fix-counters`, `--fix-matching`, `--fix-unplayable`, `--evidence`).
 
 What content must satisfy, where each rule lives, which standards and sources it rests on, and the pre-publish

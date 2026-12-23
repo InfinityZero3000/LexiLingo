@@ -887,6 +887,7 @@ const vi = {
     deleteAria: "Xóa bài tập {n}",
     loadFailed: "Không tải được bài học.",
     serverError: "Lỗi kết nối server.",
+    changedElsewhere: "Người khác đã sửa bài học này sau khi bạn mở. Phần bạn sửa vẫn còn ở đây: hãy sao chép nội dung cần giữ rồi tải lại trang.",
     deleteConfirm: "Xóa bài tập này?",
     discardConfirm: "Bạn có thay đổi bài tập chưa lưu. Rời trang và hủy các thay đổi này?",
     discardConfirmLabel: "Rời trang",

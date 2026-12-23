@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.app_setting import AdminGemGrant, AppSetting
 from app.models.user import User
+from app.services.admin_receipts import lock_users
 
 # key -> (config default, lowest value an operator may set)
 GEM_LIMIT_KEYS: dict[str, tuple[str, int]] = {
@@ -106,7 +107,7 @@ async def reserve_gems(
     The actor's row is locked first so two requests cannot both read the same
     "spent" figure. Raises 400 on any breach; the caller owns the commit.
     """
-    await db.execute(select(User.id).where(User.id == admin.id).with_for_update())
+    await lock_users(db, admin.id)
     usage = await usage_for(db, admin)
     size = abs(amount)
     if size > usage["max_per_action"]:

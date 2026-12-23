@@ -156,3 +156,37 @@ describe("LessonExercisesPage AI generation", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Please enter the correct answer.");
   });
 });
+
+describe("LessonExercisesPage stale copy", () => {
+  it("names the version it edited and keeps the draft when someone else saved first", async () => {
+    api.getLessonDetail.mockResolvedValue({
+      success: true,
+      data: { id: "l1", title: "Greetings", estimated_minutes: 10, content_hash: "h1", content: { exercises: [ex("e1", "Existing question")] } },
+    });
+    api.updateLessonContent.mockRejectedValue(
+      Object.assign(new Error("raw"), { status: 409, payload: { error: { details: { reason: "lesson_changed" } } } }),
+    );
+    mount();
+    await screen.findByText("Existing question");
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "12" } });
+    fireEvent.click(saveBtn());
+
+    expect(await screen.findByText(/Someone else changed this lesson/)).toBeTruthy();
+    expect(api.updateLessonContent.mock.calls[0][4]).toBe("h1");
+    expect((screen.getByRole("spinbutton") as HTMLInputElement).value).toBe("12");
+    expect(saveBtn().disabled).toBe(false);
+  });
+
+  it("stays unsaved when an edit was made while saving", async () => {
+    let finish: (v: unknown) => void = () => {};
+    api.updateLessonContent.mockReturnValue(new Promise((r) => { finish = r; }));
+    mount();
+    await screen.findByText("Existing question");
+    const minutes = screen.getByRole("spinbutton");
+    fireEvent.change(minutes, { target: { value: "12" } });
+    fireEvent.click(saveBtn());
+    fireEvent.change(minutes, { target: { value: "15" } });
+    finish({ success: true });
+    await waitFor(() => expect(saveBtn().disabled).toBe(false));
+  });
+});

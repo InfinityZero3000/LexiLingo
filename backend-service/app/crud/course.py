@@ -402,8 +402,11 @@ class LessonCRUD:
             if course is not None:
                 course.total_xp = (course.total_xp or 0) + xp_delta
 
-        await db.commit()
+        # Read back before the commit releases the locks, or the caller could be
+        # handed the next writer's content as its own.
+        await db.flush()
         await db.refresh(db_lesson)
+        await db.commit()
         return db_lesson
 
     @staticmethod

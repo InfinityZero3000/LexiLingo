@@ -417,11 +417,12 @@ class ShopCRUD:
         return by_name
 
     @staticmethod
-    async def get_item(db: AsyncSession, item_id: UUID) -> Optional[ShopItem]:
+    async def get_item(db: AsyncSession, item_id: UUID, lock: bool = False) -> Optional[ShopItem]:
         """Get shop item by ID"""
-        result = await db.execute(
-            select(ShopItem).where(ShopItem.id == item_id)
-        )
+        query = select(ShopItem).where(ShopItem.id == item_id)
+        if lock:
+            query = query.with_for_update()
+        result = await db.execute(query)
         return result.scalar_one_or_none()
     
     @staticmethod

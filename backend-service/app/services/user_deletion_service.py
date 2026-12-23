@@ -4,7 +4,7 @@ User Deletion Service
 Shared GDPR-style hard delete used by both the user's own account
 deletion and the admin permanent-delete action.
 """
-from sqlalchemy import delete as sa_delete
+from sqlalchemy import delete as sa_delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User, UserDevice, RefreshToken
@@ -62,6 +62,8 @@ _USER_ID_SCOPED_MODELS = (
 async def permanently_delete_user(db: AsyncSession, user: User) -> None:
     """Cascade-delete all data owned by `user`, then the user row itself. Caller must commit."""
     uid = user.id
+    # User row first, like every writer of the rows below; the other order deadlocks.
+    await db.execute(select(User.id).where(User.id == uid).with_for_update())
 
     for model in _USER_ID_SCOPED_MODELS:
         await db.execute(sa_delete(model).where(model.user_id == uid))

@@ -16,6 +16,7 @@ action are what the code writes; no production volumes were measured for this do
 | `product_events` | 90 d | `feature_processor.EVENT_RETENTION_DAYS`, `prune-product-events` (03:45) | recommender reads the newest 60 d |
 | Refresh tokens | spent + 1 d grace | `app.tasks.auth_tokens.prune_refresh_tokens` (02:15) | rotation writes a row per refresh |
 | Learner observations | payload 90 d, audit 365 d; pending/retry/dead rows never expire | `learner_state.cleanup_learner_observations` (02:30) | evidence still waiting to ship is kept |
+| `admin_request_receipts` | none; one small row per keyed admin gift or wallet adjustment | `services/admin_receipts.py` | a row only matters while a client may still resend; safe to delete after a few days if it ever grows |
 | Ops error counts | 30 d | `ops_errors.RETENTION_DAYS` | digest mail carries the history |
 
 The shape to copy: a Celery beat task, deletion in batches of a few thousand primary keys with one commit per

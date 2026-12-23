@@ -93,7 +93,7 @@ describe("UserWalletPanel", () => {
     expect(submit.disabled).toBe(false);
     fireEvent.click(submit);
 
-    await waitFor(() => expect(api.adjustUserWallet).toHaveBeenCalledWith("u1", { delta: -50, reason: "refund after bug" }));
+    await waitFor(() => expect(api.adjustUserWallet).toHaveBeenCalledWith("u1", { delta: -50, reason: "refund after bug" }, expect.any(String)));
   });
 
   it("keeps the dialog open and shows the server's refusal", async () => {
@@ -106,6 +106,11 @@ describe("UserWalletPanel", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Adjust" }));
 
     await waitFor(() => expect(dialog.getByRole("alert").textContent).toBe("not enough gems"));
+
+    fireEvent.click(dialog.getByRole("button", { name: "Adjust" }));
+    await waitFor(() => expect(api.adjustUserWallet).toHaveBeenCalledTimes(2));
+    const [first, retry] = api.adjustUserWallet.mock.calls;
+    expect(retry[2]).toBe(first[2]);
   });
 });
 

@@ -11,6 +11,7 @@ import {
   adjustUserWallet, getUserInventory, getUserWallet, getUserXp, InventoryItem, WalletTx, XpTx,
 } from "../../lib/userSupportApi";
 import { useI18n } from "../../lib/i18n";
+import { requestDone, requestKeyFor } from "../../lib/requestKeys";
 
 const PAGE = 10;
 type View = "gems" | "xp" | "items";
@@ -43,8 +44,9 @@ export const UserWalletPanel = ({ userId }: { userId: string }) => {
   const inventory = useQuery({ queryKey: ["support-inventory", userId], queryFn: () => getUserInventory(userId), enabled: view === "items" });
 
   const adjust = useMutation({
-    mutationFn: (body: { delta: number; reason: string }) => adjustUserWallet(userId, body),
-    onSuccess: () => {
+    mutationFn: (body: { delta: number; reason: string }) => adjustUserWallet(userId, body, requestKeyFor(`adjust:${userId}`, body)),
+    onSuccess: (_, body) => {
+      requestDone(`adjust:${userId}`, body);
       setAdjusting(false);
       setDelta("");
       setError(null);
