@@ -269,6 +269,7 @@ def test_deck_enrichment_merges_only_valid_answers(tmp_path, monkeypatch):
         for w in ("drag", "haul", "lug")
     ] + [dict(word="issue", pos=""), dict(word="on", pos="")]
     monkeypatch.setattr(enrich, "DECK", tmp_path / "deck.json")
+    monkeypatch.setattr(enrich, "EXCLUDED", tmp_path / "exclusions.json")
     monkeypatch.setattr(enrich, "iter_words", lambda root: iter(cards))
     monkeypatch.setattr(enrich, "pos_options", lambda: {"on": ["adverb", "preposition"]})
     enrich.save_deck(deck)
@@ -298,6 +299,8 @@ def test_deck_enrichment_merges_only_valid_answers(tmp_path, monkeypatch):
     assert rows["drag"]["translation"]["examples"] == ["Drag it."]
     assert rows["issue"]["translation"]["vi"] == rows["issue"]["definition"] == "vấn đề"
     assert rows["on"]["pos"] == "preposition"
+    # A sense the reviewer rejected is recorded so the next plan does not offer it again.
+    assert [e["word"] for e in json.loads(enrich.EXCLUDED.read_text())] == ["haul"]
     assert enrich.apply(tmp_path)["added"] == 0
 
 
@@ -349,3 +352,80 @@ async def test_catalog_import_takes_over_a_private_card(db_session, pos, definit
     )
     assert private.translation["vi"] == "quả lê"
     assert private.difficulty_level == DifficultyLevel.A2
+
+
+@pytest.mark.asyncio
+async def test_reference_glosses_need_a_reviewed_deck_row(tmp_path, monkeypatch, capsys):
+    import argparse
+    import json
+
+    from scripts import sync_vocabulary as sync
+
+    # kaikki's first gloss for "cafe" is "a convenience store": alone it is no reviewed sense.
+    rows = [
+        full_row("cafe", "A convenience store", source="kaikki_reference"),
+        full_row("pear", "A sweet fruit", source="kaikki_reference", reviewed=True),
+    ]
+    monkeypatch.setattr(sync, "iter_words", lambda root: iter(rows))
+    report = tmp_path / "skipped.jsonl"
+    args = argparse.Namespace(word=None, offset=0, limit=100, level=None, crawl=False,
+                              translate=False, apply=False, report=report)
+    await sync.run(args)
+    stats = json.loads(capsys.readouterr().out)
+    assert (stats["unreviewed_reference"], stats["complete"]) == (1, 1)
+    assert json.loads(report.read_text()) == {"word": "cafe", "status": "unreviewed_reference"}
+
+
+@pytest.mark.asyncio
+async def test_deck_replaces_a_wrong_sense_only_where_it_is_unedited(db_session):
+    from scripts.sync_vocabulary import upsert
+
+    wrong = full_row("trolley", "A pole that collects current", vi="cần thu điện")
+    _, item_id = await upsert(db_session, wrong)
+    right = full_row("trolley", "A small cart with wheels", vi="xe đẩy",
+                     definitions={}, examples=["Push the trolley."], replaces=wrong["definition"])
+    # The old sense's translations go with it, so the row must bring a complete new card.
+    assert await upsert(db_session, right) == ("incomplete", None)
+    right["definitions"] = full_row("x", "x")["definitions"]
+    assert await upsert(db_session, right) == ("updated", item_id)
+    item = await db_session.get(VocabularyItem, item_id)
+    assert (item.definition, item.translation["vi"]) == ("A small cart with wheels", "xe đẩy")
+    assert item.translation["examples"] == ["Push the trolley."]
+
+    item.definition = "An admin's own wording"
+    await db_session.commit()
+    assert await upsert(db_session, dict(right, definition="A shopping cart")) == ("conflict", None)
+
+    # Never onto a sense another card already holds.
+    item.definition = right["definition"]
+    await db_session.commit()
+    other = full_row("trolley", "A tram", pos="verb", vi="xe điện")
+    await upsert(db_session, other)
+    clash = dict(right, definition="A tram", replaces=right["definition"])
+    assert await upsert(db_session, clash) == ("conflict", None)
+
+
+def test_exclusions_drop_candidates_and_record_rejections(tmp_path):
+    import json
+
+    from scripts.vocabulary_sources import EXCLUSIONS, add_exclusions, excluded, load_exclusions
+
+    path = tmp_path / "exclusions.json"
+    assert add_exclusions(path, [{"word": "gook", "pos": None, "reason": "ethnic slur"},
+                                 {"word": "was", "pos": "noun", "reason": "not a sense"}]) == 2
+    assert add_exclusions(path, [{"word": "gook", "pos": None, "reason": "again"}]) == 0
+    ex = load_exclusions(path)
+    assert excluded({"word": "gook", "pos": "noun"}, ex)
+    assert excluded({"word": "was", "pos": "noun"}, ex)
+    assert not excluded({"word": "was", "pos": "verb"}, ex)
+
+    # The shipped list stays well formed and no reviewed deck card contradicts it.
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    shipped = json.loads((root / EXCLUSIONS).read_text(encoding="utf-8"))
+    assert shipped and all(e["word"] and e["reason"] for e in shipped)
+    deck = json.loads((root / "scripts/categorized_words_final.json").read_text(encoding="utf-8"))
+    shipped_ex = load_exclusions(root / EXCLUSIONS)
+    assert not [r["word"] for r in deck
+                if excluded({"word": r["word"].lower(), "pos": r.get("pos") or None}, shipped_ex)]

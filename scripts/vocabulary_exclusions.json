@@ -1,0 +1,362 @@
+[
+ {
+  "word": "amorphously",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "an",
+  "pos": null,
+  "reason": "article, not a noun"
+ },
+ {
+  "word": "anthropologically",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "anticlimactically",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "arcanely",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "arduously",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "calamitously",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "chauffer",
+  "pos": "noun",
+  "reason": "rare sense; usually a misspelling of chauffeur"
+ },
+ {
+  "word": "choreographical",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "compliantly",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "cripple",
+  "pos": "noun",
+  "reason": "offensive term for a disabled person"
+ },
+ {
+  "word": "cyberaddict",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "cyberpet",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "cyberschool",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "deprecatingly",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "detrimentally",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "eco",
+  "pos": "noun",
+  "reason": "prefix, not a word card"
+ },
+ {
+  "word": "enduringly",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "exaltedly",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "fabulate",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "fabulation",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "flightiness",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "genomically",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "gook",
+  "pos": "noun",
+  "reason": "ethnic slur"
+ },
+ {
+  "word": "gushingly",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "gypsy",
+  "pos": "noun",
+  "reason": "considered offensive"
+ },
+ {
+  "word": "habitant",
+  "pos": "noun",
+  "reason": "rare French-Canadian historical sense"
+ },
+ {
+  "word": "hearted",
+  "pos": "adjective",
+  "reason": "used only in compounds"
+ },
+ {
+  "word": "histrionically",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "inartistic",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "inchoately",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "indiscrete",
+  "pos": "adjective",
+  "reason": "rare technical sense; usually a misspelling of indiscreet"
+ },
+ {
+  "word": "inexorability",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "infernally",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "insubordinately",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "irately",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "kinetically",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "maternalistic",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "micro",
+  "pos": "noun",
+  "reason": "fetish slang sense"
+ },
+ {
+  "word": "mutinously",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "nano",
+  "pos": "noun",
+  "reason": "rare noun sense"
+ },
+ {
+  "word": "ness",
+  "pos": "noun",
+  "reason": "rare geographic sense"
+ },
+ {
+  "word": "netsurfer",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "paralyzingly",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "prehuman",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "proprietorial",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "raunchily",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "retrospection",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "secularly",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "slackly",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "stressfully",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "stuffiness",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "stultifyingly",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "succulently",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "superfluously",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "taciturnity",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "telescopically",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "undemonstratively",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "undiminishing",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "unenviably",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "unexceptionally",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "unharried",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "unmusically",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "unobtrusiveness",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "unreliably",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "unusualness",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "unworldly",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "vestigially",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "walkabout",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "was",
+  "pos": null,
+  "reason": "inflected form of 'be'; the reference glosses were not senses of it"
+ },
+ {
+  "word": "wordage",
+  "pos": null,
+  "reason": "rare derived form with no CMUdict pronunciation; reviewed 2026-12-22"
+ },
+ {
+  "word": "wrack",
+  "pos": "verb",
+  "reason": "rare archaic sense"
+ }
+]

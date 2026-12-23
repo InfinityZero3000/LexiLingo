@@ -33,6 +33,35 @@ ALIASES = {
     "conj": "conjunction",
     "intj": "interjection",
 }
+# Dictionary dumps whose first gloss is often a rare, archaic or offensive sense (cafe =
+# "convenience store", gook): they fill gaps in reviewed cards, never create one on their own.
+REFERENCE_SOURCES = {"kaikki_reference", "wiktionary_reference"}
+EXCLUSIONS = "scripts/vocabulary_exclusions.json"
+
+
+def load_exclusions(path: Path) -> dict[tuple[str, str | None], str]:
+    """Reviewed (word, part of speech or None for every part) -> why it must not become a card."""
+    if not path.exists():
+        return {}
+    return {
+        (" ".join(e["word"].lower().split()), e.get("pos")): e["reason"]
+        for e in json.loads(path.read_text(encoding="utf-8"))
+    }
+
+
+def add_exclusions(path: Path, entries: list[dict]) -> int:
+    """Append reviewed rejections, keeping the file sorted and free of repeats."""
+    current = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    seen = {(e["word"], e.get("pos")) for e in current}
+    fresh = [e for e in entries if (e["word"], e.get("pos")) not in seen]
+    if fresh:
+        rows = sorted(current + fresh, key=lambda e: (e["word"], e.get("pos") or ""))
+        path.write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return len(fresh)
+
+
+def excluded(card: dict, exclusions: dict) -> bool:
+    return (card["word"], None) in exclusions or (card["word"], card["pos"] or None) in exclusions
 
 
 def _lines(path: Path) -> Iterator[dict]:
@@ -90,6 +119,8 @@ def iter_words(root: Path) -> Iterator[dict]:
         translations = row.get("translation") or {}
         if not item["definition"] and translations.get("en"):
             item.update(
+                reviewed=True,
+                replaces=(row.get("replaces") or "").strip(),
                 definition=translations["en"].strip(),
                 pronunciation=(row.get("phonetic") or "").strip(),
                 pos=row.get("pos") if row.get("pos") in POS else "",
@@ -163,7 +194,8 @@ def iter_words(root: Path) -> Iterator[dict]:
         ]
         fill_reference(item, entries, "wiktionary_reference")
 
-    yield from cards.values()
+    exclusions = load_exclusions(root / EXCLUSIONS)
+    yield from (c for c in cards.values() if not excluded(c, exclusions))
 
 
 if __name__ == "__main__":
