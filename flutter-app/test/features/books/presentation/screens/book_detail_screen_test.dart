@@ -14,6 +14,7 @@ import 'package:lexilingo_app/features/books/presentation/providers/book_provide
 import 'package:lexilingo_app/features/books/presentation/screens/book_detail_screen.dart';
 import 'package:lexilingo_app/features/books/presentation/screens/book_quiz_screen.dart';
 import 'package:lexilingo_app/features/books/presentation/screens/book_reader_screen.dart';
+import 'package:lexilingo_app/features/books/presentation/widgets/book_card.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -185,6 +186,46 @@ void main() {
       expect(find.text('12 ch.'), findsOneWidget);
       expect(find.text('27k words'), findsOneWidget);
       expect(find.text('EN'), findsOneWidget);
+    });
+
+    testWidgets('cover keeps its paperback proportions as the header reflows', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        size: const Size(390, 844),
+        book: Book.fromJson({
+          ..._book.toJson(),
+          'cover_url': 'https://example.invalid/book.jpg',
+        }),
+      );
+      final cover = find.byType(BookCover);
+      final author = find.text(_book.author);
+      expect(tester.getSize(cover), const Size(150, 225));
+      expect(
+        tester.getTopRight(cover).dx,
+        lessThan(tester.getTopLeft(author).dx),
+      );
+
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(cover), const Size(200, 300));
+
+      tester.view.physicalSize = const Size(350, 700);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(cover), const Size(120, 180));
+      expect(
+        tester.getTopRight(cover).dx,
+        lessThan(tester.getTopLeft(author).dx),
+      );
+
+      tester.view.physicalSize = const Size(320, 568);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(cover).dy,
+        lessThan(tester.getTopLeft(author).dy),
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('short books show an exact word count', (tester) async {
