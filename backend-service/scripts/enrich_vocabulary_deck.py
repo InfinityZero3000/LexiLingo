@@ -1,8 +1,9 @@
-"""Grow scripts/categorized_words_final.json with any LLM CLI. See docs/vocabulary-live.md.
+"""Grow and review scripts/categorized_words_final.json with any LLM CLI.
 
-`plan DIR` writes prompt batches, `apply DIR` merges every DIR/*.result.json that passes
-the same validation as the Groq enrichment. No DB, no network: the LLM run happens between
-the two steps, outside this script, so bulk work does not spend the Groq quota chat uses.
+`status` counts what is left, `plan DIR` writes prompt batches, `apply DIR` merges every
+DIR/*.result.json that passes the same validation as the Groq enrichment. No DB, no network:
+the LLM run happens between the two steps, outside this script, so bulk work does not spend
+the Groq quota chat uses. See docs/vocabulary-live.md.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 from app.services.vocabulary_translation import (
@@ -18,8 +20,15 @@ from app.services.vocabulary_translation import (
     merge_result,
     missing_parts,
 )
-from scripts.sync_vocabulary import eligible
-from scripts.vocabulary_sources import EXCLUSIONS, POS, _lines, add_exclusions, iter_words
+from scripts.sync_vocabulary import SENSE_KEYS, eligible
+from scripts.vocabulary_sources import (
+    EXCLUSIONS,
+    POS,
+    REFERENCE_SOURCES,
+    _lines,
+    add_exclusions,
+    iter_words,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 DECK = ROOT / "scripts/categorized_words_final.json"
@@ -28,13 +37,24 @@ TOPICS = (
     "general", "daily_life", "society", "business", "health", "nature", "technology",
     "education", "arts", "science", "travel", "food", "sports",
 )
-SIZES = {"new": 80, "fix": 80, "pos": 300, "ipa": 300}
+KINDS = ("new", "fix", "pos", "ipa", "sense")
+SIZES = {"new": 80, "fix": 80, "pos": 300, "ipa": 300, "sense": 60}
 IPA = re.compile(r"/[^/\s][^/]{0,97}/")
 _ANSWER = "Answer with JSON only"
 NEW_RULES = (
     f'Also return "topic": the best fit among {list(TOPICS)}, and "keep": false when the '
     "definition is an archaic, obsolete, offensive or very rare sense that a learner at that "
     "level would not need, else true.\n"
+)
+SENSE_RULES = (
+    'Also return "common": true when the input definition is the most common, everyday '
+    "meaning of the word in that part of speech, the one a learner should learn first; false "
+    "when it is a rare, technical, archaic, historical, regional, slang or offensive sense while "
+    "a more common one exists, or not a real definition ('Synonym of X', 'Used with X'). Do not "
+    "flag a correct definition only because it is worded formally. When common is false, "
+    'ignore the input definition: "definition" is a short learner definition of the most common '
+    'meaning in the SAME part of speech, and "example", "gloss" and "definition_translation" '
+    'describe that new definition. When common is true, return "" for every other field.\n'
 )
 POS_PROMPT = (
     "You are a lexicographer. Each item is an English headword with the English definition "
@@ -69,13 +89,15 @@ def schema(kind: str) -> dict:
     else:
         fields = {
             "id": {"type": "string"},
+            **({"common": {"type": "boolean"}} if kind == "sense" else {}),
             "definition": {"type": "string"},
             "example": {"type": "string"},
             "gloss": _locale_schema(),
             "definition_translation": _locale_schema(),
-            "topic": {"type": "string", "enum": list(TOPICS)},
-            "keep": {"type": "boolean"},
         }
+        if kind == "new":
+            fields["topic"] = {"type": "string", "enum": list(TOPICS)}
+            fields["keep"] = {"type": "boolean"}
     item = {"type": "object", "properties": fields, "required": list(fields),
             "additionalProperties": False}
     return {"type": "object", "properties": {"items": {"type": "array", "items": item}},
@@ -121,7 +143,7 @@ def work(deck: list[dict]) -> dict[str, list[dict]]:
     have = {key(r["word"]) for r in deck}
     cards = {c["word"]: c for c in iter_words(ROOT)}
     options = pos_options()
-    jobs: dict[str, list[dict]] = {"new": [], "fix": [], "pos": [], "ipa": []}
+    jobs: dict[str, list[dict]] = {kind: [] for kind in KINDS}
     for card in cards.values():
         if card["word"] not in have and eligible(card):
             jobs["new"].append({
@@ -137,13 +159,31 @@ def work(deck: list[dict]) -> dict[str, list[dict]]:
             })
         if not (row.get("phonetic") or "").strip():
             jobs["ipa"].append({"id": key(row["word"]), "word": row["word"]})
+        if not row.get("sense_checked") and tr.get("en") and not needs_fix(row):
+            jobs["sense"].append({
+                "id": key(row["word"]), "word": row["word"],
+                "part_of_speech": row.get("pos") or cards.get(key(row["word"]), {}).get("pos", ""),
+                "definition": tr["en"], "translation": {},
+                # Dictionary glosses first: their first sense is often a rare one.
+                "_order": (row.get("source") not in REFERENCE_SOURCES, row.get("index", 0)),
+            })
         if not cards.get(key(row["word"]), {}).get("pos"):
             jobs["pos"].append({
                 "id": key(row["word"]), "word": row["word"], "definition": tr.get("en") or "",
                 "vi": "" if english_vi(tr.get("vi") or "") else tr.get("vi") or "",
                 "options": options.get(key(row["word"])) or sorted(POS),
             })
+    jobs["sense"].sort(key=lambda job: job.pop("_order"))
     return jobs
+
+
+def status() -> dict:
+    deck = load_deck()
+    counts = {kind: len(rows) for kind, rows in work(deck).items()}
+    counts["sense_checked"] = sum(bool(r.get("sense_checked")) for r in deck)
+    counts["deck"] = len(deck)
+    print(json.dumps(counts))
+    return counts
 
 
 def prompt(kind: str, rows: list[dict]) -> str:
@@ -152,15 +192,18 @@ def prompt(kind: str, rows: list[dict]) -> str:
         return head + json.dumps(rows, ensure_ascii=False)
     text = build_prompt(rows)
     assert _ANSWER in text
-    return text.replace(_ANSWER, NEW_RULES + _ANSWER, 1) if kind == "new" else text
+    rules = {"new": NEW_RULES, "sense": SENSE_RULES}.get(kind, "")
+    return text.replace(_ANSWER, rules + _ANSWER, 1)
 
 
-def plan(out: Path, limit: int | None) -> None:
+def plan(out: Path, limit: int | None, kinds: tuple[str, ...] = KINDS) -> None:
     out.mkdir(parents=True, exist_ok=True)
     if any(out.glob("*.rows.json")):
         raise SystemExit(f"{out} already holds batches; plan into an empty directory")
     jobs = work(load_deck())
     for kind, rows in jobs.items():
+        if kind not in kinds:
+            continue
         rows = rows[:limit] if limit else rows
         (out / f"schema-{kind}.json").write_text(json.dumps(schema(kind)), encoding="utf-8")
         size = SIZES[kind]
@@ -189,8 +232,10 @@ def apply(out: Path) -> dict[str, int]:
     options = pos_options()
     cards = {c["word"]: c for c in iter_words(ROOT)}
     stats = dict.fromkeys(
-        ("added", "rejected", "incomplete", "fixed", "typed", "voiced", "invalid"), 0
+        ("added", "rejected", "incomplete", "fixed", "typed", "voiced", "invalid", "confirmed",
+         "resensed"), 0
     )
+    today = date.today().isoformat()
     next_index = max((r.get("index", 0) for r in deck), default=0) + 1
     rejected: list[dict] = []
     for result in sorted(out.glob("*.result.json")):
@@ -224,6 +269,8 @@ def apply(out: Path) -> dict[str, int]:
                     "index": next_index, "tags": topic if topic in TOPICS else "general",
                     "pos": card["pos"], "level": card["level"], "source": card["source"],
                     "translation": {"en": card["definition"], **tr},
+                    # The keep decision above is the sense review.
+                    "sense_checked": today,
                 }
                 next_index += 1
                 deck.append(row)
@@ -239,6 +286,23 @@ def apply(out: Path) -> dict[str, int]:
                     row["definition"] = tr["vi"]
                 row["translation"] = tr
                 stats["fixed" if not needs_fix(row) else "incomplete"] += 1
+            elif kind == "sense" and row is not None and not row.get("sense_checked"):
+                if answer.get("common") is True:
+                    row["sense_checked"] = today
+                    stats["confirmed"] += 1
+                    continue
+                new = (answer.get("definition") or "").strip()
+                _, tr = merge_result(new, {}, answer, False, row["word"])
+                if answer.get("common") is not False or missing_parts(new, tr, row["word"]):
+                    stats["incomplete"] += 1  # left unchecked: the next plan offers it again
+                    continue
+                kept = {k: v for k, v in row["translation"].items() if k not in SENSE_KEYS}
+                # sync_vocabulary swaps the sense only where the DB still holds this one.
+                row["replaces"] = current.strip()
+                row["translation"] = {"en": new, **tr, **kept}
+                row["definition"], row["example"] = tr["vi"], tr["examples"][0]
+                row["sense_checked"] = today
+                stats["resensed"] += 1
             elif kind == "ipa" and row is not None and not (row.get("phonetic") or "").strip():
                 ipa = (answer.get("ipa") or "").strip()
                 if IPA.fullmatch(ipa):
@@ -262,11 +326,22 @@ def apply(out: Path) -> dict[str, int]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("step", choices=("plan", "apply"))
-    parser.add_argument("dir", type=Path)
+    parser.add_argument("step", choices=("status", "plan", "apply"))
+    parser.add_argument("dir", type=Path, nargs="?", help="batch directory (plan, apply)")
     parser.add_argument("--limit", type=int, help="plan at most this many rows per kind")
+    parser.add_argument("--kinds", default=",".join(KINDS), help="plan only these kinds")
     args = parser.parse_args()
-    plan(args.dir, args.limit) if args.step == "plan" else apply(args.dir)
+    if args.step == "status":
+        status()
+    elif args.dir is None:
+        parser.error(f"{args.step} needs a batch directory")
+    elif args.step == "plan":
+        kinds = tuple(k for k in args.kinds.split(",") if k)
+        if unknown := set(kinds) - set(KINDS):
+            parser.error(f"unknown kinds: {sorted(unknown)}")
+        plan(args.dir, args.limit, kinds)
+    else:
+        apply(args.dir)
 
 
 if __name__ == "__main__":
