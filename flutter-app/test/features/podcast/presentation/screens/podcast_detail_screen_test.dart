@@ -8,12 +8,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
+import 'package:lexilingo_app/core/widgets/content_kit.dart';
 import 'package:lexilingo_app/features/podcast/data/repositories/podcast_repository.dart';
 import 'package:lexilingo_app/features/podcast/domain/entities/podcast_entities.dart';
 import 'package:lexilingo_app/features/podcast/presentation/providers/podcast_provider.dart';
 import 'package:lexilingo_app/features/podcast/presentation/screens/podcast_detail_screen.dart';
 import 'package:lexilingo_app/features/podcast/presentation/screens/podcast_player_screen.dart';
 import 'package:lexilingo_app/features/podcast/presentation/widgets/episode_tile.dart';
+import 'package:lexilingo_app/features/podcast/presentation/widgets/player_header.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
@@ -48,6 +50,7 @@ PodcastEpisode _episode(
   int duration = 600,
   String published = '',
   String? level,
+  String? imageUrl,
 }) => PodcastEpisode(
   guid: 'g$i',
   title: 'Episode $i',
@@ -56,6 +59,7 @@ PodcastEpisode _episode(
   publishedAt: published,
   feedUrl: 'feed://one',
   cefrLevel: level,
+  imageUrl: imageUrl,
 );
 
 class _FakeRepo extends PodcastRepository {
@@ -170,6 +174,70 @@ void main() {
   });
 
   final threeEpisodes = [for (var i = 1; i <= 3; i++) _episode(i, level: 'B1')];
+
+  group('artwork', () {
+    const showArt = 'https://example.invalid/show.jpg';
+    const episodeArt = 'https://example.invalid/episode.jpg';
+    final show = Podcast.fromJson({
+      ..._podcast.toJson(),
+      'artwork_url': showArt,
+    });
+
+    testWidgets('detail cover grows with the desktop panel', (tester) async {
+      await _pump(
+        tester,
+        _FakeRepo(episodes: threeEpisodes),
+        podcast: show,
+        size: const Size(390, 844),
+      );
+      // The foreground cover follows the blurred backdrop.
+      final cover = find.byType(ContentImage).last;
+      expect(tester.getSize(cover), const Size.square(150));
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(cover), const Size.square(216));
+    });
+
+    for (final (name, image, expected) in [
+      ('missing', null, showArt),
+      ('empty', '', showArt),
+      ('whitespace', '   ', showArt),
+      ('available', '  $episodeArt  ', episodeArt),
+    ]) {
+      testWidgets(
+        'opening an episode with $name artwork resolves the player cover',
+        (tester) async {
+          await _pump(
+            tester,
+            _FakeRepo(episodes: [_episode(1, imageUrl: image)]),
+            podcast: show,
+            size: const Size(390, 844),
+          );
+          final tile = find.text('Episode 1');
+          await tester.ensureVisible(tile);
+          await tester.pumpAndSettle();
+          await tester.tap(tile);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          final cover = find
+              .descendant(
+                of: find.byType(PlayerHeader),
+                matching: find.byType(ContentImage),
+              )
+              .last;
+          expect(tester.widget<ContentImage>(cover).url, expected);
+          expect(tester.getSize(cover), const Size.square(280));
+          tester.view.physicalSize = const Size(390, 568);
+          await tester.pump();
+          final compact = tester.getSize(cover);
+          expect(compact.width, inExclusiveRange(0, 280));
+          expect(compact.height, compact.width);
+          await tester.pumpWidget(const SizedBox.shrink());
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  });
 
   group('header and list', () {
     testWidgets('shows the show, its actions and one tile per episode', (

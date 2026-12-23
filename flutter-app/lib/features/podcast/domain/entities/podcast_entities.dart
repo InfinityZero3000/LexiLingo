@@ -120,6 +120,12 @@ class PodcastEpisode {
     this.localPath,
   });
 
+  /// RSS feeds can publish empty image tags instead of omitting them.
+  String artworkOr(String fallback) {
+    final image = imageUrl?.trim();
+    return image == null || image.isEmpty ? fallback.trim() : image;
+  }
+
   factory PodcastEpisode.fromJson(Map<String, dynamic> json) {
     DownloadState parseDownloadState(String? raw) {
       switch (raw) {
