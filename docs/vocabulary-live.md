@@ -71,6 +71,20 @@ python scripts/vocabulary_sources.py
 
 Lô lớn không dùng hạn mức Groq của chat. Sau khi apply, kiểm tra ngẫu nhiên vài chục từ mới trước khi commit, rồi nhập vào DB bằng sync_vocabulary như trên.
 
+### Rà soát nghĩa định kỳ
+
+Đủ trường chưa có nghĩa là đúng nghĩa: browser từng là "người xem lướt", kite là "chim diều hâu". Bước sense hỏi LLM xem định nghĩa của mỗi dòng có phải nghĩa thông dụng nhất cho người học ở từ loại đó không. Nếu không, LLM viết nghĩa thông dụng kèm sáu nghĩa ngắn, định nghĩa dịch và ví dụ trong cùng một lượt. Dòng đã rà mang `sense_checked` (ngày), nên mỗi đợt chỉ nhận dòng chưa rà, nguồn kaikki và wiktionary đi trước. Dòng được thay nghĩa nhận `replaces` là định nghĩa cũ, để sync_vocabulary thay thẻ trong DB. Câu trả lời thiếu bản dịch không được ghi, và dòng đó vẫn chưa rà cho đợt sau.
+
+```sh
+cd backend-service
+python -m scripts.enrich_vocabulary_deck status                       # việc còn lại theo loại
+python -m scripts.enrich_vocabulary_deck plan /tmp/sense --kinds sense --limit 600
+# chạy LLM chỉ đọc cho từng lô như trên, rồi:
+python -m scripts.enrich_vocabulary_deck apply /tmp/sense
+```
+
+Đọc lại mọi dòng có `replaces` mới trước khi commit (`git diff`). LLM vẫn đánh dấu sai một ít (khoảng 1%), ví dụ bearing "ổ bi" là nghĩa đúng. Gặp dòng đánh dấu sai thì khôi phục dòng đó, đặt `sense_checked`, rồi commit. Chạy sync_vocabulary `--apply` trên prod sau mỗi đợt được merge, trước khi rà đợt tiếp theo. Nếu bỏ qua bước này, `replaces` của đợt sau sẽ không còn khớp với DB và các dòng đó báo conflict. Ngày 2026-12-23 đã rà 3.536 dòng, gồm mọi dòng nguồn kaikki, và thay 303 nghĩa. Còn khoảng 6.300 dòng.
+
 ## Dữ liệu và kiểm tra
 
 Mỗi từ viết thường có một thẻ ứng viên. Tạm bỏ qua các nghĩa trùng từ gốc và các thẻ chưa xác định được từ loại. Các câu ASCII dài hơn 3 từ trong trường tiếng Việt của bộ Anki được để trống để dịch lại. Chọn nghĩa trên thẻ sẵn có trước, sau đó đối chiếu hồ sơ CEFR và từ điển. Dữ liệu tự động có thể còn sai nghĩa hoặc từ loại. Không tự gán danh từ hoặc A1 khi thiếu. Khi trùng từ và từ loại nhưng khác định nghĩa thật, giữ nguyên thẻ DB và báo conflict để tránh dịch nhầm nghĩa. Khi cùng định nghĩa nhưng khác từ loại, không tạo thẻ mới và báo duplicate_sense. Tải lại nguồn không ghi đè thay đổi do biên tập viên thực hiện. Không nhập bài tập hay câu ví dụ như mục từ riêng.
