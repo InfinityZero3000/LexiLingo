@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import '../../../core/network/admin_api_error.dart';
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_smart_fields.dart';
 import '../../../shared/widgets/growth_form.dart';
 import '../data/gamification_repository.dart';
@@ -86,15 +87,10 @@ class _AchievementFormState extends State<AchievementForm> {
     _conditionValue = TextEditingController(text: '${i?.conditionValue ?? 1}');
     _xp = TextEditingController(text: '${i?.xpReward ?? 0}');
     _gems = TextEditingController(text: '${i?.gemsReward ?? 0}');
-    _condition = i != null && _conditions.contains(i.conditionType)
-        ? i.conditionType
-        : _conditions.first;
-    _category = i != null && achievementCategories.contains(i.category)
-        ? i.category
-        : achievementCategories.first;
-    _rarity = i != null && _rarities.contains(i.rarity)
-        ? i.rarity
-        : _rarities.first;
+    // A stored value this list does not know stays as it is.
+    _condition = i?.conditionType ?? _conditions.first;
+    _category = i?.category ?? achievementCategories.first;
+    _rarity = i?.rarity ?? _rarities.first;
     _hidden = i?.isHidden ?? false;
   }
 
@@ -202,7 +198,8 @@ class _AchievementFormState extends State<AchievementForm> {
       GrowthDropdown(
         label: 'adminGrowth.gamify.condition'.tr(),
         value: _condition,
-        options: _conditions,
+        options: optionsWith(_conditions, widget.item?.conditionType),
+        optionLabel: adminLabel,
         onChanged: (v) => setState(() => _condition = v),
       ),
       GrowthField(
@@ -214,13 +211,15 @@ class _AchievementFormState extends State<AchievementForm> {
       GrowthDropdown(
         label: 'adminGrowth.gamify.category'.tr(),
         value: _category,
-        options: achievementCategories,
+        options: optionsWith(achievementCategories, widget.item?.category),
+        optionLabel: adminLabel,
         onChanged: (v) => setState(() => _category = v),
       ),
       GrowthDropdown(
         label: 'adminGrowth.gamify.rarity'.tr(),
         value: _rarity,
-        options: _rarities,
+        options: optionsWith(_rarities, widget.item?.rarity),
+        optionLabel: adminLabel,
         onChanged: (v) => setState(() => _rarity = v),
       ),
       Row(

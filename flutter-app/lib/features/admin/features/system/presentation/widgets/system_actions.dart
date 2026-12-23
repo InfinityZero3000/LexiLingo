@@ -1,6 +1,7 @@
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/network/admin_api_error.dart';
 import '../../../auth/presentation/auth_provider.dart';
@@ -130,7 +131,8 @@ class _ReportActionsState extends State<ReportActions> {
     if (auth == null || !auth.isAuthenticated || !auth.isSuperAdmin) {
       return const SizedBox.shrink();
     }
-    return Column(
+    return Wrap(
+      spacing: AppSpacing.sm,
       children: [
         for (final (label, icon, form) in [
           ('adminDesk.reports', Icons.mail_outline, _settings),

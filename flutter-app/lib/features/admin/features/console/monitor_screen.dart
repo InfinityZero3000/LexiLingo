@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
+import '../../shared/admin_labels.dart';
 import '../../shared/widgets/admin_async_body.dart';
 import '../../shared/widgets/admin_page.dart';
 import '../system/data/system_models.dart';
@@ -127,7 +128,7 @@ class ReportBody extends StatelessWidget {
               children: [
                 for (final e in metrics)
                   KeyValueRow(
-                    label: humanizeKey(e.key),
+                    label: adminLabel(e.key),
                     value: _value(e.key, e.value),
                   ),
               ],
@@ -144,11 +145,10 @@ class ReportBody extends StatelessWidget {
 }
 
 String _value(String key, dynamic value) {
-  if (value == null) return '—';
   if (value is num && (key.endsWith('_rate') || key == 'share')) {
     return '${(value * 100).toStringAsFixed(1)}%';
   }
-  return value.toString();
+  return adminValue(value);
 }
 
 class _Group extends StatefulWidget {
@@ -168,7 +168,7 @@ class _GroupState extends State<_Group> {
     return Card(
       margin: EdgeInsets.zero,
       child: ExpansionTile(
-        title: Text(humanizeKey(widget.label)),
+        title: Text(adminLabel(widget.label)),
         subtitle: data is List ? Text('${data.length}') : null,
         childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
         children: [
@@ -178,7 +178,7 @@ class _GroupState extends State<_Group> {
               _Group(e.key is int ? '#${e.key + 1}' : e.key.toString(), e.value)
             else
               KeyValueRow(
-                label: humanizeKey(e.key.toString()),
+                label: adminLabel(e.key.toString()),
                 value: _value(e.key.toString(), e.value),
               ),
           if (entries.length > _limit)

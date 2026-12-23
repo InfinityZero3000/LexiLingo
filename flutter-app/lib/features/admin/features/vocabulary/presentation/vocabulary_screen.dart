@@ -6,6 +6,7 @@ import 'package:lexilingo_app/core/widgets/app_text_field.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import 'package:provider/provider.dart';
 import '../../../core/permissions/admin_permissions.dart';
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_form_sheet.dart';
 import '../../../shared/widgets/admin_item_card.dart';
 import '../../../shared/widgets/admin_page.dart';
@@ -40,9 +41,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
     final definition = TextEditingController(text: word?.definition);
     final translation = TextEditingController(text: word?.translation);
     final pronunciation = TextEditingController(text: word?.pronunciation);
-    var part = vocabularyParts.contains(word?.partOfSpeech)
-        ? word!.partOfSpeech
-        : 'noun';
+    var part = word?.partOfSpeech ?? 'noun';
     var level = word?.level ?? 'A1';
     final saved = await showAdminFormSheet(
       context,
@@ -74,12 +73,16 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
             children: [
               Expanded(
                 child: DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: part,
                   decoration: InputDecoration(
                     labelText: 'admin.vocabulary.partOfSpeech'.tr(),
                   ),
                   items: [
-                    for (final v in vocabularyParts)
+                    for (final v in optionsWith(
+                      vocabularyParts,
+                      word?.partOfSpeech,
+                    ))
                       DropdownMenuItem(value: v, child: Text(v)),
                   ],
                   onChanged: (v) => set(() => part = v!),
@@ -88,6 +91,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: level,
                   decoration: InputDecoration(
                     labelText: 'admin.content.level'.tr(),
@@ -113,9 +117,6 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
         level: level,
       ),
     );
-    for (final c in [wordCtrl, definition, translation, pronunciation]) {
-      c.dispose();
-    }
     if (saved) await _pager.controller.refresh();
   }
 

@@ -6,7 +6,8 @@ import 'package:lexilingo_app/core/widgets/filter_chip_bar.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import '../../../shared/widgets/admin_paged_list_view.dart';
 import '../../../shared/widgets/admin_screen_scaffold.dart';
-import '../../../shared/widgets/open_in_web_admin_tile.dart';
+import '../../../shared/widgets/admin_metric_grid.dart';
+import '../../../shared/widgets/admin_web_only_tile.dart';
 import '../../users/presentation/user_format.dart';
 import '../data/gem_ledger_repository.dart';
 
@@ -56,6 +57,7 @@ class _GemLedgerScreenState extends State<GemLedgerScreen> {
     return AdminScreenScaffold(
       title: 'admin.gems.title'.tr(),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           FutureBuilder<GemLimits>(
             future: _limits,
@@ -133,6 +135,10 @@ class _LimitsCard extends StatelessWidget {
       );
     }
     final usage = limits?.usage;
+    final numbers = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toString(),
+    );
+    String count(int? n) => numbers.format(n ?? 0);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -142,40 +148,35 @@ class _LimitsCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Row(
+          AdminMetricGrid(
             children: [
-              Expanded(
-                child: StatCard(
-                  loading: usage == null,
-                  label: 'admin.gems.remainingToday'.tr(),
-                  value: '${usage?.remainingToday ?? 0}',
-                  icon: Icons.diamond_outlined,
-                  note: usage == null
-                      ? null
-                      : 'admin.gems.budgetNote'.tr(
-                          namedArgs: {
-                            'spent': '${usage.spentToday}',
-                            'budget': '${usage.dailyBudget}',
-                          },
-                        ),
-                ),
+              StatCard(
+                loading: usage == null,
+                label: 'admin.gems.remainingToday'.tr(),
+                value: count(usage?.remainingToday),
+                icon: Icons.diamond_outlined,
+                note: usage == null
+                    ? null
+                    : 'admin.gems.budgetNote'.tr(
+                        namedArgs: {
+                          'spent': count(usage.spentToday),
+                          'budget': count(usage.dailyBudget),
+                        },
+                      ),
               ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: StatCard(
-                  loading: usage == null,
-                  label: 'admin.gems.perGift'.tr(),
-                  value: '${usage?.maxPerAction ?? 0}',
-                  icon: Icons.card_giftcard_outlined,
-                ),
+              StatCard(
+                loading: usage == null,
+                label: 'admin.gems.perGift'.tr(),
+                value: count(usage?.maxPerAction),
+                icon: Icons.card_giftcard_outlined,
               ),
             ],
           ),
           if (limits?.config != null) ...[
             const SizedBox(height: AppSpacing.md),
-            OpenInWebAdminTile(
-              body: 'admin.gems.webOnlyBody'.tr(),
-              path: '/admin/settings',
+            const AdminWebOnlyTile(
+              messageKey: 'admin.gems.webOnlyBody',
+              route: '/system-settings',
             ),
           ],
         ],

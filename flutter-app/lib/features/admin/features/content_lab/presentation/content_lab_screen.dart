@@ -8,6 +8,7 @@ import 'package:lexilingo_app/core/widgets/app_text_field.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import 'package:provider/provider.dart';
 import '../../../core/permissions/admin_permissions.dart';
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_form_sheet.dart';
 import '../../../shared/widgets/admin_item_card.dart';
 import '../../../shared/widgets/admin_page.dart';
@@ -54,10 +55,12 @@ class _ContentLabScreenState extends State<ContentLabScreen>
     List<String> options,
     ValueChanged<String> onChanged,
   ) => DropdownButtonFormField<String>(
+    isExpanded: true,
     initialValue: value,
     decoration: InputDecoration(labelText: label),
     items: [
-      for (final v in options) DropdownMenuItem(value: v, child: Text(v)),
+      for (final v in options)
+        DropdownMenuItem(value: v, child: Text(adminLabel(v))),
     ],
     onChanged: (v) => onChanged(v!),
   );
@@ -72,9 +75,7 @@ class _ContentLabScreenState extends State<ContentLabScreen>
     );
     final explanation = TextEditingController(text: item?.explanation);
     final tags = TextEditingController(text: item?.tags.join(', '));
-    var type = _questionTypes.contains(item?.questionType)
-        ? item!.questionType
-        : 'mcq';
+    var type = item?.questionType ?? 'mcq';
     var level = item?.difficultyLevel ?? 'A1';
     var active = item?.isActive ?? true;
     List<dynamic>? parsedOptions;
@@ -114,7 +115,7 @@ class _ContentLabScreenState extends State<ContentLabScreen>
               _dropdown(
                 'admin.contentLab.type'.tr(),
                 type,
-                _questionTypes,
+                optionsWith(_questionTypes, item?.questionType),
                 (v) => set(() => type = v),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -171,9 +172,6 @@ class _ContentLabScreenState extends State<ContentLabScreen>
             : _repo.updateQuestion(item.id, data);
       },
     );
-    for (final c in [prompt, options, answer, explanation, tags]) {
-      c.dispose();
-    }
     if (saved) await _questions.controller.refresh();
   }
 
@@ -261,9 +259,6 @@ class _ContentLabScreenState extends State<ContentLabScreen>
             : _repo.updateTestExam(item.id, data);
       },
     );
-    for (final c in [title, description, duration, score]) {
-      c.dispose();
-    }
     if (saved) await _exams.controller.refresh();
   }
 

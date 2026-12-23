@@ -116,11 +116,7 @@ class _AdsScreenState extends State<AdsScreen> {
     final canUpdate = perms.can('banners:update');
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          tooltip: MaterialLocalizations.of(context).openAppDrawerTooltip,
-          icon: const Icon(Icons.menu_rounded),
-          onPressed: AdminShell.openDrawer,
-        ),
+        leading: AdminShell.menuButton(context),
         title: Text('adminGrowth.ads.title'.tr()),
       ),
       floatingActionButton: canCreate

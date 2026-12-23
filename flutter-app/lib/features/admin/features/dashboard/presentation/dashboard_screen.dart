@@ -9,6 +9,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/navigation/admin_nav.dart';
 import '../../../core/navigation/admin_access.dart';
 import '../../../core/permissions/admin_permissions.dart';
+import '../../../shared/widgets/admin_metric_grid.dart';
 import '../../../shared/widgets/admin_shell.dart';
 import '../../../shared/widgets/admin_theme_toggle.dart';
 import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
@@ -141,15 +142,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               scrolledUnderElevation: 0.5,
-              leading: MediaQuery.sizeOf(context).width >= adminWideBreakpoint
-                  ? null
-                  : IconButton(
-                      icon: Icon(
-                        Icons.menu_rounded,
-                        color: context.ac.onSurface,
-                      ),
-                      onPressed: AdminShell.openDrawer,
-                    ),
+              leading: AdminShell.menuButton(context),
               title:
                   MediaQuery.sizeOf(context).width < 365 ||
                       MediaQuery.textScalerOf(context).scale(16) > 20
@@ -229,7 +222,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 80),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               sliver: SliverList(
                 delegate: SliverChildListDelegate(_buildBody(context)),
               ),
@@ -258,21 +251,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _buildQuickActions(context),
           const SizedBox(height: AppSpacing.xl),
         ],
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount:
-                MediaQuery.sizeOf(context).width < 365 ||
-                    MediaQuery.textScalerOf(context).scale(14) > 18
-                ? 1
-                : 2,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            mainAxisExtent: 128,
-          ),
-          itemCount: 4,
-          itemBuilder: (_, __) => const StatCardSkeleton(),
+        AdminMetricGrid(
+          children: List.generate(4, (_) => const StatCardSkeleton()),
         ),
         const SizedBox(height: 14),
         const SectionCardSkeleton(contentHeight: 140),
@@ -314,19 +294,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        GridView(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount:
-                MediaQuery.sizeOf(context).width < 365 ||
-                    MediaQuery.textScalerOf(context).scale(14) > 18
-                ? 1
-                : 2,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            mainAxisExtent: 110 + MediaQuery.textScalerOf(context).scale(24),
-          ),
+        AdminMetricGrid(
           children: [
             StaggeredEntrance(
               index: 1,

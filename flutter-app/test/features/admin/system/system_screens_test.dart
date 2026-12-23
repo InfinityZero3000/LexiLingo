@@ -193,12 +193,11 @@ void main() {
           body: AdminAsyncBody<List<int>>(
             load: () async => [],
             isEmpty: (l) => l.isEmpty,
-            empty: const Text('nothing'),
             builder: (_, v) => Text('$v'),
           ),
         ),
       );
-      expect(find.text('nothing'), findsOneWidget);
+      expect(find.text('common.noData'), findsOneWidget);
     });
   });
 
@@ -252,7 +251,7 @@ void main() {
     expect(find.text('Admin'), findsOneWidget);
     await tester.tap(find.text('Admin'));
     await tester.pumpAndSettle();
-    expect(find.text('read, update'), findsOneWidget);
+    expect(find.text('Read, Update'), findsOneWidget);
     expect(find.byType(Switch), findsNothing);
   });
 
@@ -273,8 +272,8 @@ void main() {
         LogsScreen(repository: _Logs()),
         size: const Size(375, 700),
       );
-      expect(find.text('login'), findsWidgets);
-      expect(find.text('user'), findsWidgets);
+      expect(find.textContaining('Login'), findsWidgets);
+      expect(find.textContaining('User'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
 

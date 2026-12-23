@@ -11,6 +11,7 @@ import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import 'package:provider/provider.dart';
 import '../../../core/network/admin_api_error.dart';
 import '../../../core/permissions/admin_permissions.dart';
+import '../../../shared/widgets/admin_metric_grid.dart';
 import '../../../shared/widgets/admin_paged_list_view.dart';
 import '../../../shared/widgets/admin_screen_scaffold.dart';
 import '../../../shared/widgets/open_in_web_admin_tile.dart';
@@ -374,15 +375,7 @@ class _Overview extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
-        GridView(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: AppSpacing.md,
-            crossAxisSpacing: AppSpacing.md,
-            mainAxisExtent: 104,
-          ),
+        AdminMetricGrid(
           children: [
             stat(
               'admin.users.detail.totalXp',

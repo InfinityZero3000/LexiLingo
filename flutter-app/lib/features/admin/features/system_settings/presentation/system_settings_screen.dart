@@ -22,7 +22,6 @@ class SystemSettingsScreen extends StatelessWidget {
       body: AdminAsyncBody<JsonSnapshot>(
         load: repository.systemInfo,
         isEmpty: (s) => s.isEmpty,
-        empty: Center(child: Text('common.noData'.tr())),
         builder: (context, s) => ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: systemPagePadding,

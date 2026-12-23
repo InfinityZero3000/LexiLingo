@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_async_body.dart';
 import '../../system/data/system_models.dart';
 import '../../system/data/system_repository.dart';
@@ -55,13 +56,15 @@ class _Overview extends StatelessWidget {
     return AdminAsyncBody<JsonSnapshot>(
       load: repository.kpis,
       isEmpty: (s) => s.scalars.isEmpty,
-      empty: Center(child: Text('common.noData'.tr())),
       builder: (_, s) => ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: systemPagePadding,
         children: [
           MetricWrap(
-            metrics: [for (final e in s.scalars) MetricTile(e.key, e.value)],
+            metrics: [
+              for (final e in s.scalars)
+                MetricTile(adminPathLabel(e.key), e.value),
+            ],
           ),
         ],
       ),
@@ -165,6 +168,23 @@ class _Funnels extends StatelessWidget {
     );
   }
 
+  /// This endpoint names its stages in Vietnamese for every reader.
+  static const _stages = {
+    'Đăng ký': 'enrolled',
+    'Bắt đầu': 'started',
+    '50% hoàn thành': 'halfway',
+    'Hoàn thành': 'completed',
+  };
+
+  static String _stage(Map<String, dynamic> row) {
+    final key = _stages[row['stage']];
+    return key == null ? adminRowTitle(row) : adminLabel(key);
+  }
+
+  /// The server labels steps in English; a known step reads in the app's words.
+  static String _step(FunnelStep step) =>
+      trExists('admin.fields.${step.key}') ? adminLabel(step.key) : step.label;
+
   @override
   Widget build(BuildContext context) {
     return AdminAsyncBody<_FunnelData>(
@@ -182,8 +202,8 @@ class _Funnels extends StatelessWidget {
                       for (final s in d.activation)
                         BarItem(
                           s.pctOfFirst == null
-                              ? s.label
-                              : '${s.label} (${s.pctOfFirst}%)',
+                              ? _step(s)
+                              : '${_step(s)} (${s.pctOfFirst}%)',
                           s.count.toDouble(),
                         ),
                     ],
@@ -197,7 +217,17 @@ class _Funnels extends StatelessWidget {
                 children: [
                   SnapshotRows(snapshot: d.completion),
                   for (final rows in d.completion.tables.values)
-                    SnapshotTable(rows: rows),
+                    BarList(
+                      items: [
+                        for (final row in rows)
+                          BarItem(
+                            row['percentage'] is num
+                                ? '${_stage(row)} (${formatNumber(row['percentage'] as num)}%)'
+                                : _stage(row),
+                            (row['count'] as num?)?.toDouble() ?? 0,
+                          ),
+                      ],
+                    ),
                 ],
               ),
             ),

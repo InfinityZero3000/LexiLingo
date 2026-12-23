@@ -26,9 +26,18 @@ class AdminShell extends StatelessWidget {
 
   static final _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  /// Screens call this from their menu button; it does nothing on wide layouts,
-  /// where the sidebar is always there.
   static void openDrawer() => _scaffoldKey.currentState?.openDrawer();
+
+  /// An app bar's menu button, or null on wide layouts, where the sidebar is
+  /// always there.
+  static Widget? menuButton(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= adminWideBreakpoint
+      ? null
+      : IconButton(
+          tooltip: MaterialLocalizations.of(context).openAppDrawerTooltip,
+          icon: const Icon(Icons.menu_rounded),
+          onPressed: openDrawer,
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -170,17 +179,19 @@ class _MobileDock extends StatelessWidget {
                                       ),
                                     ),
                                     if (!large)
-                                      Text(
-                                        label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              color: color,
-                                              fontWeight: selected
-                                                  ? FontWeight.w700
-                                                  : FontWeight.w500,
-                                            ),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          label,
+                                          maxLines: 1,
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: color,
+                                                fontWeight: selected
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                              ),
+                                        ),
                                       ),
                                   ],
                                 ),
@@ -273,7 +284,7 @@ class _AdminNavState extends State<_AdminNav> {
               hintMaxLines: 1,
               isDense: true,
               filled: true,
-              fillColor: colors.surfaceContainerLow,
+              fillColor: colors.surfaceContainer,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide.none,

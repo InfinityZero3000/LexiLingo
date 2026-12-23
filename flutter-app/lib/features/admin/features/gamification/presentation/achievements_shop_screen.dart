@@ -6,6 +6,7 @@ import 'package:lexilingo_app/core/widgets/filter_chip_bar.dart';
 import 'package:provider/provider.dart';
 import '../../../core/network/admin_api_error.dart';
 import '../../../core/permissions/admin_permissions.dart';
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_shell.dart';
 import '../../../shared/widgets/growth_form.dart';
 import '../../../shared/widgets/growth_state_body.dart';
@@ -152,11 +153,7 @@ class _AchievementsShopScreenState extends State<AchievementsShopScreen> {
       length: _tabs.length,
       child: Scaffold(
         appBar: AppBar(
-          leading: IconButton(
-            tooltip: MaterialLocalizations.of(context).openAppDrawerTooltip,
-            icon: const Icon(Icons.menu_rounded),
-            onPressed: AdminShell.openDrawer,
-          ),
+          leading: AdminShell.menuButton(context),
           title: Text('adminGrowth.gamify.title'.tr()),
           actions: [
             IconButton(
@@ -225,7 +222,7 @@ class _AchievementsShopScreenState extends State<AchievementsShopScreen> {
                   onSelected: (v) => setState(() => _category = v),
                   options: [
                     for (final c in achievementCategories)
-                      FilterOption(value: c, label: c),
+                      FilterOption(value: c, label: adminLabel(c)),
                   ],
                 ),
                 if (canCreate)
@@ -454,10 +451,12 @@ class AchievementCard extends StatelessWidget {
                   spacing: AppSpacing.xs + 2,
                   runSpacing: AppSpacing.xs + 2,
                   children: [
-                    GrowthChip(item.category.isEmpty ? '—' : item.category),
-                    GrowthChip(item.rarity),
                     GrowthChip(
-                      '${item.conditionType} ≥ ${item.conditionValue}',
+                      item.category.isEmpty ? '—' : adminLabel(item.category),
+                    ),
+                    GrowthChip(adminLabel(item.rarity)),
+                    GrowthChip(
+                      '${adminLabel(item.conditionType)} ≥ ${item.conditionValue}',
                     ),
                     GrowthChip(
                       'adminGrowth.gamify.rewardChip'.tr(
@@ -524,7 +523,9 @@ class ShopCard extends StatelessWidget {
                   spacing: AppSpacing.xs + 2,
                   runSpacing: AppSpacing.xs + 2,
                   children: [
-                    GrowthChip(item.itemType.isEmpty ? '—' : item.itemType),
+                    GrowthChip(
+                      item.itemType.isEmpty ? '—' : adminLabel(item.itemType),
+                    ),
                     GrowthChip(
                       'adminGrowth.gamify.gemsChip'.tr(
                         args: ['${item.priceGems}'],

@@ -151,9 +151,6 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         },
       ),
     );
-    for (final c in [name, slug, description, icon, color, order]) {
-      c.dispose();
-    }
     if (saved) await _pager.controller.refresh();
   }
 

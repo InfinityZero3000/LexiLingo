@@ -13,6 +13,7 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/paginated_list_view.dart';
 import 'package:lexilingo_app/core/widgets/filter_chip_bar.dart';
 
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_error_view.dart';
 import '../../system/presentation/widgets/system_widgets.dart';
 import '../data/logs_repository.dart';
@@ -217,7 +218,7 @@ class _LogsScreenState extends State<LogsScreen> {
                               entry.value != null)
                             InputChip(
                               label: Text(
-                                "${'adminDesk.${entry.key}'.tr()} · ${entry.key.startsWith('date_') ? DateFormat.yMd().format(DateTime.parse(entry.value.toString()).toLocal()) : entry.value}",
+                                "${'adminDesk.${entry.key}'.tr()} · ${entry.key.startsWith('date_') ? formatAdminDate(entry.value.toString()) : entry.value}",
                                 overflow: TextOverflow.ellipsis,
                               ),
                               onDeleted: () =>
@@ -229,7 +230,7 @@ class _LogsScreenState extends State<LogsScreen> {
                 FilterChipBar<String>(
                   options: [
                     for (final a in _facets.actions)
-                      FilterOption(value: a, label: a),
+                      FilterOption(value: a, label: adminLabel(a)),
                   ],
                   selected: action,
                   allowClear: true,
@@ -239,7 +240,7 @@ class _LogsScreenState extends State<LogsScreen> {
                 FilterChipBar<String>(
                   options: [
                     for (final r in _facets.resourceTypes)
-                      FilterOption(value: r, label: r),
+                      FilterOption(value: r, label: adminLabel(r)),
                   ],
                   selected: resource,
                   allowClear: true,
@@ -280,26 +281,36 @@ class _LogTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(log.action, style: theme.textTheme.titleSmall),
-          Text(
-            [
-              log.resourceType,
-              if (log.resourceId != null) log.resourceId!,
-            ].join(' · '),
-            style: muted,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  '${adminLabel(log.action)} · ${adminLabel(log.resourceType)}',
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(formatAdminDateTime(log.createdAt), style: muted),
+            ],
           ),
+          if (log.resourceId != null)
+            Text(
+              log.resourceId!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: muted,
+            ),
           if (log.details != null && log.details!.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xs),
               child: Text(
-                log.details!,
+                adminDetails(log.details!),
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall,
               ),
             ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(log.createdAt, style: muted),
         ],
       ),
     );

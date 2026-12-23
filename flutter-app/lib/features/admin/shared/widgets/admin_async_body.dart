@@ -1,9 +1,12 @@
 import '../../core/network/admin_api_error.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/empty_state_widget.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 
 import 'admin_error_view.dart';
+import 'growth_state_body.dart';
 
 /// Loads once, then shows skeleton, [AdminErrorView] (403 and 503 included),
 /// the empty state or the data, with pull-to-refresh over the data.
@@ -13,13 +16,11 @@ class AdminAsyncBody<T> extends StatefulWidget {
     required this.load,
     required this.builder,
     this.isEmpty,
-    this.empty,
   });
 
   final Future<T> Function() load;
   final Widget Function(BuildContext context, T data) builder;
   final bool Function(T data)? isEmpty;
-  final Widget? empty;
 
   @override
   State<AdminAsyncBody<T>> createState() => AdminAsyncBodyState<T>();
@@ -75,7 +76,15 @@ class AdminAsyncBodyState<T> extends State<AdminAsyncBody<T>> {
       return AdminErrorView(error: _error ?? 'unknown', onRetry: reload);
     }
     if (widget.isEmpty?.call(data) ?? false) {
-      return widget.empty ?? const SizedBox.shrink();
+      return RefreshIndicator(
+        onRefresh: reload,
+        child: AdminScrollableState(
+          child: EmptyStateWidget(
+            icon: Icons.inbox_outlined,
+            title: 'common.noData'.tr(),
+          ),
+        ),
+      );
     }
     return RefreshIndicator(
       onRefresh: reload,

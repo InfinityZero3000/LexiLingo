@@ -6,6 +6,7 @@ import 'package:lexilingo_app/core/widgets/app_text_field.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import 'package:provider/provider.dart';
 import '../../../core/permissions/admin_permissions.dart';
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_form_sheet.dart';
 import '../../../shared/widgets/admin_item_card.dart';
 import '../../../shared/widgets/admin_page.dart';
@@ -74,10 +75,8 @@ class _UnitsLessonsScreenState extends State<UnitsLessonsScreen> {
     final minutes = TextEditingController(
       text: '${lesson?.estimatedMinutes ?? 10}',
     );
-    var type = _lessonTypes.contains(lesson?.lessonType)
-        ? lesson!.lessonType
-        : 'lesson';
-    var skill = _skills.contains(lesson?.skill) ? (lesson?.skill ?? '') : '';
+    var type = lesson?.lessonType ?? 'lesson';
+    var skill = lesson?.skill ?? '';
     final saved = await showAdminFormSheet(
       context,
       controllers: [title, description, outcome, xp, threshold, minutes],
@@ -105,28 +104,32 @@ class _UnitsLessonsScreenState extends State<UnitsLessonsScreen> {
           builder: (context, set) => Column(
             children: [
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: type,
                 decoration: InputDecoration(
                   labelText: 'admin.lessons.type'.tr(),
                 ),
                 items: [
-                  for (final v in _lessonTypes)
-                    DropdownMenuItem(value: v, child: Text(v)),
+                  for (final v in optionsWith(_lessonTypes, lesson?.lessonType))
+                    DropdownMenuItem(value: v, child: Text(adminLabel(v))),
                 ],
                 onChanged: (v) => set(() => type = v!),
               ),
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: skill,
                 decoration: InputDecoration(
                   labelText: 'admin.lessons.skill'.tr(),
                 ),
                 items: [
-                  for (final v in _skills)
+                  for (final v in optionsWith(_skills, lesson?.skill))
                     DropdownMenuItem(
                       value: v,
                       child: Text(
-                        v.isEmpty ? 'admin.lessons.inheritSkill'.tr() : v,
+                        v.isEmpty
+                            ? 'admin.lessons.inheritSkill'.tr()
+                            : adminLabel(v),
                       ),
                     ),
                 ],
@@ -177,9 +180,6 @@ class _UnitsLessonsScreenState extends State<UnitsLessonsScreen> {
             : _repo.updateLesson(lesson.id, data);
       },
     );
-    for (final c in [title, description, outcome, xp, threshold, minutes]) {
-      c.dispose();
-    }
     if (saved) await _pager.controller.refresh();
   }
 
@@ -206,7 +206,10 @@ class _UnitsLessonsScreenState extends State<UnitsLessonsScreen> {
           title: '${lesson.orderIndex + 1}. ${lesson.title}',
           subtitle: lesson.outcome ?? lesson.description,
           badges: [
-            StatusPill(label: lesson.lessonType, tone: StatusTone.info),
+            StatusPill(
+              label: adminLabel(lesson.lessonType),
+              tone: StatusTone.info,
+            ),
             StatusPill(
               label: 'admin.lessons.exercises'.tr(
                 namedArgs: {'count': '${lesson.totalExercises}'},

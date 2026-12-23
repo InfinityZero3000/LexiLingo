@@ -28,3 +28,9 @@ The navigation contract test reads the web menu and checks each path and permiss
 - Test a restricted admin, a read-only admin and a super admin. Revoke access while a confirmation sheet is open and check that the server receives no write from the revoked action.
 - In staging, verify Google login handoff, CSV sharing and email delivery. Use disposable accounts for sensitive operations.
 - Check screen readers, large text, dark mode and the on-screen keyboard on an actual phone. Device browser and share-sheet behavior are outside widget tests.
+
+## Shared pieces
+
+- `shared/admin_labels.dart` turns what the server sends into what a person reads: `adminLabel` for field names, statuses and categories (`admin.fields.*`), `adminValue` for dates and numbers, `adminRowTitle` and `adminRowCaption` for report rows. An unknown word is shown spaced out, so a new server field still appears. Add its translation there, not on the screen.
+- A form keeps a stored value it has no entry for (`optionsWith`). Falling back to the first entry used to change the record on the next save.
+- `AdminMetricGrid` lays out metric cards, `AdminShell.menuButton` is the only app bar menu button, and `AdminAsyncBody` has one empty state that can be pulled to refresh.

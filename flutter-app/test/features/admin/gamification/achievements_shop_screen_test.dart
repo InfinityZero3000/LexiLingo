@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/admin/core/permissions/admin_permissions.dart';
 import 'package:lexilingo_app/features/admin/features/gamification/data/gamification_repository.dart';
+import 'package:lexilingo_app/features/admin/features/gamification/presentation/achievement_form.dart';
 import 'package:lexilingo_app/features/admin/features/gamification/presentation/achievements_shop_screen.dart';
 import 'package:provider/provider.dart';
 
@@ -28,6 +29,12 @@ class _FakeRepo extends GamificationRepository {
     return shop;
   }
 
+  Map<String, dynamic>? saved;
+
+  @override
+  Future<void> saveAchievement(String? id, Map<String, dynamic> values) async =>
+      saved = values;
+
   @override
   Future<void> setHidden(String id, bool h) async => hidden[id] = h;
 
@@ -50,7 +57,7 @@ AchievementItem _ach() => const AchievementItem(
 
 ShopItem _item() => const ShopItem(
   id: 's1',
-  name: 'Streak freeze',
+  name: 'Freeze charm',
   description: 'Keep the streak',
   itemType: 'streak_freeze',
   priceGems: 50,
@@ -111,6 +118,41 @@ void main() {
     expect(ShopItem.fromJson({'id': 3}).stock, isNull);
   });
 
+  testWidgets(
+    'editing keeps a condition, category and rarity it does not list',
+    (tester) async {
+      final repo = _FakeRepo();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AchievementForm(
+              repository: repo,
+              item: const AchievementItem(
+                id: 'a1',
+                name: 'Window',
+                description: 'Study in a window',
+                category: 'explorer',
+                rarity: 'mythic',
+                conditionType: 'study_in_window',
+                conditionValue: 3,
+                xpReward: 10,
+                gemsReward: 5,
+                isHidden: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      final save = find.text('adminGrowth.common.save');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pump();
+      expect(repo.saved, containsPair('condition_type', 'study_in_window'));
+      expect(repo.saved, containsPair('category', 'explorer'));
+      expect(repo.saved, containsPair('rarity', 'mythic'));
+    },
+  );
+
   testWidgets('hide switch calls the repository', (tester) async {
     final repo = _FakeRepo(achievements: [_ach()], shop: [_item()]);
     await _pump(tester, repo);
@@ -125,7 +167,7 @@ void main() {
     await _pump(tester, repo);
     await tester.tap(find.text('adminGrowth.gamify.tabShop'));
     await tester.pumpAndSettle();
-    expect(find.text('Streak freeze'), findsOneWidget);
+    expect(find.text('Freeze charm'), findsOneWidget);
     await tester.tap(find.byType(Switch).first);
     await tester.pump();
     expect(repo.available['s1'], isFalse);
@@ -149,7 +191,7 @@ void main() {
   ) async {
     final repo = _FakeRepo(achievements: [_ach()], shop: [_item()]);
     await _pump(tester, repo, perms: ['shop:read'], startShop: true);
-    expect(find.text('Streak freeze'), findsOneWidget);
+    expect(find.text('Freeze charm'), findsOneWidget);
     expect(find.text('adminGrowth.gamify.tabAchievements'), findsNothing);
     expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
     expect(repo.shopCalls, 1);
@@ -171,7 +213,7 @@ void main() {
     );
     expect(repo.shopCalls, 1);
     expect(repo.achievementCalls, 1);
-    expect(find.text('Streak freeze'), findsOneWidget);
+    expect(find.text('Freeze charm'), findsOneWidget);
     expect(find.text('adminGrowth.gamify.tabAchievements'), findsOneWidget);
   });
 
@@ -180,7 +222,7 @@ void main() {
     (tester) async {
       final repo = _FakeRepo(achievements: [_ach()], shop: [_item()]);
       await _pump(tester, repo, startShop: true);
-      expect(find.text('Streak freeze'), findsOneWidget);
+      expect(find.text('Freeze charm'), findsOneWidget);
       final permissions = tester
           .element(find.byType(AchievementsShopScreen))
           .read<AdminPermissions>();
@@ -188,7 +230,7 @@ void main() {
         'permissions': ['achievements:read'],
       });
       await tester.pumpAndSettle();
-      expect(find.text('Streak freeze'), findsNothing);
+      expect(find.text('Freeze charm'), findsNothing);
       expect(find.text('First steps'), findsOneWidget);
       expect(find.text('adminGrowth.gamify.tabShop'), findsNothing);
       await tester.tap(find.byIcon(Icons.refresh_outlined));
@@ -212,7 +254,7 @@ void main() {
       'permissions': ['shop:read', 'achievements:create'],
     });
     await tester.pumpAndSettle();
-    expect(find.text('Streak freeze'), findsOneWidget);
+    expect(find.text('Freeze charm'), findsOneWidget);
     expect(find.text('adminGrowth.gamify.tabAchievements'), findsNothing);
     await tester.tap(find.byIcon(Icons.refresh_outlined));
     await tester.pumpAndSettle();

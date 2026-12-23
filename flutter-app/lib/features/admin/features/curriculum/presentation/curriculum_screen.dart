@@ -11,6 +11,7 @@ import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import 'package:provider/provider.dart';
 import '../../../core/network/admin_api_error.dart';
 import '../../../core/permissions/admin_permissions.dart';
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_form_sheet.dart';
 import '../../../shared/widgets/admin_item_card.dart';
 import '../../../shared/widgets/admin_page.dart';
@@ -75,13 +76,9 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
     final description = TextEditingController(text: course?.description);
     final tags = TextEditingController(text: course?.tags.join(', '));
     final thumbnail = TextEditingController(text: course?.thumbnailUrl);
-    var language = _courseLanguages.contains(course?.language)
-        ? course!.language
-        : 'en';
+    var language = course?.language ?? 'en';
     var level = course?.level ?? 'A1';
-    var skill = _courseSkills.contains(course?.skill)
-        ? (course?.skill ?? '')
-        : '';
+    var skill = course?.skill ?? '';
     var published = course?.isPublished ?? false;
 
     final titleSuggestions = <String>{
@@ -117,12 +114,16 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: language,
                       decoration: InputDecoration(
                         labelText: 'admin.courses.language'.tr(),
                       ),
                       items: [
-                        for (final lang in _courseLanguages)
+                        for (final lang in optionsWith(
+                          _courseLanguages,
+                          course?.language,
+                        ))
                           DropdownMenuItem(
                             value: lang,
                             child: Text(lang.toUpperCase()),
@@ -134,6 +135,7 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: level,
                       decoration: InputDecoration(
                         labelText: 'admin.content.level'.tr(),
@@ -149,17 +151,16 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
               ),
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: skill,
                 decoration: InputDecoration(
                   labelText: 'admin.lessons.skill'.tr(),
                 ),
                 items: [
-                  for (final s in _courseSkills)
+                  for (final s in optionsWith(_courseSkills, course?.skill))
                     DropdownMenuItem(
                       value: s,
-                      child: Text(
-                        s.isEmpty ? 'admin.lessons.inheritSkill'.tr() : s,
-                      ),
+                      child: Text(s.isEmpty ? '—' : adminLabel(s)),
                     ),
                 ],
                 onChanged: (v) => set(() => skill = v ?? ''),
@@ -207,9 +208,6 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
             : _repo.updateCourse(course.id, data);
       },
     );
-    for (final c in [title, description, tags, thumbnail]) {
-      c.dispose();
-    }
     if (saved) await _pager.controller.refresh();
   }
 
@@ -267,12 +265,14 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
             ListenableBuilder(
               listenable: c,
               builder: (context, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   FilterChipBar<String>(
                     options: [
                       for (final v in vocabularyLevels)
                         FilterOption(value: v, label: v),
                     ],
+                    allowClear: true,
                     selected: c.filters['level'] as String?,
                     onSelected: (v) => c.setFilter('level', v),
                   ),
@@ -288,6 +288,7 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
                         label: 'admin.content.draft'.tr(),
                       ),
                     ],
+                    allowClear: true,
                     selected: c.filters['is_published'] as bool?,
                     onSelected: (v) => c.setFilter('is_published', v),
                   ),
@@ -314,11 +315,8 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
                   : StatusTone.neutral,
             ),
             StatusPill(
-              label: 'admin.courses.counts'.tr(
-                namedArgs: {
-                  'units': '${course.unitCount}',
-                  'lessons': '${course.lessonCount}',
-                },
+              label: 'admin.units.lessons'.tr(
+                namedArgs: {'count': '${course.lessonCount}'},
               ),
             ),
           ],

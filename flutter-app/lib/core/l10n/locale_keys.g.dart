@@ -1278,7 +1278,6 @@ abstract class LocaleKeys {
   static const admin_courses_unpublish = 'admin.courses.unpublish';
   static const admin_courses_publishTitle = 'admin.courses.publishTitle';
   static const admin_courses_unpublishTitle = 'admin.courses.unpublishTitle';
-  static const admin_courses_counts = 'admin.courses.counts';
   static const admin_courses = 'admin.courses';
   static const admin_units_title = 'admin.units.title';
   static const admin_units_new = 'admin.units.new';
