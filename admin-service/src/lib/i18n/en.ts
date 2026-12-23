@@ -889,6 +889,7 @@ const en: Translations = {
     deleteAria: "Delete exercise {n}",
     loadFailed: "Could not load lesson.",
     serverError: "Server connection error.",
+    changedElsewhere: "Someone else changed this lesson after you opened it. Your edits are still here: copy what you need, then reload the page.",
     deleteConfirm: "Delete this exercise?",
     discardConfirm: "You have unsaved exercise changes. Leave this page and discard them?",
     discardConfirmLabel: "Discard changes",

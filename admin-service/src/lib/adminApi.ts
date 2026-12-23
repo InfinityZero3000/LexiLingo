@@ -732,6 +732,8 @@ export type LessonDetail = LessonItem & {
   reviewed_by?: string | null;
   reviewed_at?: string | null;
   reviewed_content_hash?: string | null;
+  /** Sent back on save so the server can refuse a stale copy. */
+  content_hash?: string | null;
 };
 
 export const listLessonsAdmin = async (params: { unit_id?: string; course_id?: string }) => {
@@ -776,6 +778,7 @@ export const updateLessonContent = async (
   exercises: Exercise[],
   estimatedMinutes: number,
   draftId?: string | null,
+  expectedContentHash?: string | null,
 ) =>
   apiFetch<AdminResponse<LessonDetail>>(`${ENV.backendUrl}/admin/lessons/${id}/content`, {
     method: "PUT",
@@ -784,6 +787,7 @@ export const updateLessonContent = async (
       content: { exercises },
       estimated_minutes: estimatedMinutes,
       ...(draftId ? { draft_id: draftId } : {}),
+      ...(expectedContentHash ? { expected_content_hash: expectedContentHash } : {}),
     }),
   });
 

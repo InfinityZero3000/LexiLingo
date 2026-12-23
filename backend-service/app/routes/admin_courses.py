@@ -153,7 +153,7 @@ def _assert_exercises_playable(content) -> None:
 
 
 def _lesson_update_of(body: "LessonSave") -> LessonUpdate:
-    return LessonUpdate(**body.model_dump(exclude={"draft_id"}, exclude_unset=True))
+    return LessonUpdate(**body.model_dump(exclude={"draft_id", "expected_content_hash"}, exclude_unset=True))
 
 
 async def _lesson_drafts(
@@ -187,6 +187,9 @@ async def _apply_lesson_update(
     lesson_id: UUID,
     lesson_update: LessonUpdate,
     draft_id: Optional[UUID] = None,
+    *,
+    expected_content_hash: Optional[str] = None,
+    keep_other_content: bool = False,
 ) -> Lesson:
     """The one write path for lesson edits — both PUT /lessons/{id} and
     PUT /lessons/{id}/content go through here so guards can't be bypassed
@@ -195,6 +198,9 @@ async def _apply_lesson_update(
     Evidence is the server's: provenance keys in the client's content are replaced
     by the stored ones (or by an AI draft's, when `draft_id` names the draft these
     exact exercises came from), and a change to the exercises withdraws any approval.
+
+    `expected_content_hash` refuses a save based on content someone else has since changed.
+    `keep_other_content` keeps stored content keys the client did not send.
     """
     lesson = await LessonCRUD.get_lesson(db, lesson_id)
     if not lesson:
@@ -208,6 +214,15 @@ async def _apply_lesson_update(
         _assert_exercises_playable(fields["content"])
         # Lock the course row: a save and a publish of the same course must not interleave.
         course = await CourseCRUD.get_course_for_update(db, lesson.course_id)
+        await db.refresh(lesson)  # a save that held the lock may have changed it
+        if expected_content_hash and expected_content_hash != content_evidence.content_hash(lesson.content):
+            raise refusal(
+                status.HTTP_409_CONFLICT,
+                "This lesson was changed by someone else since you opened it. Reload it before saving.",
+                {"reason": "lesson_changed"},
+            )
+        if keep_other_content and isinstance(lesson.content, dict) and isinstance(fields["content"], dict):
+            fields["content"] = {**lesson.content, **fields["content"]}
         published = bool(course and course.is_published)
         if not count_exercises(fields["content"]) and published:
             raise HTTPException(
@@ -995,7 +1010,10 @@ async def update_lesson(
 
     Admin only endpoint.
     """
-    updated_lesson = await _apply_lesson_update(db, lesson_id, _lesson_update_of(body), body.draft_id)
+    updated_lesson = await _apply_lesson_update(
+        db, lesson_id, _lesson_update_of(body), body.draft_id,
+        expected_content_hash=body.expected_content_hash,
+    )
 
     return ApiResponse(
         success=True,
@@ -1063,7 +1081,11 @@ async def update_lesson_content(
     because the admin dashboard's exercise editor calls this URL. It returns
     the full content so the editor can re-render from the saved state.
     """
-    lesson = await _apply_lesson_update(db, lesson_id, _lesson_update_of(payload), payload.draft_id)
+    lesson = await _apply_lesson_update(
+        db, lesson_id, _lesson_update_of(payload), payload.draft_id,
+        expected_content_hash=payload.expected_content_hash,
+        keep_other_content=True,
+    )
     data = LessonDetailResponse.model_validate(lesson).model_dump()
     return ApiResponse(success=True, message="Lesson content updated", data=data)
 

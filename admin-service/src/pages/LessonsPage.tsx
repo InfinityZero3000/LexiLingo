@@ -236,7 +236,7 @@ export const LessonsPage = () => {
         const exercises = gen.data?.exercises ?? [];
         // An empty draft would "succeed" while leaving the lesson unplayable.
         if (exercises.length === 0) throw new Error(t.aiGenerate.couldNotProduce);
-        await updateLessonContent(lesson.id, exercises, lesson.estimated_minutes ?? 10);
+        await updateLessonContent(lesson.id, exercises, lesson.estimated_minutes ?? 10, null, current.data?.content_hash);
       },
       {
         shouldStop: () => stopRef.current,

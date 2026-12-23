@@ -374,6 +374,7 @@ export const LessonExercisesPage = () => {
   const [generating, setGenerating] = useState(false);
   const generatingRef = useRef(false);
   const savingRef = useRef(false);
+  const editsRef = useRef(0);
   const [genError, setGenError] = useState<{ message: string; retry: boolean } | null>(null);
   const [genNotice, setGenNotice] = useState<string | null>(null);
   const [draftIds, setDraftIds] = useState<string[]>([]);
@@ -412,6 +413,7 @@ export const LessonExercisesPage = () => {
   }, [isDirty]);
 
   const markDirty = useCallback(() => {
+    editsRef.current += 1;
     setIsDirty(true);
     setSaveSuccess(false);
   }, []);
@@ -454,6 +456,7 @@ export const LessonExercisesPage = () => {
   const handleSaveAll = async () => {
     if (!lessonId || generatingRef.current) return;
     savingRef.current = true;
+    const savedEdits = editsRef.current;
     setSaving(true);
     setError(null);
     try {
@@ -464,11 +467,14 @@ export const LessonExercisesPage = () => {
         exercises,
         estimatedMinutes,
         draftIds.length === 1 ? draftIds[0] : null,
+        lesson?.content_hash,
       );
       if (res.success) {
-        setIsDirty(false);
+        // An edit made while the request was running is not saved yet.
+        const upToDate = editsRef.current === savedEdits;
+        if (upToDate) setIsDirty(false);
         setDraftIds([]);
-        setSaveSuccess(true);
+        setSaveSuccess(upToDate);
         if (res.data) {
           setLesson(res.data);
         }
@@ -478,7 +484,8 @@ export const LessonExercisesPage = () => {
       }
     } catch (err: any) {
       // Server rejects e.g. emptying exercises of a live lesson — show why.
-      setError(err?.message || t.lessonExercises.serverError);
+      const changed = err?.payload?.error?.details?.reason === "lesson_changed";
+      setError(changed ? t.lessonExercises.changedElsewhere : err?.message || t.lessonExercises.serverError);
     } finally {
       savingRef.current = false;
       setSaving(false);

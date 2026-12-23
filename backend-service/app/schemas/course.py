@@ -7,9 +7,10 @@ Follows the envelope pattern defined in APP_DEVELOPMENT_PLAN.md.
 
 from typing import Any, Dict, List, Literal, Optional
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 import uuid
 
+from app.core.content_hash import content_hash
 from app.schemas.proficiency import SkillType
 from app.schemas.validators import HEX_COLOR_PATTERN, not_null
 
@@ -295,6 +296,8 @@ class LessonSave(LessonUpdate):
     """PUT body of the admin lesson editor: the update, plus the id of the AI draft it saves."""
 
     draft_id: Optional[uuid.UUID] = None
+    # `content_hash` of the content the editor started from; omitted by older clients.
+    expected_content_hash: Optional[str] = Field(None, max_length=64)
 
 
 class LessonResponse(LessonBase):
@@ -323,6 +326,12 @@ class LessonDetailResponse(LessonResponse):
     reviewed_content_hash: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @computed_field
+    @property
+    def content_hash(self) -> str:
+        """Send back as `expected_content_hash`; covers only what a learner can see."""
+        return content_hash(self.content)
 
 
 # =====================
