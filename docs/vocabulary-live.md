@@ -16,6 +16,16 @@ Mọi đường nhập hàng loạt (sync_vocabulary và POST /admin/vocabulary/
 
 Cơ sở dữ liệu giữ hai ràng buộc. `uq_vocab_lower_word_pos` không cho hai thẻ cùng từ, chỉ khác hoa thường, cùng từ loại. `uq_vocab_word_sense` không cho hai thẻ cùng từ và cùng định nghĩa dưới hai từ loại, vì đó là một nghĩa bị gán nhầm từ loại. Ngày 2026-12-22 có 2.906 cặp như vậy do dữ liệu cũ gán noun cho mọi từ. Định nghĩa tạm của từ học viên tự lưu và của crawler không tính là nghĩa. Content agent nối nghĩa trùng vào thẻ sẵn có thay vì tạo thẻ mới, admin nhận 409. Tạo hoặc sửa một từ trong admin không bị chặn vì thiếu bản dịch, nhưng phản hồi liệt kê `missing` và worker dịch nền điền tiếp.
 
+### Chỉ deck tạo thẻ, nguồn tham chiếu chỉ lấp chỗ trống
+
+Gloss đầu tiên của kaikki và wiktionary thường là nghĩa hiếm, cổ hoặc xúc phạm: cafe là "cửa hàng tiện lợi", plumber là "thợ làm chì", gook là từ miệt thị. Ngày 2026-12-22 khoảng một nửa trong 268 thẻ prod chỉ có nguồn tham chiếu mang nghĩa như vậy. Đó chính là các thẻ mà LLM ở bước deck đã đánh dấu keep false, nhưng `--translate` vẫn dịch và nhập vì không biết phán quyết đó. Vì vậy:
+
+- sync_vocabulary chỉ nhập thẻ có dòng trong deck. Ứng viên chỉ đến từ kaikki_reference hoặc wiktionary_reference bị bỏ qua với trạng thái `unreviewed_reference`, không dịch và không ghi. Muốn thêm từ đó thì đưa vào deck qua enrich_vocabulary_deck (bước new có kiểm tra keep). Tra từ mới bằng `--word … --crawl` từ Free Dictionary API vẫn được, vì đó là lựa chọn của biên tập viên.
+- `scripts/vocabulary_exclusions.json` liệt kê (word, pos hoặc null cho mọi từ loại, reason) không bao giờ thành thẻ, ở mọi nguồn. `apply` tự thêm vào đây mọi nghĩa bị LLM chấm keep false để lần plan sau không đề xuất lại. Thêm tay khi xóa một thẻ trên prod, nếu không lần nhập sau sẽ tạo lại nó.
+- Một dòng deck sửa nghĩa của thẻ đã có trong DB bằng trường `replaces` (định nghĩa tiếng Anh cũ). Sync chỉ thay khi thẻ DB vẫn mang đúng định nghĩa đó. Khi ấy nó xóa các bản dịch và ví dụ của nghĩa cũ rồi ghi bản của dòng deck, nên dòng deck phải đủ mọi trường. Admin đã sửa định nghĩa, hoặc nghĩa mới đã thuộc thẻ khác, thì vẫn báo conflict. Sau khi sync xong có thể bỏ `replaces`.
+
+Lọc theo từ khóa (offensive, obsolete, archaic) không được dùng: kaikki đã bỏ nhãn nghĩa, còn các từ này xuất hiện trong định nghĩa đúng như condone, detestable, obituary.
+
 CSV của bulk-import: `word, part_of_speech, difficulty_level, pronunciation, definition, example, translation (hoặc vi), es, fr, ja, ko, zh, definition_vi, definition_es, definition_fr, definition_ja, definition_ko, definition_zh`.
 
 ## Vận hành

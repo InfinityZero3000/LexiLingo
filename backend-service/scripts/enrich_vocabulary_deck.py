@@ -19,10 +19,11 @@ from app.services.vocabulary_translation import (
     missing_parts,
 )
 from scripts.sync_vocabulary import eligible
-from scripts.vocabulary_sources import POS, _lines, iter_words
+from scripts.vocabulary_sources import EXCLUSIONS, POS, _lines, add_exclusions, iter_words
 
 ROOT = Path(__file__).resolve().parents[2]
 DECK = ROOT / "scripts/categorized_words_final.json"
+EXCLUDED = ROOT / EXCLUSIONS
 TOPICS = (
     "general", "daily_life", "society", "business", "health", "nature", "technology",
     "education", "arts", "science", "travel", "food", "sports",
@@ -136,7 +137,7 @@ def work(deck: list[dict]) -> dict[str, list[dict]]:
             })
         if not (row.get("phonetic") or "").strip():
             jobs["ipa"].append({"id": key(row["word"]), "word": row["word"]})
-        if not cards[key(row["word"])]["pos"]:
+        if not cards.get(key(row["word"]), {}).get("pos"):
             jobs["pos"].append({
                 "id": key(row["word"]), "word": row["word"], "definition": tr.get("en") or "",
                 "vi": "" if english_vi(tr.get("vi") or "") else tr.get("vi") or "",
@@ -191,6 +192,7 @@ def apply(out: Path) -> dict[str, int]:
         ("added", "rejected", "incomplete", "fixed", "typed", "voiced", "invalid"), 0
     )
     next_index = max((r.get("index", 0) for r in deck), default=0) + 1
+    rejected: list[dict] = []
     for result in sorted(out.glob("*.result.json")):
         kind = result.name.split("-", 1)[0]
         rows = json.loads(result.with_name(result.name.replace(".result.", ".rows.")).read_text())
@@ -206,6 +208,9 @@ def apply(out: Path) -> dict[str, int]:
                 card = cards[job["id"]]
                 if answer.get("keep") is False:
                     stats["rejected"] += 1
+                    # Recorded, so the next plan does not offer the same sense again.
+                    rejected.append({"word": card["word"], "pos": card["pos"] or None,
+                                     "reason": "deck review: rare, archaic or offensive sense"})
                     continue
                 _, tr = merge_result(card["definition"], {}, answer, False, card["word"])
                 if not all(tr.get(k) for k in LOCALES):
@@ -250,6 +255,7 @@ def apply(out: Path) -> dict[str, int]:
                 else:
                     stats["invalid"] += 1
     save_deck(deck)
+    add_exclusions(EXCLUDED, rejected)
     print(json.dumps(stats))
     return stats
 
