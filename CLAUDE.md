@@ -39,7 +39,7 @@ Language learning app (Duolingo-style). Stack:
 - `GrammarItem.content` → Text (not JSON); `examples` → JSON list
 - `GameWord.cefr_level` → plain String (`A1`–`C2`)
 - `TestExam.question_ids` → JSON list (populated at runtime)
-- `VocabularyItem`: unique `(lower(word), part_of_speech)` and `(lower(word), md5(definition))` (placeholders excluded): one sense = one card, whatever its label. Bulk imports (sync_vocabulary, admin bulk-import) go through `vocabulary_import_gate.import_gaps`: complete (POS, level, IPA, definition, example, 6 glosses + 6 translated definitions) or not written, with a warning.
+- `VocabularyItem`: unique `(lower(word), part_of_speech)` and `(lower(word), md5(definition))` (placeholders excluded): one sense = one card, whatever its label. Bulk imports (sync_vocabulary, admin bulk-import) go through `vocabulary_import_gate.import_gaps`: complete (POS, level, IPA, definition, example, 6 glosses + 6 translated definitions) or not written, with a warning. Only deck rows (`scripts/categorized_words_final.json`) create cards: a kaikki/wiktionary-only candidate is `unreviewed_reference` (their first gloss was the rare or slur sense for ~half of 268 prod cards on 2026-12-22). A word deleted on prod must also go into `scripts/vocabulary_exclusions.json`, or the next import recreates it; a deck row fixes a DB sense only through `replaces` (the old definition).
 - bcrypt: use `import bcrypt; bcrypt.hashpw(...)` directly — passlib has a 4.x bug
 
 ## Learner Signal Pipeline — where practice becomes data

@@ -27,7 +27,9 @@ from app.services.vocabulary_translation import (
     real_definition,
     request_translations,
 )
-from scripts.vocabulary_sources import iter_words
+from scripts.vocabulary_sources import REFERENCE_SOURCES, iter_words
+
+SENSE_KEYS = (*LOCALES, "en", "definitions", "examples", "glosses")
 
 
 def eligible(row):
@@ -105,9 +107,18 @@ async def upsert(db, row):
     if not vocabulary_crud.has_reviewable_definition(real_definition(item.definition)):
         item.definition = row["definition"]
     if item.definition.strip() != row["definition"].strip():
-        # End the row lock and keep a different sense out of --translate.
-        await db.commit()
-        return "conflict", None
+        replaces = (row.get("replaces") or "").strip()
+        if not replaces or item.definition.strip() != replaces or holder not in (None, item):
+            # End the row lock and keep a different sense out of --translate: an admin edit
+            # (definition no longer the one the deck replaces) or another card's sense.
+            await db.commit()
+            return "conflict", None
+        # A reviewed correction of the sense this card still has: its translations described
+        # the old meaning, so they go with it.
+        item.definition = row["definition"]
+        item.translation = {
+            k: v for k, v in (item.translation or {}).items() if k not in SENSE_KEYS
+        }
     _, tr = merge_result(item.definition, item.translation, known(row), False, word)
     tr.setdefault("catalog_source", row["source"])
     if row.get("dictionary_source"):
@@ -167,6 +178,11 @@ async def run(args):
                 stats["needs_review"] += 1
                 continue
             stats["eligible"] += 1
+            if row.get("source") in REFERENCE_SOURCES and not row.get("reviewed"):
+                # Seeds choose the words; a reference gloss alone is not a reviewed sense.
+                stats["unreviewed_reference"] += 1
+                warnings.append({"word": row["word"], "status": "unreviewed_reference"})
+                continue
             # Groq fills translations and an example, nothing else: skip rows it cannot complete.
             gaps = import_gaps(row)
             if args.translate and gaps and all(g.startswith(TRANSLATABLE) for g in gaps):
