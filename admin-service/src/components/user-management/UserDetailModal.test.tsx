@@ -239,7 +239,7 @@ describe("UserDetailModal", () => {
     fireEvent.change(screen.getByLabelText("Message to the learner"), { target: { value: "support goodwill" } });
     fireEvent.click(await screen.findByRole("button", { name: "Send gift" }));
     expect((await screen.findByRole("status")).textContent).toBe("Gift sent: 100 Gems");
-    expect(api.giftToUser).toHaveBeenCalledWith("u1", { gift_type: "gems", amount: 100, reason: "support goodwill" });
+    expect(api.giftToUser).toHaveBeenCalledWith("u1", { gift_type: "gems", amount: 100, reason: "support goodwill" }, expect.any(String));
   });
 
   it("will not send a gift without a written reason", async () => {

@@ -182,6 +182,11 @@ the version that last wrote them, so mixed versions in one table are expected.
 - `SKILL_WEIGHTS` is balanced around the four skills (20% each) with
   vocabulary and grammar at 10% — they are CEFR *resources*, not pillars.
 
+- **Admin gifts and wallet adjustments are applied once per `X-Idempotency-Key`** (`services/admin_receipts.py`,
+  `admin_request_receipts`): lock the shop item, then the learner, then the admin (`lock_users`), then `replayed_response`; the receipt, audit row,
+  ledger, gems or items and notification share one commit. No header = the old behaviour (released clients). A client keeps
+  its key until that body succeeds. A new admin route that hands something out follows the same order.
+
 **Data growth is bounded on purpose:**
 
 - Tables with no retention yet (`question_attempts`, `learner_errors`, `vocabulary_reviews`,
