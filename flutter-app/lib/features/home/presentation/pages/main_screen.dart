@@ -314,10 +314,13 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
     final surface = Theme.of(context).colorScheme.surface;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    // Leave 1000 px for the wide grid when labels appear.
+    // Opening the rail must leave room for Lexi's 960 px conversation panel
+    // and the two-column layouts on Home and Practice.
+    const expandedWidth = 180.0;
     final extended =
-        width >= 1210 && MediaQuery.textScalerOf(context).scale(1) <= 1.4;
-    final railWidth = extended ? 210.0 : 78.0;
+        width >= 960 + expandedWidth &&
+        MediaQuery.textScalerOf(context).scale(1) <= 1.4;
+    final railWidth = extended ? expandedWidth : 88.0;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surface,
@@ -337,9 +340,11 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
             backgroundColor: Colors.transparent,
             selectedIndex: _currentIndex,
             extended: extended,
-            minExtendedWidth: 210,
+            minExtendedWidth: expandedWidth,
             minWidth: 72,
-            labelType: NavigationRailLabelType.none,
+            labelType: extended
+                ? NavigationRailLabelType.none
+                : NavigationRailLabelType.selected,
             leading: Padding(
               padding: const EdgeInsets.symmetric(vertical: 18),
               child: extended
@@ -392,6 +397,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
                   ),
                   label: Text(
                     tab.label.tr(),
+                    textAlign: extended ? TextAlign.start : TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),

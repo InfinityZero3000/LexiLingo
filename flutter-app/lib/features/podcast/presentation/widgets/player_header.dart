@@ -33,9 +33,12 @@ class PlayerHeader extends StatelessWidget {
       builder: (context, bounds) {
         final width = bounds.maxWidth;
         final limit = compact
-            ? (MediaQuery.sizeOf(context).height * .26).clamp(120.0, 240.0)
+            ? (MediaQuery.sizeOf(context).height * .34).clamp(
+                120.0,
+                _maxArtwork,
+              )
             : _maxArtwork;
-        final artwork = (width - 96).clamp(112.0, limit);
+        final artwork = (width - (compact ? 64 : 96)).clamp(112.0, limit);
         return ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.xl),
           child: Stack(

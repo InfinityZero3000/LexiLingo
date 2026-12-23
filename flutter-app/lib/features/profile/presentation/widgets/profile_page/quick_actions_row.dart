@@ -12,11 +12,13 @@ class QuickActionsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final actions = [
       _QuickActionButton(
         icon: Icons.store,
         label: 'profile.shop'.tr(),
-        color: AppColors.orange,
+        gradient: AppColors.warmGradient,
+        foreground: AppColors.surfaceDarkInk,
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const ShopScreen()),
@@ -25,7 +27,8 @@ class QuickActionsRow extends StatelessWidget {
       _QuickActionButton(
         icon: Icons.leaderboard,
         label: 'profile.ranks'.tr(),
-        color: context.status.success,
+        gradient: AppColors.successGradient,
+        foreground: AppColors.surfaceDarkInk,
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
@@ -34,9 +37,10 @@ class QuickActionsRow extends StatelessWidget {
       _QuickActionButton(
         icon: Icons.people,
         label: 'profile.friends'.tr(),
-        color: AppColorRoles.primary(
-          Theme.of(context).brightness == Brightness.dark,
-        ),
+        gradient: dark
+            ? AppColors.primaryGradientDark
+            : AppColors.indigoGradient,
+        foreground: dark ? AppColors.surfaceDarkInk : AppColors.onGradient,
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const SocialScreen()),
@@ -45,7 +49,7 @@ class QuickActionsRow extends StatelessWidget {
       _QuickActionButton(
         icon: Icons.insights_rounded,
         label: 'profile.progress'.tr(),
-        color: AppColors.purple,
+        gradient: AppColors.purpleGradient,
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const MyProgressScreen()),
@@ -54,7 +58,7 @@ class QuickActionsRow extends StatelessWidget {
     ];
     Widget line(List<Widget> buttons) => IntrinsicHeight(
       child: Row(
-        spacing: 6,
+        spacing: AppSpacing.sm,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: buttons,
       ),
@@ -67,7 +71,7 @@ class QuickActionsRow extends StatelessWidget {
               bounds.maxWidth < 320 * MediaQuery.textScalerOf(context).scale(1);
           return compact
               ? Column(
-                  spacing: 6,
+                  spacing: AppSpacing.sm,
                   children: [
                     line(actions.sublist(0, 2)),
                     line(actions.sublist(2)),
@@ -83,47 +87,59 @@ class QuickActionsRow extends StatelessWidget {
 class _QuickActionButton extends StatelessWidget {
   final IconData icon;
   final String label;
-  final Color color;
-
+  final List<Color> gradient;
+  final Color foreground;
   final VoidCallback onTap;
 
   const _QuickActionButton({
     required this.icon,
     required this.label,
-    required this.color,
-
+    required this.gradient,
+    this.foreground = AppColors.onGradient,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final radius = BorderRadius.circular(AppRadius.md);
     return Expanded(
       child: Material(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 3),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CircleAvatar(
-                  radius: 19,
-                  backgroundColor: color.withValues(alpha: .13),
-                  child: Icon(icon, color: color, size: 22),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+        color: Colors.transparent,
+        borderRadius: radius,
+        elevation: 4,
+        shadowColor: gradient.last.withValues(alpha: .5),
+        child: Ink(
+          decoration: ShapeDecoration(
+            shape: RoundedRectangleBorder(borderRadius: radius),
+            gradient: LinearGradient(
+              colors: gradient,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: radius,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: AppSpacing.md,
+                horizontal: 3,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: foreground, size: 24),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: foreground,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

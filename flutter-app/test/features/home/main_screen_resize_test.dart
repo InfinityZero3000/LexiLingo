@@ -87,7 +87,7 @@ void main() {
         matching: find.byType(Scrollable),
       );
       double offset() => tester.state<ScrollableState>(scroll).position.pixels;
-      await tester.drag(scroll, const Offset(0, -190));
+      await tester.drag(scroll, const Offset(0, -120));
       await tester.pumpAndSettle();
       final distance = offset();
       expect(distance, greaterThan(0));
@@ -103,8 +103,9 @@ void main() {
       for (final size in const [
         Size(840, 700),
         Size(1100, 280),
-        Size(1209, 280),
-        Size(1210, 280),
+        Size(1139, 280),
+        Size(1140, 280),
+        Size(1152, 280),
         Size(1440, 280),
         Size(839, 700),
       ]) {
@@ -119,7 +120,29 @@ void main() {
         } else {
           final nav = tester.widget<NavigationRail>(rail);
           expect(nav.selectedIndex, 3);
-          expect(nav.extended, size.width >= 1210);
+          if (size.width >= 1100) {
+            expect(tester.getSize(practice).width, greaterThanOrEqualTo(960));
+          }
+          final extended = size.width >= 1140;
+          expect(nav.extended, extended);
+          expect(
+            nav.labelType,
+            extended
+                ? NavigationRailLabelType.none
+                : NavigationRailLabelType.selected,
+          );
+          for (final (index, tab) in nav.destinations.indexed) {
+            final fade = find
+                .ancestor(
+                  of: find.byWidget(tab.label),
+                  matching: find.byType(FadeTransition),
+                )
+                .first;
+            expect(
+              tester.widget<FadeTransition>(fade).opacity.value,
+              extended || index == 3 ? 1 : 0,
+            );
+          }
         }
       }
       // Let the deferred prefetch discover that this is a signed-out session.
