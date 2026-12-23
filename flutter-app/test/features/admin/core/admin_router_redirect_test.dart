@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/admin/core/permissions/admin_permissions.dart';
 import 'package:lexilingo_app/features/admin/core/router/app_router.dart';
@@ -31,6 +33,30 @@ String? _go(
 );
 
 void main() {
+  test('an address is kept while permissions load, then checked', () async {
+    final answer = Completer<dynamic>();
+    final perms = AdminPermissions(fetch: () => answer.future);
+    expect(_go('/users/42', perms: perms), isNull);
+    expect(_go('/super/db', perms: perms), '/dashboard');
+    final load = perms.load();
+    expect(_go('/users/42', perms: perms), isNull);
+    answer.complete({
+      'permissions': ['shop:read'],
+    });
+    await load;
+    expect(_go('/users/42', perms: perms), '/dashboard');
+    expect(_go('/shop', perms: perms), isNull);
+  });
+
+  test(
+    'a failed permission load leads to the dashboard and its retry',
+    () async {
+      final perms = AdminPermissions(fetch: () async => throw StateError('x'));
+      await perms.load();
+      expect(_go('/users', perms: perms), '/dashboard');
+    },
+  );
+
   for (final entry in const {
     '/shop': 'shop:read',
     '/achievements': 'achievements:read',
@@ -119,10 +145,6 @@ void main() {
     final noUsers = _perms(['ops:read']);
     expect(_go('/users/42', perms: noUsers), '/dashboard');
     expect(_go('/users/42'), isNull);
-  });
-
-  test('protected routes wait for permission checks', () {
-    expect(_go('/users', perms: AdminPermissions()), '/dashboard');
   });
 
   test('routes without a permission stay open', () {

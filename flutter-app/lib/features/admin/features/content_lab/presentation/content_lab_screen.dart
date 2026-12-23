@@ -1,4 +1,3 @@
-import '../../../shared/widgets/admin_delete_action.dart';
 import 'dart:convert';
 
 import 'package:easy_localization/easy_localization.dart';
@@ -307,13 +306,6 @@ class _ContentLabScreenState extends State<ContentLabScreen>
             emptyTitle: 'admin.contentLab.noQuestions'.tr(),
             emptyIcon: Icons.help_outline_rounded,
             itemBuilder: (context, q, _) => AdminItemCard(
-              secondary: AdminDeleteAction(
-                key: ValueKey(q.id),
-                kind: AdminContent.question,
-                id: q.id,
-                title: q.prompt,
-                refresh: _questions.controller.refresh,
-              ),
               title: q.prompt,
               subtitle: q.explanation,
               badges: [
@@ -334,13 +326,6 @@ class _ContentLabScreenState extends State<ContentLabScreen>
             emptyTitle: 'admin.contentLab.noExams'.tr(),
             emptyIcon: Icons.assignment_outlined,
             itemBuilder: (context, e, _) => AdminItemCard(
-              secondary: AdminDeleteAction(
-                key: ValueKey(e.id),
-                kind: AdminContent.exam,
-                id: e.id,
-                title: e.title,
-                refresh: _exams.controller.refresh,
-              ),
               title: e.title,
               subtitle: 'admin.contentLab.examMeta'.tr(
                 namedArgs: {

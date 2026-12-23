@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
+import 'package:lexilingo_app/core/widgets/confirm_dialog.dart';
 
 import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
 import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
@@ -100,10 +101,14 @@ class LessonExercisesScreen extends StatefulWidget {
   final String lessonId;
   final String lessonTitle;
 
+  /// Replaces the real repository in tests.
+  final LessonExercisesRepository? repository;
+
   const LessonExercisesScreen({
     super.key,
     required this.lessonId,
     required this.lessonTitle,
+    this.repository,
   });
 
   @override
@@ -111,12 +116,13 @@ class LessonExercisesScreen extends StatefulWidget {
 }
 
 class _LessonExercisesScreenState extends State<LessonExercisesScreen> {
-  final _repository = LessonExercisesRepository();
+  late final _repository = widget.repository ?? LessonExercisesRepository();
   List<Exercise> _exercises = [];
   bool _loaded = false;
   bool _loading = true;
   bool _saving = false;
   bool _dirty = false;
+  bool _conflict = false;
   int _revision = 0;
   String? _error;
 
@@ -131,6 +137,7 @@ class _LessonExercisesScreenState extends State<LessonExercisesScreen> {
     setState(() {
       _loaded = false;
       _loading = true;
+      _conflict = false;
       _error = null;
     });
     try {
@@ -164,17 +171,30 @@ class _LessonExercisesScreenState extends State<LessonExercisesScreen> {
       _error = null;
     });
     try {
-      await _repository.saveLessonContent(widget.lessonId, exercises);
+      final saved = await _repository.saveLessonContent(
+        widget.lessonId,
+        exercises,
+      );
       if (!mounted) return;
       setState(() {
         _saving = false;
-        if (_revision == revision) _dirty = false;
+        if (_revision == revision) {
+          _dirty = false;
+          _exercises = saved;
+        }
       });
       AppNotifier.local(
         context,
         AppNoticeKind.success,
         'adminUi.exercises.exercisesSavedSuccessfully'.tr(),
       );
+    } on LessonChangedElsewhere {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _conflict = true;
+        _error = 'adminDesk.lessonChanged'.tr();
+      });
     } catch (error) {
       if (!mounted) return;
       // The server names the exercise it refused; a generic message would
@@ -191,6 +211,20 @@ class _LessonExercisesScreenState extends State<LessonExercisesScreen> {
             : 'adminUi.exercises.saveFailed'.tr();
       });
     }
+  }
+
+  /// Gives up the draft for the version someone else saved.
+  Future<void> _reloadLesson() async {
+    final ok = await showConfirm(
+      context,
+      title: 'adminDesk.discardDraft'.tr(),
+      message: 'adminDesk.discardDraftBody'.tr(),
+      confirmLabel: 'adminDesk.discardDraft'.tr(),
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    _dirty = false;
+    await _load();
   }
 
   Future<void> _editExercise([int? index]) async {
@@ -338,7 +372,17 @@ class _LessonExercisesScreenState extends State<LessonExercisesScreen> {
             ),
             const SizedBox(height: 20),
             if (_error != null) ...[
-              _ErrorBanner(message: _error!, onRetry: _loading ? null : _load),
+              _ErrorBanner(
+                message: _error!,
+                onRetry: _loading || _saving
+                    ? null
+                    : _conflict
+                    ? _reloadLesson
+                    : _dirty
+                    ? _save
+                    : _load,
+                action: _conflict ? 'adminDesk.discardDraft'.tr() : null,
+              ),
               const SizedBox(height: AppSpacing.md),
             ],
             if (_loading)
@@ -634,6 +678,7 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
   }
 
   String? _pairsValidator(String? value) {
+    if (_unchangedPairs) return null;
     final lines = (value ?? '').split('\n').where((l) => l.trim().isNotEmpty);
     if (lines.length < 2) return 'adminUi.exercises.pairMinimum'.tr();
     for (final line in lines) {
@@ -645,6 +690,18 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
     }
     return null;
   }
+
+  bool get _sameType => _uiType == widget.exercise?.uiType;
+
+  bool get _unchangedPairs =>
+      _sameType &&
+      _initialPairs.isNotEmpty &&
+      _pairs.text.trim() == _initialPairs;
+
+  /// What the field holds: the stored value itself when it was not touched, so
+  /// opening an exercise and pressing Done changes nothing.
+  static String? _edited(String text, String? stored) =>
+      text == (stored ?? '') ? stored : text.trim();
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
@@ -658,7 +715,9 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
         );
         return;
       }
-      _correctAnswer.text = correct.single.text.text.trim();
+      if (correct.single.text.text.trim() != _correctAnswer.text.trim()) {
+        _correctAnswer.text = correct.single.text.text.trim();
+      }
     }
     List<ExerciseOption>? options;
     if (_choiceTypes.contains(_uiType)) {
@@ -679,16 +738,16 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
         _options.length,
         (index) => ExerciseOption(
           id: _options[index].id ?? allocate(),
-          text: _options[index].text.text.trim(),
+          text: _edited(_options[index].text.text, _options[index].stored)!,
           isCorrect: _options[index].isCorrect,
         ),
       );
-    } else if ((_uiType == 'arrange_the_sentence' ||
-            _pairTypes.contains(_uiType)) &&
-        _uiType == widget.exercise?.uiType &&
-        _correctAnswer.text.trim() == widget.exercise?.correctAnswer &&
-        (_uiType == 'arrange_the_sentence' ||
-            _pairs.text.trim() == _initialPairs)) {
+    } else if (_unchangedPairs ||
+        (_uiType == 'arrange_the_sentence' &&
+            _sameType &&
+            (widget.exercise?.options?.isNotEmpty ?? false) &&
+            _correctAnswer.text.trim() ==
+                widget.exercise?.correctAnswer.trim())) {
       options = widget.exercise?.options;
     } else if (_uiType == 'arrange_the_sentence') {
       final bank = arrangeBankFor(
@@ -716,7 +775,7 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
       ];
       // ", " is the separator the grader splits on.
       _correctAnswer.text = pairs.map((p) => '${p[0]}:${p[1]}').join(', ');
-    } else if (_uiType == widget.exercise?.uiType) {
+    } else if (_sameType) {
       // Types this form has no option editor for (fill-in with choices,
       // grammar correction in choice mode) keep what they had — dropping
       // them on save is how one typo fix used to wipe a lesson.
@@ -728,22 +787,28 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
         id:
             widget.exercise?.id ??
             'ex_${DateTime.now().microsecondsSinceEpoch}',
-        type: _uiTypeToType[_uiType] ?? _uiType,
+        type: _sameType
+            ? widget.exercise!.type
+            : _uiTypeToType[_uiType] ?? _uiType,
         uiType: _uiType,
-        question: _question.text.trim(),
+        question: _edited(_question.text, widget.exercise?.question)!,
         options: options,
-        correctAnswer: _correctAnswer.text.trim(),
-        explanation: _nullable(_explanation.text),
-        hint: _nullable(_hint.text),
-        audioUrl: _nullable(_audioUrl.text),
-        imageUrl: _nullable(_imageUrl.text),
+        correctAnswer:
+            _edited(_correctAnswer.text, widget.exercise?.correctAnswer) ?? '',
+        explanation: _nullable(_explanation.text, widget.exercise?.explanation),
+        hint: _nullable(_hint.text, widget.exercise?.hint),
+        audioUrl: _nullable(_audioUrl.text, widget.exercise?.audioUrl),
+        imageUrl: _nullable(_imageUrl.text, widget.exercise?.imageUrl),
         difficulty: int.parse(_difficulty.text),
         points: int.parse(_points.text),
       ),
     );
   }
 
-  String? _nullable(String value) => value.trim().isEmpty ? null : value.trim();
+  static String? _nullable(String value, String? stored) {
+    final text = _edited(value, stored);
+    return text == stored || text!.isNotEmpty ? text : null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -780,10 +845,12 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
           children: [
             DropdownButtonFormField<String>(
               initialValue: _uiType,
+              isExpanded: true,
               decoration: InputDecoration(
                 labelText: 'adminUi.exercises.exerciseType'.tr(),
               ),
-              items: _uiTypeLabels.entries
+              // A type this form does not know yet must still open.
+              items: {_uiType: _uiType, ..._uiTypeLabels}.entries
                   .map(
                     (entry) => DropdownMenuItem(
                       value: entry.key,
@@ -930,13 +997,13 @@ class _EditableOption {
   final TextEditingController text;
   bool isCorrect;
 
-  final String? id;
-  _EditableOption({this.id, String text = '', this.isCorrect = false})
-    : text = TextEditingController(text: text);
+  final String? id, stored;
+  _EditableOption({this.id, this.stored, this.isCorrect = false})
+    : text = TextEditingController(text: stored);
 
   factory _EditableOption.fromModel(ExerciseOption option) => _EditableOption(
     id: option.id,
-    text: option.text,
+    stored: option.text,
     isCorrect: option.isCorrect,
   );
 
@@ -972,7 +1039,10 @@ class _ErrorBanner extends StatelessWidget {
   final String message;
   final VoidCallback? onRetry;
 
-  const _ErrorBanner({required this.message, this.onRetry});
+  /// What the button does when it is not a plain retry.
+  final String? action;
+
+  const _ErrorBanner({required this.message, this.onRetry, this.action});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -994,7 +1064,7 @@ class _ErrorBanner extends StatelessWidget {
         if (onRetry != null)
           TextButton(
             onPressed: onRetry,
-            child: Text('adminUi.exercises.retry'.tr()),
+            child: Text(action ?? 'adminUi.exercises.retry'.tr()),
           ),
       ],
     ),

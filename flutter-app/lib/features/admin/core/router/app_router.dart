@@ -75,6 +75,7 @@ String? adminRedirect({
       break;
   }
   if (_gatePaths.contains(location)) return '/dashboard';
+  if (adminAccessPending(location, permissions)) return null;
   final allowed = adminMayOpen(
     location,
     isSuperAdmin: user?.isSuperAdmin ?? false,

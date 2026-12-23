@@ -70,14 +70,17 @@ class AdminPermissions extends ChangeNotifier {
 
   @visibleForTesting
   void apply(dynamic body) {
-    _generation++;
     final data = unwrapEnvelope(body);
     final map = data is Map ? data : const {};
-    _all = map['all'] == true;
+    final all = map['all'] == true;
     final list = map['permissions'];
-    _slugs = list is List
-        ? list.map((e) => e.toString()).toSet()
-        : const <String>{};
+    // An unreadable answer is a failure to retry, not "no permissions".
+    if (list is! List && !all) {
+      throw const FormatException('Invalid permissions');
+    }
+    _generation++;
+    _all = all;
+    _slugs = {if (list is List) ...list.map((e) => e.toString())};
     _status = AdminPermissionsStatus.ready;
     notifyListeners();
   }

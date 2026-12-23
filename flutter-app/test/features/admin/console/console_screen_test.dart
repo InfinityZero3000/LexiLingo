@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/admin/core/network/api_client.dart';
@@ -30,7 +28,11 @@ class _Api extends Fake implements ApiClient {
   }
 
   @override
-  Future<RecordMap> post(String path, {dynamic data}) async {
+  Future<RecordMap> post(
+    String path, {
+    dynamic data,
+    Map<String, String>? headers,
+  }) async {
     writes.add((path, data == null ? null : RecordMap.from(data)));
     return onWrite == null ? <String, dynamic>{} : await onWrite!();
   }
@@ -77,28 +79,13 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  test(
-    'signed changes reject zero and invalid integers, expiry is optional',
-    () {
-      const amount = DeskField('delta', number: true, min: -5, max: 5);
-      for (final bad in ['-6', '0', ' ', '1.2', '6']) {
-        expect(amount.validate(bad), isNotNull);
-      }
-      expect(amount.validate('-5'), isNull);
-      expect(amount.validate(' 5 '), isNull);
-      const expiry = DeskField(
-        'expires_in_days',
-        number: true,
-        optional: true,
-        min: 1,
-        max: 730,
-      );
-      expect(expiry.validate('  '), isNull);
-      expect(expiry.validate('0'), isNotNull);
-      expect(expiry.validate('730'), isNull);
-      expect(expiry.validate('731'), isNotNull);
-    },
-  );
+  test('number fields reject blanks, fractions and out-of-range values', () {
+    const field = DeskField('cooldown_minutes', number: true, min: 1, max: 5);
+    for (final bad in ['0', ' ', '1.2', '6']) {
+      expect(field.validate(bad), isNotNull);
+    }
+    expect(field.validate(' 5 '), isNull);
+  });
 
   testWidgets('partner keys are never loaded for an ordinary admin', (
     tester,
@@ -109,102 +96,28 @@ void main() {
     expect(find.byType(FloatingActionButton), findsNothing);
   });
 
-  testWidgets(
-    'issue validates, submits once, and only reveals the secret in its dialog',
-    (tester) async {
-      final pending = Completer<RecordMap>();
-      final api = _Api()
-        ..replies[_partner] = []
-        ..onWrite = () => pending.future;
-      await _pump(
-        tester,
-        PartnerScreen(api: api),
-        superAdmin: true,
-        scale: 1.4,
-      );
-      await _tap(tester, find.byIcon(Icons.add));
-      final inputs = find.byType(TextFormField);
-      await tester.enterText(inputs.first, '  Campus  ');
-      await tester.enterText(inputs.last, '731');
-      final submit = find.byType(FilledButton);
-      await _tap(tester, submit);
-      expect(api.writes, isEmpty);
-      expect(find.text('adminDesk.invalidNumber'), findsOneWidget);
-      await tester.enterText(inputs.last, '730');
-      await tester.tap(submit);
-      await tester.tap(submit);
-      await tester.pump();
-      expect(api.writes, hasLength(1));
-      expect(api.writes.single.$1, _partner);
-      expect(api.writes.single.$2, {'owner': 'Campus', 'expires_in_days': 730});
-      pending.complete({
-        'data': {'key': 'one-time-value'},
-      });
-      await tester.pumpAndSettle();
-      expect(find.text('one-time-value'), findsOneWidget);
-      expect(api.reads, hasLength(2));
-      await _tap(
-        tester,
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byType(TextButton),
-        ),
-      );
-      expect(find.text('one-time-value'), findsNothing);
-    },
-  );
-
-  testWidgets(
-    'revocation only targets active keys after exact public ID confirmation',
-    (tester) async {
-      final api = _Api()
-        ..replies[_partner] = [
-          for (final status in ['active', 'revoked', 'expired'])
-            {
-              'id': 'a/b',
-              'key_id': 'partner-1',
-              'owner': 'Campus',
-              'scope': 'read',
-              'key': 'raw-value',
-              'status': status,
-            },
-        ];
-      await _pump(tester, PartnerScreen(api: api), superAdmin: true);
-      expect(find.textContaining('raw-value'), findsNothing);
-      expect(find.byIcon(Icons.block), findsOneWidget);
-      await _tap(tester, find.byIcon(Icons.block));
-      await tester.enterText(find.byType(TextFormField), 'partner-2');
-      await _tap(tester, find.byType(FilledButton));
-      expect(find.text('adminDesk.mismatch'), findsOneWidget);
-      expect(api.writes, isEmpty);
-      await tester.enterText(find.byType(TextFormField), 'partner-1');
-      await _tap(tester, find.byType(FilledButton));
-      expect(api.writes.single.$1, '$_partner/a%2Fb/revoke');
-      expect(api.writes.single.$2, isNull);
-    },
-  );
-
-  testWidgets(
-    'a failed action keeps input and retries without a blank optional field',
-    (tester) async {
-      final api = _Api()
-        ..replies[_partner] = []
-        ..onWrite = () async => throw const DeskProblem('retry later');
-      await _pump(tester, PartnerScreen(api: api), superAdmin: true);
-      await _tap(tester, find.byIcon(Icons.add));
-      await tester.enterText(find.byType(TextFormField).first, 'Campus');
-      await _tap(tester, find.byType(FilledButton));
-      expect(find.text('retry later'), findsOneWidget);
-      expect(find.text('Campus'), findsOneWidget);
-      api.onWrite = () async => {
-        'data': {'key': 'retried'},
-      };
-      await _tap(tester, find.byType(FilledButton));
-      expect(api.writes, hasLength(2));
-      expect(api.writes.last.$2, {'owner': 'Campus'});
-      expect(find.text('retried'), findsOneWidget);
-    },
-  );
+  testWidgets('a super admin sees the partner keys but cannot change them', (
+    tester,
+  ) async {
+    final api = _Api()
+      ..replies[_partner] = [
+        {
+          'id': 'a',
+          'key_id': 'partner-1',
+          'owner': 'Campus',
+          'scope': 'read',
+          'key': 'raw-value',
+          'status': 'active',
+        },
+      ];
+    await _pump(tester, PartnerScreen(api: api), superAdmin: true);
+    expect(find.text('Campus'), findsOneWidget);
+    expect(find.textContaining('raw-value'), findsNothing);
+    expect(find.text('admin.sys.webOnly'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byType(TextButton), findsNothing);
+    expect(api.writes, isEmpty);
+  });
 
   testWidgets(
     'graph readers can page and filter, but cannot create or review',

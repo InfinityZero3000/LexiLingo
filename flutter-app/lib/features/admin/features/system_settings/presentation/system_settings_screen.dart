@@ -27,8 +27,7 @@ class SystemSettingsScreen extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: systemPagePadding,
           children: [
-            for (final mode in ['limits', 'reports', 'sendTest'])
-              SystemAction(mode: mode, repository: repository),
+            ReportActions(repository: repository),
             const SizedBox(height: AppSpacing.md),
             SystemSection(
               title: 'admin.sys.config.info'.tr(),

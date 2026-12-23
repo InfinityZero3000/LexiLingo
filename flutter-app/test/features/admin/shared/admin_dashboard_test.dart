@@ -57,6 +57,7 @@ void main() {
     bool superAdmin = false,
     ThemeMode themeMode = ThemeMode.light,
     VoidCallback? onExit,
+    AdminPermissions? permissions,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -65,8 +66,9 @@ void main() {
 
     final auth = AuthProvider(repository: _Repo(_user(superAdmin: superAdmin)));
     await auth.init();
-    final perms = AdminPermissions()
-      ..apply({'all': superAdmin, 'permissions': slugs});
+    final perms =
+        permissions ??
+        (AdminPermissions()..apply({'all': superAdmin, 'permissions': slugs}));
 
     final api = FakeAdminApi(
       (o) => o.path.endsWith('/kpis')
@@ -193,4 +195,62 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a failed permission load says so and can be retried', (
+    tester,
+  ) async {
+    var calls = 0;
+    final perms = AdminPermissions(
+      fetch: () async => ++calls == 1
+          ? throw StateError('offline')
+          : {
+              'permissions': ['analytics:read', 'shop:read'],
+            },
+    );
+    await perms.load();
+    final api = await pump(
+      tester,
+      size: const Size(390, 844),
+      slugs: const [],
+      permissions: perms,
+    );
+    expect(api.requests, isEmpty);
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    await tester.tap(find.byType(TextButton).last);
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.byIcon(Icons.error_outline), findsNothing);
+    expect(find.text('Cửa hàng'), findsWidgets);
+    expect(api.requests, hasLength(3), reason: 'the KPIs load exactly once');
+  });
+
+  testWidgets('pull to refresh reloads permissions and the KPIs', (
+    tester,
+  ) async {
+    var calls = 0;
+    final perms = AdminPermissions(
+      fetch: () async {
+        calls++;
+        return {
+          'permissions': ['analytics:read'],
+        };
+      },
+    );
+    await perms.load();
+    final api = await pump(
+      tester,
+      size: const Size(390, 844),
+      slugs: const [],
+      permissions: perms,
+    );
+    expect(api.requests, hasLength(3));
+    await tester.fling(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 400),
+      1000,
+    );
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(api.requests, hasLength(6));
+  });
 }

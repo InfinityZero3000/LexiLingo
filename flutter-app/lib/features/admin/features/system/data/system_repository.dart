@@ -1,7 +1,7 @@
 import '../../../core/network/api_client.dart';
 import 'system_models.dart';
 
-/// Server snapshots and explicitly scoped super-admin commands.
+/// Server snapshots, plus the error-report settings, the one thing written here.
 class SystemRepository {
   SystemRepository({ApiClient? api}) : _api = api ?? ApiClient.instance;
 
@@ -68,42 +68,12 @@ class SystemRepository {
   Future<RolePermissions> rolePermissions(String slug) async =>
       RolePermissions.fromJson(await _api.getData('/admin/rbac/roles/$slug'));
 
-  static const _roles = '/admin/rbac/roles';
-  static const _limits = '/admin/gem-limits';
   static const _reports = '/admin/ops/error-report';
 
-  Future<Set<String>> permissionSlugs([String? role]) async {
-    final data = await _api.getData(
-      role == null
-          ? '/admin/rbac/permissions'
-          : '$_roles/${Uri.encodeComponent(role)}',
-    );
-    final rows = role == null ? data : data['permissions'];
-    // The PUT endpoint replaces the entire set. Reject partial payloads.
-    if (rows is! List ||
-        rows.any(
-          (p) => p is! Map || p['slug'] is! String || p['slug'].isEmpty,
-        )) {
-      throw const FormatException('Invalid permission list');
-    }
-    return {for (final row in rows) row['slug'] as String};
-  }
-
-  Future<void> createRole(Map<String, dynamic> values) =>
-      _api.post(_roles, data: values);
-  Future<void> deleteRole(String role) =>
-      _api.delete('$_roles/${Uri.encodeComponent(role)}');
-  Future<void> setPermissions(String role, Set<String> slugs) => _api.put(
-    '$_roles/${Uri.encodeComponent(role)}/permissions',
-    data: {'permission_slugs': slugs.toList()..sort()},
-  );
-  Future<Map<String, dynamic>> settings(bool limits) async {
-    final data = await _api.getData(limits ? _limits : '$_reports/settings');
-    return Map<String, dynamic>.from(limits ? data['config'] : data);
-  }
-
-  Future<void> saveSettings(bool limits, Map<String, dynamic> patch) =>
-      _api.put(limits ? _limits : '$_reports/settings', data: patch);
+  Future<Map<String, dynamic>> reportSettings() async =>
+      Map<String, dynamic>.from(await _api.getData('$_reports/settings'));
+  Future<void> saveReportSettings(Map<String, dynamic> patch) =>
+      _api.put('$_reports/settings', data: patch);
   Future<void> testReport() => _api.post('$_reports/test');
 
   /// Users holding admin (1) and super admin (2) roles, read only.

@@ -68,7 +68,7 @@ void main() {
     expect(p.hasAll, isTrue);
   });
 
-  test('reads a {data} envelope and tolerates a missing list', () {
+  test('reads a {data} envelope', () {
     final p = AdminPermissions()
       ..apply({
         'data': {
@@ -77,10 +77,23 @@ void main() {
         },
       });
     expect(p.can('ops:read'), isTrue);
-    p.apply({'all': false});
-    expect(p.can('ops:read'), isFalse);
-    expect(p.isReady, isTrue);
   });
+
+  for (final bad in [
+    null,
+    'oops',
+    <String, dynamic>{},
+    {'all': false},
+    {'permissions': 'users:read'},
+  ]) {
+    test('an unreadable answer ($bad) is a failure, not no access', () async {
+      final p = AdminPermissions(fetch: () async => bad);
+      await p.load();
+      expect(p.status, AdminPermissionsStatus.failed);
+      expect(p.error, isNotNull);
+      expect(p.can('users:read'), isFalse);
+    });
+  }
 
   test('load() fetches and notifies; a failure fails closed', () async {
     var calls = 0;

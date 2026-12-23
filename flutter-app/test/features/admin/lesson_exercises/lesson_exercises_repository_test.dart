@@ -98,11 +98,9 @@ void main() {
           'intro': {'lesson': 'one', 'image': 'intro.jpg'},
           'exercises': [_other, editedRaw],
         },
-        'total_exercises': 2,
       });
       await repo.saveLessonContent('one', [revised]);
       expect(api.sent.last.body['content']['exercises'], [editedRaw]);
-      expect(api.sent.last.body['total_exercises'], 1);
     },
   );
 

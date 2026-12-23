@@ -1,4 +1,3 @@
-import '../../../shared/widgets/admin_delete_action.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -197,15 +196,6 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
             slugOrName: c.slug,
           );
           return AdminItemCard(
-            secondary: !c.isActive
-                ? null
-                : AdminDeleteAction(
-                    key: ValueKey(c.id),
-                    kind: AdminContent.category,
-                    id: c.id,
-                    title: c.name,
-                    refresh: _pager.controller.refresh,
-                  ),
             leading: Container(
               width: 40,
               height: 40,

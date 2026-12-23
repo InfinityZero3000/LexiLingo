@@ -17,7 +17,6 @@ class DeskField {
     this.lines = 1,
     this.optional = false,
     this.options = const [],
-    this.labels = const {},
     this.minLength = 1,
     this.maxLength = 300,
   });
@@ -26,17 +25,13 @@ class DeskField {
   final bool number, optional;
   final int lines, minLength, maxLength;
   final List<String> options;
-  final Map<String, String> labels;
 
   String? validate(String input) {
     final text = input.trim();
     if (optional && text.isEmpty) return null;
     if (number) {
       final n = int.tryParse(text);
-      if (n == null ||
-          (min != null && n < min!) ||
-          (max != null && n > max!) ||
-          (key == 'delta' && n == 0)) {
+      if (n == null || (min != null && n < min!) || (max != null && n > max!)) {
         return 'adminDesk.invalidNumber'.tr();
       }
     }
@@ -54,7 +49,6 @@ Future<bool> deskAction(
   required Future<void> Function(RecordMap) submit,
   List<DeskField> fields = const [],
   bool danger = false,
-  String? confirm,
   Widget? extra,
 }) async =>
     await showModalBottomSheet<bool>(
@@ -64,7 +58,7 @@ Future<bool> deskAction(
       isDismissible: false,
       enableDrag: false,
       builder: (_) =>
-          _ActionBody(title, subject, fields, submit, danger, confirm, extra),
+          _ActionBody(title, subject, fields, submit, danger, extra),
     ) ??
     false;
 
@@ -75,11 +69,9 @@ class _ActionBody extends StatefulWidget {
     this.fields,
     this.submit,
     this.danger,
-    this.confirm,
     this.extra,
   );
   final String title, subject;
-  final String? confirm;
   final bool danger;
   final Widget? extra;
   final List<DeskField> fields;
@@ -162,7 +154,7 @@ class _ActionBodyState extends State<_ActionBody> {
                                         DropdownMenuItem(
                                           value: option,
                                           child: Text(
-                                            field.labels[option] ?? option,
+                                            option,
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
@@ -198,24 +190,6 @@ class _ActionBodyState extends State<_ActionBody> {
                                           : v;
                                     },
                                   ),
-                          ),
-                        if (widget.confirm != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 16),
-                            child: TextFormField(
-                              enabled: !_busy,
-                              autocorrect: false,
-                              decoration: InputDecoration(
-                                labelText: 'adminDesk.repeat'.tr(
-                                  args: [widget.confirm!],
-                                ),
-                                helperText: widget.confirm,
-                                helperMaxLines: 4,
-                              ),
-                              validator: (v) => v?.trim() == widget.confirm
-                                  ? null
-                                  : 'adminDesk.mismatch'.tr(),
-                            ),
                           ),
                       ],
                     ),

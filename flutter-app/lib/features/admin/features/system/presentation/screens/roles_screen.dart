@@ -9,33 +9,18 @@ import '../../data/system_models.dart';
 import '../../data/system_repository.dart';
 import '../widgets/system_widgets.dart';
 
-import '../widgets/system_actions.dart';
-
-class RolesScreen extends StatefulWidget {
+/// Roles and what each may do. Editing permissions stays on the web admin.
+class RolesScreen extends StatelessWidget {
   RolesScreen({super.key, SystemRepository? repository})
     : repository = repository ?? SystemRepository();
 
   final SystemRepository repository;
 
   @override
-  State<RolesScreen> createState() => _RolesScreenState();
-}
-
-class _RolesScreenState extends State<RolesScreen> {
-  final _body = GlobalKey<AdminAsyncBodyState<List<RoleSummary>>>();
-  @override
   Widget build(BuildContext context) {
-    final repository = widget.repository;
-    Widget action(String mode, [RoleSummary? role]) => SystemAction(
-      mode: mode,
-      repository: repository,
-      role: role,
-      onSaved: () => _body.currentState?.reload(),
-    );
     return SystemPage(
       title: 'admin.nav.roles'.tr(),
       body: AdminAsyncBody<List<RoleSummary>>(
-        key: _body,
         load: repository.roles,
         isEmpty: (r) => r.isEmpty,
         empty: Center(child: Text('common.noData'.tr())),
@@ -43,27 +28,15 @@ class _RolesScreenState extends State<RolesScreen> {
           padding: systemPagePadding,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            action('newRole'),
+            Text(
+              'admin.sys.webOnly'.tr(),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
             const SizedBox(height: AppSpacing.md),
             for (final role in roles)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                child: Column(
-                  children: [
-                    _RoleCard(
-                      key: ValueKey(role.slug),
-                      role: role,
-                      repository: repository,
-                    ),
-                    Wrap(
-                      children: [
-                        if (role.level == 1) action('permissions', role),
-                        if (!role.isSystem && role.level == 1)
-                          action('deleteRole', role),
-                      ],
-                    ),
-                  ],
-                ),
+                child: _RoleCard(role: role, repository: repository),
               ),
           ],
         ),
@@ -73,7 +46,7 @@ class _RolesScreenState extends State<RolesScreen> {
 }
 
 class _RoleCard extends StatefulWidget {
-  const _RoleCard({super.key, required this.role, required this.repository});
+  const _RoleCard({required this.role, required this.repository});
 
   final RoleSummary role;
   final SystemRepository repository;

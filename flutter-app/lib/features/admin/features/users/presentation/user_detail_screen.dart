@@ -514,7 +514,7 @@ class _Overview extends StatelessWidget {
         actions,
         const SizedBox(height: 12),
         OpenInWebAdminTile(
-          body: 'adminDesk.userWeb'.tr(),
+          body: 'admin.users.detail.webOnlyBody'.tr(),
           path: '/admin/users',
         ),
       ],

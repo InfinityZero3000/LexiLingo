@@ -1,4 +1,3 @@
-import '../../../shared/widgets/admin_delete_action.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
@@ -145,13 +144,6 @@ class _GrammarTestsScreenState extends State<GrammarTestsScreen> {
           child: AdminWebOnlyTile(),
         ),
         itemBuilder: (context, rule, _) => AdminItemCard(
-          secondary: AdminDeleteAction(
-            key: ValueKey(rule.id),
-            kind: AdminContent.grammar,
-            id: rule.id,
-            title: rule.title,
-            refresh: _pager.controller.refresh,
-          ),
           title: rule.title,
           subtitle: rule.summary ?? rule.topic,
           badges: [

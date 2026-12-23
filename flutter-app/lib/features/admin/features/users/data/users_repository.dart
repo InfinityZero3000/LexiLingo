@@ -1,5 +1,4 @@
-import '../../gamification/data/gamification_repository.dart';
-import '../../gem_ledger/data/gem_ledger_repository.dart';
+import 'package:uuid/uuid.dart';
 import 'package:lexilingo_app/core/state/paginated_list_controller.dart';
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/network/api_client.dart';
@@ -117,75 +116,25 @@ class UsersRepository {
     data: {'is_active': isActive},
   );
 
+  /// One key per distinct gift until it succeeds, kept across sheets: a resend
+  /// after a timeout must not give the gems twice.
+  static final _giftKeys = <String, String>{};
+
   /// The backend checks the per-action cap and today's budget.
   Future<void> giftGems(
     String id, {
     required int amount,
     required String reason,
-  }) => _api.post(
-    '${ApiEndpoints.adminUsers}/$id/gift',
-    data: {'gift_type': 'gems', 'amount': amount, 'reason': reason},
-  );
-
-  Future<Map<String, String>> giftChoices(String kind) async {
-    if (kind == 'course') {
-      final choices = <String, String>{};
-      var pages = 1;
-      for (var page = 1; page <= pages; page++) {
-        final response = await _api.getData(
-          ApiEndpoints.adminCourses,
-          params: {'page_size': 100, 'page': page},
-        );
-        final courses = _list(
-          response is Map ? response['courses'] : response,
-          (row) => row,
-        );
-        if (response is Map && page == 1) {
-          pages = (response['total_pages'] as int?) ?? 1;
-        }
-        final count = choices.length;
-        for (final course in courses) {
-          if (course['id'] is String && course['title'] is String) {
-            choices[course['id']] = course['title'];
-          }
-        }
-        if (choices.length == count) break;
-      }
-      return choices;
-    }
-    final items = await GamificationRepository(api: _api).listShop();
-    return {
-      for (final item in items)
-        if (item.id.isNotEmpty &&
-            (item.itemType == 'avatar') == (kind == 'avatar'))
-          item.id: item.name,
-    };
-  }
-
-  Future<int> itemGiftLimit() async =>
-      (await GemLedgerRepository(api: _api).getLimits()).usage.itemGiftMaxQty;
-
-  Future<void> giftItem(
-    String userId,
-    String kind,
-    String itemId,
-    String reason, {
-    int? quantity,
-  }) {
-    if (!const {'course', 'avatar', 'shop_item'}.contains(kind) ||
-        itemId.isEmpty ||
-        (kind == 'shop_item' && (quantity == null || quantity < 1))) {
-      throw ArgumentError('Invalid gift');
-    }
-    return _api.post(
-      '${_path(userId)}/gift',
-      data: {
-        'gift_type': kind,
-        'reason': reason,
-        if (kind == 'course') 'course_id': itemId else 'shop_item_id': itemId,
-        if (kind == 'shop_item') 'amount': quantity,
+  }) async {
+    final gift = '$id|$amount|$reason';
+    await _api.post(
+      '${ApiEndpoints.adminUsers}/$id/gift',
+      data: {'gift_type': 'gems', 'amount': amount, 'reason': reason},
+      headers: {
+        'X-Idempotency-Key': _giftKeys.putIfAbsent(gift, const Uuid().v4),
       },
     );
+    _giftKeys.remove(gift);
   }
 
   String _path(String id) =>
@@ -193,44 +142,6 @@ class UsersRepository {
 
   Future<void> rename(String id, String displayName) =>
       _api.put(_path(id), data: {'display_name': displayName});
-  Future<void> changeRole(
-    String id,
-    String slug, {
-    bool removePassword = false,
-  }) => _api.put(
-    '${_path(id)}/role',
-    data: {'slug': slug, if (removePassword) 'remove_password': true},
-  );
-  Future<void> deleteAccount(String id) =>
-      _api.delete('${_path(id)}/permanent');
-  Future<void> adjustWallet(String id, int delta, String reason) => _api.post(
-    '${_path(id)}/wallet/adjust',
-    data: {'delta': delta, 'reason': reason},
-  );
-  Future<void> premium(String id, String reason, {int? days}) => _api.post(
-    "${_path(id)}/entitlements/${days == null ? 'revoke' : 'grant'}",
-    data: {if (days != null) 'days': days, 'reason': reason},
-  );
   Future<Map<String, dynamic>> grading(String id) async =>
       _asMap(await _api.getData('${_path(id)}/productive-grading'));
-  Future<List<String>> activeRoles() async =>
-      _list(await _api.getData('/admin/rbac/roles'), (r) => r)
-          .where((e) => e['is_active'] == true)
-          .map((e) => e['slug'])
-          .whereType<String>()
-          .toList();
-
-  Future<int> bulkStatus(Set<String> ids, bool activate) async {
-    if (ids.isEmpty || ids.length > 100) {
-      throw ArgumentError('Select 1–100 accounts');
-    }
-    final response = await _api.post(
-      '${ApiEndpoints.adminUsers}/bulk-action',
-      data: {
-        'user_ids': ids.toList(),
-        'action': activate ? 'activate' : 'deactivate',
-      },
-    );
-    return (response['data'] ?? response)['updated_count'] as int;
-  }
 }

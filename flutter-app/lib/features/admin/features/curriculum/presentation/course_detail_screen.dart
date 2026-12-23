@@ -1,4 +1,3 @@
-import '../../../shared/widgets/admin_delete_action.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -123,13 +122,6 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
         emptyTitle: 'admin.units.empty'.tr(),
         emptyIcon: Icons.view_module_outlined,
         itemBuilder: (context, unit, _) => AdminItemCard(
-          secondary: AdminDeleteAction(
-            key: ValueKey(unit.id),
-            kind: AdminContent.unit,
-            id: unit.id,
-            title: unit.title,
-            refresh: _pager.controller.refresh,
-          ),
           title: '${unit.orderIndex + 1}. ${unit.title}',
           subtitle: unit.description,
           badges: [

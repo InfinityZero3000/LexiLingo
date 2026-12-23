@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:provider/provider.dart';
 import '../../core/navigation/admin_nav.dart';
 import '../../core/permissions/admin_permissions.dart';
@@ -35,6 +36,12 @@ class AdminShell extends StatelessWidget {
     final permissions = context.watch<AdminPermissions>();
     final location = GoRouterState.of(context).matchedLocation;
     final wide = MediaQuery.sizeOf(context).width >= adminWideBreakpoint;
+
+    // The screen is built only once its permission is known, so it never asks
+    // the server for data the role may not read.
+    final body = adminAccessPending(location, permissions)
+        ? const Center(child: AppLoader())
+        : child;
 
     final nav = _AdminNav(
       auth: auth,
@@ -70,10 +77,10 @@ class AdminShell extends StatelessWidget {
                   width: 1,
                   color: Theme.of(context).colorScheme.outlineVariant,
                 ),
-                Expanded(child: child),
+                Expanded(child: body),
               ],
             )
-          : child,
+          : body,
     );
   }
 }

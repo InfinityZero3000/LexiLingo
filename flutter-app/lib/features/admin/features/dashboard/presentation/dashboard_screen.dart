@@ -39,7 +39,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final allowed = context.watch<AdminPermissions>().can('analytics:read');
+    final permissions = context.watch<AdminPermissions>();
+    if (permissions.isLoading) return;
+    final allowed = permissions.can('analytics:read');
     if (_analytics == allowed) return;
     _analytics = allowed;
     _request++;
@@ -50,8 +52,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (allowed) _load();
   }
 
+  Future<void> _refresh() async {
+    await context.read<AdminPermissions>().load();
+    if (mounted) await _load();
+  }
+
   Future<void> _load() async {
-    if (_analytics != true) return;
+    if (_analytics != true ||
+        !context.read<AdminPermissions>().can('analytics:read')) {
+      return;
+    }
     final request = ++_request;
     setState(() {
       _error = null;
@@ -122,7 +132,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       backgroundColor: context.ac.background,
       body: RefreshIndicator(
         color: context.ac.primary,
-        onRefresh: _load,
+        onRefresh: _refresh,
         child: CustomScrollView(
           slivers: [
             SliverAppBar(
@@ -231,11 +241,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   List<Widget> _buildBody(BuildContext context) {
-    if (_analytics != true) return [_buildQuickActions(context)];
-    if (_loading) {
+    final permissions = context.watch<AdminPermissions>();
+    if (permissions.status == AdminPermissionsStatus.failed) {
       return [
-        _buildQuickActions(context),
-        const SizedBox(height: AppSpacing.xl),
+        _ErrorBanner(
+          message: permissions.error!.message.resolve(),
+          onRetry: _refresh,
+        ),
+      ];
+    }
+    final pending = !permissions.isReady;
+    if (!pending && _analytics != true) return [_buildQuickActions(context)];
+    if (pending || _loading) {
+      return [
+        if (!pending) ...[
+          _buildQuickActions(context),
+          const SizedBox(height: AppSpacing.xl),
+        ],
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),

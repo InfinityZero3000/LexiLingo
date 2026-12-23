@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +42,8 @@ void main() {
     bool superAdmin = false,
     ThemeMode themeMode = ThemeMode.light,
     VoidCallback? onExit,
+    AdminPermissions? permissions,
+    String location = '/dashboard',
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -48,11 +52,12 @@ void main() {
 
     final auth = AuthProvider(repository: _Repo(_user(superAdmin: superAdmin)));
     await auth.init();
-    final perms = AdminPermissions()
-      ..apply({'all': superAdmin, 'permissions': slugs});
+    final perms =
+        permissions ??
+        (AdminPermissions()..apply({'all': superAdmin, 'permissions': slugs}));
 
     final router = GoRouter(
-      initialLocation: '/dashboard',
+      initialLocation: location,
       routes: [
         ShellRoute(
           builder: (_, __, child) => AdminShell(child: child),
@@ -86,7 +91,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    // Permissions on their way show a loader that never settles.
+    permissions == null ? await tester.pumpAndSettle() : await tester.pump();
   }
 
   testWidgets(
@@ -221,5 +227,27 @@ void main() {
     await tester.tap(find.text('admin.shell.exit'));
     await tester.pumpAndSettle();
     expect(exited, 1);
+  });
+
+  testWidgets('a protected screen is built only once permissions are known', (
+    tester,
+  ) async {
+    final answer = Completer<dynamic>();
+    final perms = AdminPermissions(fetch: () => answer.future);
+    final load = perms.load();
+    await pump(
+      tester,
+      size: const Size(390, 844),
+      slugs: const [],
+      permissions: perms,
+      location: '/shop',
+    );
+    expect(find.text('shop body'), findsNothing);
+    answer.complete({
+      'permissions': ['shop:read'],
+    });
+    await load;
+    await tester.pumpAndSettle();
+    expect(find.text('shop body'), findsOneWidget);
   });
 }
