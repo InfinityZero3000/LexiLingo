@@ -41,7 +41,7 @@ beforeEach(() => {
     data: [lesson("a", "Alpha", 0, { estimated_minutes: 25 }), lesson("b", "Beta", 3), lesson("c", "Gamma", 0), lesson("d", "Delta", 0)],
   });
   api.updateLessonContent.mockResolvedValue({ success: true });
-  api.getLessonDetail.mockResolvedValue({ data: { content: { exercises: [] } } });
+  api.getLessonDetail.mockImplementation(async (id: string) => ({ data: { content: { exercises: [] }, content_hash: `h_${id}` } }));
 });
 afterEach(cleanup);
 
@@ -75,8 +75,8 @@ describe("LessonsPage bulk AI generation", () => {
     await screen.findByText(/Exercises generated for 2 lessons/);
     expect(api.generateLessonExercises.mock.calls.map((c) => c[0])).toEqual(["a", "c", "d"]);
     expect(api.updateLessonContent.mock.calls).toEqual([
-      ["a", [{ id: "x_a" }], 25],
-      ["d", [{ id: "x_d" }], 10],
+      ["a", [{ id: "x_a" }], 25, null, "h_a"],
+      ["d", [{ id: "x_d" }], 10, null, "h_d"],
     ]);
     expect(screen.getByText(/Could not generate for 1 lessons/)).toBeTruthy();
     expect(screen.getByText("Gamma: AI could not produce")).toBeTruthy();
