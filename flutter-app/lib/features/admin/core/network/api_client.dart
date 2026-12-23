@@ -145,11 +145,6 @@ class ApiClient {
     return _asMap(response.data);
   }
 
-  Future<Map<String, dynamic>> delete(String path) async {
-    final response = await _dio.delete(path);
-    return _asMap(response.data);
-  }
-
   Map<String, dynamic> _asMap(Object? body) {
     if (body is Map<String, dynamic>) return body;
     if (body is Map) return Map<String, dynamic>.from(body);

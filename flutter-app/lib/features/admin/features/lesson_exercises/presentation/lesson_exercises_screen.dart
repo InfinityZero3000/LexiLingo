@@ -605,9 +605,7 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
     _options = (exercise?.options ?? const <ExerciseOption>[])
         .map(_EditableOption.fromModel)
         .toList();
-    if (_choiceTypes.contains(_uiType) && _options.isEmpty) {
-      _options = [_EditableOption(), _EditableOption()];
-    }
+    if (exercise == null) _options = [_EditableOption(), _EditableOption()];
     _pairs = TextEditingController(
       text: _pairTypes.contains(_uiType)
           ? (exercise?.correctAnswer ?? '')
@@ -691,6 +689,11 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
     return null;
   }
 
+  /// A stored question of a choice type may have no choices: it is then a typed
+  /// answer, and stays one unless choices are added.
+  bool get _hasChoices =>
+      _choiceTypes.contains(_uiType) && (_options.isNotEmpty || !_sameType);
+
   bool get _sameType => _uiType == widget.exercise?.uiType;
 
   bool get _unchangedPairs =>
@@ -705,7 +708,7 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    if (_choiceTypes.contains(_uiType)) {
+    if (_hasChoices) {
       final correct = _options.where((option) => option.isCorrect).toList();
       if (_options.isEmpty || correct.length != 1) {
         AppNotifier.local(
@@ -719,21 +722,30 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
         _correctAnswer.text = correct.single.text.text.trim();
       }
     }
-    List<ExerciseOption>? options;
-    if (_choiceTypes.contains(_uiType)) {
-      final used = {
-        for (final option
-            in widget.exercise?.options ?? const <ExerciseOption>[])
-          option.id,
-      };
-      var nextId = 0;
-      String allocate() {
-        while (used.contains('$nextId')) {
-          nextId++;
-        }
-        return '${nextId++}';
+    final stored = widget.exercise?.options ?? const <ExerciseOption>[];
+    final used = {for (final option in stored) option.id};
+    var nextId = 0;
+    String allocate() {
+      while (used.contains('$nextId')) {
+        nextId++;
       }
+      return '${nextId++}';
+    }
 
+    // Rebuilt tiles keep the id, and with it the stored extras such as audio,
+    // of the tile with the same text only.
+    final reusable = [...stored];
+    ExerciseOption tile(String text, bool isCorrect) {
+      final index = reusable.indexWhere((option) => option.text == text);
+      return ExerciseOption(
+        id: index < 0 ? allocate() : reusable.removeAt(index).id,
+        text: text,
+        isCorrect: isCorrect,
+      );
+    }
+
+    List<ExerciseOption>? options;
+    if (_hasChoices) {
       options = List.generate(
         _options.length,
         (index) => ExerciseOption(
@@ -754,10 +766,7 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
         _correctAnswer.text.trim(),
         _question.text.hashCode,
       );
-      options = [
-        for (var i = 0; i < bank.length; i++)
-          ExerciseOption(id: '$i', text: bank[i], isCorrect: false),
-      ];
+      options = [for (var i = 0; i < bank.length; i++) tile(bank[i], false)];
     } else if (_pairTypes.contains(_uiType)) {
       final pairs = _pairs.text
           .split('\n')
@@ -767,11 +776,7 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
       final texts = [...pairs.map((p) => p[0]), ...pairs.map((p) => p[1])];
       options = [
         for (var i = 0; i < texts.length; i++)
-          ExerciseOption(
-            id: '$i',
-            text: texts[i],
-            isCorrect: i >= pairs.length,
-          ),
+          tile(texts[i], i >= pairs.length),
       ];
       // ", " is the separator the grader splits on.
       _correctAnswer.text = pairs.map((p) => '${p[0]}:${p[1]}').join(', ');

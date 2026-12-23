@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('the mobile admin calls none of the web-only endpoints', () {
     final forbidden = {
-      'a DELETE request': RegExp(r'[aA]pi\s*\.delete\('),
+      'a DELETE request': RegExp(r'([aA]pi|dio)\s*\.delete\('),
       'permanent deletion': RegExp(r'/permanent\b'),
       'bulk account changes': RegExp(r'bulk-action'),
       'wallet adjustment': RegExp(r'wallet/adjust'),

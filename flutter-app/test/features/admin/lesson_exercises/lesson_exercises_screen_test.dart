@@ -39,6 +39,13 @@ const _exercises = [
     'difficulty': 1,
     'points': 10,
   },
+  {
+    'id': 'typed',
+    'type': 'fill_blank',
+    'ui_type': 'dialogue_completion',
+    'question': 'A: How are you? B: ___',
+    'correct_answer': 'Fine',
+  },
 ];
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
@@ -50,6 +57,7 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 Future<FakeAdminApi> _open(
   WidgetTester tester, {
   (int, Object) Function()? onSave,
+  List<Map<String, Object>> exercises = _exercises,
 }) async {
   final api = FakeAdminApi((method, path, query) async {
     if (method == 'PUT' && onSave != null) return onSave();
@@ -58,7 +66,7 @@ Future<FakeAdminApi> _open(
       {
         'data': {
           'id': 'one',
-          'content': {'exercises': _exercises},
+          'content': {'exercises': exercises},
           'content_hash': 'h1',
         },
       },
@@ -148,5 +156,32 @@ void main() {
     await _tap(tester, find.text('adminUi.exercises.save'));
     await _tap(tester, find.text('adminUi.exercises.retry'));
     expect(api.where('PUT', '/admin/lessons/one/content'), hasLength(2));
+  });
+
+  testWidgets('new arrange tiles never take over the audio of another word', (
+    tester,
+  ) async {
+    const exercise = {
+      'id': 'a',
+      'type': 'reorder',
+      'ui_type': 'arrange_the_sentence',
+      'question': 'Arrange',
+      'options': [
+        {'id': '0', 'text': 'go', 'is_correct': false, 'audio': 'go.mp3'},
+        {'id': '1', 'text': 'I', 'is_correct': false, 'audio': 'I.mp3'},
+      ],
+      'correct_answer': 'I go',
+    };
+    final api = await _open(tester, exercises: const [exercise]);
+    await _tap(tester, find.byIcon(Icons.edit_outlined));
+    await tester.enterText(find.byType(TextFormField).at(1), 'We go');
+    await _tap(tester, find.text('adminUi.exercises.done'));
+    await _tap(tester, find.text('adminUi.exercises.save'));
+    final body = api.where('PUT', '/admin/lessons/one/content').single.body;
+    final options = body['content']['exercises'][0]['options'] as List;
+    expect(options, hasLength(2));
+    for (final option in options) {
+      expect(option['audio'], option['text'] == 'go' ? 'go.mp3' : isNull);
+    }
   });
 }
