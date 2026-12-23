@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import ForeignKey, Index, Integer, String
+from sqlalchemy import ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -44,4 +44,23 @@ class AdminGemGrant(Base):
     kind: Mapped[str] = mapped_column(String(10), nullable=False)  # gift | adjust
     amount: Mapped[int] = mapped_column(Integer, nullable=False)  # signed: adjust may take gems back
     reason: Mapped[str] = mapped_column(String(300), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime, default=_now, nullable=False)
+
+
+class AdminRequestReceipt(Base):
+    """The answer given to one keyed admin request, so a resend is answered, not applied again."""
+
+    __tablename__ = "admin_request_receipts"
+    __table_args__ = (
+        UniqueConstraint("actor_id", "operation", "request_key", name="uq_admin_request_receipt"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    actor_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    operation: Mapped[str] = mapped_column(String(30), nullable=False)
+    request_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    response: Mapped[Any] = mapped_column(PortableJSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=_now, nullable=False)

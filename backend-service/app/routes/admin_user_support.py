@@ -21,6 +21,7 @@ from app.models.gamification import UserWallet, WalletTransaction
 from app.models.user import User
 from app.schemas.response import ApiResponse
 from app.services.admin_audit import record_admin_action
+from app.services.admin_receipts import IdempotencyKey, lock_users, queue_receipt, replayed_response
 from app.services.entitlement_service import EntitlementService
 from app.services.gem_limits import reserve_gems
 from app.services.productive_grade_stats import user_grading_summary
@@ -113,9 +114,16 @@ async def adjust_user_wallet(
     request: Request,
     admin: User = Depends(get_current_super_admin),
     db: AsyncSession = Depends(get_db),
+    idempotency_key: IdempotencyKey = None,
 ):
     """Correct or refund gems. A debit may not take the balance below zero."""
     await _user_or_404(db, user_id)
+    payload = {"user_id": user_id, **data.model_dump(mode="json")}
+    await lock_users(db, user_id, admin.id)
+    done = await replayed_response(db, admin.id, "wallet_adjust", idempotency_key, payload)
+    if done is not None:
+        request.state.audit_done = True  # nothing changed, so no audit row
+        return ApiResponse(**done)
     await reserve_gems(db, admin, user_id, "adjust", data.delta, data.reason)
 
     # Queued first so the audit row commits atomically with the ledger entry.
@@ -136,9 +144,14 @@ async def adjust_user_wallet(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="The learner does not have enough gems to take back that amount",
             )
-    balance = wallet.gems
+    answer = {
+        "success": True,
+        "message": "Wallet adjusted",
+        "data": {"balance": wallet.gems, "delta": data.delta},
+    }
+    queue_receipt(db, admin.id, "wallet_adjust", idempotency_key, payload, answer)
     await db.commit()
-    return ApiResponse(success=True, message="Wallet adjusted", data={"balance": balance, "delta": data.delta})
+    return ApiResponse(**answer)
 
 
 # ── XP and inventory ──────────────────────────────────────────────────────

@@ -25,6 +25,7 @@ from app.models.user import User
 from app.models.rbac import Role
 from app.models.progress import DailyActivity, LessonCompletion, UserCourseProgress, Streak
 from app.services.admin_audit import record_admin_action
+from app.services.admin_receipts import IdempotencyKey, lock_users, queue_receipt, replayed_response
 from app.services.gem_limits import get_gem_limits, reserve_gems
 from app.services.role_guard import ensure_may_change_privileged_account
 from app.services.user_deletion_service import permanently_delete_user
@@ -927,6 +928,7 @@ async def send_gift_to_user(
     request: Request,
     admin: User = Depends(require_permission("gifts:grant")),
     db: AsyncSession = Depends(get_db),
+    idempotency_key: IdempotencyKey = None,
 ):
     """
     Send a gift to a user from Admin.
@@ -947,11 +949,24 @@ async def send_gift_to_user(
             detail="User not found"
         )
 
+    from app.crud.gamification import ShopCRUD, WalletCRUD
+
+    # Item row, then user rows: the lock order of ShopCRUD.purchase_item.
+    item = None
+    if data.gift_type in (GiftType.avatar, GiftType.shop_item) and data.shop_item_id:
+        item = await ShopCRUD.get_item(db, data.shop_item_id, lock=True)
+    payload = {"user_id": user_id, **data.model_dump(mode="json")}
+    await lock_users(db, user_id, admin.id)
+    done = await replayed_response(db, admin.id, "gift", idempotency_key, payload)
+    if done is not None:
+        request.state.audit_done = True  # nothing changed, so no audit row
+        return ApiResponse(**done)
+
     gift_desc = ""
     gift_details: dict[str, str | int] = {}
 
-    # Queued before any branch commits, so the audit row lands atomically with the
-    # gift; a validation error below rolls both back.
+    # One commit at the end: the gift, its audit row, notification and receipt all
+    # land or none does, so an error always means nothing was given.
     record_admin_action(
         db, admin, "gift", "user", user_id,
         {
@@ -973,14 +988,13 @@ async def send_gift_to_user(
             )
         await reserve_gems(db, admin, user_id, "gift", data.amount, data.reason)
 
-        from app.crud.gamification import WalletCRUD
         await WalletCRUD.add_gems(
             db,
             user_id=user_id,
             amount=data.amount,
             source="admin_gift",
             description=f"Quà từ LexiLingo: {data.reason}",
-            commit=True
+            commit=False
         )
         gift_desc = f"{data.amount} Gems"
         gift_details = {"amount": data.amount}
@@ -1015,11 +1029,6 @@ async def send_gift_to_user(
             progress_percentage=0.0
         )
         db.add(progress)
-        await db.commit()
-        try:
-            await bump_learner_views(user_id)
-        except Exception:
-            logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
         gift_desc = f"Khóa học: {course.title}"
         gift_details = {"name": course.title}
 
@@ -1030,8 +1039,6 @@ async def send_gift_to_user(
                 detail="Shop Item ID is required"
             )
         
-        from app.crud.gamification import ShopCRUD
-        item = await ShopCRUD.get_item(db, data.shop_item_id)
         if not item:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -1084,6 +1091,8 @@ async def send_gift_to_user(
                     UserInventory.shop_item_id == data.shop_item_id
                 )
             )
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         inventory = inventory_result.scalar_one_or_none()
         
@@ -1096,8 +1105,7 @@ async def send_gift_to_user(
                 quantity=qty
             )
             db.add(inventory)
-        
-        await db.commit()
+
         gift_desc = f"{qty}x {item.name}"
         gift_details = {"name": item.name, "quantity": qty}
 
@@ -1116,11 +1124,18 @@ async def send_gift_to_user(
         },
     )
     db.add(notification)
+    answer = {
+        "success": True,
+        "message": f"Gift successfully sent: {gift_desc}",
+        "data": {"gift_description": gift_desc},
+    }
+    queue_receipt(db, admin.id, "gift", idempotency_key, payload, answer)
     await db.commit()
+    if data.gift_type == GiftType.course:
+        try:
+            await bump_learner_views(user_id)
+        except Exception:
+            logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
 
-    return ApiResponse(
-        success=True,
-        message=f"Gift successfully sent: {gift_desc}",
-        data={"gift_description": gift_desc}
-    )
+    return ApiResponse(**answer)
 

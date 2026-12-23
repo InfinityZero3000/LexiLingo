@@ -143,7 +143,7 @@ from app.models.learner_state import (
 from app.models.learning_eval import LearningEvalAttempt, LearningEvalEnrollment
 from app.models.content_quiz import ContentQuizAttempt
 
-from app.models.app_setting import AdminGemGrant, AppSetting
+from app.models.app_setting import AdminGemGrant, AdminRequestReceipt, AppSetting
 from app.models.ops_error import OpsErrorCount, OpsErrorGroup
 from app.models.partner import PartnerApiKey
 from app.models.product_event import ProductEvent
@@ -155,6 +155,7 @@ __all__ = [
     "Banner",
     "ContentQuizAttempt",
     "AdminGemGrant",
+    "AdminRequestReceipt",
     "AppSetting",
     "OpsErrorCount",
     "OpsErrorGroup",

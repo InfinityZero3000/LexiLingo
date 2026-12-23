@@ -30,8 +30,13 @@ export type UserWallet = {
 export const getUserWallet = (userId: string, limit: number, offset: number) =>
   unwrap(apiFetch<Envelope<UserWallet>>(`${base(userId)}/wallet?limit=${limit}&offset=${offset}`));
 
-export const adjustUserWallet = (userId: string, body: { delta: number; reason: string }) =>
-  unwrap(apiFetch<Envelope<{ balance: number; delta: number }>>(`${base(userId)}/wallet/adjust`, json(body)));
+export const adjustUserWallet = (userId: string, body: { delta: number; reason: string }, requestKey: string) =>
+  unwrap(
+    apiFetch<Envelope<{ balance: number; delta: number }>>(`${base(userId)}/wallet/adjust`, {
+      ...json(body),
+      headers: { "X-Idempotency-Key": requestKey },
+    }),
+  );
 
 export type XpTx = {
   id: string;
