@@ -7,6 +7,12 @@ be true first, so a later PR can implement one table at a time.
 Facts below come from the code on `dev` as of 2026-12-09 (file:function given for every reader). Row counts per
 action are what the code writes; no production volumes were measured for this document.
 
+Every table in the schema must declare how it grows in `backend-service/app/core/table_growth.py`
+(`catalog`, `bounded_per_user`, `rollup`, `pruned:<beat entry>` or `open:DATA_RETENTION#<heading>`);
+`tests/test_table_growth_registry.py` fails for a table with no entry, a `pruned:` entry whose beat task does not
+exist, or an `open:` entry whose heading is missing here. A new table that grows with usage gets a numbered
+section below saying what must move before it can be pruned.
+
 ## Tables that already have retention (the pattern to mirror)
 
 | Data | Window | Where | Why it is safe |
@@ -271,6 +277,49 @@ after signup, so an old row cannot cause a re-send.
 `(user_id, type, dedupe_key)` index is the only constraint; it needs no change.
 
 **Risk:** low. Visible effect: very old inbox items disappear; a learner can already delete them all.
+
+## 10. `content_quiz_attempts`
+
+One row per (user, news/book quiz key) with the answers JSON (`routes/content_quiz.py`), so it grows with every quiz a
+learner opens. Not yet analysed: confirm what reads it besides the quiz routes and whether finished rows can lose `answers` after the XP is paid.
+
+## 11. `reminder_deliveries`
+
+One row per user, channel and reminder period (`reminder_service`, UNIQUE `dedupe_key`), so it grows with active learners x days.
+Only the dedupe key for the current period is read; an old row can go once its period has passed. Not yet analysed beyond that.
+
+## 12. `mistake_notebook_entries`
+
+A learner's captured wrong answers (question, selected and correct answer text) from quizzes, games, reading and voice
+practice (`mistake_notebook_service`); no per-user cap found. The learner-visible list is the reader, so a cap or window
+is a product decision first.
+
+## 13. `ielts_attempts`
+
+One row per IELTS sitting with `answers` JSON. Learner-visible history, so a window is a product decision.
+
+## 14. `ielts_gradings`
+
+One row per graded writing/speaking part, holding the learner's `submission_text` (free text, so a window is also a privacy property). Follows `ielts_attempts` (FK).
+
+## 15. `level_exam_attempts`
+
+One row per promotion-exam sitting; rate-limited by the 24 h cooldown after a failed or lapsed sitting, so growth is slow.
+`sections` and `answers` carry the paper snapshot; the result and certified level live on `users`.
+
+## 16. `level_assessment_tests`
+
+One row per placement test (retakes allowed), with per-skill scores. Slow growth; `users.level` and `certified_level` hold the outcome.
+
+## 17. `user_level_history`
+
+One row per level change (`initial`, `promotion`, `self_set`). Tiny and slow, but a learner who toggles their working
+level adds a row each time; no cap.
+
+## 18. `api_cache_entries`
+
+Third-party response cache keyed by API, topic and date (`news:en:technology:2026-02-24`); expiry is only a freshness check, rows are
+never evicted. Grows with days, not learners. A prune of entries older than their `db_ttl` x N is safe, since a miss refetches.
 
 ---
 
