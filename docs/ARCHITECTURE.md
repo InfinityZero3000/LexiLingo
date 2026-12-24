@@ -491,3 +491,138 @@ TRACE-CAG separates shared knowledge topology from sparse per-user state. KuzuDB
 Observation flow is durable and asynchronous: chat bulk-upserts deterministic events into MongoDB `learner_observation_spool` before the non-streaming response or terminal SSE marker, a lease worker forwards them to the backend, PostgreSQL commits idempotent outbox rows before ACK, and concurrent workers apply events with `FOR UPDATE SKIP LOCKED`. State, epoch and applied status change in one transaction.
 
 Initial online limits are 60 concept candidates per request, 100 observations per backend batch, a 40 ms absolute learner-read deadline, and a 5,000-row cleanup batch. These are safety bounds, not measured capacity claims. Production p95/p99, safe concurrency, connection usage, cache hit rate and loss/divergence results must be recorded in `docs/operations/learner-state-rollout.md` after staged load tests; promotion is prohibited while those fields remain unmeasured.
+
+## Flutter rules and the incidents behind them (from CLAUDE.md)
+
+_Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this keeps the reason. Bracketed numbers are line ranges of `CLAUDE.md` at commit `c7bb6abf`._
+
+[1068-1156]
+
+### Flutter shared UI modules and the admin mobile app
+
+Reuse these from `flutter-app/lib/core/` before writing a screen's own: `showConfirm`
+(bottom-sheet confirm, `requireText` for type-to-confirm), `ViewStateBody` (skeleton /
+empty / error-with-retry / data), `PaginatedListController` + `PaginatedListView` with a
+`PageFetcher` (`page/page_size`, `page/per_page` or `limit/offset`), `DebouncedSearchField`,
+`FilterChipBar` / `SegmentedTabs`, `StatCard`, `StatusPill`, `AppTextField`, and
+`unwrapEnvelope` / `extractPage` (the backend mixes `{data}`, `{success,data}` and bare
+bodies). Tokens: `AppSpacing`, `AppRadius`, `kMinTapTarget`, `context.status`, `AppTextRoles`.
+
+The admin mobile app (`features/admin`) is built on them plus `AdminPermissions`
+(permissions from `/admin/rbac/me/permissions`; it hides UI only, the backend enforces),
+`AdminPalette` (`context.ac`, follows light and dark) and the `Admin*` widgets in
+`features/admin/shared/`. **By design it has no delete, bulk, file-upload or money
+actions** (permanent delete, role changes, wallet adjust, premium grant, gem limits,
+partner keys, bulk import); those rows link to the web admin. It is no longer frozen:
+new admin screens go here when they fit that rule, otherwise to `admin-service`.
+
+**There is no admin login on mobile.** The panel opens from the profile of a signed-in
+learner whose role is admin, and borrows that session: `LearnerSessionStore` reads the
+learner tokens and renews them through the shared `refreshBackendToken` (refresh tokens
+are single-use, so a second session would race the learner app for them). `AuthProvider`
+only checks `/users/me` for an admin role; no session closes the panel, a non-admin sees
+`/no-access`, a failed check offers a retry. Exit leaves the panel; it never logs the
+learner out.
+
+Adding a widget with `Card(`, `BoxDecoration(` or `showModalBottomSheet(` under
+`flutter-app/lib/` needs a line in `docs/ui/learner-tactile-style-inventory.json`, or
+`learner_surface_inventory_test` fails. `locale_keys.g.dart` is hand-appended on `dev`;
+regenerating it would drop keys still in use.
+
+### Flutter — per-account state (nothing of A's may be visible to B)
+
+On 2026-11-19 the same prod account showed 300 / 65 / 0 gems (the real balance was 0),
+badges came and went, and a second account tried to delete the first one's Lexi session
+(403). Cause: every root `ChangeNotifier` is an app-lifetime singleton and logout cleared
+only tokens plus seven providers. The rules that now hold it:
+
+- **One reset point: `UserSessionSync`** (`features/auth/presentation/user_session_sync.dart`).
+  A new root provider that holds per-user data gets a `reset()` and is added there; one
+  that holds none is added to the allowlist **with a reason** in
+  `test/features/auth/user_session_sync_guard_test.dart`, which fails otherwise. Register
+  it through `UserSessionSync.provider<T>()` — a reset must not construct a provider the
+  learner never opened. Stateful GetIt singletons (`KnownWordsService`,
+  `ListeningHistoryRecorder`, `PodcastAudioHandler`) are not providers, so the guard cannot
+  see them: add them to its hand-kept list and to `_resetServices`.
+- **An account switch is a sign-out.** `AuthWrapper` can see the user id change with no
+  signed-out frame in between (`SessionTracker`); it must run the same reset and the same
+  `AccountDataCleaner` before `afterSignIn`.
+- **Every async load that writes provider state checks `ResetEpoch`**
+  (`core/state/reset_epoch.dart`) after each `await`. A response that lands after `reset()`
+  belongs to the previous account and must be dropped, never re-queued — a retried flashcard
+  review would be sent under the next account's token.
+- **Storage: decide per key whether it is a cache or device-only data.** A cache of server
+  data is deleted on logout (`AccountDataCleaner`; per-user `LocalCacheService` entries
+  only, public offline caches stay). Device-only data (saved videos, podcast follows, book
+  progress, notifications, recents) is keyed `UserScopeService.scopedKey(...)`, and legacy
+  global values are claimed once by the first signed-in user (`setActiveUserId`) — never
+  deleted outright, never shown to a second account.
+- **Web has no persistent sync queue** (`BackgroundSyncQueueService` is off on web). Words
+  added on web live in a per-user pending list until `/vocabulary/collection/quick-save`
+  accepts them; a 400/409/422 drops the word, anything else keeps it. Never flush it under a
+  different account's token.
+- **A balance is never shown as 0 before it is known.** `GamificationProvider.wallet` is
+  null until loaded: the pill shows "—" (tap to retry on failure), the shop refuses to
+  decide "not enough gems" without it. The backend does not cache `/gamification/wallet` or
+  `/achievements/me`: they were stale for up to 30 s after any write that forgot to
+  invalidate, and `cache.py` once kept serving an in-memory copy after invalidation.
+- **Badge images resolve in this order** (`resolveBadgeImage`): bundled asset by slug →
+  `/media/...` via `ApiConfig.mediaBaseUrl` → absolute URL → placeholder. `achievements.badge_icon`
+  must never point at a git branch that may not exist (`@feature` did, 44 of 48 rows); the
+  backfill script and the admin page pin `@main`.
+
+### Web tabs share storage; bundled assets are downloads
+
+On 2026-11-26 a web learner was signed out by their own second tab, and the profile
+page fetched ~18MB of badges.
+
+- **Every read that decides a write uses `freshPreferences()`** (`core/storage/`).
+  SharedPreferences caches per tab, so `getInstance()` there is stale. Queues of unsent
+  data also re-read after each request and remove only what was sent — never write back
+  a copy taken before an `await`. `test/guards/multi_tab_storage_guard_test.dart` lists
+  the files that may skip this, each with its reason.
+- **`refreshBackendToken` is the only caller of `/auth/refresh`** (guarded). Refresh
+  tokens are single-use and reuse revokes the session. In admin web the one caller is
+  `tryRefreshToken`; a session ends only on a 401/403 verdict (`endsSession`).
+- **Size an image for where it is shown.** Badges are 384px quantized PNG; photos and
+  banners are WebP. `test/guards/bundled_asset_size_test.dart` caps every bundled asset.
+- **No endless decorative `repeat()` on a long-lived page**: each frame repaints it.
+
+
+## Testing lessons (from CLAUDE.md)
+
+_Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this keeps the reason. Bracketed numbers are line ranges of `CLAUDE.md` at commit `c7bb6abf`._
+
+[1028-1058]
+
+### Testing
+
+- Backend: `pytest` from `backend-service/`
+- Flutter: `flutter test` from `flutter-app/`
+- **A package change is built before it merges.** The required "Flutter Analyze & Test" job
+  runs `pub get --enforce-lockfile`, and on PRs `flutter build web --release` when
+  `flutter-app/` changed and `flutter build apk --debug` when `pubspec.*` or `android/`
+  changed. Unit tests run on the VM with mocks, so a broken web compile, plugin JS interop
+  or Gradle/minSdk requirement used to surface only when CD built production. iOS is not
+  built in CI.
+- AI service integration tests: `pytest tests/trace_cag/`
+- **The partner API reuses learner handlers with `current_user=None`.**
+  `tests/test_integration_partner_routes.py` calls every database-backed partner path and
+  needs a 200; a new partner path must be added there or to `EXTERNAL_ONLY` with a reason.
+- **Flutter layers are guarded** (`test/guards/clean_architecture_layers_guard_test.dart`):
+  `domain/` imports neither `data/` nor `presentation/` (nor Flutter widgets outside its
+  allowlist), and `data/` does not import `presentation/`.
+- Mocks must not be more permissive than the real callee: patch with
+  `autospec=True`. A bare `AsyncMock` accepted a stale `httpx_module=` kwarg
+  for months while `/api/v1/ai/translate` returned empty for every word.
+- The same rule caught the ETL adapters from the other side: every fixture was
+  hand-written to match what the adapter expected, so all three parsed 0 records
+  from the real download while the suite stayed green. Shape a fixture like the
+  artifact, not like the parser.
+- **Two pytest runs cannot share one test database.** `conftest` does
+  `DROP SCHEMA public CASCADE` + `create_all` per run, so a concurrent run tears
+  the schema out from under the other; on 2026-08-17 that produced 21 failures
+  and errors that all passed when re-run alone. Give each run its own database:
+  `TEST_DATABASE_URL=postgresql+asyncpg://…/lexilingo_<name>_test pytest …`
+  (the name must end in `_test` — conftest refuses otherwise and creates it if
+  missing).
