@@ -399,10 +399,23 @@ the version that last wrote them, so mixed versions in one table are expected.
   (`lesson_grader.py`: writing = 4-criterion CEFR rubric with quoted evidence; speaking = `100 x (1 - WER)` of a
   server transcript against the sentence read aloud, i.e. intelligibility, not pronunciation or fluency) and stores
   the result on `QuestionAttempt.productive_grade`. An unreachable or unsure grader stores `abstain`, never a score.
-  Agreement with people is measured by `scripts/productive_grade_labels.py` (export a blind two-rater sheet, then
-  `evaluate`: MAE, quadratic weighted kappa, false passes with Wilson bound; needs 60+ labels, and ~190 human-failed
-  samples before the 2% false-pass gate can pass) and coverage/abstain rate is in `/admin/analytics/learning-outcomes`
-  as `productive_grading`. Only writing can be labelled: no audio is kept for read-aloud.
+  Agreement with people is measured from blind human labels collected in the admin tool (Productive labels page,
+  `/admin/productive-labels`): a rater sees the CEFR level, the prompt and the answer, never the model grade, the
+  learner or another rater's label. The first rating snapshots the answer into `productive_label_items` (prompt, answer
+  text, grade, and a `calibration` or `holdout` split fixed by learner: `sha256(salt:user_id) % 100 < 30` is holdout);
+  `productive_labels` holds one immutable rating per rater, four criteria 0-3 or `unratable`. The `evaluate` command of
+  `scripts/productive_grade_labels.py` and `GET /admin/productive-labels/report` read the same aggregates: MAE, quadratic
+  weighted kappa, false passes with Wilson bound, rater kappa, and `promotion_verdict`
+  (`insufficient` under 60 labelled held-out items of the current grader and rubric version, `failed`, `inconclusive`,
+  `passed`). `passed` needs 30+ items rated by two people with rater kappa >= 0.6 as well as the gates; one rater can
+  never pass, and ~190 human-failed samples are needed before the 2% false-pass gate can pass. The verdict is computed
+  on request and not stored. The "current" grader is read off the newest stored writing grade (the backend holds no
+  version constant). Coverage/abstain rate is in `/admin/analytics/learning-outcomes` as `productive_grading`.
+  Only writing can be labelled: no audio is kept for read-aloud. Labels survive the 180-day prune (scores and the
+  grade snapshot stay), `answer_text` does not; deleting a learner deletes their items and labels.
+  Not wired yet: promotion would add exercise type `productive_graded` (weight 0.25) to `is_objective_evidence`, only
+  when mode is `on` and the verdict is `passed`, and `QuestionAttempt.productive_grade_consumed_at` would mark a grade
+  as counted. It never enters `weighted_overall` or the exam.
   Nothing reads the grade yet and `UNMEASURED_SKILLS` is unchanged: promote it to evidence (weight ~0.25, never into
   `weighted_overall` or the exam) only after it agrees with human labels on a held-out set.
   **Monitoring is one bounded rollup**, `productive_grade_daily_stats` (day x skill x CEFR x outcome, ~tens of rows a day

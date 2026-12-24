@@ -220,9 +220,15 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
 - `LESSON_PRODUCTIVE_GRADING_MODE` = `off` (default) | `shadow`. Grades go to `QuestionAttempt.productive_grade` via
   `lesson_productive_grading.grade_in_background` → ai-service `/api/v1/internal/lesson-grade` (`lesson_grader.py`).
 - An unreachable or unsure grader stores `abstain`, never a score. Add a new abstain reason to `ABSTAIN_REASONS`.
-- Nothing reads the grade; `UNMEASURED_SKILLS` is unchanged. Promote to evidence (weight ~0.25, never into
-  `weighted_overall` or the exam) only after it agrees with human labels on a held-out set
-  (`scripts/productive_grade_labels.py`: 60+ labels; ~190 human-failed samples for the 2% false-pass gate).
+- Nothing reads the grade; `UNMEASURED_SKILLS` is unchanged. Promotion is not wired; its one plug point is exercise type
+  `productive_graded` (weight 0.25) through `is_objective_evidence`, only when mode is `on` and `promotion_verdict` is
+  `passed`, with `productive_grade_consumed_at` marking a counted grade; never `weighted_overall` or the exam.
+- The promotion verdict (`productive_grade_eval.promotion_verdict`) reads held-out labels of the current grader/rubric
+  version only; `passed` needs 2 raters on >= 30 items, rater kappa >= 0.6 and the agreement gates. It is computed per
+  request, never stored (`test_productive_grade_eval.py::test_promotion_verdict_table`).
+- Labelling (`/admin/productive-labels`) is blind: no model grade, learner or other label reaches a rater; real learners
+  only, never the rater's own answers; split by learner; ratings immutable. Labels survive the 180-day prune, answer
+  text does not (`tests/test_productive_labels.py`).
 - Monitoring reads one rollup, `productive_grade_daily_stats`, written by `productive_grade_stats.record_grade` in the
   grade's transaction (`/admin/ops/productive-grading`, `check_productive_grading_health`).
 - Raw grades are cleared after 180 days (`prune_productive_grades`); never show a learner the score or the answer in admin views.
