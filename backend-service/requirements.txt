@@ -63,7 +63,7 @@ celery>=5.7.0,<5.8
 psutil>=6.1.1
 
 # Prometheus metrics
-prometheus-fastapi-instrumentator>=7.1.0
+prometheus-fastapi-instrumentator>=8.1.1
 
 # System metrics (used by admin monitoring endpoints)
 psutil>=6.0.0

@@ -550,8 +550,9 @@ jobs:
       - name: Build web (release), the build CD ships
         if: steps.changed.outputs.web == 'true'
         run: |
-          python3 -m unittest discover -s scripts -p 'test_version_web_chunks.py'
+          python3 -m unittest discover -s scripts -p 'test_*.py'
           flutter build web --release --no-pub
+          python3 scripts/fingerprint_web_fonts.py build/web
           python3 scripts/version_web_chunks.py build/web
 
       # Only when dependencies or the Android project change: plugin upgrades

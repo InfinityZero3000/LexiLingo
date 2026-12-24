@@ -34,7 +34,8 @@ class VersionChunksTest(unittest.TestCase):
         root = self.build("three")
         worker = root / "flutter_service_worker.js"
         resources = {self.part: "old", "main.dart.js": "stale", "index.html": "keep"}
-        worker.write_text(f"const RESOURCES = {json.dumps(resources)};")
+        worker.write_text(
+            f"const RESOURCES = {json.dumps(resources)};\nnew Request(value, {{'cache': 'reload'}})")
         archive = self.base / "current"
         self.assertEqual(version(root, archive, self.previous), 1)
         main = root / "main.dart.js"
@@ -42,7 +43,8 @@ class VersionChunksTest(unittest.TestCase):
         self.assertEqual([p.name for p in archive.iterdir()], [pinned])
         for path, content in {**old, self.part: "three", pinned: "three"}.items():
             self.assertEqual((root / path).read_text(), content)
-        manifest = json.loads(worker.read_text().split(" = ")[1][:-1])
+        manifest = json.loads(worker.read_text().split(" = ")[1].split(";\n")[0])
+        self.assertIn("{'cache': 'no-cache'}", worker.read_text())
         self.assertEqual(manifest, {
             "main.dart.js": digest(main), pinned: digest(root / pinned), "index.html": "keep",
         })
