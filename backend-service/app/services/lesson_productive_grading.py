@@ -1,8 +1,10 @@
-"""Shadow-grade written lesson answers with the ai-service rubric.
+"""Grade written and read-aloud lesson answers with the ai-service rubric.
 
 The grade is stored on the QuestionAttempt and never read by scoring: it exists
 so it can be compared with human labels before anything depends on it. An
 abstention is stored too, because the abstain rate is part of what is measured.
+In `feedback` mode the learner also sees `feedback_view` of it: quotes and bands,
+never a score, a pass flag or a reference answer. That view is formative, not evidence.
 """
 
 from __future__ import annotations
@@ -32,11 +34,75 @@ from app.services.productive_grade_stats import (
 
 logger = logging.getLogger(__name__)
 
-SHADOW_MODES = frozenset({"shadow"})
+MODES = frozenset({"off", "shadow", "feedback"})
+_warned_modes: set[str] = set()
+
+
+def grading_mode() -> str:
+    """The configured mode; a value this code does not know is `off`, logged once."""
+    mode = str(settings.LESSON_PRODUCTIVE_GRADING_MODE or "off").strip().lower()
+    if mode in MODES:
+        return mode
+    if mode not in _warned_modes:
+        _warned_modes.add(mode)
+        logger.warning("Unknown LESSON_PRODUCTIVE_GRADING_MODE %r, treating it as off", mode)
+    return "off"
 
 
 def grading_enabled() -> bool:
-    return settings.LESSON_PRODUCTIVE_GRADING_MODE in SHADOW_MODES
+    return grading_mode() in {"shadow", "feedback"}
+
+
+def feedback_visible() -> bool:
+    return grading_mode() == "feedback"
+
+
+FEEDBACK_PENDING_SECONDS = 120
+WRITING_CRITERIA = ("task_fulfilment", "coherence", "grammar", "vocabulary")
+OWN_WORDS_REASONS = frozenset({"near_empty", "prompt_copy", "stuffing", "not_english"})
+# The grader's pass line is 70 (WER 0.30). Read-aloud is "strong" from 85, a margin that
+# absorbs tiny.en recognition noise on a good reader; below the pass line it is "focus".
+READ_ALOUD_STRONG_SCORE = 85.0
+READ_ALOUD_PARTLY_SCORE = 70.0
+
+
+def _writing_band(score: Any) -> str:
+    if not isinstance(score, (int, float)) or isinstance(score, bool):
+        return "focus"
+    return "strong" if score >= 3 else "partly" if score >= 2 else "focus"
+
+
+def _read_aloud_band(score: Any) -> str:
+    if not isinstance(score, (int, float)) or isinstance(score, bool):
+        return "focus"
+    return "strong" if score >= READ_ALOUD_STRONG_SCORE else "partly" if score >= READ_ALOUD_PARTLY_SCORE else "focus"
+
+
+def feedback_view(grade: dict[str, Any] | None, answered_at: datetime, now: datetime, kind: str) -> dict[str, Any]:
+    """What a learner may read about one answer. Never a score, pass flag, subscore, model or reference answer."""
+    if grade is None:
+        age = (now - answered_at).total_seconds()
+        return {"kind": kind, "status": "pending" if age < FEEDBACK_PENDING_SECONDS else "unavailable"}
+    if grade.get("abstain"):
+        own = kind == "writing" and grade.get("abstain_reason") in OWN_WORDS_REASONS
+        return {"kind": kind, "status": "own_words" if own else "unavailable"}
+    if kind == "read_aloud":
+        heard = grade.get("heard")
+        if not isinstance(heard, str) or not heard.strip():
+            return {"kind": kind, "status": "unavailable"}
+        return {"kind": kind, "status": "ready", "heard": heard, "band": _read_aloud_band(grade.get("score"))}
+    evidence = grade.get("evidence")
+    subscores = grade.get("subscores")
+    if not isinstance(evidence, dict) or not isinstance(subscores, dict):
+        return {"kind": kind, "status": "unavailable"}
+    criteria = [
+        {"criterion": name, "band": _writing_band(subscores.get(name)), "quote": evidence[name]}
+        for name in WRITING_CRITERIA
+        if isinstance(evidence.get(name), str) and evidence[name].strip()
+    ]
+    if not criteria:
+        return {"kind": kind, "status": "unavailable"}
+    return {"kind": kind, "status": "ready", "criteria": criteria}
 
 
 def build_grading_request(
@@ -80,17 +146,23 @@ async def grade_in_background(
     """Own session: the request that scheduled this has already returned."""
     skill = str(request.get("skill") or "writing")
     cefr = str(request.get("cefr") or "").upper()
+    counted = True
     try:
         async with AsyncSessionLocal() as db:
             if user_id is not None and await _is_test_account(db, user_id):
-                return
+                if not feedback_visible():
+                    return
+                # Feedback mode grades test accounts so the owner can check it on prod; the rollup stays real-learner only.
+                counted = False
             if cefr not in VALID_CEFR:
-                await record_skip(db, skill=skill, cefr="??", outcome=OUTCOME_SKIPPED_LEVEL)
-                await db.commit()
+                if counted:
+                    await record_skip(db, skill=skill, cefr="??", outcome=OUTCOME_SKIPPED_LEVEL)
+                    await db.commit()
                 return
             if await daily_cap_reached(db):
-                await record_skip(db, skill=skill, cefr=cefr)
-                await db.commit()
+                if counted:
+                    await record_skip(db, skill=skill, cefr=cefr)
+                    await db.commit()
                 return
     except Exception:
         logger.warning("Shadow grading cap check failed", exc_info=True)
@@ -108,7 +180,8 @@ async def grade_in_background(
                 return
             row.productive_grade = graded
             row.productive_graded_at = datetime.now(UTC)
-            await record_grade(db, skill=skill, cefr=cefr, grade=graded, latency_ms=latency_ms)
+            if counted:
+                await record_grade(db, skill=skill, cefr=cefr, grade=graded, latency_ms=latency_ms)
             await db.commit()
     except Exception:
         logger.warning("Storing productive grade failed", exc_info=True)

@@ -12,13 +12,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Re
 from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from uuid import UUID
 
 from app.core.content_hash import SERVER_KEYS
 from app.core.database import get_db
 from app.core.config import settings
 from app.core.dependencies import get_current_user
+from app.core.refusal import refusal
 from app.core.free_form_writing import grade_free_form
 from app.clients.ai_service_client import AIServiceClient
 from app.services.audio_rate_limit import enforce_tts_rate_limit
@@ -49,6 +50,7 @@ from app.schemas.progress import (
     LessonHintRequest,
     LessonHintResponse,
     LessonCompleteResponse,
+    ProductiveFeedbackResponse,
     CourseRoadmapResponse,
     UnitProgressRoadmap,
     LessonProgressItem,
@@ -57,6 +59,8 @@ from app.schemas.course import LessonContentResponse, Exercise, ExerciseOption
 from app.services.lesson_hints import build_hint, hint_kind, hints_remaining
 from app.services.lesson_productive_grading import (
     build_grading_request,
+    feedback_view,
+    feedback_visible,
     grade_in_background,
     grading_enabled,
 )
@@ -900,6 +904,48 @@ async def submit_spoken_grade(
     )
     background.add_task(grade_in_background, qa.id, request, current_user.id)
     return {"accepted": True}
+
+
+@router.get("/attempts/{attempt_id}/feedback", response_model=ApiResponse[ProductiveFeedbackResponse])
+async def get_productive_feedback(
+    attempt_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[ProductiveFeedbackResponse]:
+    """Notes on the writing and read-aloud answers of one attempt. Formative: no score, never evidence."""
+    if not feedback_visible():
+        raise refusal(404, "Feedback is not enabled", {"reason": "feedback_disabled"})
+    row = (await db.execute(
+        select(LessonAttempt, Lesson)
+        .join(Lesson, Lesson.id == LessonAttempt.lesson_id)
+        .where(LessonAttempt.id == attempt_id, LessonAttempt.user_id == current_user.id)
+    )).first()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
+    _, lesson = row
+    try:
+        exercises = _resolved_exercises(lesson)
+    except HTTPException:
+        exercises = {}
+    answers = (await db.execute(
+        select(QuestionAttempt)
+        .where(QuestionAttempt.lesson_attempt_id == attempt_id)
+        .order_by(QuestionAttempt.created_at, QuestionAttempt.attempt_number)
+    )).scalars().all()
+    latest = {qa.question_id: qa for qa in answers}
+    now = datetime.now(UTC)
+    items = []
+    for question_id, qa in latest.items():
+        ui_type = str((exercises.get(question_id) or {}).get("ui_type") or "").lower()
+        if _is_free_form_writing(ui_type):
+            kind = "writing"
+        elif ui_type in _PROMPT_IS_ANSWER_UI_TYPES:
+            kind = "read_aloud"
+        else:
+            continue
+        answered_at = qa.created_at if qa.created_at.tzinfo else qa.created_at.replace(tzinfo=UTC)
+        items.append({"question_id": question_id, **feedback_view(qa.productive_grade, answered_at, now, kind)})
+    return ApiResponse(success=True, message="Feedback", data=ProductiveFeedbackResponse(items=items))
 
 
 @router.post("/attempts/{attempt_id}/hint", response_model=ApiResponse[LessonHintResponse])
