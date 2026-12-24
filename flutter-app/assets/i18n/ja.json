@@ -3145,6 +3145,7 @@
     "passedTitle": "{level}に到達しました！",
     "failedTitle": "今回は不合格です",
     "sectionRow": "{level}: {correct}/{total} 正解",
+    "sectionHidden": "{level}: 前のレベルに合格するまで非表示です",
     "certifiedNow": "認定レベルは{level}になりました。",
     "retryAt": "{time}から再挑戦できます。",
     "done": "完了",

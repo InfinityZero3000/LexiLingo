@@ -305,25 +305,38 @@ class _Result extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
         for (final section in sections)
-          ListTile(
-            leading: Icon(
-              section['passed'] == true
-                  ? Icons.check_circle_rounded
-                  : Icons.cancel_rounded,
-              color: section['passed'] == true
-                  ? theme.colorScheme.primary
-                  : theme.colorScheme.error,
-            ),
-            title: Text(
-              'levelExam.sectionRow'.tr(
-                namedArgs: {
-                  'level': '${section['level']}',
-                  'correct': '${section['correct']}',
-                  'total': '${section['total']}',
-                },
+          if (section['hidden'] == true)
+            ListTile(
+              leading: Icon(
+                Icons.lock_outline_rounded,
+                color: theme.colorScheme.outline,
+              ),
+              title: Text(
+                'levelExam.sectionHidden'.tr(
+                  namedArgs: {'level': '${section['level']}'},
+                ),
+              ),
+            )
+          else
+            ListTile(
+              leading: Icon(
+                section['passed'] == true
+                    ? Icons.check_circle_rounded
+                    : Icons.cancel_rounded,
+                color: section['passed'] == true
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.error,
+              ),
+              title: Text(
+                'levelExam.sectionRow'.tr(
+                  namedArgs: {
+                    'level': '${section['level']}',
+                    'correct': '${section['correct']}',
+                    'total': '${section['total']}',
+                  },
+                ),
               ),
             ),
-          ),
         const SizedBox(height: AppSpacing.sm),
         Text(
           passed
