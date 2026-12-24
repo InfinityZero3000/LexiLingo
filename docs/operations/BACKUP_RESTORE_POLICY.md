@@ -100,3 +100,60 @@ bash ./scripts/restore-prod.sh \
 ## Khi chạy trong container LXD
 
 Nếu LexiLingo chạy trong một container LXD dùng chung VPS (xem `MULTI_PROJECT_VPS.md`), backup và verify chạy bên trong container như bình thường. Snapshot LXD hằng đêm là lớp bảo vệ thứ hai nhưng nằm cùng đĩa với dữ liệu, nên vẫn phải bật bản sao ngoài máy.
+
+## Backup rules and why each exists (from CLAUDE.md)
+
+_Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this keeps the reason. Bracketed numbers are line ranges of `CLAUDE.md` at commit `c7bb6abf`._
+
+[977-1026]
+
+### Backup & Restore
+
+User data lives in exactly two stores: **postgres** (accounts, progress, XP,
+vocab, courses) and **mongodb** (chat, AI artifacts). Redis is `allkeys-lru`
+cache and is deliberately not backed up; `ai_models`/`content_etl_data` are
+re-downloadable.
+
+| Unit | Schedule | Does |
+|---|---|---|
+| `lexilingo-backup.timer` | daily 02:30 | dump both stores + sha256 manifest, prune > 14d |
+| `lexilingo-backup-verify.timer` | Sun 04:00 | restore newest postgres **and** mongo dump into disposable containers, assert user data |
+| `lexilingo-backup-alert@.service` | `OnFailure` | marker in `/var/lib/lexilingo/`, crit log, optional webhook |
+
+```bash
+./scripts/backup-prod.sh                                  # manual backup
+./scripts/verify-backup.sh [file]                         # prove a backup restores
+./scripts/restore-prod.sh --postgres-backup <file>        # restore (verifies + snapshots first)
+```
+
+Rules that exist because they were violated:
+
+- **Restore verifies before it destroys.** `restore-prod.sh` checks gzip
+  integrity, the manifest checksum and the dump header, then snapshots current
+  production to `backups/pre-restore/`, and only then drops the schema. It
+  prints the exact rollback command if anything fails. Never pass
+  `--skip-safety-dump` unless you are restoring *from* a safety snapshot.
+- **A dump is not a backup until it has been restored.** The weekly verify is
+  the only thing that makes the daily dumps trustworthy. Until 2026-12-11 it restored
+  only postgres, so the mongo archive (chat history) was checked for gzip integrity and
+  never opened; it now runs `mongorestore` into a `mongo:7.0` container (512 MB cap) and
+  needs `lexi_sessions` and `lexi_messages` non-empty (`VERIFY_MONGO_COLLECTIONS`).
+- **Size floors are per-store and relative.** Prod postgres is ~1.9MB gzipped,
+  mongo ~79KB. A single absolute floor rejected a valid mongo dump; the real
+  check is "under 50% of the previous good backup".
+- **`OnFailure` goes in `[Unit]`.** In `[Service]` systemd ignores it with only
+  a log line, so failures alert nobody. Verify with
+  `systemctl show -p OnFailure --value <unit>` — empty means broken.
+- **MongoDB runs with `--auth` (2026-11-16).** Root (`MONGO_ROOT_USER/PASSWORD`) is for
+  backup/restore and the container's own env; ai-service connects as `MONGO_APP_USER`
+  (readWrite on the app database only). All four live in `.env.production.secrets`; compose
+  refuses to start without them. On a fresh host `MONGO_INITDB_ROOT_*` creates root, but the
+  app user must be created by hand (`db.createUser` in the app DB).
+- **The server dumps cover the two databases only.** Uploaded media and
+  `ai-service/data` live in the checkout and were never in them.
+- **The off-box copy is the developer's Mac.** `scripts/pull-backups-to-mac.sh --install`
+  (LaunchAgent `me.lexilingo.backup-pull`) pulls every set 20 min after the server
+  backup, verifies each against its manifest, and also copies media and
+  `ai-service/data` into `~/Backups/lexilingo`. It never deletes on the Mac what
+  the server deleted. A Mac that is off for days means no fresh copy — check
+  `~/Backups/lexilingo/LAST_RUN`.

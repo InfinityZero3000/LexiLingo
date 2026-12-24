@@ -6,7 +6,14 @@ from httpx import ASGITransport, AsyncClient
 from app.core.database import get_db
 from app.core.security import create_access_token, get_password_hash
 from app.main import app
-from app.models.progress import DailyActivity, LessonCompletion, UserCourseProgress, UserProgress
+from app.models.games import XPTransaction
+from app.models.progress import (
+    DailyActivity,
+    LessonAttempt,
+    LessonCompletion,
+    UserCourseProgress,
+    UserProgress,
+)
 from app.models.rbac import Role
 from app.models.user import User
 
@@ -49,6 +56,13 @@ async def get(headers, days: int = 90) -> dict:
         r = await c.get(f"{URL}?days={days}", headers=headers)
     assert r.status_code == 200, r.text
     return r.json()
+
+
+def xp_on(user: User, day, source: str = "lesson", hour: int = 12) -> XPTransaction:
+    return XPTransaction(
+        user_id=user.id, source=source, source_id=f"{source}-{day}", amount=10, base_amount=10,
+        created_at=datetime(day.year, day.month, day.day, hour, tzinfo=timezone.utc),
+    )
 
 
 def step(body: dict, key: str) -> dict:
@@ -131,11 +145,11 @@ async def test_retention_uses_exact_day_and_null_for_immature(db_session, admin_
     await db_session.commit()
     signup = (today - timedelta(days=40))
     db_session.add_all([
-        DailyActivity(user_id=mature[0].id, activity_date=signup + timedelta(days=1)),
-        DailyActivity(user_id=mature[0].id, activity_date=signup + timedelta(days=30)),
-        DailyActivity(user_id=mature[1].id, activity_date=signup + timedelta(days=2)),
-        DailyActivity(user_id=seed.id, activity_date=signup + timedelta(days=1)),
-        DailyActivity(user_id=young.id, activity_date=today),
+        xp_on(mature[0], signup + timedelta(days=1)),
+        xp_on(mature[0], signup + timedelta(days=30)),
+        xp_on(mature[1], signup + timedelta(days=2)),
+        xp_on(seed, signup + timedelta(days=1)),
+        xp_on(young, today),
     ])
     await db_session.commit()
 
@@ -153,3 +167,81 @@ async def test_retention_uses_exact_day_and_null_for_immature(db_session, admin_
     assert y["size"] == 1
     for h in ("d1", "d7", "d30"):
         assert y[h] == {"eligible": 0, "retained": 0, "rate": None}
+
+
+async def _week_cohort(body: dict, signup) -> dict:
+    week = (signup - timedelta(days=signup.weekday())).isoformat()
+    return next(c for c in body["cohorts"] if c["week_start"] == week)
+
+
+@pytest.mark.asyncio
+async def test_test_role_accounts_are_not_signups(db_session, admin_headers):
+    role = Role(name="Test", slug="test", level=0, description="t", is_system=True, is_active=True)
+    db_session.add(role)
+    await db_session.commit()
+    db_session.add_all([make_user("tester", 10, role_id=role.id), make_user("human", 10)])
+    await db_session.commit()
+    assert step(await get(admin_headers), "signed_up")["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_achievement_xp_alone_is_not_a_return(db_session, admin_headers):
+    today = datetime.now(timezone.utc).date()
+    signup = today - timedelta(days=10)
+    bystander, learner = make_user("bystander", 10), make_user("learner2", 10)
+    db_session.add_all([bystander, learner])
+    await db_session.commit()
+    next_day = signup + timedelta(days=1)
+    db_session.add_all([
+        xp_on(bystander, next_day, source="achievement"),
+        xp_on(bystander, next_day, source="achievement_batch"),
+        DailyActivity(user_id=bystander.id, activity_date=next_day, xp_earned=10),
+        xp_on(learner, next_day, source="lesson"),
+    ])
+    await db_session.commit()
+
+    d1 = (await _week_cohort(await get(admin_headers), signup))["d1"]
+    assert d1 == {"eligible": 2, "retained": 1, "rate": 50.0}
+
+
+@pytest.mark.asyncio
+async def test_a_failed_lesson_attempt_is_a_return(db_session, admin_headers, test_lesson):
+    today = datetime.now(timezone.utc).date()
+    signup = today - timedelta(days=10)
+    learner = make_user("failer", 10)
+    db_session.add(learner)
+    await db_session.commit()
+    started = datetime.combine(signup + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=23)
+    db_session.add(LessonAttempt(user_id=learner.id, lesson_id=test_lesson.id, started_at=started, passed=False, score=0))
+    await db_session.commit()
+
+    d1 = (await _week_cohort(await get(admin_headers), signup))["d1"]
+    assert d1 == {"eligible": 1, "retained": 1, "rate": 100.0}
+
+
+@pytest.mark.asyncio
+async def test_retention_totals_sum_the_cohorts(db_session, admin_headers):
+    today = datetime.now(timezone.utc).date()
+    a, b, c = make_user("ta", 40), make_user("tb", 20), make_user("tc", 20)
+    db_session.add_all([a, b, c])
+    await db_session.commit()
+    db_session.add_all([
+        xp_on(a, today - timedelta(days=39)),
+        xp_on(b, today - timedelta(days=19)),
+        xp_on(b, today - timedelta(days=13)),
+    ])
+    await db_session.commit()
+
+    body = await get(admin_headers)
+    assert len(body["cohorts"]) >= 2
+    for h in ("d1", "d7", "d30"):
+        eligible = sum(c_[h]["eligible"] for c_ in body["cohorts"])
+        retained = sum(c_[h]["retained"] for c_ in body["cohorts"])
+        assert body["retention_totals"][h] == {
+            "eligible": eligible,
+            "retained": retained,
+            "rate": round(retained / eligible * 100, 1) if eligible else None,
+        }
+    assert body["retention_totals"]["d1"]["retained"] == 2
+    assert body["retention_totals"]["d7"]["retained"] == 1
+    assert body["retention_totals"]["d30"]["eligible"] == 1
