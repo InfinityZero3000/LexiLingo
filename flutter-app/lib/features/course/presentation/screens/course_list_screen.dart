@@ -1,6 +1,8 @@
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
+import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
+import 'package:lexilingo_app/features/recommendations/recommendation_store.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 // ignore: depend_on_referenced_packages
@@ -63,6 +65,13 @@ class _CourseListScreenState extends State<CourseListScreen> {
       provider.addListener(_onCoursesChanged);
       provider.loadCategories(maxAge: const Duration(minutes: 5));
       provider.loadCourses();
+      if (sl.isRegistered<RecommendationStore>()) {
+        final store = sl<RecommendationStore>();
+        _recStore = store;
+        store.addListener(_syncRecommendations);
+        _syncRecommendations();
+        store.load(RecSurface.course);
+      }
     });
   }
 
@@ -71,7 +80,19 @@ class _CourseListScreenState extends State<CourseListScreen> {
     _scrollController.dispose();
     _searchController.dispose();
     _courseProvider?.removeListener(_onCoursesChanged);
+    _recStore?.removeListener(_syncRecommendations);
     super.dispose();
+  }
+
+  RecommendationStore? _recStore;
+
+  void _syncRecommendations() {
+    final feed = _recStore?.feed(RecSurface.course);
+    _courseProvider?.setRecommendedCourseIds([
+      if (feed != null && feed.enabled)
+        for (final item in feed.items)
+          if (item.type == 'course') item.id,
+    ]);
   }
 
   List<CourseEntity>? _sectionsCourses;
@@ -103,7 +124,7 @@ class _CourseListScreenState extends State<CourseListScreen> {
       for (final category in categories)
         category.name.trim().toLowerCase(): category,
     };
-    final generalCategory = bySlug['general'];
+    final generalCategory = bySlug['general'] ?? bySlug['general-english'];
 
     for (final course in courses) {
       CourseCategoryEntity? primary;
@@ -126,8 +147,8 @@ class _CourseListScreenState extends State<CourseListScreen> {
         }
       }
 
-      // 3. Fallback to 'general' category if untagged
-      primary ??= (course.tags.isEmpty ? generalCategory : null);
+      // 3. A course no shelf claims goes to General rather than vanishing.
+      primary ??= generalCategory;
 
       if (primary != null) {
         buckets[primary.id]!.add(course);
@@ -243,7 +264,8 @@ class _CourseListScreenState extends State<CourseListScreen> {
                           ),
 
                           if (_searchQuery.isEmpty &&
-                              !provider.hasActiveFilters)
+                              !provider.hasActiveFilters &&
+                              !provider.showRecommendedOnly)
                             const SliverToBoxAdapter(
                               child: RecommendationSection(RecSurface.course),
                             ),
@@ -459,6 +481,8 @@ class _CourseListScreenState extends State<CourseListScreen> {
   }
 
   void _onSearchChanged(String value) {
+    // A search looks through every course, not only the suggested ones.
+    if (value.trim().isNotEmpty) _courseProvider?.setRecommendedOnly(false);
     setState(() {
       _searchQuery = value.trim().toLowerCase();
       _searchPageRequest = null;
@@ -558,6 +582,28 @@ class _CourseListScreenState extends State<CourseListScreen> {
       );
     }
 
+    if (provider.showRecommendedOnly) {
+      return SliverToBoxAdapter(
+        child: _CategorySection(
+          categoryId: 'recommended',
+          categorySlug: null,
+          title: 'recs.course'.tr(),
+          description: 'course.courseCount'.plural(displayCourses.length),
+          icon: Icons.auto_awesome_rounded,
+          color: AppColorRoles.primary(isDark),
+          courses: displayCourses,
+          onCourseTap: (course, heroTag, fallbackThumbnailUrl) =>
+              _navigateToCourseDetail(
+                context,
+                course,
+                heroTag,
+                fallbackThumbnailUrl,
+              ),
+          onSeeAll: () => provider.setRecommendedOnly(false),
+        ),
+      );
+    }
+
     final categories = provider.categories;
     final nonEmptyCategorySections = _sectionsFor(displayCourses, categories);
     final mappedCourseIds = <String>{
@@ -569,10 +615,12 @@ class _CourseListScreenState extends State<CourseListScreen> {
         ? 0.0
         : mappedCourseIds.length / totalCourses;
 
+    // Shelves only when every course lands on one; otherwise the level view,
+    // which never drops a course.
     final shouldUseCategories =
         categories.isNotEmpty &&
         nonEmptyCategorySections.isNotEmpty &&
-        mappingCoverage >= 0.6;
+        mappingCoverage == 1.0;
 
     // When client-side sort is active, skip category grouping and show flat list
     final forceFlat = provider.sortOrder != 'default';
@@ -873,16 +921,34 @@ class _QuickFilterBar extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             children: [
-              // "All" pill
+              if (provider.hasRecommendations) ...[
+                _QuickPill(
+                  key: const ValueKey('course-filter-recommended'),
+                  label: 'recs.course'.tr(),
+                  icon: Icons.auto_awesome_rounded,
+                  isSelected: provider.showRecommendedOnly,
+                  color: AppColorRoles.primary(
+                    Theme.of(context).brightness == Brightness.dark,
+                  ),
+                  onTap: () => provider.setRecommendedOnly(
+                    !provider.showRecommendedOnly,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               _QuickPill(
+                key: const ValueKey('course-filter-all'),
                 label: 'course.langAll'.tr(),
-                isSelected: !provider.hasActiveFilters,
+                isSelected:
+                    !provider.hasActiveFilters && !provider.showRecommendedOnly,
                 color: AppColorRoles.primary(
                   Theme.of(context).brightness == Brightness.dark,
                 ),
                 onTap: () {
                   if (provider.hasActiveFilters) {
                     provider.clearFilters();
+                  } else {
+                    provider.setRecommendedOnly(false);
                   }
                 },
               ),
@@ -932,6 +998,7 @@ class _QuickPill extends StatelessWidget {
   final VoidCallback onTap;
 
   const _QuickPill({
+    super.key,
     required this.label,
     this.icon,
     required this.isSelected,
@@ -1620,6 +1687,7 @@ class _FilterSheetState extends State<_FilterSheet> {
   late String? _categorySlug;
   late bool _enrolledOnly;
   late String _sortOrder;
+  late bool _recommendedOnly;
 
   static const _levels = <String?>[null, 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
@@ -1639,6 +1707,7 @@ class _FilterSheetState extends State<_FilterSheet> {
     _categorySlug = p.selectedCategorySlug;
     _enrolledOnly = p.showEnrolledOnly;
     _sortOrder = p.sortOrder;
+    _recommendedOnly = p.showRecommendedOnly;
   }
 
   bool get _hasAnyFilter =>
@@ -1646,7 +1715,8 @@ class _FilterSheetState extends State<_FilterSheet> {
       _level != null ||
       _categorySlug != null ||
       _enrolledOnly ||
-      _sortOrder != 'default';
+      _sortOrder != 'default' ||
+      _recommendedOnly;
 
   Future<void> _applyFilters() async {
     final provider = context.read<CourseProvider>();
@@ -1661,6 +1731,7 @@ class _FilterSheetState extends State<_FilterSheet> {
       enrolledOnly: _enrolledOnly,
       sortOrder: _sortOrder,
     );
+    provider.setRecommendedOnly(_recommendedOnly);
 
     if (serverParamsChanged) {
       await provider.loadCourses(page: 1, language: _language, level: _level);
@@ -1676,6 +1747,7 @@ class _FilterSheetState extends State<_FilterSheet> {
       _categorySlug = null;
       _enrolledOnly = false;
       _sortOrder = 'default';
+      _recommendedOnly = false;
     });
   }
 
@@ -1766,6 +1838,31 @@ class _FilterSheetState extends State<_FilterSheet> {
                   controller: scrollController,
                   padding: const EdgeInsets.fromLTRB(20, AppSpacing.lg, 20, 16),
                   children: [
+                    if (provider.hasRecommendations) ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _Chip(
+                            key: const ValueKey('sheet-recommended'),
+                            label: 'recs.course'.tr(),
+                            isSelected: _recommendedOnly,
+                            color: primaryAccent,
+                            onTap: () =>
+                                setState(() => _recommendedOnly = true),
+                          ),
+                          _Chip(
+                            key: const ValueKey('sheet-all-courses'),
+                            label: 'course.langAll'.tr(),
+                            isSelected: !_recommendedOnly,
+                            color: AppColors.grey500,
+                            onTap: () =>
+                                setState(() => _recommendedOnly = false),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                    ],
                     // ── Language ──────────────────────────────────────
                     _SectionHeader(label: 'common.language'.tr()),
                     const SizedBox(height: 12),
@@ -2042,6 +2139,7 @@ class _Chip extends StatelessWidget {
   final VoidCallback onTap;
 
   const _Chip({
+    super.key,
     required this.label,
     required this.isSelected,
     this.color,
