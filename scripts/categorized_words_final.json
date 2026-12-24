@@ -115068,460 +115068,498 @@
   },
   {
     "word": "continuing",
-    "definition": "#N/A yet",
-    "example": "The company is continuing to grow and expand its operations.",
+    "definition": "tiếp diễn",
+    "example": "There is continuing concern about the rising cost of housing.",
     "phonetic": "/kənˈtɪnjuːɪŋ/",
     "audios": "",
     "images": "",
     "index": 3752,
     "tags": "education",
     "translation": {
-      "en": "continuing",
-      "vi": "tiếp tục",
-      "ja": "続く",
+      "en": "still happening or existing without stopping",
+      "examples": [
+        "There is continuing concern about the rising cost of housing."
+      ],
+      "vi": "tiếp diễn",
+      "es": "continuo",
+      "fr": "continu",
+      "ja": "継続的な",
       "ko": "계속되는",
       "zh": "持续的",
-      "fr": "continu",
-      "es": "continuando",
-      "examples": [
-        "Thank you for your continuing support throughout this difficult year."
-      ],
       "definitions": {
-        "vi": "tiếp diễn",
-        "es": "continuo",
-        "fr": "continu",
-        "ja": "継続していること",
-        "ko": "계속되는 것",
-        "zh": "持续的"
+        "vi": "vẫn đang xảy ra hoặc tồn tại mà không dừng lại",
+        "es": "que sigue ocurriendo o existiendo sin detenerse",
+        "fr": "qui continue de se produire ou d'exister sans s'arrêter",
+        "ja": "止まることなく今も起きている、または存在し続けている",
+        "ko": "멈추지 않고 계속 일어나거나 존재하는",
+        "zh": "仍在持续发生或存在而未停止的"
       }
     },
-    "pos": "adjective"
+    "pos": "adjective",
+    "replaces": "continuing",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "harm",
-    "definition": "harm is hurt or problems caused to someone or something.",
-    "example": "A hot iron can cause great harm if you are not careful.",
+    "definition": "tác hại",
+    "example": "Too much sun can cause serious harm to your skin.",
     "phonetic": "/hɑːrm/",
     "audios": "harm_example.mp3",
     "images": "harm.jpg",
     "index": 3753,
     "tags": "health",
     "translation": {
-      "en": "harm",
-      "vi": "hại",
+      "en": "physical or other injury or damage",
+      "examples": [
+        "Too much sun can cause serious harm to your skin."
+      ],
+      "vi": "tác hại",
+      "es": "daño",
+      "fr": "mal",
       "ja": "害",
       "ko": "해",
       "zh": "伤害",
-      "fr": "nuire",
-      "es": "daño",
-      "examples": [
-        "The storm caused severe harm to crops across the entire region."
-      ],
       "definitions": {
-        "vi": "tổn hại",
-        "es": "daño",
-        "fr": "préjudice",
-        "ja": "害",
-        "ko": "해로움",
-        "zh": "伤害"
+        "vi": "tổn thương hoặc thiệt hại về thể chất hoặc mặt khác",
+        "es": "lesión o daño físico o de otro tipo",
+        "fr": "blessure ou dommage physique ou autre",
+        "ja": "身体的またはその他の傷や損害",
+        "ko": "신체적 또는 그 밖의 상처나 피해",
+        "zh": "身体上或其他方面的损伤或损害"
       }
     },
-    "pos": "noun"
+    "pos": "noun",
+    "replaces": "harm",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "railroad",
-    "definition": "đường ray (tàu hỏa)",
-    "example": "railroad tracksThis town got a lot bigger when the railroad came in the 1860s.",
+    "definition": "đường sắt",
+    "example": "The new railroad connects the coastal cities in just two hours.",
     "phonetic": "/ˈreɪlrəʊd/",
     "audios": "railroad__us_1.mp3",
     "images": "",
     "index": 3754,
     "tags": "travel",
     "translation": {
-      "en": "railroad",
+      "en": "a system of tracks along which trains travel, or a company operating it",
+      "examples": [
+        "The new railroad connects the coastal cities in just two hours."
+      ],
       "vi": "đường sắt",
+      "es": "ferrocarril",
+      "fr": "chemin de fer",
       "ja": "鉄道",
       "ko": "철도",
       "zh": "铁路",
-      "fr": "chemin de fer",
-      "es": "ferrocarril",
-      "examples": [
-        "The new railroad connects the port city to the capital in three hours."
-      ],
       "definitions": {
-        "vi": "đường sắt",
-        "es": "ferrocarril",
-        "fr": "chemin de fer",
-        "ja": "鉄道",
-        "ko": "철도",
-        "zh": "铁路"
+        "vi": "hệ thống đường ray cho tàu hỏa chạy, hoặc công ty vận hành nó",
+        "es": "un sistema de vías por las que viajan los trenes, o la empresa que lo opera",
+        "fr": "un réseau de voies sur lesquelles circulent les trains, ou la société qui l'exploite",
+        "ja": "列車が走る線路の仕組み、またはそれを運営する会社",
+        "ko": "기차가 달리는 선로 체계 또는 이를 운영하는 회사",
+        "zh": "供火车行驶的轨道系统，或经营该系统的公司"
       }
-    }
+    },
+    "replaces": "railroad",
+    "pos": "noun",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "endure",
-    "definition": "To endure something tough means to do or go through it.",
-    "example": "She had to endure her husband shouting all day long.",
+    "definition": "chịu đựng",
+    "example": "The hikers had to endure freezing winds during the night.",
     "phonetic": "/ɛnˈdjʊər/",
     "audios": "endure_example.mp3",
     "images": "endure.jpg",
     "index": 3755,
     "tags": "health",
     "translation": {
-      "en": "endure",
-      "vi": "trình qua",
-      "ja": "耐える",
-      "ko": "견뎌",
-      "zh": "忍受",
-      "fr": "endurer",
-      "es": "soportar",
+      "en": "to suffer something painful or difficult patiently",
       "examples": [
-        "The climbers had to endure freezing winds during the night."
+        "The hikers had to endure freezing winds during the night."
       ],
+      "vi": "chịu đựng",
+      "es": "soportar",
+      "fr": "endurer",
+      "ja": "耐える",
+      "ko": "견디다",
+      "zh": "忍受",
       "definitions": {
-        "vi": "chịu đựng",
-        "es": "soportar",
-        "fr": "endurer",
-        "ja": "耐える",
-        "ko": "견디다",
-        "zh": "忍受"
+        "vi": "kiên nhẫn chịu đựng điều gì đó đau đớn hoặc khó khăn",
+        "es": "sufrir algo doloroso o difícil con paciencia",
+        "fr": "subir patiemment quelque chose de douloureux ou de difficile",
+        "ja": "苦痛や困難なことをじっと耐え忍ぶ",
+        "ko": "고통스럽거나 힘든 일을 묵묵히 견디다",
+        "zh": "耐心地承受痛苦或困难的事情"
       }
     },
-    "pos": "verb"
+    "pos": "verb",
+    "replaces": "endure",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "radiation",
-    "definition": "#N/A yet",
-    "example": "The doctor warned about the dangers of radiation from the sun.",
+    "definition": "bức xạ",
+    "example": "Lead walls are used to block harmful radiation in hospitals.",
     "phonetic": "/ˌrædiˈeɪʃən/",
     "audios": "",
     "images": "",
     "index": 3756,
     "tags": "science",
     "translation": {
-      "en": "radiation",
-      "vi": "tia bức xạ",
-      "ja": "放射線",
-      "ko": "輻射",
-      "zh": "辐射",
-      "fr": "radiation",
-      "es": "radiación",
+      "en": "energy sent out as waves or particles, such as heat, light, or nuclear rays",
       "examples": [
-        "Workers near the reactor must wear protective suits to block radiation."
+        "Lead walls are used to block harmful radiation in hospitals."
       ],
+      "vi": "bức xạ",
+      "es": "radiación",
+      "fr": "rayonnement",
+      "ja": "放射線",
+      "ko": "방사선",
+      "zh": "辐射",
       "definitions": {
-        "vi": "bức xạ",
-        "es": "radiación",
-        "fr": "rayonnement",
-        "ja": "放射線",
-        "ko": "방사선",
-        "zh": "辐射"
+        "vi": "năng lượng phát ra dưới dạng sóng hoặc hạt, như nhiệt, ánh sáng hoặc tia hạt nhân",
+        "es": "energía emitida en forma de ondas o partículas, como calor, luz o rayos nucleares",
+        "fr": "énergie émise sous forme d'ondes ou de particules, comme la chaleur, la lumière ou les rayons nucléaires",
+        "ja": "熱、光、核線などのように波や粒子として放出されるエネルギー",
+        "ko": "열, 빛, 핵선처럼 파동이나 입자 형태로 방출되는 에너지",
+        "zh": "以波或粒子形式发出的能量，如热、光或核射线"
       }
-    }
+    },
+    "replaces": "radiation",
+    "pos": "noun",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "horn",
-    "definition": "A horn is a device that makes a loud noise.",
-    "example": "The boy honked his horn while he rode his bicycle past the house.",
+    "definition": "sừng",
+    "example": "The bull lowered its head and pointed its sharp horns forward.",
     "phonetic": "/hɔːrn/",
     "audios": "horn_example.mp3",
     "images": "horn.jpg",
     "index": 3757,
     "tags": "nature",
     "translation": {
-      "en": "horn",
-      "vi": "sừng",
-      "ja": "角",
-      "ko": "코",
-      "zh": "角",
-      "fr": "corne",
-      "es": "cuerno",
+      "en": "a hard, pointed growth on the head of certain animals such as cows or deer",
       "examples": [
-        "The driver honked the horn to warn the cyclist."
+        "The bull lowered its head and pointed its sharp horns forward."
       ],
+      "vi": "sừng",
+      "es": "cuerno",
+      "fr": "corne",
+      "ja": "角",
+      "ko": "뿔",
+      "zh": "角",
       "definitions": {
-        "vi": "sừng",
-        "es": "cuerno",
-        "fr": "corne",
-        "ja": "角",
-        "ko": "뿔",
-        "zh": "角"
+        "vi": "phần cứng, nhọn mọc trên đầu một số loài động vật như bò hoặc hươu",
+        "es": "una protuberancia dura y puntiaguda en la cabeza de ciertos animales como vacas o ciervos",
+        "fr": "une excroissance dure et pointue sur la tête de certains animaux comme les vaches ou les cerfs",
+        "ja": "牛や鹿などの動物の頭部に生える硬くてとがった突起",
+        "ko": "소나 사슴 같은 동물의 머리에 나는 단단하고 뾰족한 돌기",
+        "zh": "牛或鹿等某些动物头上生长的坚硬尖锐物"
       }
-    }
+    },
+    "replaces": "horn",
+    "pos": "noun",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "chronic",
-    "definition": "When something is chronic, it happens over and over again over time.",
-    "example": "He had chronic pain in his chest and needed to see a doctor.",
+    "definition": "mãn tính",
+    "example": "She has suffered from chronic back pain for several years.",
     "phonetic": "/ˈkrɒnɪk/",
     "audios": "chronic_example.mp3",
     "images": "chronic.jpg",
     "index": 3758,
     "tags": "health",
     "translation": {
-      "en": "chronic",
-      "vi": "mạn tính",
-      "ja": "慢性",
-      "ko": "만성",
-      "zh": "慢性",
-      "fr": "chronique",
-      "es": "crónico",
+      "en": "continuing for a long time and difficult to cure or stop",
       "examples": [
-        "She has suffered from chronic back pain for nearly ten years."
+        "She has suffered from chronic back pain for several years."
       ],
+      "vi": "mãn tính",
+      "es": "crónico",
+      "fr": "chronique",
+      "ja": "慢性の",
+      "ko": "만성적인",
+      "zh": "慢性的",
       "definitions": {
-        "vi": "mãn tính",
-        "es": "crónico",
-        "fr": "chronique",
-        "ja": "慢性の",
-        "ko": "만성적인",
-        "zh": "慢性的"
+        "vi": "kéo dài trong thời gian lâu và khó chữa hoặc khó chấm dứt",
+        "es": "que continúa durante mucho tiempo y es difícil de curar o detener",
+        "fr": "qui dure longtemps et qui est difficile à guérir ou à arrêter",
+        "ja": "長期間続き、治したり止めたりするのが難しい",
+        "ko": "오랫동안 지속되며 고치거나 멈추기 어려운",
+        "zh": "持续时间很长且难以治愈或制止的"
       }
     },
-    "pos": "adjective"
+    "pos": "adjective",
+    "replaces": "chronic",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "peaceful",
-    "definition": "hòa bình, thái bình, yên tĩnh",
-    "example": "a peaceful protest/demonstration/solutionThey hope for a peaceful settlementpeople of different religions living in peaceful coexistencea peaceful atmosphere",
+    "definition": "yên bình",
+    "example": "They spent a peaceful weekend at a cabin by the lake.",
     "phonetic": "/ˈpiːsfl/",
     "audios": "peaceful__us_1.mp3",
     "images": "",
     "index": 3759,
     "tags": "nature",
     "translation": {
-      "en": "peaceful",
-      "vi": "hòa bình",
-      "ja": "平和",
-      "ko": "평화로운",
-      "zh": "和平",
-      "fr": "pacifique",
-      "es": "pacifico",
+      "en": "quiet, calm, and free from war, violence, or disturbance",
       "examples": [
-        "We spent a peaceful afternoon reading by the lake."
+        "They spent a peaceful weekend at a cabin by the lake."
       ],
+      "vi": "yên bình",
+      "es": "pacífico",
+      "fr": "paisible",
+      "ja": "平和な",
+      "ko": "평화로운",
+      "zh": "和平的",
       "definitions": {
-        "vi": "yên bình",
-        "es": "pacífico",
-        "fr": "paisible",
-        "ja": "穏やかな",
-        "ko": "평화로운",
-        "zh": "平静的"
+        "vi": "yên tĩnh, thanh bình và không có chiến tranh, bạo lực hay xáo trộn",
+        "es": "tranquilo, calmado y libre de guerra, violencia o disturbios",
+        "fr": "calme, tranquille et exempt de guerre, de violence ou de troubles",
+        "ja": "静かで穏やかであり、戦争や暴力や混乱がない",
+        "ko": "조용하고 차분하며 전쟁, 폭력, 소란이 없는",
+        "zh": "安静、平静且没有战争、暴力或骚乱的"
       }
-    }
+    },
+    "replaces": "peaceful",
+    "pos": "adjective",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "innovation",
-    "definition": "An innovation is a product or an idea that is new or very original.",
-    "example": "Mrs. Johnson made a great innovation to the company’s business plan.",
+    "definition": "đổi mới",
+    "example": "The company is known for its innovation in renewable energy.",
     "phonetic": "/ˌɪnəˈveɪʃən/",
     "audios": "innovation_example.mp3",
     "images": "innovation.jpg",
     "index": 3760,
     "tags": "technology",
     "translation": {
-      "en": "innovation",
-      "vi": "sáng tạo",
+      "en": "a new idea, method, or product, or the act of introducing one",
+      "examples": [
+        "The company is known for its innovation in renewable energy."
+      ],
+      "vi": "đổi mới",
+      "es": "innovación",
+      "fr": "innovation",
       "ja": "革新",
       "ko": "혁신",
       "zh": "创新",
-      "fr": "innovation",
-      "es": "innovación",
-      "examples": [
-        "Technological innovation has transformed the way people communicate."
-      ],
       "definitions": {
-        "vi": "sự đổi mới",
-        "es": "innovación",
-        "fr": "innovation",
-        "ja": "革新",
-        "ko": "혁신",
-        "zh": "创新"
+        "vi": "một ý tưởng, phương pháp hoặc sản phẩm mới, hoặc việc đưa chúng vào áp dụng",
+        "es": "una idea, método o producto nuevo, o el acto de introducirlo",
+        "fr": "une idée, une méthode ou un produit nouveau, ou l'action de l'introduire",
+        "ja": "新しいアイデア・方法・製品、またはそれらを導入すること",
+        "ko": "새로운 아이디어, 방법, 제품 또는 이를 도입하는 일",
+        "zh": "新的想法、方法或产品，或引入它们的行为"
       }
-    }
+    },
+    "replaces": "innovation",
+    "pos": "noun",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "strain",
-    "definition": "To strain is to try very hard.",
-    "example": "Casey strained to lift the heavy box.",
+    "definition": "căng thẳng",
+    "example": "Working two jobs put a heavy strain on his health.",
     "phonetic": "/streɪn/",
     "audios": "strain_example.mp3",
     "images": "strain.jpg",
     "index": 3761,
     "tags": "health",
     "translation": {
-      "en": "strain",
-      "vi": "căng thẳng",
-      "ja": "ストレイン",
-      "ko": "스트레인",
-      "zh": "拉伸",
-      "fr": "tension",
-      "es": "estrés",
+      "en": "pressure, worry, or physical force that stretches or tires someone or something",
       "examples": [
-        "Working long hours at a computer can put a strain on your eyes."
+        "Working two jobs put a heavy strain on his health."
       ],
+      "vi": "căng thẳng",
+      "es": "tensión",
+      "fr": "tension",
+      "ja": "負担",
+      "ko": "부담",
+      "zh": "压力",
       "definitions": {
-        "vi": "căng thẳng",
-        "es": "tensión",
-        "fr": "tension",
-        "ja": "負担",
-        "ko": "긴장",
-        "zh": "压力"
+        "vi": "áp lực, lo lắng hoặc lực tác động khiến ai đó hoặc vật gì bị căng hoặc mệt mỏi",
+        "es": "presión, preocupación o fuerza física que tensa o cansa a alguien o algo",
+        "fr": "pression, inquiétude ou force physique qui tend ou fatigue quelqu'un ou quelque chose",
+        "ja": "人や物に無理な力や疲労、心配を与える圧迫や負荷",
+        "ko": "사람이나 사물을 지치게 하거나 긴장시키는 압력, 걱정 또는 물리적 힘",
+        "zh": "使人或事物紧绷或疲惫的压力、担忧或物理力量"
       }
     },
-    "pos": "noun"
+    "pos": "noun",
+    "replaces": "strain",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "guitar",
-    "definition": "#N/A yet",
-    "example": "He played a beautiful melody on his guitar.",
+    "definition": "đàn ghi-ta",
+    "example": "He learned to play the guitar when he was twelve.",
     "phonetic": "/ɡɪˈtɑːr/",
     "audios": "",
     "images": "",
     "index": 3762,
     "tags": "arts",
     "translation": {
-      "en": "guitar",
-      "vi": "đàn guitar",
+      "en": "a musical instrument with a long neck and usually six strings played by plucking or strumming",
+      "examples": [
+        "He learned to play the guitar when he was twelve."
+      ],
+      "vi": "đàn ghi-ta",
+      "es": "guitarra",
+      "fr": "guitare",
       "ja": "ギター",
       "ko": "기타",
       "zh": "吉他",
-      "fr": "guitare",
-      "es": "guitarra",
-      "examples": [
-        "My brother learned to play the acoustic guitar by watching videos online."
-      ],
       "definitions": {
-        "vi": "đàn ghi-ta",
-        "es": "guitarra",
-        "fr": "guitare",
-        "ja": "ギター",
-        "ko": "기타",
-        "zh": "吉他"
+        "vi": "nhạc cụ có cần dài và thường có sáu dây, chơi bằng cách gảy hoặc quạt dây",
+        "es": "un instrumento musical con mástil largo y normalmente seis cuerdas que se toca punteando o rasgueando",
+        "fr": "un instrument de musique à long manche et généralement six cordes que l'on joue en pinçant ou en grattant",
+        "ja": "長いネックと通常6本の弦を持ち、はじいたりかき鳴らしたりして演奏する楽器",
+        "ko": "긴 목과 보통 여섯 개의 줄이 있어 뜯거나 쳐서 연주하는 악기",
+        "zh": "一种长颈、通常有六根弦，通过拨弹或扫弦演奏的乐器"
       }
-    }
+    },
+    "replaces": "guitar",
+    "pos": "noun",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "replacement",
-    "definition": "#N/A yet",
-    "example": "The company is looking for a replacement for the retiring CEO.",
+    "definition": "sự thay thế",
+    "example": "We need to find a replacement for the broken printer.",
     "phonetic": "/rɪˈpleɪsmənt/",
     "audios": "",
     "images": "",
     "index": 3763,
     "tags": "technology",
     "translation": {
-      "en": "replacement",
-      "vi": "thay thế",
-      "ja": "置き換え",
-      "ko": "교체",
-      "zh": "替换",
-      "fr": "remplacement",
-      "es": "reemplazo",
+      "en": "a person or thing that takes the place of another",
       "examples": [
-        "The broken part was sent back, and a replacement arrived the next day."
+        "We need to find a replacement for the broken printer."
       ],
+      "vi": "sự thay thế",
+      "es": "reemplazo",
+      "fr": "remplacement",
+      "ja": "代わり",
+      "ko": "대체",
+      "zh": "替代品",
       "definitions": {
-        "vi": "sự thay thế",
-        "es": "reemplazo",
-        "fr": "remplacement",
-        "ja": "交換品",
-        "ko": "교체",
-        "zh": "替代"
+        "vi": "người hoặc vật thế chỗ cho người hoặc vật khác",
+        "es": "una persona o cosa que ocupa el lugar de otra",
+        "fr": "une personne ou une chose qui prend la place d'une autre",
+        "ja": "別の人や物の代わりとなる人や物",
+        "ko": "다른 사람이나 물건의 자리를 대신하는 사람이나 물건",
+        "zh": "代替另一人或另一物的人或事物"
       }
-    }
+    },
+    "replaces": "replacement",
+    "pos": "noun",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "behave",
-    "definition": "To behave is to act in a particular way, especially to be good.",
-    "example": "She always behaves well when her father is around.",
+    "definition": "cư xử",
+    "example": "The children promised to behave during the museum visit.",
     "phonetic": "/bɪˈheɪv/",
     "audios": "behave_example.mp3",
     "images": "behave.jpg",
     "index": 3764,
     "tags": "society",
     "translation": {
-      "en": "behave",
-      "vi": "làm",
+      "en": "to act in a particular way, especially politely or properly",
+      "examples": [
+        "The children promised to behave during the museum visit."
+      ],
+      "vi": "cư xử",
+      "es": "comportarse",
+      "fr": "se comporter",
       "ja": "振る舞う",
       "ko": "행동하다",
-      "zh": "行为",
-      "fr": "se comporter",
-      "es": "comportarse",
-      "examples": [
-        "The children promised to behave well during the wedding ceremony."
-      ],
+      "zh": "举止",
       "definitions": {
-        "vi": "cư xử",
-        "es": "comportarse",
-        "fr": "se comporter",
-        "ja": "振る舞う",
-        "ko": "행동하다",
-        "zh": "表现"
+        "vi": "hành động theo một cách nhất định, đặc biệt là lịch sự hoặc đúng mực",
+        "es": "actuar de una manera determinada, especialmente con educación o corrección",
+        "fr": "agir d'une certaine manière, en particulier poliment ou correctement",
+        "ja": "特定のやり方で、特に礼儀正しく適切に行動する",
+        "ko": "특정한 방식으로, 특히 예의 바르고 적절하게 행동하다",
+        "zh": "以某种方式行事，尤指表现得礼貌或得体"
       }
     },
-    "pos": "verb"
+    "pos": "verb",
+    "replaces": "behave",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "administer",
-    "definition": "To administer means to take responsibility for organizing something.",
-    "example": "The teacher’s assistant will administer the test.",
+    "definition": "quản lý",
+    "example": "A small team will administer the scholarship fund.",
     "phonetic": "/ədˈmɪnɪstər/",
     "audios": "administer_example.mp3",
     "images": "administer.jpg",
     "index": 3765,
     "tags": "business",
     "translation": {
-      "en": "administer",
-      "vi": "chịu trách nhiệm",
-      "ja": "管理する",
-      "ko": "행정하다",
-      "zh": "管理",
-      "fr": "administrer",
-      "es": "administrar",
+      "en": "to manage and organize the operation of something, such as a business or program",
       "examples": [
-        "Only trained nurses are allowed to administer this medication."
+        "A small team will administer the scholarship fund."
       ],
+      "vi": "quản lý",
+      "es": "administrar",
+      "fr": "administrer",
+      "ja": "管理する",
+      "ko": "관리하다",
+      "zh": "管理",
       "definitions": {
-        "vi": "quản lý",
-        "es": "administrar",
-        "fr": "administrer",
-        "ja": "管理する",
-        "ko": "관리하다",
-        "zh": "管理"
+        "vi": "quản lý và tổ chức hoạt động của một việc gì đó, như doanh nghiệp hoặc chương trình",
+        "es": "gestionar y organizar el funcionamiento de algo, como una empresa o un programa",
+        "fr": "gérer et organiser le fonctionnement de quelque chose, comme une entreprise ou un programme",
+        "ja": "事業や計画などの運営を管理し組織する",
+        "ko": "사업이나 프로그램 같은 것의 운영을 관리하고 조직하다",
+        "zh": "管理和组织某事物（如企业或项目）的运作"
       }
     },
-    "pos": "verb"
+    "pos": "verb",
+    "replaces": "administer",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "simultaneously",
-    "definition": "#N/A yet",
-    "example": "The two events occurred simultaneously, causing confusion.",
+    "definition": "đồng thời",
+    "example": "The two bells rang simultaneously at noon.",
     "phonetic": "/ˌsɪməlˈteɪniəsli/",
     "audios": "",
     "images": "",
     "index": 3766,
     "tags": "general",
     "translation": {
-      "en": "simultaneously",
-      "vi": "song song",
+      "en": "at the exact same time",
+      "examples": [
+        "The two bells rang simultaneously at noon."
+      ],
+      "vi": "đồng thời",
+      "es": "simultáneamente",
+      "fr": "simultanément",
       "ja": "同時に",
       "ko": "동시에",
       "zh": "同时",
-      "fr": "simultanément",
-      "es": "simultáneamente",
-      "examples": [
-        "The two bells rang simultaneously across the valley."
-      ],
       "definitions": {
-        "vi": "đồng thời",
-        "es": "simultáneamente",
-        "fr": "simultanément",
-        "ja": "同時に",
-        "ko": "동시에",
-        "zh": "同时"
+        "vi": "vào đúng cùng một thời điểm",
+        "es": "exactamente al mismo tiempo",
+        "fr": "exactement en même temps",
+        "ja": "まったく同じ時に",
+        "ko": "정확히 같은 시각에",
+        "zh": "在同一时间"
       }
-    }
+    },
+    "replaces": "simultaneously",
+    "pos": "adverb",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "dancer",
@@ -139626,399 +139664,432 @@
   },
   {
     "word": "ash",
-    "definition": "ash is the grey or black powder created when something is burned.",
-    "example": "The end of his cigar was full of ashs.",
+    "definition": "tro",
+    "example": "The fireplace was filled with cold ash the next morning.",
     "phonetic": "/æʃ/",
     "audios": "ash_example.mp3",
     "images": "ash.jpg",
     "index": 4564,
     "tags": "nature",
     "translation": {
-      "en": "ash",
+      "en": "the soft gray powder left behind after something burns",
+      "examples": [
+        "The fireplace was filled with cold ash the next morning."
+      ],
       "vi": "tro",
+      "es": "ceniza",
+      "fr": "cendre",
       "ja": "灰",
       "ko": "재",
       "zh": "灰",
-      "fr": "cendre",
-      "es": "ceniza",
-      "examples": [
-        "Gray ash covered the ground after the campfire went out."
-      ],
       "definitions": {
-        "vi": "tro",
-        "es": "ceniza",
-        "fr": "cendre",
-        "ja": "灰",
-        "ko": "재",
-        "zh": "灰烬"
+        "vi": "lớp bột mịn màu xám còn lại sau khi vật gì đó bị cháy",
+        "es": "el polvo gris suave que queda después de que algo se quema",
+        "fr": "la poudre grise et douce qui reste après que quelque chose a brûlé",
+        "ja": "物が燃えた後に残る柔らかい灰色の粉",
+        "ko": "무언가가 타고 남은 부드러운 회색 가루",
+        "zh": "某物燃烧后留下的柔软灰色粉末"
       }
-    }
+    },
+    "replaces": "ash",
+    "pos": "noun",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "socially",
-    "definition": "#N/A yet",
-    "example": "The new policy is socially responsible and environmentally friendly.",
+    "definition": "về mặt xã hội",
+    "example": "He is confident at work but shy socially.",
     "phonetic": "/səˈsoʊ.əli/",
     "audios": "",
     "images": "",
     "index": 4565,
     "tags": "society",
     "translation": {
-      "en": "socially",
+      "en": "in a way that relates to society or to meeting and spending time with other people",
+      "examples": [
+        "He is confident at work but shy socially."
+      ],
       "vi": "về mặt xã hội",
+      "es": "socialmente",
+      "fr": "socialement",
       "ja": "社会的に",
       "ko": "사회적으로",
-      "zh": "社交地",
-      "fr": "socialement",
-      "es": "socialmente",
-      "examples": [
-        "She is very active socially and loves meeting new people."
-      ],
+      "zh": "在社交上",
       "definitions": {
-        "vi": "về mặt xã hội",
-        "es": "socialmente",
-        "fr": "socialement",
-        "ja": "社会的に",
-        "ko": "사회적으로",
-        "zh": "在社会上"
+        "vi": "theo cách liên quan đến xã hội hoặc việc gặp gỡ và giao tiếp với người khác",
+        "es": "de una manera relacionada con la sociedad o con reunirse y pasar tiempo con otras personas",
+        "fr": "d'une manière liée à la société ou aux rencontres et moments passés avec d'autres personnes",
+        "ja": "社会や、他の人々と会って過ごすことに関わる仕方で",
+        "ko": "사회나 다른 사람들과 만나 어울리는 것과 관련된 방식으로",
+        "zh": "以与社会或与他人交往相处有关的方式"
       }
-    }
+    },
+    "replaces": "socially",
+    "pos": "adverb",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "parish",
-    "definition": "#N/A yet",
-    "example": "The small town has a beautiful old parish church.",
+    "definition": "giáo xứ",
+    "example": "The parish holds a community dinner every Friday evening.",
     "phonetic": "/ˈpær.ɪʃ/",
     "audios": "",
     "images": "",
     "index": 4566,
     "tags": "society",
     "translation": {
-      "en": "parish",
+      "en": "a local area with its own church and priest, or a small administrative district",
+      "examples": [
+        "The parish holds a community dinner every Friday evening."
+      ],
       "vi": "giáo xứ",
+      "es": "parroquia",
+      "fr": "paroisse",
       "ja": "教区",
       "ko": "교구",
       "zh": "教区",
-      "fr": "paroisse",
-      "es": "parroquia",
-      "examples": [
-        "The small village parish held a charity fair every summer."
-      ],
       "definitions": {
-        "vi": "giáo xứ",
-        "es": "parroquia",
-        "fr": "paroisse",
-        "ja": "教区",
-        "ko": "교구",
-        "zh": "教区"
+        "vi": "khu vực địa phương có nhà thờ và linh mục riêng, hoặc một đơn vị hành chính nhỏ",
+        "es": "una zona local con su propia iglesia y sacerdote, o un pequeño distrito administrativo",
+        "fr": "une zone locale ayant sa propre église et son propre prêtre, ou un petit district administratif",
+        "ja": "独自の教会と司祭を持つ地域、または小さな行政区",
+        "ko": "자체 교회와 사제가 있는 지역 구역 또는 작은 행정 구역",
+        "zh": "拥有自己的教堂和神父的地方区域，或小型行政区"
       }
     },
-    "pos": "noun"
+    "pos": "noun",
+    "replaces": "parish",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "slavery",
-    "definition": "#N/A yet",
-    "example": "The abolition of slavery was a major milestone in human history.",
+    "definition": "chế độ nô lệ",
+    "example": "The country abolished slavery in the nineteenth century.",
     "phonetic": "/ˈslæ.vəri/",
     "audios": "",
     "images": "",
     "index": 4567,
     "tags": "society",
     "translation": {
-      "en": "slavery",
-      "vi": "sự nô lệ",
+      "en": "the system of owning people and forcing them to work without pay",
+      "examples": [
+        "The country abolished slavery in the nineteenth century."
+      ],
+      "vi": "chế độ nô lệ",
+      "es": "esclavitud",
+      "fr": "esclavage",
       "ja": "奴隷制度",
       "ko": "노예 제도",
       "zh": "奴隶制",
-      "fr": "esclavage",
-      "es": "esclavitud",
-      "examples": [
-        "Many countries abolished slavery in the nineteenth century."
-      ],
       "definitions": {
-        "vi": "chế độ nô lệ",
-        "es": "esclavitud",
-        "fr": "esclavage",
-        "ja": "奴隷制",
-        "ko": "노예제도",
-        "zh": "奴隶制"
+        "vi": "hệ thống sở hữu con người và ép họ làm việc không công",
+        "es": "el sistema de poseer personas y obligarlas a trabajar sin pago",
+        "fr": "le système consistant à posséder des personnes et à les forcer à travailler sans salaire",
+        "ja": "人を所有し、無給で労働を強制する制度",
+        "ko": "사람을 소유하고 보수 없이 강제로 일하게 하는 제도",
+        "zh": "拥有他人并强迫其无偿劳动的制度"
       }
-    }
+    },
+    "replaces": "slavery",
+    "pos": "noun",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "blank",
-    "definition": "When something is blank, it does not have anything on it.",
-    "example": "She got a blank paper to draw on.",
+    "definition": "trống",
+    "example": "Please write your answers on the blank sheet of paper.",
     "phonetic": "/blæŋk/",
     "audios": "blank_example.mp3",
     "images": "blank.jpg",
     "index": 4568,
     "tags": "daily_life",
     "translation": {
-      "en": "blank",
-      "vi": "trống, để trống",
-      "ja": "空白の",
-      "ko": "비어 있는",
-      "zh": "空白的",
-      "fr": "vide",
-      "es": "en blanco",
+      "en": "empty, with nothing written, printed, or recorded on it",
       "examples": [
-        "Please write your name on the blank line at the top."
+        "Please write your answers on the blank sheet of paper."
       ],
+      "vi": "trống",
+      "es": "en blanco",
+      "fr": "vide",
+      "ja": "空白の",
+      "ko": "빈",
+      "zh": "空白的",
       "definitions": {
-        "vi": "trống",
-        "es": "en blanco",
-        "fr": "vide",
-        "ja": "空白の",
-        "ko": "빈",
-        "zh": "空白的"
+        "vi": "trống rỗng, không có gì được viết, in hay ghi trên đó",
+        "es": "vacío, sin nada escrito, impreso o grabado en él",
+        "fr": "vide, sans rien d'écrit, d'imprimé ou d'enregistré dessus",
+        "ja": "何も書かれたり印刷されたり記録されたりしていない、空の",
+        "ko": "아무것도 쓰여 있거나 인쇄되거나 기록되지 않아 비어 있는",
+        "zh": "空的，上面没有写、印或记录任何内容的"
       }
-    }
+    },
+    "replaces": "blank",
+    "pos": "adjective",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "commodity",
-    "definition": "A commodity is something that can be bought or sold.",
-    "example": "Fran’s uncle made most of his money trading commodities.",
+    "definition": "hàng hóa",
+    "example": "Coffee is one of the most widely traded commodities in the world.",
     "phonetic": "/kəmˈmɒd.ɪ.ti/",
     "audios": "commodity_example.mp3",
     "images": "commodity.jpg",
     "index": 4569,
     "tags": "business",
     "translation": {
-      "en": "commodity",
+      "en": "a raw material or basic product that can be bought and sold, such as grain or oil",
+      "examples": [
+        "Coffee is one of the most widely traded commodities in the world."
+      ],
       "vi": "hàng hóa",
+      "es": "mercancía",
+      "fr": "marchandise",
       "ja": "商品",
       "ko": "상품",
       "zh": "商品",
-      "fr": "marchandise",
-      "es": "mercancía",
-      "examples": [
-        "Clean water is a precious commodity in dry regions."
-      ],
       "definitions": {
-        "vi": "hàng hóa",
-        "es": "mercancía",
-        "fr": "marchandise",
-        "ja": "商品",
-        "ko": "상품",
-        "zh": "商品"
+        "vi": "nguyên liệu thô hoặc sản phẩm cơ bản có thể mua bán được, như ngũ cốc hoặc dầu mỏ",
+        "es": "una materia prima o producto básico que puede comprarse y venderse, como grano o petróleo",
+        "fr": "une matière première ou un produit de base qui peut être acheté et vendu, comme les céréales ou le pétrole",
+        "ja": "穀物や石油のように売買できる原材料や基本的な製品",
+        "ko": "곡물이나 석유처럼 사고팔 수 있는 원자재나 기본 생산물",
+        "zh": "可以买卖的原材料或基本产品，如谷物或石油"
       }
-    }
+    },
+    "replaces": "commodity",
+    "pos": "noun",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "cure",
-    "definition": "To cure means to cause an illness or injury to end or disappear.",
-    "example": "My dentist cured me of my toothache.",
+    "definition": "chữa khỏi",
+    "example": "Doctors hope this new medicine will cure the infection.",
     "phonetic": "/kjʊər/",
     "audios": "cure_example.mp3",
     "images": "cure.jpg",
     "index": 4570,
     "tags": "health",
     "translation": {
-      "en": "cure",
+      "en": "to make a sick person healthy again, or to stop a disease",
+      "examples": [
+        "Doctors hope this new medicine will cure the infection."
+      ],
       "vi": "chữa khỏi",
+      "es": "curar",
+      "fr": "guérir",
       "ja": "治す",
       "ko": "치료하다",
       "zh": "治愈",
-      "fr": "guérir",
-      "es": "curar",
-      "examples": [
-        "Doctors are still working to cure this rare disease."
-      ],
       "definitions": {
-        "vi": "chữa khỏi",
-        "es": "curar",
-        "fr": "guérir",
-        "ja": "治す",
-        "ko": "치료하다",
-        "zh": "治愈"
+        "vi": "làm cho người bệnh khỏe lại, hoặc làm chấm dứt một căn bệnh",
+        "es": "hacer que una persona enferma recupere la salud, o detener una enfermedad",
+        "fr": "rendre la santé à une personne malade, ou arrêter une maladie",
+        "ja": "病人を再び健康にする、または病気を止める",
+        "ko": "아픈 사람을 다시 건강하게 하거나 병을 낫게 하다",
+        "zh": "使病人恢复健康，或消除某种疾病"
       }
     },
-    "pos": "verb"
+    "pos": "verb",
+    "replaces": "cure",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "mineral",
-    "definition": "A mineral is a type of substance found in the Earth.",
-    "example": "Rocks are made up of different kinds of minerals.",
+    "definition": "khoáng chất",
+    "example": "The region is rich in coal and other valuable minerals.",
     "phonetic": "/mɪˈnɛr.əl/",
     "audios": "mineral_example.mp3",
     "images": "mineral.jpg",
     "index": 4571,
     "tags": "nature",
     "translation": {
-      "en": "mineral",
-      "vi": "khoáng vật",
+      "en": "a natural solid substance found in the earth, such as salt, iron, or quartz",
+      "examples": [
+        "The region is rich in coal and other valuable minerals."
+      ],
+      "vi": "khoáng chất",
+      "es": "mineral",
+      "fr": "minéral",
       "ja": "鉱物",
       "ko": "광물",
       "zh": "矿物",
-      "fr": "minéral",
-      "es": "mineral",
-      "examples": [
-        "Iron is an essential mineral for the human body."
-      ],
       "definitions": {
-        "vi": "khoáng chất",
-        "es": "mineral",
-        "fr": "minéral",
-        "ja": "鉱物",
-        "ko": "광물",
-        "zh": "矿物"
+        "vi": "chất rắn tự nhiên có trong lòng đất, như muối, sắt hoặc thạch anh",
+        "es": "una sustancia sólida natural que se encuentra en la tierra, como sal, hierro o cuarzo",
+        "fr": "une substance solide naturelle présente dans la terre, comme le sel, le fer ou le quartz",
+        "ja": "塩、鉄、石英など地中に存在する天然の固体物質",
+        "ko": "소금, 철, 석영처럼 땅속에 있는 천연 고체 물질",
+        "zh": "存在于地球中的天然固体物质，如盐、铁或石英"
       }
-    }
+    },
+    "replaces": "mineral",
+    "pos": "noun",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "hunger",
-    "definition": "hunger is the feeling that you get when you need to eat.",
-    "example": "After playing all day long, he was filled with hunger.",
+    "definition": "cơn đói",
+    "example": "A bowl of hot soup quickly satisfied his hunger.",
     "phonetic": "/ˈhʌŋ.ɡər/",
     "audios": "hunger_example.mp3",
     "images": "hunger.jpg",
     "index": 4572,
     "tags": "health",
     "translation": {
-      "en": "hunger",
-      "vi": "sự đói khát",
+      "en": "the feeling of needing or wanting food",
+      "examples": [
+        "A bowl of hot soup quickly satisfied his hunger."
+      ],
+      "vi": "cơn đói",
+      "es": "hambre",
+      "fr": "faim",
       "ja": "空腹",
       "ko": "배고픔",
       "zh": "饥饿",
-      "fr": "faim",
-      "es": "hambre",
-      "examples": [
-        "The charity works hard to reduce world hunger."
-      ],
       "definitions": {
-        "vi": "cơn đói",
-        "es": "hambre",
-        "fr": "faim",
-        "ja": "飢え",
-        "ko": "배고픔",
-        "zh": "饥饿"
+        "vi": "cảm giác cần hoặc muốn ăn",
+        "es": "la sensación de necesitar o querer comida",
+        "fr": "la sensation d'avoir besoin ou envie de nourriture",
+        "ja": "食べ物が必要、または食べたいと感じる気持ち",
+        "ko": "음식이 필요하거나 먹고 싶다는 느낌",
+        "zh": "需要或想吃东西的感觉"
       }
-    }
+    },
+    "replaces": "hunger",
+    "pos": "noun",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "dying",
-    "definition": "sự chết",
-    "example": "I will remember it to my dying dayher dying wishes/wordsdoctors who care for the dying",
+    "definition": "hấp hối",
+    "example": "The old craftsman kept the dying tradition alive.",
     "phonetic": "/ˈdaɪɪŋ/",
     "audios": "dying__us_1.mp3",
     "images": "",
     "index": 4573,
     "tags": "health",
     "translation": {
-      "en": "dying",
-      "vi": "đang hấp hối",
-      "ja": "死にゆく",
-      "ko": "죽어가는",
-      "zh": "垂死的",
-      "fr": "mourant",
-      "es": "moribundo",
+      "en": "very close to death, or gradually disappearing",
       "examples": [
-        "She sat beside her dying grandfather and held his hand."
+        "The old craftsman kept the dying tradition alive."
       ],
+      "vi": "hấp hối",
+      "es": "moribundo",
+      "fr": "mourant",
+      "ja": "死にかけている",
+      "ko": "죽어 가는",
+      "zh": "垂死的",
       "definitions": {
-        "vi": "đang hấp hối",
-        "es": "moribundo",
-        "fr": "mourant",
-        "ja": "死にかけている",
-        "ko": "죽어가는",
-        "zh": "垂死的"
+        "vi": "rất gần với cái chết, hoặc đang dần biến mất",
+        "es": "muy cerca de la muerte, o que está desapareciendo poco a poco",
+        "fr": "très proche de la mort, ou en train de disparaître peu à peu",
+        "ja": "死が間近に迫っている、または徐々に消えかけている",
+        "ko": "죽음에 매우 가까워졌거나 서서히 사라져 가는",
+        "zh": "濒临死亡的，或正在逐渐消失的"
       }
     },
-    "pos": "adjective"
+    "pos": "adjective",
+    "replaces": "dying",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "developmental",
-    "definition": "#N/A yet",
-    "example": "The company focuses on developmental projects that benefit the community.",
+    "definition": "thuộc về phát triển",
+    "example": "Early reading supports a child's developmental progress.",
     "phonetic": "/dɪ.vəlˈp.mənt.əl/",
     "audios": "",
     "images": "",
     "index": 4574,
     "tags": "education",
     "translation": {
-      "en": "developmental",
+      "en": "relating to the process of growing, learning, or becoming more advanced",
+      "examples": [
+        "Early reading supports a child's developmental progress."
+      ],
       "vi": "thuộc về phát triển",
-      "ja": "発達上の",
+      "es": "del desarrollo",
+      "fr": "de développement",
+      "ja": "発達の",
       "ko": "발달의",
       "zh": "发展的",
-      "fr": "développemental",
-      "es": "del desarrollo",
-      "examples": [
-        "Early childhood is a crucial developmental stage."
-      ],
       "definitions": {
-        "vi": "thuộc về phát triển",
-        "es": "de desarrollo",
-        "fr": "lié au développement",
-        "ja": "発達に関する",
-        "ko": "발달과 관련된",
-        "zh": "发育的"
+        "vi": "liên quan đến quá trình lớn lên, học hỏi hoặc trở nên tiến bộ hơn",
+        "es": "relacionado con el proceso de crecer, aprender o volverse más avanzado",
+        "fr": "lié au processus de croissance, d'apprentissage ou de progression",
+        "ja": "成長、学習、またはより高度になる過程に関わる",
+        "ko": "성장하거나 배우거나 더 발전해 가는 과정과 관련된",
+        "zh": "与成长、学习或变得更加先进的过程有关的"
       }
     },
-    "pos": "adjective"
+    "pos": "adjective",
+    "replaces": "developmental",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "faster",
-    "definition": "#N/A yet",
-    "example": "The new computer processor is faster and more efficient.",
+    "definition": "nhanh hơn",
+    "example": "Taking the train is faster than driving during rush hour.",
     "phonetic": "/ˈfæs.tər/",
     "audios": "",
     "images": "",
     "index": 4575,
     "tags": "technology",
     "translation": {
-      "en": "faster",
+      "en": "moving, happening, or able to act at a higher speed than another",
+      "examples": [
+        "Taking the train is faster than driving during rush hour."
+      ],
       "vi": "nhanh hơn",
+      "es": "más rápido",
+      "fr": "plus rapide",
       "ja": "より速い",
       "ko": "더 빠른",
       "zh": "更快的",
-      "fr": "plus rapide",
-      "es": "más rápido",
-      "examples": [
-        "Taking the subway is much faster than driving in traffic."
-      ],
       "definitions": {
-        "vi": "nhanh hơn",
-        "es": "más rápido",
-        "fr": "plus rapide",
-        "ja": "より速い",
-        "ko": "더 빠른",
-        "zh": "更快的"
+        "vi": "di chuyển, xảy ra hoặc có khả năng hành động với tốc độ cao hơn",
+        "es": "que se mueve, ocurre o puede actuar a una velocidad mayor que otro",
+        "fr": "qui se déplace, se produit ou peut agir à une vitesse plus élevée qu'un autre",
+        "ja": "他のものより高い速度で動く、起きる、または行動できる",
+        "ko": "다른 것보다 더 높은 속도로 움직이거나 일어나거나 행동할 수 있는",
+        "zh": "比另一事物移动、发生或行动速度更快的"
       }
     },
-    "pos": "adjective"
+    "pos": "adjective",
+    "replaces": "faster",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "spare",
-    "definition": "To spare something is to give it because you have more than you need.",
-    "example": "I wanted to help him but I couldn't spare a tire.",
+    "definition": "dành ra",
+    "example": "Could you spare five minutes to review this draft?",
     "phonetic": "/speər/",
     "audios": "spare_example.mp3",
     "images": "spare.jpg",
     "index": 4576,
     "tags": "daily_life",
     "translation": {
-      "en": "spare",
-      "vi": "dành ra",
-      "ja": "割く",
-      "ko": "할애하다",
-      "zh": "抽出",
-      "fr": "accorder",
-      "es": "dedicar",
+      "en": "to give time, money, or something extra without difficulty, or to avoid harming someone",
       "examples": [
-        "Can you spare five minutes to review my report?"
+        "Could you spare five minutes to review this draft?"
       ],
+      "vi": "dành ra",
+      "es": "dispensar",
+      "fr": "épargner",
+      "ja": "割く",
+      "ko": "내어 주다",
+      "zh": "抽出",
       "definitions": {
-        "vi": "dành ra",
-        "es": "disponer de",
-        "fr": "accorder",
-        "ja": "割く",
-        "ko": "할애하다",
-        "zh": "抽出"
+        "vi": "dành thời gian, tiền bạc hoặc thứ dư ra mà không gặp khó khăn, hoặc tha cho ai đó",
+        "es": "dar tiempo, dinero o algo extra sin dificultad, o evitar hacer daño a alguien",
+        "fr": "donner du temps, de l'argent ou quelque chose en plus sans difficulté, ou éviter de faire du mal à quelqu'un",
+        "ja": "時間やお金などを無理なく割く、または人を傷つけずに済ませる",
+        "ko": "시간이나 돈 등을 어렵지 않게 내어 주거나 누군가를 해치지 않고 살려 주다",
+        "zh": "不费力地抽出时间、金钱或多余之物，或饶过某人"
       }
     },
-    "pos": "verb"
+    "pos": "verb",
+    "replaces": "spare",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "halfway",
@@ -141383,65 +141454,69 @@
   },
   {
     "word": "comparable",
-    "definition": "#N/A yet",
-    "example": "The two products are comparable in terms of quality.",
+    "definition": "tương đương",
+    "example": "Both laptops are comparable in price and performance.",
     "phonetic": "/kəmˈpærəbəl/",
     "audios": "",
     "images": "",
     "index": 4622,
     "tags": "technology",
     "translation": {
-      "en": "comparable",
-      "vi": "có thể so sánh được",
-      "ja": "比較可能な",
-      "ko": "비교할 만한",
-      "zh": "可比较的",
-      "fr": "comparable",
-      "es": "comparable",
+      "en": "similar in size, quality, or nature so that things can be compared",
       "examples": [
-        "The quality of the two products is comparable despite the price difference."
+        "Both laptops are comparable in price and performance."
       ],
+      "vi": "tương đương",
+      "es": "comparable",
+      "fr": "comparable",
+      "ja": "同程度の",
+      "ko": "비슷한",
+      "zh": "可比的",
       "definitions": {
-        "vi": "có thể so sánh được",
-        "es": "comparable",
-        "fr": "comparable",
-        "ja": "比較できる",
-        "ko": "비교할 수 있는",
-        "zh": "可比较的"
+        "vi": "tương tự về kích thước, chất lượng hoặc bản chất nên có thể so sánh được",
+        "es": "similar en tamaño, calidad o naturaleza de modo que puede compararse",
+        "fr": "similaire en taille, en qualité ou en nature de sorte que l'on peut comparer",
+        "ja": "大きさ・質・性質が似ていて比較できる",
+        "ko": "크기나 품질, 성격이 비슷하여 비교할 수 있는",
+        "zh": "在大小、质量或性质上相似因而可以比较的"
       }
     },
-    "pos": "adjective"
+    "pos": "adjective",
+    "replaces": "comparable",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "transport",
-    "definition": "sự vận chuyển, sự vận tải; phương tiện đi lại",
-    "example": "to transport goods/passengersMost of our luggage was transported by sea.The seeds are transported by the wind.Blood transports oxygen around the body.",
+    "definition": "giao thông vận tải",
+    "example": "Public transport is reliable and affordable in this city.",
     "phonetic": "/trænˈspɔːt/",
     "audios": "transport__us_2.mp3",
     "images": "",
     "index": 4623,
     "tags": "travel",
     "translation": {
-      "en": "transport",
-      "vi": "sự vận chuyển",
-      "ja": "輸送",
-      "ko": "수송",
-      "zh": "运输",
-      "fr": "transport",
-      "es": "transporte",
+      "en": "a system or method of carrying people or goods from one place to another",
       "examples": [
-        "Public transport is an affordable way to commute across the city."
+        "Public transport is reliable and affordable in this city."
       ],
+      "vi": "giao thông vận tải",
+      "es": "transporte",
+      "fr": "transport",
+      "ja": "交通機関",
+      "ko": "교통",
+      "zh": "交通",
       "definitions": {
-        "vi": "sự vận chuyển, phương tiện đi lại",
-        "es": "transporte",
-        "fr": "transport",
-        "ja": "輸送、交通",
-        "ko": "운송, 교통",
-        "zh": "运输，交通"
+        "vi": "hệ thống hoặc phương thức chở người hoặc hàng hóa từ nơi này đến nơi khác",
+        "es": "un sistema o método para llevar personas o mercancías de un lugar a otro",
+        "fr": "un système ou une méthode permettant de déplacer des personnes ou des marchandises d'un endroit à un autre",
+        "ja": "人や物をある場所から別の場所へ運ぶ仕組みや方法",
+        "ko": "사람이나 물건을 한 곳에서 다른 곳으로 옮기는 체계나 방법",
+        "zh": "将人或货物从一个地方运送到另一个地方的系统或方式"
       }
     },
-    "pos": "noun"
+    "pos": "noun",
+    "replaces": "transport",
+    "sense_checked": "2026-12-24"
   },
   {
     "word": "conscience",

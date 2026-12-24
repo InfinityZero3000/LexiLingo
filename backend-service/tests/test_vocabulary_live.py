@@ -321,11 +321,12 @@ def test_sense_review_confirms_or_replaces_and_moves_on(tmp_path, monkeypatch):
 
     monkeypatch.setattr(enrich, "DECK", tmp_path / "deck.json")
     monkeypatch.setattr(enrich, "EXCLUDED", tmp_path / "exclusions.json")
-    monkeypatch.setattr(enrich, "iter_words", lambda root: iter([]))
+    # browser's POS is inferred from its wording, not stored on the deck row.
+    monkeypatch.setattr(enrich, "iter_words", lambda root: iter([{"word": "browser", "pos": "noun"}]))
     monkeypatch.setattr(enrich, "pos_options", lambda: {})
     enrich.save_deck([
         deck_row("pear", "A sweet fruit.", 1, source="deck"),
-        deck_row("browser", "One who browses.", 2),
+        deck_row("browser", "One who browses.", 2, pos=None),
         deck_row("kite", "A bird of prey.", 3),
         deck_row("done", "Done.", 4, sense_checked="2026-01-01"),
     ])
@@ -355,6 +356,7 @@ def test_sense_review_confirms_or_replaces_and_moves_on(tmp_path, monkeypatch):
     assert browser["definition"] == browser["translation"]["vi"] == "trình duyệt"
     assert browser["translation"]["examples"] == ["Open the page in another browser."]
     assert browser["translation"]["audios"] == "x.mp3"
+    assert browser["pos"] == "noun"  # pinned: the new wording need not infer the same POS
     assert rows["kite"]["translation"]["en"] == "A bird of prey." and "replaces" not in rows["kite"]
     assert [j["id"] for j in enrich.work(enrich.load_deck())["sense"]] == ["kite"]
 
