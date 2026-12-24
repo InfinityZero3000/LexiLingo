@@ -74,6 +74,34 @@
       overflow: hidden;
     }
 
+    /* Shown while the app downloads; splash.js removes it. */
+    #splash {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      color: #1f4e79;
+      font: 700 24px/1.2 system-ui, sans-serif;
+      pointer-events: none;
+    }
+
+    #splash img {
+      width: 96px;
+      height: 96px;
+      animation: splash-breathe 1.6s ease-in-out infinite;
+    }
+
+    @keyframes splash-breathe {
+      50% { transform: scale(0.94); opacity: 0.75; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #splash img { animation: none; }
+    }
+
     flutter-view {
       display: block;
       width: 100vw;
@@ -84,6 +112,11 @@
 
 </head>
 <body>
+  <div id="splash" role="status">
+    <img src="favicon.png" alt="">
+    LexiLingo
+  </div>
+  <script src="splash.js"></script>
   <script src="auth_popup_loading.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

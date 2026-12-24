@@ -56,7 +56,16 @@ services:
     image: postgres:16-alpine
     container_name: lexilingo-postgres
     restart: unless-stopped
-    command: postgres -c shared_buffers=128MB -c work_mem=4MB -c max_connections=100
+    # Slow statements and spilled sorts go to the container log, never the bound values (learner data).
+    command: >
+      postgres -c shared_buffers=128MB -c work_mem=4MB -c max_connections=100
+      -c log_min_duration_statement=500 -c log_temp_files=1024
+      -c log_parameter_max_length=0
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     deploy:
       resources:
         limits:

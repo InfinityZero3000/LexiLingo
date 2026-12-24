@@ -5,6 +5,9 @@ Fonts keep fixed names across builds (MaterialIcons is tree-shaken per build), s
 only be marked immutable under a name that changes with their bytes. The engine finds fonts
 through FontManifest.json, which stays no-cache, so rewriting it is enough. The originals
 are kept so a tab still running the previous build can load them.
+
+The engine downloads every font in the manifest before the first frame, so the Phosphor styles
+the app never draws are left out. test/web/icon_font_styles_test.dart keeps this list honest.
 """
 from __future__ import annotations
 
@@ -15,12 +18,21 @@ import sys
 from pathlib import Path
 
 HASH_LEN = 12
+UNUSED_FAMILIES = {
+    "packages/phosphor_flutter/PhosphorThin",
+    "packages/phosphor_flutter/PhosphorLight",
+    "packages/phosphor_flutter/PhosphorDuotone",
+}
 
 
 def fingerprint(build_dir: Path) -> list[tuple[str, str]]:
     assets = build_dir / "assets"
     manifest_path = assets / "FontManifest.json"
-    manifest = json.loads(manifest_path.read_text())
+    manifest = [
+        family
+        for family in json.loads(manifest_path.read_text())
+        if family["family"] not in UNUSED_FAMILIES
+    ]
     renamed: list[tuple[str, str]] = []
     for family in manifest:
         for font in family["fonts"]:
