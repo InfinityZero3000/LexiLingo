@@ -106,6 +106,8 @@ class LessonGrade(BaseModel):
     rubric_version: str
     model: str
     flags: list[str] = Field(default_factory=list)
+    evidence: dict[str, str] = Field(default_factory=dict)
+    heard: str | None = None
 
 
 class _CriterionGrade(BaseModel):
@@ -266,6 +268,7 @@ async def _grade_writing(body: LessonGradeRequest, answer: str, model: str) -> L
         confidence=grade.confidence,
         rubric_version=_RUBRIC_VERSIONS[body.skill],
         model=model,
+        evidence={key: row.excerpt for key, row in grade.criteria.items()},
     )
 
 
@@ -295,6 +298,7 @@ async def _grade_speaking(
         confidence=result.confidence,
         rubric_version=_RUBRIC_VERSIONS[body.skill],
         model=model,
+        heard=transcript,
     )
 
 

@@ -75,6 +75,8 @@ def test_valid_writing_and_paraphrase() -> None:
     assert result.subscores == {key: row["score"] for key, row in _RUBRIC.items()}
     assert result.passed and result.confidence == 0.91
     assert result.rubric_version == "cefr-writing-v1"
+    assert result.evidence == {key: row["excerpt"] for key, row in _RUBRIC.items()}
+    assert result.heard is None
     payload = post.await_args.kwargs["payload"]
     assert payload["response_format"] == {"type": "json_object"}
     assert "Accept valid paraphrases" in payload["messages"][0]["content"]
@@ -138,6 +140,7 @@ def test_writing_integrity_checks_skip_model(answer: str, reason: str) -> None:
         result = asyncio.run(lesson_grader.grade_lesson(_request(answer_text=answer)))
 
     request.assert_not_awaited()
+    assert result.evidence == {}
     assert result.score == 0 and result.abstain
     assert result.abstain_reason == reason and result.flags == [reason]
 
@@ -153,6 +156,7 @@ def test_model_flags_disconnected_keyword_list() -> None:
         result = asyncio.run(lesson_grader.grade_lesson(_request(answer_text=answer)))
 
     assert result.score == 0 and result.abstain and result.flags == ["stuffing"]
+    assert result.evidence == {} and result.heard is None
 
 
 def test_writing_timeout_abstains() -> None:
@@ -202,6 +206,8 @@ def test_speaking_uses_best_normalised_reference(
     assert result.score == pytest.approx(score)
     assert result.abstain is (reason is not None)
     assert result.abstain_reason == reason
+    assert result.evidence == {}
+    assert (result.heard is not None) is (reason is None)
     if wer is not None:
         assert result.subscores["wer"] == pytest.approx(wer)
         assert result.confidence == confidence
@@ -219,6 +225,7 @@ def test_overlong_speaking_abstains() -> None:
         result = asyncio.run(lesson_grader.grade_lesson(body, audio=audio))
 
     assert result.abstain and result.abstain_reason == "too_long" and result.score == 0
+    assert result.heard is None
 
 
 def _reply_with(excerpts: dict[str, str], flags: list[str] | None = None) -> str:
@@ -256,3 +263,23 @@ def test_model_stuffing_flag_on_real_prose_is_ignored() -> None:
     quotes = {name: "it is a good chance to see work" for name in _RUBRIC}
     result = _grade_with(_reply_with(quotes, ["stuffing"]), _ESSAY)
     assert not result.abstain and result.score > 0
+
+
+def test_heard_is_the_normalised_transcript() -> None:
+    body = _request(skill="speaking", answer_text=None, reference_variants=["I have twenty-one apples."])
+    speech = VerificationResult(
+        text="I HAVE 21 APPLES!", confidence=0.88, confidence_source="exp_avg_logprob",
+        source="faster-whisper", segments=[],
+    )
+    audio = UploadFile(BytesIO(b"RIFF0000WAVE"), filename="reading.wav")
+    with patch.object(lesson_grader, "transcribe_short_clip", autospec=True, return_value=(speech, 210)):
+        result = asyncio.run(lesson_grader.grade_lesson(body, audio=audio))
+
+    assert result.heard == "i have twenty one apples"
+    assert result.evidence == {}
+
+
+def test_evidence_is_dropped_when_model_output_is_rejected() -> None:
+    fake = {name: "an invented quote" for name in _RUBRIC}
+    result = _grade_with(_reply_with(fake), _ANSWER)
+    assert result.abstain and result.evidence == {}
