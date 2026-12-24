@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.cache import get_cached, set_cached
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.real_users import real_user_clause
+from app.core.real_users import real_user_clause, test_user_ids
 from app.models.progress import DailyActivity
 from app.models.rbac import Role
 from app.models.user import User
@@ -30,7 +30,7 @@ def _learner_clause():
     """Real people studying: no seed accounts, no staff, no accounts on the `test` role."""
     return and_(
         real_user_clause(),
-        or_(User.role_id.is_(None), and_(Role.level == 0, Role.slug != "test")),
+        or_(User.role_id.is_(None), and_(Role.level == 0, User.id.not_in(test_user_ids()))),
     )
 
 

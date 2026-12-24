@@ -8,6 +8,7 @@ writing one of them, and when an allowlisted write disappears (remove the entry)
 from __future__ import annotations
 
 import ast
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -207,3 +208,22 @@ def test_the_write_detector_sees_each_form() -> None:
     assert not _imports_a_route("from app import services")
     assert guarded_writes("update(User).where(x).values(total_xp=1)") == {"update User.total_xp"}
     assert guarded_writes("update(Course).values(level='A1')") == set()
+
+
+TEST_ROLE_FILTER = re.compile(r"""slug\s*(?:==|!=)\s*(?:["']test["']|TEST_ROLE_SLUG)|is_distinct_from\(\s*["']test["']""")
+TEST_ROLE_ALLOWED = {
+    "core/real_users.py": "the one definition: test_user_ids / analytics_user_clause",
+    "services/league_settlement.py": "tests the role slug of a row it already loaded, in Python",
+}
+
+
+def test_test_accounts_are_filtered_in_one_place() -> None:
+    """Four hand-rolled copies once drifted apart; a funnel counted test accounts as signups."""
+    offenders = sorted(
+        path
+        for path, source in _app_sources().items()
+        if TEST_ROLE_FILTER.search(source) and path not in TEST_ROLE_ALLOWED
+    )
+    assert not offenders, f"use analytics_user_clause()/test_user_ids() from app.core.real_users: {offenders}"
+    for path in TEST_ROLE_ALLOWED:
+        assert TEST_ROLE_FILTER.search(_app_sources()[path]), f"{path} no longer filters: drop it from the allowlist"

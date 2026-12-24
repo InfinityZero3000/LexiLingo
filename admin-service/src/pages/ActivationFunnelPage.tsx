@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { SectionHeader } from "../components/SectionHeader";
 import { EmptyState } from "../components/EmptyState";
 import { Skeleton } from "../components/Skeleton";
+import { StatCard } from "../components/StatCard";
 import { LearningOutcomesPanel } from "../components/LearningOutcomesPanel";
 import { getActivationFunnel, type RetentionCell } from "../lib/analyticsApi";
 import { useI18n } from "../lib/i18n";
@@ -169,6 +170,21 @@ export const ActivationFunnelPage = () => {
                 );
               })}
             </ol>
+            {q.data.retention_totals && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12, marginTop: 16 }}>
+                {([["d1", text.retentionD1], ["d7", text.retentionD7]] as const).map(([key, label]) => {
+                  const c = q.data.retention_totals![key];
+                  return (
+                    <StatCard
+                      key={key}
+                      label={label}
+                      value={pct(c.rate) ?? "—"}
+                      note={text.retentionNote.replace("{retained}", String(c.retained)).replace("{eligible}", String(c.eligible))}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="panel">

@@ -49,25 +49,6 @@ router = APIRouter(prefix="/xp", tags=["XP System"])
 # ── Constants ────────────────────────────────────────────────────────────────
 
 MIN_GAME_DURATION = 5       # Minimum seconds for a valid game (anti-cheat)
-MAX_SINGLE_AWARD = 200      # Max XP in a single award
-
-# Streak bonus multipliers
-STREAK_MULTIPLIERS = {
-    3:  1.2,   # 3+ day streak → +20%
-    7:  1.5,   # 7+ day streak → +50%
-    30: 2.0,   # 30+ day streak → +100%
-}
-
-# XP per source (max per single award)
-XP_SOURCE_CAPS = {
-    "game":              100,
-    "news":              15,
-    "youtube":           15,
-    "podcast":           20,
-    "book":              25,
-    "lesson":            50,
-    "daily_challenge":   50,
-}
 
 
 # ── Request / Response Schemas ────────────────────────────────────────────────
@@ -116,16 +97,6 @@ class XPProfileResponse(BaseModel):
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
-
-
-def _calculate_streak_multiplier(streak_days: int) -> float:
-    """Return streak multiplier based on consecutive days."""
-    multiplier = 1.0
-    for threshold, mult in sorted(STREAK_MULTIPLIERS.items(), reverse=True):
-        if streak_days >= threshold:
-            multiplier = mult
-            break
-    return multiplier
 
 
 async def _get_streak_days(user_id: uuid.UUID, db: AsyncSession) -> int:

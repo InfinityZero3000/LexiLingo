@@ -18,10 +18,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.real_users import real_user_clause
+from app.core.real_users import analytics_user_clause
 from app.models.course import Course, Lesson
 from app.models.progress import LessonAttempt, QuestionAttempt
-from app.models.rbac import Role
 from app.models.user import User
 from app.services.learning_effectiveness_eval import bootstrap_mean_ci, wilson_interval
 from app.services.productive_grade_stats import skill_of_grade
@@ -154,8 +153,7 @@ def pseudonym(user_id: object, salt: str) -> str:
 
 
 def _real_learners():
-    test_users = select(User.id).join(Role, User.role_id == Role.id).where(Role.slug == "test")
-    return (real_user_clause(), User.id.not_in(test_users))
+    return (analytics_user_clause(),)
 
 
 async def load_graded_attempts(db: AsyncSession, since: datetime, until: datetime) -> list[dict[str, Any]]:
