@@ -18,6 +18,7 @@ const draft = (over = {}) => ({
   difficulty_level: "C2",
   is_active: false,
   review_state: "needs_review",
+  content_hash: "h-d1",
   provenance: {
     origin: "ai",
     blueprint: { level: "C2", kind: "grammar", focus: "fronting and inversion" },
@@ -77,7 +78,7 @@ describe("review queue", () => {
     api.listQuestions.mockResolvedValueOnce({ data: [draft()] }).mockResolvedValueOnce({ data: [] });
     const onChanged = mount();
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(api.reviewQuestion).toHaveBeenCalledWith("d1", { decision: "approve" }));
+    await waitFor(() => expect(api.reviewQuestion).toHaveBeenCalledWith("d1", { decision: "approve", expected_hash: "h-d1" }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(await screen.findByText("Nothing is waiting for review.")).toBeTruthy();
   });

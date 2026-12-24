@@ -388,9 +388,11 @@ và chỉ tính hoạt động; STT trên prod đang tắt (`STT_ENABLED=false`)
 
 ## 11. Ngân hàng câu hỏi của bài thi lên cấp (`question_bank`, từ 2026-12-24)
 
-Bài thi lên cấp (`level_exam_service`) rút câu từ `question_bank`. Mỗi cấp cần ít nhất `MIN_SECTION_POOL` (10) câu dùng được thì
-mới có phần thi cấp đó (9 câu → cấp đó vắng mặt, kể cả cấp trên nó). Một phần thi lấy 5 câu; dư thêm 5 câu để lần thi lại không
-trùng. Mục tiêu số câu `is_active` mỗi cấp: A2/B1/B2 40, C1/C2 60 (A1 không bao giờ được rút vì chỉ có cấp trên cấp chứng nhận).
+Bài thi lên cấp (`level_exam_service`) rút câu từ `question_bank`. Mỗi cấp cần ít nhất `MIN_SECTION_POOL` (15) câu dùng được thì
+mới có phần thi cấp đó (14 câu → cấp đó vắng mặt, kể cả cấp trên nó). Một phần thi lấy 5 câu; pool 15 = ba phần thi, vì đáp án của
+phần trượt được hiện, pool nhỏ hơn sẽ bị học thuộc sau hai lần chờ 24 giờ (15 cũng là pool nhỏ nhất trên prod, C1, 2026-12-24).
+Khi `TestExam` đã publish có danh sách `question_ids` đủ lớn, pool là các id đó **cộng mọi câu AI đã duyệt** của cấp ấy (duyệt chính
+là bước tuyển chọn); thiếu quy tắc này thì câu A2–B2 mới duyệt không bao giờ được rút trên prod. Mục tiêu số câu `is_active` mỗi cấp: A2/B1/B2 40, C1/C2 60 (A1 không bao giờ được rút vì chỉ có cấp trên cấp chứng nhận).
 
 **Hai loại hàng, một cổng.** Câu người viết (bulk import CSV, admin tạo tay, seed) có `review_state = NULL` và chạy như cũ.
 Câu do AI soạn (`scripts/generate_question_bank.py`) mang `provenance.origin = "ai"` và `review_state`:
@@ -407,7 +409,8 @@ Cổng nằm ở `question_review.is_servable` và `_section_pool` gọi nó **m
 `QuestionResponse`.
 
 **Đường duyệt** (Content Lab → Question Bank → hàng đợi "AI drafts waiting for review"):
-`POST /admin/questions/{id}/review {decision, reason}`. Duyệt chạy lại `content-lint` (ai-service không trả lời → 503
+`POST /admin/questions/{id}/review {decision, reason, expected_hash}`. Duyệt phải gửi `expected_hash` = `content_hash` mà
+`GET /admin/questions` trả cho người duyệt; văn bản đã đổi kể từ lúc đó → 409 `content_changed`, không duyệt. Duyệt chạy lại `content-lint` (ai-service không trả lời hoặc trả danh sách rỗng → 503
 `lint_unavailable`, luật chặn → 422 `lint_blocking`, câu không chấm chắc chắn được → 422 `not_gradable`), lưu `{by, at, hash}`,
 rồi mới bật `is_active`. `PUT /admin/questions/{id}` từ chối (422 `needs_review`) bật `is_active` cho câu AI chưa duyệt đúng
 văn bản đó; sửa nội dung một câu AI đã duyệt đưa nó về `needs_review`, tắt, `provenance.edited=true`.
@@ -423,7 +426,8 @@ liên kết hiếm, đảo ngữ…), diễn giải theo CEFR Companion Volume (
 
 **Đáp án chỉ hiện tới phần trượt đầu tiên.** `GET /proficiency/level-exam/{id}/result` chỉ trả `correct_answer`, `is_correct`,
 `explanation` cho các phần từ đầu đến phần đầu tiên không đạt (đạt hết thì hiện hết); phần cao hơn có `hidden: true`, không khoá,
-không giải thích. Lý do: bài thi lần sau có thể rút đúng các câu ở phần cao hơn, và một người B1 học thuộc đáp án C1/C2 là
+không giải thích, và trong `sections` chỉ còn `{level, hidden: true}` (không `correct`/`total`/`passed`). `score` trong submit và
+`/result` là điểm trên các phần được hiện (`visible_percent`). Lý do: bài thi lần sau có thể rút đúng các câu ở phần cao hơn, và một người B1 học thuộc đáp án C1/C2 là
 chứng nhận không đo gì. Phiên hết hạn chưa chấm chỉ hiện phần đầu.
 
 **Xuất/nhập** (`reference_content`): hai cột mới nằm trong `QUESTION_COLUMNS`; file xuất cũ không có chúng thì import không ghi đè

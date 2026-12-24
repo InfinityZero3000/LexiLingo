@@ -167,7 +167,7 @@ async def submit_exam(
             "certified_level": rank_proficiency_level(current_user),
             "level": current_user.level,
             "level_verified": level_verified(current_user),
-            "score": percent,
+            "score": exam.visible_percent(attempt.sections, section_scores),
             "sections": exam.mark_hidden(attempt.sections, section_scores),
             "retry_at": None,
         }
@@ -215,7 +215,7 @@ async def submit_exam(
         "certified_level": rank_proficiency_level(current_user),
         "level": current_user.level,
         "level_verified": level_verified(current_user),
-        "score": percent,
+        "score": exam.visible_percent(attempt.sections, section_scores),
         "sections": exam.mark_hidden(attempt.sections, section_scores),
         "retry_at": exam.retry_at(attempt).isoformat() if result_level is None else None,
     }
@@ -262,7 +262,7 @@ async def get_exam_result(
         "status": attempt.status,
         "from_level": attempt.from_level,
         "result_level": attempt.result_level,
-        "score": attempt.score,
+        "score": exam.visible_percent(attempt.sections, attempt.section_scores),
         "sections": exam.mark_hidden(attempt.sections, attempt.section_scores),
         "retry_at": exam.retry_at(attempt).isoformat() if exam.retry_at(attempt) else None,
         "questions": review,

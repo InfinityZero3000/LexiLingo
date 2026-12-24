@@ -54,7 +54,7 @@ export const QuestionReviewQueue = ({ onChanged }: { onChanged?: () => void }) =
     setBusyId(item.id);
     setError(null);
     try {
-      await reviewQuestion(item.id, decision === "reject" ? { decision, reason: reason.trim() } : { decision });
+      await reviewQuestion(item.id, decision === "reject" ? { decision, reason: reason.trim() } : { decision, expected_hash: item.content_hash });
       setRejecting(null);
       setReason("");
       await load();

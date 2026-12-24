@@ -28,13 +28,14 @@ from app.models.content import QuestionItem, TestExam
 from app.models.proficiency import LevelExamAttempt
 from app.models.user import User
 from app.services.cefr_level_service import CEFR_LEVELS, level_index
-from app.services.question_review import is_servable
+from app.services.question_review import is_ai, is_servable
 from app.services.rank_service import rank_proficiency_level
 
 SECTION_SIZE = 5
-# A level exists on the paper only when the bank holds twice a section: with
-# fewer, a retake after the result page shows the key would be the same five.
-MIN_SECTION_POOL = 10
+# A level exists on the paper only with three sections' worth of questions: the
+# failed section's key is shown, so a smaller pool is memorised in two cooldowns.
+# 15 is also the smallest servable pool on prod (C1, 2026-12-24), so no level drops out.
+MIN_SECTION_POOL = 15
 MIN_GRADED_QUESTIONS = 3
 SECONDS_PER_QUESTION = 90
 SUBMIT_GRACE = timedelta(seconds=60)
@@ -130,7 +131,10 @@ async def _section_pool(db: AsyncSession, level: str) -> tuple[list[QuestionItem
     ]
     if exam is not None and isinstance(exam.question_ids, list):
         curated = {str(question_id) for question_id in exam.question_ids}
-        preferred = [question for question in questions if str(question.id) in curated]
+        # An approved AI question was curated by its review, so it joins the curated list.
+        preferred = [
+            question for question in questions if str(question.id) in curated or is_ai(question)
+        ]
         if len(preferred) >= MIN_SECTION_POOL:
             questions = preferred
     pass_percent = exam.passing_score if exam is not None and exam.passing_score else DEFAULT_PASS_PERCENT
@@ -267,9 +271,24 @@ def revealed_levels(
 def mark_hidden(
     sections: list[dict[str, Any]], section_scores: list[dict[str, Any]] | None
 ) -> list[dict[str, Any]]:
-    """Per-section scores for the learner, each flagged `hidden` when its key is not shown."""
+    """Per-section scores for the learner. A hidden section shows its level only: even a
+    count of right answers would tell the learner something about a paper they will sit."""
     shown = revealed_levels(sections, section_scores)
-    return [{**score, "hidden": score["level"] not in shown} for score in section_scores or []]
+    return [
+        {**score, "hidden": False} if score["level"] in shown else {"level": score["level"], "hidden": True}
+        for score in section_scores or []
+    ]
+
+
+def visible_percent(
+    sections: list[dict[str, Any]], section_scores: list[dict[str, Any]] | None
+) -> float:
+    """The overall score over the sections whose key is shown."""
+    shown = revealed_levels(sections, section_scores)
+    visible = [score for score in section_scores or [] if score["level"] in shown]
+    correct = sum(int(score.get("correct") or 0) for score in visible)
+    total = sum(int(score.get("total") or 0) for score in visible)
+    return round(correct * 100 / total, 1) if total else 0.0
 
 
 def is_void(section_scores: list[dict[str, Any]] | None) -> bool:

@@ -45,9 +45,13 @@ def _lint(result):
     return patch.object(ai_service_client, "content_lint", autospec=True, return_value=result)
 
 
+def _approval(row: QuestionItem) -> dict:
+    return {"decision": "approve", "expected_hash": review.question_hash(row)}
+
+
 async def _approve(client: AsyncClient, headers: dict, row: QuestionItem):
     with _lint(CLEAN):
-        return await client.post(f"{URL}/{row.id}/review", headers=headers, json={"decision": "approve"})
+        return await client.post(f"{URL}/{row.id}/review", headers=headers, json=_approval(row))
 
 
 # --- pure rules ----------------------------------------------------------------
@@ -136,18 +140,53 @@ async def test_an_ai_row_cannot_be_switched_on_before_approval(async_client, adm
 async def test_approval_needs_the_item_rules_to_answer(async_client, admin_headers, db_session):
     row = await _saved(db_session, _ai_row())
     with _lint(None):
-        down = await async_client.post(f"{URL}/{row.id}/review", headers=admin_headers, json={"decision": "approve"})
+        down = await async_client.post(f"{URL}/{row.id}/review", headers=admin_headers, json=_approval(row))
     assert down.status_code == 503
     assert down.json()["error"]["details"]["reason"] == "lint_unavailable"
+    with _lint([]):
+        empty = await async_client.post(f"{URL}/{row.id}/review", headers=admin_headers, json=_approval(row))
+    assert empty.status_code == 503
 
     blocked_result = [{"blocking": ["the answer is already written in the question"], "warnings": []}]
     with _lint(blocked_result):
-        blocked = await async_client.post(f"{URL}/{row.id}/review", headers=admin_headers, json={"decision": "approve"})
+        blocked = await async_client.post(f"{URL}/{row.id}/review", headers=admin_headers, json=_approval(row))
     assert blocked.status_code == 422
     assert blocked.json()["error"]["details"]["reason"] == "lint_blocking"
 
     await db_session.refresh(row)
     assert (row.review_state, row.is_active) == (review.NEEDS_REVIEW, False)
+
+
+@pytest.mark.asyncio
+async def test_approval_names_the_hash_of_the_text_the_reviewer_read(async_client, admin_headers, db_session):
+    row = await _saved(db_session, _ai_row())
+    shown = review.question_hash(row)
+    row.explanation = "Changed by someone else after the reviewer opened it."
+    await db_session.commit()
+
+    for stale in (shown, None):
+        with _lint(CLEAN):
+            response = await async_client.post(
+                f"{URL}/{row.id}/review", headers=admin_headers, json={"decision": "approve", "expected_hash": stale}
+            )
+        assert response.status_code == 409
+        assert response.json()["error"]["details"]["reason"] == "content_changed"
+    await db_session.refresh(row)
+    assert (row.review_state, row.is_active) == (review.NEEDS_REVIEW, False)
+
+
+@pytest.mark.asyncio
+async def test_the_admin_list_carries_the_hash_an_approval_must_name(async_client, admin_headers, db_session):
+    row = await _saved(db_session, _ai_row())
+    listed = (await async_client.get(URL, headers=admin_headers, params={"review_state": "needs_review"})).json()["data"]
+    assert listed[0]["content_hash"] == review.question_hash(row)
+
+    with _lint(CLEAN):
+        done = await async_client.post(
+            f"{URL}/{row.id}/review", headers=admin_headers,
+            json={"decision": "approve", "expected_hash": listed[0]["content_hash"]},
+        )
+    assert done.status_code == 200 and done.json()["data"]["content_hash"] == listed[0]["content_hash"]
 
 
 @pytest.mark.asyncio

@@ -216,6 +216,8 @@ export type QuestionItem = {
   is_active: boolean;
   review_state?: QuestionReviewState | null;
   provenance?: QuestionProvenance | null;
+  /** Server hash of what the learner sees; an approval must send it back. */
+  content_hash?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 };
@@ -267,7 +269,7 @@ export const updateQuestion = async (id: string, payload: Partial<QuestionItem>)
     body: JSON.stringify(payload)
   });
 
-export const reviewQuestion = async (id: string, payload: { decision: "approve" | "reject"; reason?: string }) =>
+export const reviewQuestion = async (id: string, payload: { decision: "approve" | "reject"; reason?: string; expected_hash?: string | null }) =>
   apiFetch<AdminResponse<QuestionItem>>(`${ENV.backendUrl}/admin/questions/${id}/review`, {
     method: "POST",
     body: JSON.stringify(payload)

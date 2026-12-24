@@ -2059,6 +2059,8 @@ async def update_question_admin(
 class QuestionReviewRequest(BaseModel):
     decision: Literal["approve", "reject"]
     reason: Optional[str] = Field(None, max_length=1000)
+    # The `content_hash` the reviewer was shown; approval is refused if the text changed since.
+    expected_hash: Optional[str] = Field(None, max_length=128)
 
 
 @router.post("/questions/{question_id}/review", response_model=ApiResponse[QuestionResponse])
@@ -2089,6 +2091,12 @@ async def review_question_admin(
                 {"reason": "reason_required"},
             )
     else:
+        if payload.expected_hash != question_review.question_hash(item):
+            raise refusal(
+                status.HTTP_409_CONFLICT,
+                "The question changed since it was shown; reload it and review again",
+                {"reason": "content_changed"},
+            )
         if not level_exam_service.is_gradable(item):
             raise refusal(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -2098,7 +2106,7 @@ async def review_question_admin(
         results = await ai_service_client.content_lint(
             item.difficulty_level, [question_bank_builder.lint_exercise(item)]
         )
-        if results is None:
+        if not results:
             raise refusal(
                 status.HTTP_503_SERVICE_UNAVAILABLE,
                 "The item-rules service did not answer; nothing was approved",
