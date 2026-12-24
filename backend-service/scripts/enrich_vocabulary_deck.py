@@ -301,6 +301,9 @@ def apply(out: Path) -> dict[str, int]:
                 row["replaces"] = current.strip()
                 row["translation"] = {"en": new, **tr, **kept}
                 row["definition"], row["example"] = tr["vi"], tr["examples"][0]
+                if not row.get("pos") and job.get("part_of_speech") in POS:
+                    # The POS was inferred from the old wording; the new one may not yield it.
+                    row["pos"] = job["part_of_speech"]
                 row["sense_checked"] = today
                 stats["resensed"] += 1
             elif kind == "ipa" and row is not None and not (row.get("phonetic") or "").strip():
