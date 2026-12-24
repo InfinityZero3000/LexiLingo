@@ -176,8 +176,14 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
 
 ## Data growth
 
-- Every new table or growing column gets a growth decision in `backend-service/app/core/table_growth.py`
-  (registry and its test land in PR3; until then, write it in the PR body and `docs/operations/DATA_RETENTION.md`).
+- Every new table gets an entry in `TABLE_GROWTH` (`backend-service/app/core/table_growth.py`): `catalog`,
+  `bounded_per_user`, `rollup`, `pruned:<beat entry>` or `open:DATA_RETENTION#<anchor>` (`tests/test_table_growth_registry.py`).
+  An `open:` table needs a numbered section in `docs/operations/DATA_RETENTION.md`; a shipped prune task flips it to `pruned:`.
+- Analytics and metrics count real learners through `analytics_user_clause()` (`app/core/real_users.py`: no seed email,
+  no `test` role); never filter `Role.slug == "test"` by hand (`test_architecture_guards.py`). `real_user_clause()` is
+  the email half only (mail, public stats).
+- "Returned on day n" (activation funnel) = league XP (`source NOT IN NON_LEAGUE_SOURCES`) or a started lesson that
+  UTC day, never `daily_activities`: achievement batches write that row for learners who did not open the app.
 - Tables with no retention yet are listed with readers and proposed windows in `docs/operations/DATA_RETENTION.md`.
   Never prune `xp_transactions` with a plain DELETE: it is the dedup guard and the balance ledger.
 - `ExerciseAttempt` is write-only, pruned after 90 days (`prune_exercise_attempts`); read history from `SkillDailyStat`

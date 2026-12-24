@@ -44,7 +44,7 @@ Never re-implement one of these. Extend it, or call it.
 | Learner-facing exercise payload | `_public_exercise` (`app/routes/learning.py`) | `tests/test_no_answer_keys_in_learner_responses.py` |
 | Shop item types and effects | `ITEM_TYPE_REGISTRY` (`app/core/shop_catalog.py`) | `tests/test_shop_item_registry.py` |
 | Admin hand-outs (gifts, wallet adjust) | `lock_users` + `replayed_response` (`app/services/admin_receipts.py`) | none — convention |
-| Exclude seed/test accounts | `real_user_clause` (`app/core/real_users.py`) | none yet — PR2 adds one |
+| Exclude seed/test accounts from metrics | `analytics_user_clause` / `role_test_account_ids` (`app/core/real_users.py`) | `tests/test_architecture_guards.py` (`test_test_accounts_are_filtered_in_one_place`) |
 | API refusals with a reason | `refusal` (`app/core/refusal.py`) | none — convention |
 | Daily quest counters | `DAILY_CHALLENGE_TEMPLATES` + `CONTENT_QUEST_SOURCES` (`app/routes/challenges.py`) | `tests/test_challenges_routes.py` |
 | Content XP pricing and budget | `CONTENT_BUDGET` (`app/services/content_xp_policy.py`) | none — convention |
@@ -100,9 +100,9 @@ break, add the guard or a `DEBT_REGISTER.md` row (section 7).
 ## 3. Data growth
 
 - Every new table or growing column gets an entry in `backend-service/app/core/table_growth.py`
-  (`catalog`, `bounded_per_user`, `rollup`, `pruned:<task>` or `open:DATA_RETENTION§n`).
-  PR3 adds the registry and `tests/test_table_growth_registry.py`; until it lands, state the
-  decision in the PR body.
+  (`catalog`, `bounded_per_user`, `rollup`, `pruned:<beat entry>` or `open:DATA_RETENTION#<anchor>`);
+  `tests/test_table_growth_registry.py` fails otherwise. An `open:` table needs its own numbered
+  section in `docs/operations/DATA_RETENTION.md`.
 - Prefer a bounded rollup (one UPSERT row per user, day, key) over an append-only log.
 - A pruned table names its beat task; never prune `xp_transactions` with a plain DELETE.
 
