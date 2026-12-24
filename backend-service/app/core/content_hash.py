@@ -27,6 +27,11 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def digest(value: Any) -> str:
+    """Canonical hash of any JSON-able value."""
+    return _digest(value)
+
+
 def exercises_hash(exercises: Any) -> str:
     return _digest(exercises if isinstance(exercises, list) else [])
 

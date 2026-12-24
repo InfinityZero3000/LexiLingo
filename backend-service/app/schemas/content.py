@@ -164,6 +164,9 @@ class QuestionUpdate(BaseModel):
 
 class QuestionResponse(QuestionBase):
     id: UUID
+    # Server-owned: set by the question generator and the review route, never by a client.
+    review_state: str | None = None
+    provenance: dict[str, Any] | None = None
     created_at: datetime
     updated_at: datetime
 

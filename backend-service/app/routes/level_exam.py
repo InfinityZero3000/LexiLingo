@@ -168,7 +168,7 @@ async def submit_exam(
             "level": current_user.level,
             "level_verified": level_verified(current_user),
             "score": percent,
-            "sections": section_scores,
+            "sections": exam.mark_hidden(attempt.sections, section_scores),
             "retry_at": None,
         }
 
@@ -216,7 +216,7 @@ async def submit_exam(
         "level": current_user.level,
         "level_verified": level_verified(current_user),
         "score": percent,
-        "sections": section_scores,
+        "sections": exam.mark_hidden(attempt.sections, section_scores),
         "retry_at": exam.retry_at(attempt).isoformat() if result_level is None else None,
     }
 
@@ -227,37 +227,43 @@ async def get_exam_result(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """The graded paper with the right answers and explanations — only once closed."""
+    """The graded paper, with the right answers and explanations only up to the first
+    section the learner did not pass: the sections above it are the next sitting's paper."""
     attempt = await _own_attempt(db, attempt_id, current_user)
     if attempt.status == "in_progress":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Exam still open")
     questions = await exam.load_questions(db, attempt.sections)
     answers = attempt.answers or {}
+    shown = exam.revealed_levels(attempt.sections, attempt.section_scores)
     review = []
     for section in attempt.sections:
+        revealed = section["level"] in shown
         for question_id in section["question_ids"]:
             question = questions.get(question_id)
             if question is None:
                 continue
-            correct = exam.correct_option(question)
             given = exam.answer_text(question, answers.get(question_id))
-            review.append(
-                {
-                    **exam.public_question(question, section["level"]),
-                    "your_answer": given,
-                    "correct_answer": correct,
-                    "is_correct": given is not None
+            item = {
+                **exam.public_question(question, section["level"]),
+                "your_answer": given,
+                "hidden": not revealed,
+            }
+            if revealed:
+                correct = exam.correct_option(question)
+                item.update(
+                    correct_answer=correct,
+                    is_correct=given is not None
                     and exam.normalise_answer(given) == exam.normalise_answer(correct),
-                    "explanation": question.explanation,
-                }
-            )
+                    explanation=question.explanation,
+                )
+            review.append(item)
     return {
         "attempt_id": str(attempt.id),
         "status": attempt.status,
         "from_level": attempt.from_level,
         "result_level": attempt.result_level,
         "score": attempt.score,
-        "sections": attempt.section_scores or [],
+        "sections": exam.mark_hidden(attempt.sections, attempt.section_scores),
         "retry_at": exam.retry_at(attempt).isoformat() if exam.retry_at(attempt) else None,
         "questions": review,
     }

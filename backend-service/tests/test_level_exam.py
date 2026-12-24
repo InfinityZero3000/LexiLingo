@@ -23,6 +23,7 @@ from app.models.proficiency import (
 from app.models.user import User
 from app.routes import level_exam as routes
 from app.services import level_exam_service as exam
+from app.services import question_review
 
 
 @pytest.fixture
@@ -137,7 +138,7 @@ def test_free_text_questions_are_left_out():
 
 
 async def test_a_fresh_learner_with_no_skill_scores_is_ready(db, user):
-    await _bank(db, {"A2": 5})
+    await _bank(db, {"A2": 10})
     gate = await routes.get_eligibility(db, user)
     assert gate["available"] is True
     assert gate["reason"] == "ready"
@@ -153,7 +154,7 @@ async def test_nothing_above_c2(db, user):
 
 
 async def test_a_bank_that_cannot_fill_the_next_level_says_so(db, user):
-    await _bank(db, {"A2": 4})
+    await _bank(db, {"A2": 9})
     gate = await routes.get_eligibility(db, user)
     assert gate["reason"] == "no_questions"
     with pytest.raises(HTTPException) as raised:
@@ -162,7 +163,7 @@ async def test_a_bank_that_cannot_fill_the_next_level_says_so(db, user):
 
 
 async def test_ungradable_questions_do_not_count_toward_a_section(db, user):
-    await _bank(db, {"A2": 4})
+    await _bank(db, {"A2": 9})
     db.add(QuestionItem(prompt="?", question_type="mcq", options=["a", "b"], answer="z", difficulty_level="A2"))
     await db.commit()
     assert (await routes.get_eligibility(db, user))["reason"] == "no_questions"
@@ -172,7 +173,7 @@ async def test_ungradable_questions_do_not_count_toward_a_section(db, user):
 
 
 async def test_the_paper_runs_from_the_next_level_up_and_hides_answers(db, user):
-    await _bank(db, {"A1": 5, "A2": 6, "B1": 5, "B2": 3})
+    await _bank(db, {"A1": 5, "A2": 10, "B1": 10, "B2": 3})
     paper = await routes.start_exam(db, user)
 
     assert [s["level"] for s in paper["sections"]] == ["A2", "B1"]
@@ -186,7 +187,7 @@ async def test_the_paper_runs_from_the_next_level_up_and_hides_answers(db, user)
 
 
 async def test_starting_again_resumes_the_same_paper(db, user):
-    await _bank(db, {"A2": 8})
+    await _bank(db, {"A2": 10})
     first = await routes.start_exam(db, user)
     second = await routes.start_exam(db, user)
     assert first["attempt_id"] == second["attempt_id"]
@@ -195,7 +196,7 @@ async def test_starting_again_resumes_the_same_paper(db, user):
 
 
 async def test_passing_certifies_the_highest_unbroken_level(db, user):
-    await _bank(db, {"A2": 5, "B1": 5, "B2": 5})
+    await _bank(db, {"A2": 10, "B1": 10, "B2": 10})
     paper = await routes.start_exam(db, user)
     result = await _submit(db, user, paper, {"A2", "B1"})
 
@@ -215,7 +216,7 @@ async def test_passing_certifies_the_highest_unbroken_level(db, user):
 
 
 async def test_a_gap_stops_the_jump(db, user):
-    await _bank(db, {"A2": 5, "B1": 5, "B2": 5})
+    await _bank(db, {"A2": 10, "B1": 10, "B2": 10})
     paper = await routes.start_exam(db, user)
     result = await _submit(db, user, paper, {"A2", "B2"})
     assert result["result_level"] == "A2"
@@ -225,14 +226,14 @@ async def test_a_gap_stops_the_jump(db, user):
 async def test_a_chosen_working_level_above_the_result_is_kept(db, user):
     user.level = "C1"
     await db.commit()
-    await _bank(db, {"A2": 5, "B1": 5})
+    await _bank(db, {"A2": 10, "B1": 10})
     paper = await routes.start_exam(db, user)
     result = await _submit(db, user, paper, {"A2", "B1"})
     assert (result["level"], result["certified_level"], result["level_verified"]) == ("C1", "B1", False)
 
 
 async def test_failing_changes_nothing_and_starts_the_cooldown(db, user):
-    await _bank(db, {"A2": 5, "B1": 5})
+    await _bank(db, {"A2": 10, "B1": 10})
     paper = await routes.start_exam(db, user)
     result = await _submit(db, user, paper, set())
 
@@ -254,7 +255,7 @@ async def test_failing_changes_nothing_and_starts_the_cooldown(db, user):
 
 
 async def test_a_late_submission_closes_the_sitting_as_expired(db, user):
-    await _bank(db, {"A2": 5})
+    await _bank(db, {"A2": 10})
     paper = await routes.start_exam(db, user)
     attempt = await db.get(LevelExamAttempt, uuid_of(paper))
     attempt.expires_at = datetime.now(UTC) - exam.SUBMIT_GRACE - timedelta(seconds=5)
@@ -270,7 +271,7 @@ async def test_a_late_submission_closes_the_sitting_as_expired(db, user):
 
 
 async def test_a_lapsed_sitting_never_submitted_still_counts(db, user):
-    await _bank(db, {"A2": 5})
+    await _bank(db, {"A2": 10})
     paper = await routes.start_exam(db, user)
     attempt = await db.get(LevelExamAttempt, uuid_of(paper))
     attempt.expires_at = datetime.now(UTC) - exam.SUBMIT_GRACE - timedelta(seconds=5)
@@ -279,7 +280,7 @@ async def test_a_lapsed_sitting_never_submitted_still_counts(db, user):
 
 
 async def test_a_sitting_is_graded_once_and_only_by_its_owner(db, user):
-    await _bank(db, {"A2": 5})
+    await _bank(db, {"A2": 10})
     paper = await routes.start_exam(db, user)
     stranger = User(email="s@example.com", username="stranger", hashed_password="x", level="A1")
     db.add(stranger)
@@ -296,7 +297,7 @@ async def test_a_sitting_is_graded_once_and_only_by_its_owner(db, user):
 
 
 async def test_the_review_shows_answers_only_after_closing(db, user):
-    await _bank(db, {"A2": 5})
+    await _bank(db, {"A2": 10})
     paper = await routes.start_exam(db, user)
     with pytest.raises(HTTPException) as raised:
         await routes.get_exam_result(uuid_of(paper), db, user)
@@ -310,7 +311,7 @@ async def test_the_review_shows_answers_only_after_closing(db, user):
 
 
 async def test_an_index_answer_is_graded_like_the_option_text(db, user):
-    await _bank(db, {"A2": 5})
+    await _bank(db, {"A2": 10})
     paper = await routes.start_exam(db, user)
     answers = {q["id"]: 0 for s in paper["sections"] for q in s["questions"]}
     result = await routes.submit_exam(uuid_of(paper), routes.ExamSubmission(answers=answers), db, user)
@@ -318,17 +319,18 @@ async def test_an_index_answer_is_graded_like_the_option_text(db, user):
 
 
 async def test_a_curated_exam_narrows_the_pool_and_sets_the_pass_mark(db, user):
-    await _bank(db, {"A2": 10})
-    ids = [str(q.id) for q in (await db.execute(select(QuestionItem))).scalars()][:5]
+    await _bank(db, {"A2": 14})
+    ids = [str(q.id) for q in (await db.execute(select(QuestionItem))).scalars()][:10]
     db.add(TestExam(title="A2 exam", level="A2", passing_score=100, question_ids=ids, is_published=True))
     await db.commit()
 
     paper = await routes.start_exam(db, user)
-    assert {q["id"] for q in paper["sections"][0]["questions"]} == set(ids)
+    drawn = [q["id"] for q in paper["sections"][0]["questions"]]
+    assert len(drawn) == exam.SECTION_SIZE and set(drawn) <= set(ids)
     assert paper["sections"][0]["pass_percent"] == 100
 
     answers = _answers(paper, {"A2"})
-    answers[ids[0]] = "wrong one"  # 4/5 = 80% < 100%
+    answers[drawn[0]] = "wrong one"  # 4/5 = 80% < 100%
     result = await routes.submit_exam(uuid_of(paper), routes.ExamSubmission(answers=answers), db, user)
     assert result["passed"] is False
 
@@ -344,19 +346,21 @@ async def _delete_questions(db, paper, level: str, keep: int) -> None:
 
 
 async def test_a_deleted_question_is_not_held_against_the_learner(db, user):
-    await _bank(db, {"A2": 5})
+    await _bank(db, {"A2": 10})
     paper = await routes.start_exam(db, user)
     answers = _answers(paper, {"A2"})
     await _delete_questions(db, paper, "A2", keep=4)
 
     result = await routes.submit_exam(uuid_of(paper), routes.ExamSubmission(answers=answers), db, user)
 
-    assert result["sections"] == [{"level": "A2", "correct": 4, "total": 4, "passed": True, "graded": True}]
+    assert result["sections"] == [
+        {"level": "A2", "correct": 4, "total": 4, "passed": True, "graded": True, "hidden": False}
+    ]
     assert result["result_level"] == "A2"
 
 
 async def test_a_section_left_too_thin_is_ungraded_not_failed(db, user):
-    await _bank(db, {"A2": 5, "B1": 5})
+    await _bank(db, {"A2": 10, "B1": 10})
     paper = await routes.start_exam(db, user)
     answers = _answers(paper, {"A2", "B1"})
     await _delete_questions(db, paper, "B1", keep=2)
@@ -370,7 +374,7 @@ async def test_a_section_left_too_thin_is_ungraded_not_failed(db, user):
 
 
 async def test_a_void_paper_starts_no_cooldown_and_certifies_nothing(db, user):
-    await _bank(db, {"A2": 5})
+    await _bank(db, {"A2": 10})
     paper = await routes.start_exam(db, user)
     answers = _answers(paper, {"A2"})
     await _delete_questions(db, paper, "A2", keep=1)
@@ -384,7 +388,7 @@ async def test_a_void_paper_starts_no_cooldown_and_certifies_nothing(db, user):
 
 
 async def test_an_ungraded_first_section_is_void_even_when_later_ones_are_perfect(db, user):
-    await _bank(db, {"A2": 5, "B1": 5})
+    await _bank(db, {"A2": 10, "B1": 10})
     paper = await routes.start_exam(db, user)
     answers = _answers(paper, {"A2", "B1"})
     await _delete_questions(db, paper, "A2", keep=1)
@@ -398,7 +402,7 @@ async def test_an_ungraded_first_section_is_void_even_when_later_ones_are_perfec
 
 async def test_learning_eval_items_never_reach_a_promotion_paper(db, user):
     """Pre/Post-test items are held out; a learner must not meet them here first."""
-    await _bank(db, {"A2": 5})
+    await _bank(db, {"A2": 10})
     for i in range(5):
         db.add(
             QuestionItem(
@@ -435,16 +439,139 @@ async def test_a_new_sitting_leaves_out_questions_already_seen(db, user):
 
 
 async def test_a_small_bank_still_sets_a_paper_from_seen_questions(db, user):
-    await _bank(db, {"A2": 5})
-    first = await exam.build_paper(db, "A1")
-    again = await exam.build_paper(db, "A1", seen=set(first[0]["question_ids"]))
-    assert sorted(again[0]["question_ids"]) == sorted(first[0]["question_ids"])
+    await _bank(db, {"A2": exam.MIN_SECTION_POOL})
+    every = {str(q.id) for q in (await db.execute(select(QuestionItem))).scalars()}
+    again = await exam.build_paper(db, "A1", seen=every)
+    assert len(again[0]["question_ids"]) == exam.SECTION_SIZE
+    assert set(again[0]["question_ids"]) <= every
 
 
 async def test_every_unseen_question_is_used_before_a_repeat(db, user):
-    await _bank(db, {"A2": 8})
-    first = await exam.build_paper(db, "A1")
-    seen = set(first[0]["question_ids"])
+    await _bank(db, {"A2": 10})
+    ids = sorted(str(q.id) for q in (await db.execute(select(QuestionItem))).scalars())
+    seen = set(ids[:7])
     again = set((await exam.build_paper(db, "A1", seen=seen))[0]["question_ids"])
     # 3 unseen remain: all three are used, and only 2 repeats fill the section.
     assert len(again - seen) == 3 and len(again & seen) == 2
+
+
+# --- AI-drafted questions and the size of a section's pool ----------------------
+
+
+async def _ai_bank(db, level: str, count: int, *, approve: bool, active: bool | None = None) -> list[QuestionItem]:
+    rows = []
+    for i in range(count):
+        row = QuestionItem(
+            prompt=f"{level} drafted question {i}",
+            question_type="mcq",
+            options=["right", "wrong one", "wrong two", "wrong three"],
+            answer={"correct": "right"},
+            explanation=f"drafted why {level}-{i}",
+            difficulty_level=level,
+            is_active=False,
+            review_state=question_review.NEEDS_REVIEW,
+            provenance={"origin": "ai"},
+        )
+        if approve:
+            question_review.apply_review(row, decision="approve", reviewer_id="r", reason=None, now=datetime.now(UTC))
+        if active is not None:
+            row.is_active = active
+        db.add(row)
+        rows.append(row)
+    await db.commit()
+    return rows
+
+
+async def test_a_level_needs_ten_servable_questions_to_be_on_the_paper(db, user):
+    await _bank(db, {"A2": exam.MIN_SECTION_POOL - 1})
+    assert (await routes.get_eligibility(db, user))["reason"] == "no_questions"
+    assert await exam.build_paper(db, "A1") == []
+
+    await _bank(db, {"A2": 1})
+    assert (await routes.get_eligibility(db, user))["reason"] == "ready"
+    assert [s["level"] for s in await exam.build_paper(db, "A1")] == ["A2"]
+
+
+async def test_a_drafted_question_is_never_drawn_before_it_is_approved(db, user):
+    await _bank(db, {"A2": 9})
+    # active=True is what a careless SQL update would leave behind; the exam still refuses it
+    await _ai_bank(db, "A2", 5, approve=False, active=True)
+    assert (await routes.get_eligibility(db, user))["reason"] == "no_questions"
+
+    approved = await _ai_bank(db, "A2", 1, approve=True)
+    assert (await routes.get_eligibility(db, user))["reason"] == "ready"
+    pool, _ = await exam._section_pool(db, "A2")
+    assert all(question_review.is_servable(q) for q in pool) and len(pool) == 10
+
+    approved[0].options = ["right", "wrong one", "wrong two", "changed afterwards"]
+    await db.commit()
+    assert (await routes.get_eligibility(db, user))["reason"] == "no_questions"
+
+
+async def test_ten_approved_c2_questions_let_a_c1_learner_reach_c2(db, user):
+    user.certified_level = user.level = "C1"
+    await db.commit()
+    assert (await routes.get_eligibility(db, user))["reason"] == "no_questions"
+
+    await _ai_bank(db, "C2", 10, approve=True)
+    assert (await routes.get_eligibility(db, user))["target_level"] == "C2"
+    paper = await routes.start_exam(db, user)
+    assert [s["level"] for s in paper["sections"]] == ["C2"]
+    result = await _submit(db, user, paper, {"C2"})
+    assert (result["result_level"], result["certified_level"]) == ("C2", "C2")
+
+
+# --- the key is shown only up to the first section not passed -------------------
+
+
+async def _result(db, user, right: set[str], bank=None):
+    await _bank(db, bank or {"A2": 10, "B1": 10, "B2": 10})
+    paper = await routes.start_exam(db, user)
+    submitted = await _submit(db, user, paper, right)
+    return submitted, await routes.get_exam_result(uuid_of(paper), db, user)
+
+
+def _by_level(review: dict) -> dict[str, list[dict]]:
+    grouped: dict[str, list[dict]] = {}
+    for question in review["questions"]:
+        grouped.setdefault(question["level"], []).append(question)
+    return grouped
+
+
+async def test_nothing_above_the_first_failed_section_shows_its_key(db, user):
+    submitted, review = await _result(db, user, {"A2", "B2"})  # B1 fails, B2 is perfect but behind it
+
+    levels = _by_level(review)
+    assert all(q["correct_answer"] == "right" and q["hidden"] is False for q in levels["A2"] + levels["B1"])
+    assert all(q["explanation"] for q in levels["B1"])
+    for question in levels["B2"]:
+        assert question["hidden"] is True
+        assert not {"correct_answer", "is_correct", "explanation"} & set(question)
+    assert [(s["level"], s["hidden"]) for s in review["sections"]] == [("A2", False), ("B1", False), ("B2", True)]
+    assert [s["hidden"] for s in submitted["sections"]] == [False, False, True]
+
+
+async def test_a_failed_first_section_hides_every_other_one(db, user):
+    _, review = await _result(db, user, set())
+    levels = _by_level(review)
+    assert all("correct_answer" in q for q in levels["A2"])
+    assert all(q["hidden"] and "correct_answer" not in q for q in levels["B1"] + levels["B2"])
+
+
+async def test_a_passed_sitting_shows_every_key(db, user):
+    _, review = await _result(db, user, {"A2", "B1", "B2"})
+    assert all(q["hidden"] is False and q["correct_answer"] == "right" for q in review["questions"])
+    assert not any(s["hidden"] for s in review["sections"])
+
+
+async def test_a_lapsed_sitting_shows_only_its_first_section(db, user):
+    await _bank(db, {"A2": 10, "B1": 10})
+    paper = await routes.start_exam(db, user)
+    attempt = await db.get(LevelExamAttempt, uuid_of(paper))
+    attempt.status = "expired"
+    attempt.submitted_at = datetime.now(UTC)
+    await db.commit()
+    review = await routes.get_exam_result(uuid_of(paper), db, user)
+    levels = _by_level(review)
+    assert all("correct_answer" in q for q in levels["A2"])
+    assert all(q["hidden"] and "correct_answer" not in q for q in levels["B1"])
