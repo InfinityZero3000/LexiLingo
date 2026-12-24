@@ -1330,3 +1330,161 @@ Client → Cloudflare → edge nginx → gateway nginx → ai-service (1 worker)
 - **Sinh thẻ** (`scripts/build_concept_cards.py`): 20 khái niệm × A1/A2/B1/B2 × 3 dải = 240, `lang=vi`. Ba cổng cùng qua mới `verified`: trả lời mù, `evidence_id` có trong bằng chứng KG, rubric LLM. Duyệt: `--list`, `--approve-file`, `--reject --reason`.
 - **Đánh giá RQ6** (`scripts/eval_concept_cards.py`): hai cấu hình chỉ khác `retrieved_context`; mẫu tổng hợp; giám khảo mù, đảo thứ tự, hai lần; CI bootstrap ghép cặp. Ngưỡng đặt trước: cận dưới > -0,05. Giám khảo cùng họ model với bên trả lời nên có thể thiên vị.
 - Mặc định vẫn `TRACECAG_CONCEPT_CARD_MODE=shadow`.
+
+## 31. Rules and incidents moved from CLAUDE.md (cards, learner KG, startup, memory, spool)
+
+_Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this keeps the reason. Bracketed numbers are line ranges of `CLAUDE.md` at commit `c7bb6abf`._
+
+[714-864]
+
+### TRACE-CAG concept cards (L1 by concept)
+
+- L0 never hits for real users; what repeats is the *concept*. `retrieve_node` looks up a shared card keyed
+  `(concept_id, level, lang, mastery band, kg_version, card-v1)` in Mongo `tracecag_concept_cards`
+  (`trace_cag/concept_cards.py`); the learner's mastery band picks the card, a card holds no learner data.
+- `TRACECAG_CONCEPT_CARD_MODE` defaults to `shadow`: the lookup (50 ms cap, concurrent with retrieval, misses on any
+  error) is recorded in `tracecag_turn_metrics` (`card_hit`, `card_band`, `seed_concepts`) and never changes a reply.
+  `on` swaps `retrieved_context` for the card, and **only `status == "approved"` is ever served**.
+- **The card key comes from a closed set**: `card_concepts()` = non-None values of `DIAGNOSIS_LABELS` (20 ids). `pick_concept_with_source`
+  takes the first closed-set root cause, else the first closed-set KG seed, else none (a counted miss, `card_concept_source`
+  `root_cause|seed|none` in `tracecag_turn_metrics`). `kg_seed_concepts[0]` is often a one-off Q&A node and never keys a card.
+- **A served card is additive**: `render_card_context` = card + at most 3 internal evidence passages, because the learner's
+  question may not be about the card's concept. **A turn that served a card never writes L0** (`cache_write_allowed`): the L0
+  key and certificate carry no mastery band, so a replay could hand a later band the wrong card.
+- **Questions map to a concept by embedding** (`question_concept`): cosine of the learner's text (the MiniLM embedder chat
+  retrieval already loaded, never a second model, and only once that singleton exists) against `CARD_CONCEPT_DESCRIPTIONS`
+  (a test fails if a closed concept has none). Mapped only when `sim >= QUESTION_SIM_MIN` and margin to the runner-up
+  `>= QUESTION_MARGIN_MIN`; order is root cause, question (intent ask/explain, or no root causes), seed, none. It runs under a
+  40 ms bound and falls back to the old behaviour on error/timeout; `card_question_sim` is in turn metrics. Thresholds come
+  from `scripts/calibrate_question_mapper.py` (precision >= 0.90 on the calibration half, reported with Wilson CIs on the
+  held-out half). Hash-fallback embeddings disable mapping.
+- **The card step runs after retrieval, not beside it** (2026-12-01): as a concurrent task its 50 ms Mongo bound and the
+  mapper's bound expired while retrieval's MiniLM encode held the loop, so approved cards read as misses. It now reuses the query
+  vector retrieval already made (`ctx.query_vec`, no second encode); only without one does it embed in a thread (150 ms). Every
+  outcome has a `card_reason` (approved, status_*, no_card, no_concept, mapper_timeout, mapper_unavailable, mapper_error,
+  timeout, error) and `card_lookup_ms` in turn metrics. Description embeddings warm when the retrieval singleton is built.
+- **Only `root_cause` and `question` hits are ever served** (`CardLookup.servable`, `card_servable` in metrics); a `seed` hit
+  is only a guess at the topic ("Hello Lexi!" seeded a card) and is measured for RQ5 in shadow and `on` alike.
+- **When the mapper misses, the numbers say why**: `card_map_top/sim/margin/vec_source/flags` are recorded whenever it ran, not
+  only on a hit. The description matrix must re-embed its own first row at cosine >= 0.95 or it is discarded
+  (`mapper_bad_matrix`); a retrieval query vector with the wrong shape or non-finite values is replaced by a thread embedding
+  (`mapper_bad_vector`). `scripts/probe_question_mapper.py` compares the live path with a fresh model.
+- **Name**: the profile brief says `Preferred name: X`, and the prompt tells the model to use exactly it. A common Vietnamese
+  family name (diacritic-insensitive list in `learner_card.py`, no "Văn") as the first token means Vietnamese order, so X is the
+  last token; as the last token it means Western order, so X is the first; otherwise the last token for vi-native or Vietnamese
+  letters, the first token for everyone else.
+- v1 cards: `lang=vi`, levels A1/A2/B1/B2, 3 bands, 20 concepts = 240. C1/C2 miss and fall back to L2.
+- Cards come from `scripts/build_concept_cards.py` (dry-run unless `--write`, which spends Groq quota). Three gates must all pass
+  for `verified`: blind answer, every `evidence_id` in the KG evidence, LLM rubric (per criterion `{ok, issue}`; factual, quiz,
+  personal_data and band block, `level` blocks only at A1/A2). A failing card is regenerated up to 2 more times with the
+  issues fed back (`attempts`); a final failure is `rejected` with `quality.reject_reason`, and `--retry-rejected` rebuilds those only.
+  The first prod run verified 19% (93 cards) with a single-shot rubric that over-blocked B1/B2 on grammar terms. `--max-tokens-total` counts real usage and stops cleanly (also on a daily-quota 429); `--resume`
+  skips keys that have any document; an approved card is never rebuilt. Review: `--list --status verified --format jsonl`,
+  then `--approve-file keys.txt --reviewer <name>` (verified only) or `--reject <key> --reason`. The running service holds the
+  Kuzu lock, so `--kuzu-copy` reads a temp copy of `kuzu_runtime.db` + `.wal` + `<db>_synced_files.json` (that file is what
+  `kg_version` hashes) and prints `kg_version` to compare with the service. `kg:subgraph:v3:` keys carry the KG content version.
+- `scripts/eval_concept_cards.py` (RQ6): same pipeline state, same model, only `retrieved_context` differs; synthetic learner
+  messages (seed 42); blind A/B judge, order randomised and swapped, disagreement = tie; paired bootstrap CI (10,000, seed 42);
+  pre-registered pass = lower bound of (win rate on - win rate off) > -0.05. The judge shares a model family with the
+  answerer, so read it as a regression guard, not as proof of better teaching.
+
+### TRACE-CAG learner knowledge graph (shared KG + per-learner state)
+
+Shared concepts live in Kuzu, per-learner state in backend `LearnerConceptState`; they meet only per request
+(`_load_learner_concept_overlay`, one batch-get, 60 ids, roots first). Full picture: `docs/TRACE_CAG_PIPELINE.md` §12.
+
+- **Forgetting uses the backend's curve**: `learner_overlay.forgetting_risk` = `1 - R(t)`, FSRS power law with the same
+  constants as `learner_state._retrievability`. The old `1 - exp(-t/S)` read the same stability on a different curve.
+- **`prerequisite_readiness` defaults to 1.0**: it is set only where a prerequisite has learner state; unmeasured is never
+  penalised, and a KG error leaves it unset (`prereq_reason`). Only ~24 `prerequisite_of` edges exist, so it is mostly inert.
+- **`tracecag_turn_metrics` never holds text**: `learner_states_found`, `struggling_hint`, `overlay_reordered`, `prereq_*`,
+  `reference_chars` are numbers/flags (`test_learner_kg.py` fails on free text). Read them with
+  `scripts/report_learner_overlay_metrics.py`; a simulation of overlay value is not evidence, only the off/read ablation is.
+- The Kuzu `Mastery` writer is gone (nothing read it); the table stays only for `export_kuzu_mastery.py`.
+
+### ai-service startup — what may and may not kill it
+
+`lifespan` in `ai-service/api/main.py` warms several optional subsystems. Losing
+any one of them degrades a feature; losing the process costs chat, translate, STT
+and TRACE-CAG all at once. So **every optional subsystem is wrapped**, and new
+ones must be:
+
+- Redis / Groq key pool — caught and logged. Any number of keys works; the old
+  exactly-seven rule (`GROQ_REQUIRE_SEVEN_KEYS`) was removed 2026-11-13.
+- Piper TTS warmup — caught and logged.
+- **Learner observation forwarder** — caught and logged since 2026-10-02. It only
+  forwards skill evidence to backend-service; chat has to keep working without it.
+- **Duplex voice readiness** — caught and logged. `GET /voice/ready` runs the same
+  check per request and answers 503, so raising at boot gated nothing that was not
+  already gated while costing the whole process.
+- **content_etl staleness watch** — caught and logged; its optional dependencies
+  are not in every image, so the import itself can fail.
+
+`test_main_lifespan.py::test_every_optional_subsystem_catches_its_own_failure`
+fails if a fifth flag-gated subsystem arrives unguarded, and
+`test_mongo_remains_the_one_fatal_dependency` stops the Mongo `raise` being
+softened into a warning.
+
+### ai-service memory — two budgets, one model
+
+On 2026-12-11 `/recommendations` took 3.4 s on every cache miss while the log said
+`Memory pressure (1404MB > 1400MB)` 158 times. `ModelGateway` compared **whole-process RSS** with
+`MAX_MEMORY_MB`, a budget for *its own models*. After warm-up the process sits at ~1.15–1.25 GB of live
+data (concept matrix, KG, GLiNER, torch), so the 1400 line was only 150–250 MB above the baseline; what
+crossed it was a second copy of MiniLM (RSS 1374 while loaded, a 1404 plateau). The loop then evicted
+that model 46 s after it was loaded (idle timeout 300 s) and the next request loaded it again.
+Prometheus `process_resident_memory_bytes` is the series that shows this.
+
+- **`MAX_MEMORY_MB` is the model budget**: the sum of `estimated_memory_mb` of loaded models. It
+  gates loading and eviction. `process_limit_mb` is a separate guard (85% of the cgroup limit, or
+  `PROCESS_MEMORY_LIMIT_MB`): over it, `_enforce_memory` first returns heap (`gc` + `malloc_trim`) and
+  evicts idle models only if that is not enough. Both warn once per episode, not once per minute.
+  The retrieval warm-up ends with `release_heap()` too; it returns ~150 MB (1.29 → 1.14 GB), the rest
+  of that RSS is live data, not garbage.
+- **One MiniLM per process.** `MiniLMHandler` takes the model from `get_shared_sentence_transformer`
+  (the same `_SHARED_MODELS` entry `EmbeddingServiceV3` uses), so the gateway's `minilm` is registered
+  with `estimated_memory_mb=0` and a reload is a dict lookup. Models with an estimate of 0 are never
+  evicted for memory: it would change neither budget.
+- **Candidate vectors are cached, queries are not** (`_vector_cache`, 4096 entries, ~6 MB). Encoding the
+  ~200 catalog texts was the real cost of a miss. Measured on prod after the fix (internal `rank`, 200
+  synthetic candidates): 1.47 s the first time after a restart, 0.04 s after that, RSS +33 MB instead of
+  +230 MB. After a restart every concurrent request misses on the same catalog, so misses encode one at a
+  time (`_vector_lock`): the others wait and find the vectors, instead of N encodes saturating the 2 vCPUs.
+  A text over 2000 chars is encoded but never kept (the model reads 256 tokens; one huge description
+  would otherwise pin memory in 4096 slots).
+
+### Learner observation spool — what a failed delivery means
+
+`SpoolForwarder` in `ai-service/api/services/learner_observation_spool.py` is
+lease-based with exponential backoff; the part that was wrong was treating every
+failure as "retry in a moment". Three outcomes now, and the distinction is the
+whole point:
+
+| Failure | Meaning | Outcome |
+|---|---|---|
+| 401 / 403 / 404 | The receiver is switched off (`LEARNER_STATE_ENABLED=false` 404s the whole route) or the shared token is wrong | Park for `RECEIVER_OFF_BACKOFF_SECONDS` (300) and **hand the attempt back** — the data is good and a week of downtime must not exhaust its budget |
+| 400 / 422 | The payload was refused; the allowlist rejects an unknown key, so a replay cannot help | `dead` immediately |
+| 5xx, 429, timeout, no status | Transient | Backoff, `dead` after `MAX_DELIVERY_ATTEMPTS` (10) |
+
+- **Only `delivered_at` and `dead_at` carry a TTL.** Pending and retry rows
+  deliberately never expire — they are evidence still waiting to ship. Before
+  `dead_at` existed, a row that could never be delivered lived forever *and*
+  retried every 30s, and with the receiver off that was every row.
+- **Queue depth is emitted by the worker loop on a 60s timer**, not after a
+  successful delivery: the backlog matters most when nothing is being delivered,
+  which is exactly when the old gauge went stale. It reaches operators through
+  `/api/v1/ai/monitoring/dashboard`, so no extra endpoint is needed.
+- The feature needs **both** switches agreeing — `LEARNER_STATE_MODE` on
+  ai-service and `LEARNER_STATE_ENABLED` on backend-service — plus a byte-identical
+  `LEARNER_STATE_INTERNAL_TOKEN` and audience. A mismatch now shows up as the
+  `learner_state_degraded_total.receiver_off` counter rather than a silent spin.
+
+**Run the ai-service suite in slices.** The whole thing in one `pytest` gets
+killed (SIGTERM, no output at all, which looks like a hang rather than a limit):
+`tests/` minus the big dirs, then `tests/stt`, `tests/trace_cag`,
+`tests/benchmark`, `tests/load`, `tests/content_etl` separately.
+
+**`tests/test_main_lifespan.py` reads `ai-service/.env`.** `Settings` loads that
+file, so a local `LEARNER_STATE_MODE` used to decide whether a lifespan test
+passed. Pin any setting a startup branch keys off, rather than inheriting it from
+whatever the machine has.

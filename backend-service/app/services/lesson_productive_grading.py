@@ -20,9 +20,8 @@ from sqlalchemy import select
 from app.clients.ai_service_client import grade_lesson_submission
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
-from app.core.real_users import real_user_clause
+from app.core.real_users import analytics_user_clause
 from app.models.progress import QuestionAttempt
-from app.models.rbac import Role
 from app.models.user import User
 from app.services.productive_grade_stats import (
     OUTCOME_SKIPPED_LEVEL,
@@ -133,9 +132,7 @@ def build_grading_request(
 async def _is_test_account(db: Any, user_id: UUID) -> bool:
     """Seed and `test`-role accounts are not learners: grading them would only spend quota and skew rates."""
     real = await db.scalar(
-        select(User.id)
-        .join(Role, User.role_id == Role.id, isouter=True)
-        .where(User.id == user_id, real_user_clause(), Role.slug.is_distinct_from("test"))
+        select(User.id).where(User.id == user_id, analytics_user_clause())
     )
     return real is None
 

@@ -7,9 +7,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.real_users import real_user_clause
+from app.core.real_users import analytics_user_clause
 from app.models.learner_state import LearnerObservationEvent as Event
-from app.models.rbac import Role
 from app.models.user import User
 from app.services.learning_effectiveness_eval import (
     NON_LEARNING_PREFIXES,
@@ -23,8 +22,7 @@ from app.services.productive_grade_stats import window_coverage
 
 
 def _population():
-    test_users = select(User.id).join(Role, User.role_id == Role.id).where(Role.slug == "test")
-    return (real_user_clause(), Event.user_id.not_in(test_users))
+    return (analytics_user_clause(),)
 
 
 async def load_outcome_traces(db: AsyncSession, until: datetime) -> list[ObservationTrace]:
