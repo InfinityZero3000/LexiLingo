@@ -5,7 +5,7 @@ Tests cover:
 - POST /xp/award          — anti-cheat, streak multiplier, daily cap, level-up
 - GET  /xp/profile        — user XP/level/streak/history
 - GET  /xp/leaderboard    — weekly top users
-- Internal helper: _calculate_streak_multiplier
+- Internal helper: calculate_streak_multiplier
 """
 
 import pytest
@@ -75,57 +75,57 @@ BASE = "/api/v1/xp"
 
 
 # ============================================================================
-# Unit Tests — _calculate_streak_multiplier
+# Unit Tests — calculate_streak_multiplier
 # ============================================================================
 
 class TestCalculateStreakMultiplier:
     """Tests for the streak multiplier helper function."""
 
     def test_no_streak_returns_1x(self):
-        from app.routes.xp import _calculate_streak_multiplier
-        assert _calculate_streak_multiplier(0) == 1.0
+        from app.services.xp_service import calculate_streak_multiplier
+        assert calculate_streak_multiplier(0) == 1.0
 
     def test_1_day_streak_returns_1x(self):
-        from app.routes.xp import _calculate_streak_multiplier
-        assert _calculate_streak_multiplier(1) == 1.0
+        from app.services.xp_service import calculate_streak_multiplier
+        assert calculate_streak_multiplier(1) == 1.0
 
     def test_2_day_streak_returns_1x(self):
-        from app.routes.xp import _calculate_streak_multiplier
-        assert _calculate_streak_multiplier(2) == 1.0
+        from app.services.xp_service import calculate_streak_multiplier
+        assert calculate_streak_multiplier(2) == 1.0
 
     def test_3_day_streak_returns_1_point_2x(self):
-        from app.routes.xp import _calculate_streak_multiplier
-        assert _calculate_streak_multiplier(3) == 1.2
+        from app.services.xp_service import calculate_streak_multiplier
+        assert calculate_streak_multiplier(3) == 1.2
 
     def test_5_day_streak_returns_1_point_2x(self):
-        from app.routes.xp import _calculate_streak_multiplier
-        assert _calculate_streak_multiplier(5) == 1.2
+        from app.services.xp_service import calculate_streak_multiplier
+        assert calculate_streak_multiplier(5) == 1.2
 
     def test_7_day_streak_returns_1_point_5x(self):
-        from app.routes.xp import _calculate_streak_multiplier
-        assert _calculate_streak_multiplier(7) == 1.5
+        from app.services.xp_service import calculate_streak_multiplier
+        assert calculate_streak_multiplier(7) == 1.5
 
     def test_10_day_streak_returns_1_point_5x(self):
-        from app.routes.xp import _calculate_streak_multiplier
-        assert _calculate_streak_multiplier(10) == 1.5
+        from app.services.xp_service import calculate_streak_multiplier
+        assert calculate_streak_multiplier(10) == 1.5
 
     def test_30_day_streak_returns_2x(self):
-        from app.routes.xp import _calculate_streak_multiplier
-        assert _calculate_streak_multiplier(30) == 2.0
+        from app.services.xp_service import calculate_streak_multiplier
+        assert calculate_streak_multiplier(30) == 2.0
 
     def test_100_day_streak_returns_2x(self):
-        from app.routes.xp import _calculate_streak_multiplier
-        assert _calculate_streak_multiplier(100) == 2.0
+        from app.services.xp_service import calculate_streak_multiplier
+        assert calculate_streak_multiplier(100) == 2.0
 
     def test_multiplier_is_float(self):
-        from app.routes.xp import _calculate_streak_multiplier
-        result = _calculate_streak_multiplier(7)
+        from app.services.xp_service import calculate_streak_multiplier
+        result = calculate_streak_multiplier(7)
         assert isinstance(result, float)
 
     def test_streak_thresholds_from_constants(self):
-        from app.routes.xp import _calculate_streak_multiplier, STREAK_MULTIPLIERS
+        from app.services.xp_service import STREAK_MULTIPLIERS, calculate_streak_multiplier
         for threshold, expected_mult in STREAK_MULTIPLIERS.items():
-            assert _calculate_streak_multiplier(threshold) == expected_mult
+            assert calculate_streak_multiplier(threshold) == expected_mult
 
 
 # ============================================================================
@@ -147,13 +147,13 @@ class TestXPConstants:
         assert MIN_GAME_DURATION == 5
 
     def test_xp_source_caps_has_core_sources(self):
-        from app.routes.xp import XP_SOURCE_CAPS
+        from app.services.xp_service import XP_SOURCE_CAPS
         for source in ["game", "news", "youtube"]:
             assert source in XP_SOURCE_CAPS
             assert XP_SOURCE_CAPS[source] > 0
 
     def test_game_source_cap_is_highest(self):
-        from app.routes.xp import XP_SOURCE_CAPS
+        from app.services.xp_service import XP_SOURCE_CAPS
         game_cap = XP_SOURCE_CAPS.get("game", 0)
         news_cap = XP_SOURCE_CAPS.get("news", 0)
         assert game_cap > news_cap

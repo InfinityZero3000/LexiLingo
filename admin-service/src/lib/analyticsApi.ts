@@ -63,6 +63,7 @@ export type ActivationFunnel = {
   window_days: number;
   steps: ActivationStep[];
   cohorts: RetentionCohort[];
+  retention_totals?: { d1: RetentionCell; d7: RetentionCell; d30: RetentionCell };
   retention_definition: string;
 };
 

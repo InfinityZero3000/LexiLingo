@@ -11,8 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import require_resource
-from app.core.real_users import real_user_clause
+from app.core.real_users import analytics_user_clause
 from app.models.course import Course, Lesson
+from app.models.games import XPTransaction
 from app.models.progress import (
     DailyActivity,
     LessonAttempt,
@@ -22,6 +23,7 @@ from app.models.progress import (
 )
 from app.models.user import User
 from app.services.learning_outcomes import learning_outcomes_report
+from app.services.xp_service import NON_LEAGUE_SOURCES
 from app.models.vocabulary import UserVocabulary, VocabularyItem
 
 router = APIRouter(prefix="/admin/analytics", tags=["Analytics"])
@@ -346,6 +348,28 @@ def _ratio(num: int, den: int) -> float | None:
     return round(num / den * 100, 1) if den else None
 
 
+def _active_on(day):
+    """The learner did something on this UTC day: earned league XP or started a lesson, even a failed one.
+
+    daily_activities is not used: achievement XP and the weekly settlement write it for
+    people who never opened the app.
+    """
+    nxt = day + 1
+    return or_(
+        exists().where(
+            XPTransaction.user_id == User.id,
+            XPTransaction.created_at >= day,
+            XPTransaction.created_at < nxt,
+            XPTransaction.source.not_in(NON_LEAGUE_SOURCES),
+        ),
+        exists().where(
+            LessonAttempt.user_id == User.id,
+            LessonAttempt.started_at >= day,
+            LessonAttempt.started_at < nxt,
+        ),
+    )
+
+
 @router.get("/dashboard/activation-funnel")
 async def get_activation_funnel(
     days: int = Query(90, ge=7, le=365),
@@ -355,7 +379,7 @@ async def get_activation_funnel(
     """Activation funnel and weekly signup-cohort retention for real users."""
     today = datetime.now(timezone.utc).date()
     since = datetime.now(timezone.utc) - timedelta(days=days)
-    in_window = and_(real_user_clause(), User.created_at >= since)
+    in_window = and_(analytics_user_clause(), User.created_at >= since)
 
     conditions = _funnel_conditions()
     keys = list(conditions)
@@ -393,10 +417,7 @@ async def get_activation_funnel(
     ]
     for n in RETENTION_HORIZONS:
         eligible = signup_day + n < today
-        retained = exists().where(
-            DailyActivity.user_id == User.id,
-            DailyActivity.activity_date == signup_day + n,
-        )
+        retained = _active_on(signup_day + n)
         cohort_cols.append(func.count().filter(eligible).label(f"d{n}_eligible"))
         cohort_cols.append(func.count().filter(and_(eligible, retained)).label(f"d{n}_retained"))
     rows = (
@@ -406,11 +427,14 @@ async def get_activation_funnel(
     ).all()
 
     cohorts = []
+    totals = {n: [0, 0] for n in RETENTION_HORIZONS}
     for r in rows:
         item: dict = {"week_start": r.week_start.isoformat(), "size": int(r.size)}
         for n in RETENTION_HORIZONS:
             eligible_n = int(getattr(r, f"d{n}_eligible"))
             retained_n = int(getattr(r, f"d{n}_retained"))
+            totals[n][0] += eligible_n
+            totals[n][1] += retained_n
             item[f"d{n}"] = {
                 "eligible": eligible_n,
                 "retained": retained_n,
@@ -422,9 +446,13 @@ async def get_activation_funnel(
         "window_days": days,
         "steps": steps,
         "cohorts": cohorts,
+        "retention_totals": {
+            f"d{n}": {"eligible": e, "retained": k, "rate": _ratio(k, e)} for n, (e, k) in totals.items()
+        },
         "retention_definition": (
-            "Cohort = ISO week (Monday start) of signup. Dn is retained when the user has a "
-            "daily_activities row exactly n calendar days (UTC) after signup day. Only users whose "
+            "Cohort = ISO week (Monday start) of signup. Dn is retained when the user earned league XP "
+            "(anything but achievement rewards) or started a lesson exactly n calendar days (UTC) after "
+            "signup day. Seed and test-role accounts are excluded. Only users whose "
             "day n has fully elapsed are eligible; rate = retained / eligible, null when nobody is "
             "eligible yet."
         ),
