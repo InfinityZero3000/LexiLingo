@@ -478,6 +478,7 @@ const en: Translations = {
     contentQaQueue: "Content QA",
     kgPrerequisites: "Concept prerequisites",
     productiveLabels: "Writing labels",
+    productiveLabelReport: "Labelling results",
     contentAnalytics: "Content Analytics",
     aiQuality: "AI Quality",
     aiMonitoring: "AI Monitoring",
@@ -2192,6 +2193,11 @@ const en: Translations = {
   productiveLabels: {
     title: "Writing labels",
     description: "Rate learners' written answers blind, on four criteria. You do not see the model's grade, who wrote the answer or anyone else's label, so the labels can serve as a yardstick.",
+    reportPage: {
+      title: "Writing label results",
+      description: "How closely the grader agrees with people, and the promotion verdict.",
+      blindWarning: "Do not open this page while you are labelling. Seeing pass rates, errors or the verdict will bias your labels. A person who is labelling should not hold the permission to read this report.",
+    },
     rate: {
       level: "Level",
       prompt: "Task",

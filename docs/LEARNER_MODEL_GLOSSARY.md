@@ -401,18 +401,21 @@ the version that last wrote them, so mixed versions in one table are expected.
   the result on `QuestionAttempt.productive_grade`. An unreachable or unsure grader stores `abstain`, never a score.
   Agreement with people is measured from blind human labels collected in the admin tool (Productive labels page,
   `/admin/productive-labels`): a rater sees the CEFR level, the prompt and the answer, never the model grade, the
-  learner or another rater's label. The first rating snapshots the answer into `productive_label_items` (prompt, answer
+  learner or another rater's label; answers come in random order (abstains are never served, since they cannot enter the
+  agreement; an answer rated once by someone else is served first, so two raters overlap), and the report is a separate
+  page (`/admin/productive-labels/report`) that a rater should not be allowed to open while labelling. The first rating snapshots the answer into `productive_label_items` (prompt, answer
   text, grade, and a `calibration` or `holdout` split fixed by learner: `sha256(salt:user_id) % 100 < 30` is holdout);
   `productive_labels` holds one immutable rating per rater, four criteria 0-3 or `unratable`. The `evaluate` command of
   `scripts/productive_grade_labels.py` and `GET /admin/productive-labels/report` read the same aggregates: MAE, quadratic
   weighted kappa, false passes with Wilson bound, rater kappa, and `promotion_verdict`
-  (`insufficient` under 60 labelled held-out items of the current grader and rubric version, `failed`, `inconclusive`,
-  `passed`). `passed` needs 30+ items rated by two people with rater kappa >= 0.6 as well as the gates; one rater can
-  never pass, and ~190 human-failed samples are needed before the 2% false-pass gate can pass. The verdict is computed
+  (`insufficient` under 60 labelled held-out items of the current grader and rubric version, or under 30 the grader passed
+  or 30 people failed, `failed`, `inconclusive`, `passed`). `passed` needs 30+ items rated by two people with rater
+  kappa >= 0.6 as well as the gates; one rater can never pass, and ~190 human-failed samples are needed before the 2%
+  false-pass gate can pass (until then a missing false pass reads `inconclusive`, not `failed`). The verdict is computed
   on request and not stored. The "current" grader is read off the newest stored writing grade (the backend holds no
   version constant). Coverage/abstain rate is in `/admin/analytics/learning-outcomes` as `productive_grading`.
   Only writing can be labelled: no audio is kept for read-aloud. Labels survive the 180-day prune (scores and the
-  grade snapshot stay), `answer_text` does not; deleting a learner deletes their items and labels.
+  grade snapshot stay), `answer_text` does not (it is cleared 180 days after the learner wrote it, `answered_at`); deleting a learner deletes their items and labels.
   Not wired yet: promotion would add exercise type `productive_graded` (weight 0.25) to `is_objective_evidence`, only
   when mode is `on` and the verdict is `passed`, and `QuestionAttempt.productive_grade_consumed_at` would mark a grade
   as counted. It never enters `weighted_overall` or the exam.

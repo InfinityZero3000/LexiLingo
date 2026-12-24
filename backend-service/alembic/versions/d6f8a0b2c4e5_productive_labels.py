@@ -40,6 +40,7 @@ def upgrade() -> None:
         sa.Column("cefr", sa.String(2), nullable=False),
         sa.Column("prompt", sa.Text(), nullable=False),
         sa.Column("answer_text", sa.Text(), nullable=True),
+        sa.Column("answered_at", TZDateTime(), nullable=False),
         sa.Column("grade", PortableJSON(), nullable=False),
         sa.Column("created_at", TZDateTime(), nullable=False),
         sa.CheckConstraint("split IN ('calibration', 'holdout')", name="ck_productive_label_items_split"),

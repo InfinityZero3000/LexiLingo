@@ -7,6 +7,7 @@ so the report can compare later without the attempt, whose grade is pruned after
 
 from __future__ import annotations
 
+import random
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
@@ -42,8 +43,8 @@ from app.services.productive_grade_stats import (
     skill_of_grade,
 )
 
-# ponytail: ordering is computed over the newest CANDIDATE_WINDOW graded answers; raise it or move the
-# stratum into SQL when labelling outruns that many unrated answers.
+# ponytail: the random pick is drawn from the newest CANDIDATE_WINDOW unrated graded answers; page the query
+# when labelling outruns that many.
 CANDIDATE_WINDOW = 2000
 RATINGS_PER_ITEM = 2
 
@@ -64,14 +65,12 @@ def _eligible_ids(rater_id: uuid.UUID):
     )
 
 
-def _rank(grade: Any) -> tuple[int, float] | None:
-    """Low scores first, then abstains, then passes; None for anything that is not a writing grade."""
+def _servable(grade: Any) -> bool:
+    """A writing grade with a score. Abstains are never served: `labelled_items` drops them from the agreement,
+    so a human label on one would be effort that counts for nothing."""
     if not isinstance(grade, dict) or skill_of_grade(grade) != "writing":
-        return None
-    outcome, passed, score = outcome_of(grade)
-    if outcome != OUTCOME_GRADED:
-        return 1, 0.0
-    return (2 if passed else 0), score
+        return False
+    return outcome_of(grade)[0] == OUTCOME_GRADED
 
 
 async def _load_attempt(db: AsyncSession, qa_id: uuid.UUID) -> dict[str, Any] | None:
@@ -85,27 +84,27 @@ async def _load_attempt(db: AsyncSession, qa_id: uuid.UUID) -> dict[str, Any] | 
 async def eligible_attempt(db: AsyncSession, rater_id: uuid.UUID, qa_id: uuid.UUID) -> dict[str, Any] | None:
     """The attempt as a rater may rate it, or None when it is not a real learner's graded writing answer."""
     known = (await db.execute(_eligible_ids(rater_id).where(QuestionAttempt.id == qa_id))).first()
-    if known is None or _rank(known.productive_grade) is None:
+    if known is None or not _servable(known.productive_grade):
         return None
     return await _load_attempt(db, qa_id)
 
 
 async def next_for_rater(
-    db: AsyncSession, rater_id: uuid.UUID, skip: Sequence[uuid.UUID] = ()
+    db: AsyncSession, rater_id: uuid.UUID, skip: Sequence[uuid.UUID] = (), rng: random.Random | None = None
 ) -> dict[str, str] | None:
-    """The next answer to rate; `skip` is what the rater passed over in this sitting, never stored."""
-    mine = (
-        select(ProductiveLabelItem.question_attempt_id)
-        .join(ProductiveLabel, ProductiveLabel.item_id == ProductiveLabelItem.id)
-        .where(ProductiveLabelItem.question_attempt_id.is_not(None), ProductiveLabel.rater_id == rater_id)
-    )
-    full = (
-        select(ProductiveLabelItem.question_attempt_id)
-        .join(ProductiveLabel, ProductiveLabel.item_id == ProductiveLabelItem.id)
-        .where(ProductiveLabelItem.question_attempt_id.is_not(None))
-        .group_by(ProductiveLabelItem.question_attempt_id)
-        .having(func.count(ProductiveLabel.id) >= RATINGS_PER_ITEM)
-    )
+    """A random unrated answer, so neither the score nor the pass/fail outcome decides what a rater sees.
+
+    The one preference is an answer another rater has rated once, so two raters overlap (rater kappa needs
+    pairs). `skip` is what the rater passed over in this sitting, never stored. `rng` is for tests.
+    """
+    rng = rng or random.Random()
+    labelled = select(ProductiveLabelItem.question_attempt_id).join(
+        ProductiveLabel, ProductiveLabel.item_id == ProductiveLabelItem.id
+    ).where(ProductiveLabelItem.question_attempt_id.is_not(None))
+    mine = labelled.where(ProductiveLabel.rater_id == rater_id)
+    counted = labelled.group_by(ProductiveLabelItem.question_attempt_id)
+    full = counted.having(func.count(ProductiveLabel.id) >= RATINGS_PER_ITEM)
+    once = counted.having(func.count(ProductiveLabel.id) == 1)
     rows = (
         await db.execute(
             _eligible_ids(rater_id)
@@ -114,10 +113,13 @@ async def next_for_rater(
             .limit(CANDIDATE_WINDOW)
         )
     ).all()
-    ranked = sorted(
-        (rank, str(row.id), row.id) for row in rows if (rank := _rank(row.productive_grade)) is not None
-    )
-    for _, _, qa_id in ranked:
+    half_rated = set((await db.execute(once)).scalars())
+    pool = [row.id for row in rows if _servable(row.productive_grade)]
+    preferred = [i for i in pool if i in half_rated]
+    rest = [i for i in pool if i not in half_rated]
+    rng.shuffle(preferred)
+    rng.shuffle(rest)
+    for qa_id in (*preferred, *rest):
         context = await _load_attempt(db, qa_id)
         if context is not None:
             return {
@@ -148,6 +150,7 @@ async def rate(
             cefr=context["cefr"],
             prompt=context["prompt"],
             answer_text=context["answer"],
+            answered_at=context["answered_at"],
             grade=context["grade"],
         )
         try:
@@ -162,6 +165,9 @@ async def rate(
     )
     if already is not None:
         raise refusal(409, "You already rated this answer", {"reason": "already_rated"})
+    taken = await db.scalar(select(func.count(ProductiveLabel.id)).where(ProductiveLabel.item_id == item.id))
+    if (taken or 0) >= RATINGS_PER_ITEM:
+        raise refusal(409, "This answer already has its ratings", {"reason": "item_full"})
     db.add(ProductiveLabel(item_id=item.id, rater_id=rater_id, unratable=unratable, note=note, **scores))
     try:
         await db.commit()
@@ -175,7 +181,11 @@ async def current_versions(db: AsyncSession) -> tuple[str, str] | None:
     rows = (
         await db.execute(
             select(QuestionAttempt.productive_grade)
-            .where(QuestionAttempt.productive_graded_at.is_not(None), QuestionAttempt.productive_grade.is_not(None))
+            .where(
+                QuestionAttempt.productive_graded_at.is_not(None),
+                QuestionAttempt.productive_grade.is_not(None),
+                QuestionAttempt.productive_grade["rubric_version"].as_string().not_like("read-aloud%"),
+            )
             .order_by(QuestionAttempt.productive_graded_at.desc())
             .limit(50)
         )
@@ -215,6 +225,7 @@ async def labelled_items(db: AsyncSession) -> tuple[list[LabelledItem], dict[str
     }
     out = []
     for item in items:
+        # An abstain has no score to compare with a human's, so it never enters the agreement (and is never served).
         grade = item.grade if isinstance(item.grade, dict) else {}
         outcome, passed, score = outcome_of(grade)
         totals = [sum(getattr(label, c) for c in LABEL_CRITERIA) for label in by_item[item.id] if not label.unratable]

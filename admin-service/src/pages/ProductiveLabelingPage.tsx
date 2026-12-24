@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
-import { ProductiveLabelReportPanel } from "../components/ProductiveLabelReportPanel";
 import { SectionHeader } from "../components/SectionHeader";
 import { Skeleton } from "../components/Skeleton";
 import { StatusPill } from "../components/StatusPill";
@@ -111,7 +110,6 @@ export const ProductiveLabelingPage = () => {
   const r = t.productiveLabels.rate;
   const { can } = usePermissions();
   const canRate = can("productive_labels:rate");
-  const canRead = can("productive_labels:read");
   const queryClient = useQueryClient();
   const [skipped, setSkipped] = useState<string[]>([]);
   const [flash, setFlash] = useState<string | null>(null);
@@ -131,7 +129,8 @@ export const ProductiveLabelingPage = () => {
     onSuccess: () => {
       setError(null);
       setFlash(r.saved);
-      void queryClient.invalidateQueries({ queryKey: ["productive-labels"] });
+      // Never the report: a rater must not watch the numbers move while labelling.
+      void queryClient.invalidateQueries({ queryKey: ["productive-labels", "next"] });
     },
     onError: (failure) => {
       const already = failure instanceof ApiError && failure.status === 409;
@@ -177,7 +176,6 @@ export const ProductiveLabelingPage = () => {
         </>
       )}
 
-      {canRead && <ProductiveLabelReportPanel />}
     </div>
   );
 };

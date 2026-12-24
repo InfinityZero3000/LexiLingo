@@ -12,7 +12,7 @@ import {
   PenTool, BarChart3, Languages, Trophy, ShoppingBag,
   Megaphone, ScrollText, Activity, Settings,
   Shield, Database, Bot, ArrowRight, ArrowLeft, MessageSquare, Swords, Bell,
-  ClipboardCheck, GitBranch, Scale, Gauge, KeyRound, Radar, Tags, Handshake, Gem, Filter
+  ClipboardCheck, GitBranch, Scale, ListChecks, Gauge, KeyRound, Radar, Tags, Handshake, Gem, Filter
 } from "lucide-react";
 
 // Lazy-loaded components
@@ -41,6 +41,7 @@ const MonitoringPage = lazy(() => import("./pages/MonitoringPage").then(m => ({ 
 const ContentLabPage = lazy(() => import("./pages/ContentLabPage").then(m => ({ default: m.ContentLabPage })));
 const ContentQaQueuePage = lazy(() => import("./pages/ContentQaQueuePage").then(m => ({ default: m.ContentQaQueuePage })));
 const ProductiveLabelingPage = lazy(() => import("./pages/ProductiveLabelingPage").then(m => ({ default: m.ProductiveLabelingPage })));
+const ProductiveLabelReportPage = lazy(() => import("./pages/ProductiveLabelReportPage").then(m => ({ default: m.ProductiveLabelReportPage })));
 const KgPrerequisitesPage = lazy(() => import("./pages/KgPrerequisitesPage").then(m => ({ default: m.KgPrerequisitesPage })));
 const DatabasePage = lazy(() => import("./pages/DatabasePage").then(m => ({ default: m.DatabasePage })));
 const AiModelsPage = lazy(() => import("./pages/AiModelsPage").then(m => ({ default: m.AiModelsPage })));
@@ -81,9 +82,8 @@ const AppRoutes = () => {
     { to: "/admin/content-lab", permission: "content:read", label: t.nav.grammarTest, icon: <PenTool size={18} />, group: content },
     { to: "/admin/content-qa", permission: "content_agent:read", label: t.nav.contentQaQueue, icon: <ClipboardCheck size={18} />, group: content },
     { to: "/admin/kg/prerequisites", permission: "knowledge_graph:read", label: t.nav.kgPrerequisites, icon: <GitBranch size={18} />, group: content },
-    ...(can("productive_labels:rate") || can("productive_labels:read")
-      ? [{ to: "/admin/productive-labels", label: t.nav.productiveLabels, icon: <Scale size={18} />, group: content }]
-      : []),
+    { to: "/admin/productive-labels", permission: "productive_labels:rate", label: t.nav.productiveLabels, icon: <Scale size={18} />, group: content },
+    { to: "/admin/productive-labels/report", permission: "productive_labels:read", label: t.nav.productiveLabelReport, icon: <ListChecks size={18} />, group: content },
     { to: "/admin/content-analytics", permission: "analytics:read", label: t.nav.contentAnalytics, icon: <BarChart3 size={18} />, group: content },
     { to: "/admin/activation", permission: "analytics:read", label: t.nav.activationFunnel, icon: <Filter size={18} />, group: growth },
     { to: "/admin/shop", permission: "shop:read", label: t.nav.shop, icon: <ShoppingBag size={18} />, group: growth },
@@ -136,6 +136,7 @@ const AppRoutes = () => {
               <Route path="/admin/content-qa" element={<ContentQaQueuePage />} />
               <Route path="/admin/kg/prerequisites" element={<KgPrerequisitesPage />} />
               <Route path="/admin/productive-labels" element={<ProductiveLabelingPage />} />
+              <Route path="/admin/productive-labels/report" element={<ProductiveLabelReportPage />} />
               <Route path="/admin/content-analytics" element={<ContentAnalyticsPage />} />
               <Route path="/admin/activation" element={<ActivationFunnelPage />} />
               <Route path="/admin/ai-quality" element={<AiQualityDashboardPage />} />

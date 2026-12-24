@@ -1,5 +1,7 @@
 """Blind labelling of shadow writing grades: what a rater sees, ratings, cascades, retention, permissions, report."""
 
+import random
+import uuid
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -15,6 +17,7 @@ from app.models.progress import LessonAttempt, QuestionAttempt
 from app.models.rbac import Permission, Role, RolePermission
 from app.models.user import User
 from app.services import productive_grade_stats as stats
+from app.services import productive_labels
 from app.services.productive_grade_eval import split_for_user
 
 BASE = f"{settings.API_V1_PREFIX}/admin/productive-labels"
@@ -122,32 +125,52 @@ async def test_rating_does_not_reveal_the_model_grade_or_other_labels(async_clie
     assert "55" not in response.text and "secret-model" not in response.text
 
 
-async def test_next_orders_low_scores_then_abstains_then_passes_and_skips_rated_ones(async_client, admin_headers, db_session, writing_lesson, learner):
-    passed = await _answer(db_session, learner, writing_lesson, _grade(90.0), text="pass answer", graded_at=NOW)
-    abstained = await _answer(db_session, learner, writing_lesson, {"abstain": True, "abstain_reason": "stuffing", "skill": "writing"}, text="abstain answer", graded_at=NOW - timedelta(hours=1))
-    worse = await _answer(db_session, learner, writing_lesson, _grade(20.0), text="worse answer", graded_at=NOW - timedelta(hours=2))
-    low = await _answer(db_session, learner, writing_lesson, _grade(45.0), text="low answer", graded_at=NOW - timedelta(hours=3))
-    await _answer(db_session, learner, writing_lesson, _grade(10.0, skill="speaking"), text="spoken", graded_at=NOW)
-    seen = []
-    for _ in range(5):
-        item = await _next(async_client, admin_headers)
-        if item is None:
-            break
-        seen.append(item["answer"])
-        assert (await _rate(async_client, admin_headers, item["question_attempt_id"])).status_code == 201
-    assert seen == ["worse answer", "low answer", "abstain answer", "pass answer"]
-    assert {worse.id, low.id, abstained.id, passed.id} == set(
-        (await db_session.scalars(select(ProductiveLabelItem.question_attempt_id))).all()
-    )
+async def test_next_is_random_not_ordered_by_score_serves_passes_and_never_abstains(db_session, admin_user, writing_lesson, learner):
+    scores = [5.0, 15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 72.0, 80.0, 88.0, 94.0, 99.0]
+    by_text = {}
+    for i, score in enumerate(scores):
+        await _answer(db_session, learner, writing_lesson, _grade(score), text=f"answer {score}", graded_at=NOW - timedelta(minutes=i))
+        by_text[f"answer {score}"] = score
+    await _answer(db_session, learner, writing_lesson, {"abstain": True, "abstain_reason": "stuffing", "skill": "writing"}, text="abstain answer")
+    await _answer(db_session, learner, writing_lesson, _grade(10.0, skill="speaking"), text="spoken")
+
+    async def drain(seed: int) -> list[float]:
+        rng, skip, seen = random.Random(seed), [], []
+        while (item := await productive_labels.next_for_rater(db_session, admin_user.id, skip, rng)) is not None:
+            skip.append(uuid.UUID(item["question_attempt_id"]))
+            seen.append(by_text[item["answer"]])
+        return seen
+
+    first, second = await drain(1), await drain(2)
+    assert sorted(first) == sorted(scores) == sorted(second)
+    assert first != sorted(first) and first != sorted(first, reverse=True) and first != second
+    assert any(score >= 70 for score in first[:6]) or any(score >= 70 for score in second[:6])
+
+
+async def test_a_half_rated_answer_is_preferred_so_two_raters_overlap(db_session, async_client, admin_headers, admin_user, second_rater, writing_lesson, learner):
+    ids = [(await _answer(db_session, learner, writing_lesson, _grade(10.0 + i), text=f"a{i}", graded_at=NOW - timedelta(minutes=i))).id for i in range(6)]
+    assert (await _rate(async_client, _headers(second_rater), ids[3])).status_code == 201
+    for seed in range(10):
+        item = await productive_labels.next_for_rater(db_session, admin_user.id, rng=random.Random(seed))
+        assert item["question_attempt_id"] == str(ids[3])
+    assert (await _rate(async_client, admin_headers, ids[3])).status_code == 201
+    other = await productive_labels.next_for_rater(db_session, admin_user.id, rng=random.Random(0))
+    assert other["question_attempt_id"] != str(ids[3])
+
+
+async def test_abstained_answers_are_neither_served_nor_ratable(async_client, admin_headers, db_session, writing_lesson, learner):
+    abstained = await _answer(db_session, learner, writing_lesson, {"abstain": True, "abstain_reason": "stuffing", "skill": "writing"})
+    assert await _next(async_client, admin_headers) is None
+    assert (await _rate(async_client, admin_headers, abstained.id)).status_code == 404
 
 
 async def test_skip_passes_over_an_answer_without_storing_anything(async_client, admin_headers, db_session, writing_lesson, learner):
-    first = await _answer(db_session, learner, writing_lesson, _grade(10.0), text="first")
-    second = await _answer(db_session, learner, writing_lesson, _grade(20.0), text="second", graded_at=NOW - timedelta(hours=1))
-    assert (await _next(async_client, admin_headers))["question_attempt_id"] == str(first.id)
-    response = await async_client.get(f"{BASE}/next", params={"skip": [str(first.id)]}, headers=admin_headers)
-    assert response.json()["data"]["item"]["question_attempt_id"] == str(second.id)
-    both = await async_client.get(f"{BASE}/next", params={"skip": [str(first.id), str(second.id)]}, headers=admin_headers)
+    ids = {str((await _answer(db_session, learner, writing_lesson, _grade(10.0 + i), text=f"a{i}", graded_at=NOW - timedelta(hours=i))).id) for i in range(2)}
+    first = (await _next(async_client, admin_headers))["question_attempt_id"]
+    response = await async_client.get(f"{BASE}/next", params={"skip": [first]}, headers=admin_headers)
+    second = response.json()["data"]["item"]["question_attempt_id"]
+    assert {first, second} == ids
+    both = await async_client.get(f"{BASE}/next", params={"skip": [first, second]}, headers=admin_headers)
     assert both.json()["data"]["item"] is None
     assert await db_session.scalar(select(func.count()).select_from(ProductiveLabelItem)) == 0
 
@@ -203,6 +226,9 @@ async def test_another_rater_can_rate_the_same_item_and_a_third_is_not_offered_i
     assert await db_session.scalar(select(func.count()).select_from(ProductiveLabelItem)) == 1
     assert await db_session.scalar(select(func.count()).select_from(ProductiveLabel)) == 2
     assert await _next(async_client, super_admin_headers) is None
+    full = await _rate(async_client, super_admin_headers, qa.id)
+    assert full.status_code == 409 and full.json()["error"]["details"]["reason"] == "item_full"
+    assert await db_session.scalar(select(func.count()).select_from(ProductiveLabel)) == 2
 
 
 @pytest.mark.parametrize(
@@ -258,25 +284,33 @@ async def test_deleting_the_rater_keeps_the_label_and_deleting_the_attempt_keeps
     assert item.question_attempt_id is None and item.answer_text and label.rater_id is None
 
 
-async def test_prune_clears_answer_text_after_180_days_and_keeps_the_numbers(db_session, writing_lesson, learner):
-    def item(age_days: int) -> ProductiveLabelItem:
+async def test_prune_clears_answer_text_180_days_after_the_answer_not_after_the_rating(db_session, writing_lesson, learner):
+    def item(answered_days_ago: int, rated_days_ago: int = 1) -> ProductiveLabelItem:
         return ProductiveLabelItem(
-            user_id=learner.id, split="holdout", cefr="B1", prompt="p", answer_text=f"text {age_days}",
-            grade=_grade(30.0), created_at=NOW - timedelta(days=age_days),
+            user_id=learner.id, split="holdout", cefr="B1", prompt="p", answer_text=f"text {answered_days_ago}",
+            answered_at=NOW - timedelta(days=answered_days_ago), grade=_grade(30.0), created_at=NOW - timedelta(days=rated_days_ago),
         )
 
-    old, edge, fresh = item(200), item(181), item(10)
-    db_session.add_all([old, edge, fresh])
+    old, edge, fresh, rated_long_ago = item(200), item(181), item(10), item(10, rated_days_ago=400)
+    db_session.add_all([old, edge, fresh, rated_long_ago])
     await db_session.commit()
     db_session.add(ProductiveLabel(item_id=old.id, rater_id=None, **GOOD))
     await db_session.commit()
     await stats.prune_raw_grades(db_session, NOW)
-    for row in (old, edge, fresh):
+    for row in (old, edge, fresh, rated_long_ago):
         await db_session.refresh(row)
-    assert (old.answer_text, edge.answer_text, fresh.answer_text) == (None, None, "text 10")
+    assert (old.answer_text, edge.answer_text) == (None, None)
+    assert (fresh.answer_text, rated_long_ago.answer_text) == ("text 10", "text 10")
     assert old.grade["score"] == 30.0 and old.prompt == "p"
     assert await db_session.scalar(select(func.count()).select_from(ProductiveLabel)) == 1
     assert await stats.prune_raw_grades(db_session, NOW) == 0
+
+
+async def test_the_snapshot_keeps_when_the_learner_wrote_the_answer(async_client, admin_headers, db_session, writing_lesson, learner):
+    qa = await _answer(db_session, learner, writing_lesson, _grade(55.0))
+    await _rate(async_client, admin_headers, qa.id)
+    item = await db_session.scalar(select(ProductiveLabelItem))
+    assert item.answered_at == qa.created_at
 
 
 # -- permissions ----------------------------------------------------------------------
@@ -345,3 +379,14 @@ async def test_report_with_a_second_rater_counts_double_rated_items(async_client
 async def test_report_with_nothing_graded_is_insufficient(async_client, admin_headers):
     data = (await async_client.get(f"{BASE}/report", headers=admin_headers)).json()["data"]
     assert data["verdict"] == "insufficient" and data["current_versions"] is None and data["agreement"] is None
+
+
+async def test_current_versions_come_from_writing_grades_even_when_speaking_grades_are_newer(db_session, writing_lesson, learner):
+    await _answer(db_session, learner, writing_lesson, _grade(60.0, grader_version="writer-v9", rubric_version="cefr-writing-v9"), graded_at=NOW - timedelta(days=3))
+    for i in range(60):
+        await _answer(
+            db_session, learner, writing_lesson,
+            _grade(80.0, skill="speaking", grader_version="speaker-v1", rubric_version="read-aloud-wer-v1"),
+            graded_at=NOW - timedelta(minutes=i),
+        )
+    assert await productive_labels.current_versions(db_session) == ("writer-v9", "cefr-writing-v9")

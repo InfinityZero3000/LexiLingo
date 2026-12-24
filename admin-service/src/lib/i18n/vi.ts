@@ -476,6 +476,7 @@ const vi = {
     contentQaQueue: "QA nội dung",
     kgPrerequisites: "Tiên quyết khái niệm",
     productiveLabels: "Gán nhãn bài viết",
+    productiveLabelReport: "Kết quả gán nhãn",
     contentAnalytics: "Phân tích nội dung",
     aiQuality: "Chất lượng AI",
     aiMonitoring: "Giám sát AI",
@@ -2190,6 +2191,11 @@ const vi = {
   productiveLabels: {
     title: "Gán nhãn bài viết",
     description: "Chấm mù từng bài viết của người học theo bốn tiêu chí. Bạn không thấy điểm của máy chấm, tên người học hay nhãn của người khác, để các nhãn dùng được làm thước đo.",
+    reportPage: {
+      title: "Kết quả gán nhãn bài viết",
+      description: "Mức đồng thuận giữa máy chấm và người, cùng kết luận thăng cấp.",
+      blindWarning: "Đừng mở trang này khi đang gán nhãn. Thấy tỉ lệ đạt, sai lệch hay kết luận sẽ làm nhãn của bạn bị ảnh hưởng. Người đang gán nhãn không nên có quyền xem báo cáo.",
+    },
     rate: {
       level: "Trình độ",
       prompt: "Đề bài",

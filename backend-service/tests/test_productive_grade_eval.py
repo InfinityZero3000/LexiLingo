@@ -7,6 +7,7 @@ import pytest
 from app.services.productive_grade_eval import (
     HOLDOUT_SHARE,
     MIN_DOUBLE_RATED,
+    MIN_HUMAN_FAILED,
     MIN_LABELLED,
     LabelledItem,
     agreement_report,
@@ -67,7 +68,7 @@ def test_a_lenient_grader_fails_on_false_passes():
 GV, RV = "lesson-grader-v2", "cefr-writing-v1"
 
 
-def _labelled(n: int, *, double: int | None = None, split="holdout", gv=GV, rv=RV, ai_offset=0.0, noisy=False):
+def _labelled(n: int, *, double: int | None = None, split="holdout", gv=GV, rv=RV, ai_offset=0.0, noisy=False, lo=0, hi=12):
     """n items whose AI score tracks the human total; `double` of them carry a second rater.
 
     `noisy`: the two raters sit 2 points either side of the total, so their consensus is the total
@@ -76,7 +77,7 @@ def _labelled(n: int, *, double: int | None = None, split="holdout", gv=GV, rv=R
     double = n if double is None else double
     out = []
     for i in range(n):
-        total = i % 9 + 2 if noisy else i % 13
+        total = i % 9 + 2 if noisy else lo + i % (hi - lo + 1)
         ai = min(100.0, max(0.0, 100 * total / 12 + ai_offset))
         a, second = total, (total if i < double else None)
         if noisy:
@@ -96,6 +97,9 @@ def _labelled(n: int, *, double: int | None = None, split="holdout", gv=GV, rv=R
         ("calibration items never count", _labelled(MIN_LABELLED * 8, split="calibration"), "insufficient"),
         ("an older grader version never counts", _labelled(MIN_LABELLED * 8, gv="lesson-grader-v1"), "insufficient"),
         ("an older rubric never counts", _labelled(MIN_LABELLED * 8, rv="cefr-writing-v0"), "insufficient"),
+        ("the grader passed nobody", _labelled(MIN_LABELLED * 8, hi=7), "insufficient"),
+        ("the grader passed almost nobody", _labelled(MIN_LABELLED * 3, hi=9), "insufficient"),
+        ("people failed nobody", _labelled(MIN_LABELLED * 8, lo=9), "insufficient"),
         ("one rater can never pass", _labelled(MIN_LABELLED * 8, double=0), "inconclusive"),
         ("too few double-rated", _labelled(MIN_LABELLED * 8, double=MIN_DOUBLE_RATED - 1), "inconclusive"),
         ("raters who disagree", _labelled(MIN_LABELLED * 8, noisy=True), "inconclusive"),
@@ -108,6 +112,14 @@ def test_promotion_verdict_table(name, items, expected):
     verdict, reasons = promotion_verdict(items, grader_version=GV, rubric_version=RV)
     assert verdict == expected, (name, reasons)
     assert (verdict == "passed") == (reasons == [])
+
+
+def test_too_few_human_fails_is_not_a_failed_gate_when_no_false_pass_was_seen():
+    """Few human-failed items cannot bound the false-pass rate; that is 'not enough', not evidence of a bad grader."""
+    items = _labelled(MIN_LABELLED * 8, lo=0, hi=12)
+    few_fails = [i for i in items if i.rater_a >= 9] + [i for i in items if i.rater_a < 9][: MIN_HUMAN_FAILED + 10]
+    verdict, reasons = promotion_verdict(few_fails, grader_version=GV, rubric_version=RV)
+    assert verdict == "inconclusive" and any("human-failed" in r for r in reasons)
 
 
 def test_mixed_versions_only_count_the_current_holdout():

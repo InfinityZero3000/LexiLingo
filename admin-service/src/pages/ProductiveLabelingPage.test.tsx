@@ -12,14 +12,6 @@ const perms = vi.hoisted(() => ({ granted: new Set<string>() }));
 vi.mock("../lib/usePermissions", () => ({ usePermissions: () => ({ can: (slug: string) => perms.granted.has(slug) }) }));
 
 const item = (id: string, answer = "I went to the park.") => ({ question_attempt_id: id, cefr: "B1", prompt: "Describe your weekend.", answer });
-const report = {
-  counts: { items: 1, labels: 1, unratable: 0, double_rated_items: 0, by_split: { calibration: { items: 1, labels: 1 }, holdout: { items: 0, labels: 0 } } },
-  current_versions: { grader: "lesson-grader-v2", rubric: "cefr-writing-v1" },
-  agreement: null,
-  verdict: "insufficient",
-  reasons: ["0 of 60 labelled held-out items for the current grader"],
-  thresholds: { min_labelled: 60, min_double_rated: 30, rater_kappa: 0.6, pass_score: 70 },
-};
 
 beforeEach(() => {
   const store = new Map<string, string>([["lexi_admin_locale", "en"]]);
@@ -30,7 +22,6 @@ beforeEach(() => {
   });
   perms.granted = new Set(["productive_labels:rate", "productive_labels:read"]);
   Object.values(api).forEach((m) => m.mockReset());
-  api.getLabelReport.mockResolvedValue(report);
   api.submitLabelRating.mockResolvedValue(undefined);
 });
 afterEach(cleanup);
@@ -105,19 +96,23 @@ describe("ProductiveLabelingPage", () => {
     expect(await screen.findByText("You already rated this answer.")).toBeTruthy();
   });
 
-  it("without the rate permission the card is hidden and the report stays", async () => {
-    perms.granted = new Set(["productive_labels:read"]);
+  it("never shows or requests the report, even for someone who may read it, and a rating does not refresh it", async () => {
+    api.getNextLabelItem.mockResolvedValueOnce(item("q1")).mockResolvedValue(null);
     mount();
-    expect(await screen.findByText("Labelling results")).toBeTruthy();
-    expect(api.getNextLabelItem).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Submit label" })).toBeNull();
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Submit label" }));
+    expect(await screen.findByText("Nothing left to rate")).toBeTruthy();
+    expect(screen.queryByText("Labelling results")).toBeNull();
+    expect(screen.queryByText(/verdict/i)).toBeNull();
+    expect(api.getLabelReport).not.toHaveBeenCalled();
   });
 
-  it("without the read permission the report is not requested", async () => {
-    perms.granted = new Set(["productive_labels:rate"]);
-    api.getNextLabelItem.mockResolvedValue(null);
+  it("without the rate permission nothing is requested", async () => {
+    perms.granted = new Set(["productive_labels:read"]);
     mount();
-    expect(await screen.findByText("Nothing left to rate")).toBeTruthy();
+    await Promise.resolve();
+    expect(api.getNextLabelItem).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Submit label" })).toBeNull();
     expect(api.getLabelReport).not.toHaveBeenCalled();
   });
 });

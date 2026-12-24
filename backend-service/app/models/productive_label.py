@@ -2,7 +2,7 @@
 
 An item is a snapshot of one graded writing answer, taken at its first rating, so a label
 still means something after the attempt's grade is pruned. `answer_text` is the only
-learner-written field and is cleared after 180 days; scores and the grade snapshot stay.
+learner-written field and is cleared 180 days after the learner wrote it (`answered_at`); scores and the grade snapshot stay.
 """
 import uuid
 from datetime import UTC, datetime
@@ -47,6 +47,7 @@ class ProductiveLabelItem(Base):
     cefr: Mapped[str] = mapped_column(String(2), nullable=False)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
     answer_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    answered_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False)
     grade: Mapped[dict] = mapped_column(PortableJSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=_now, nullable=False)
 

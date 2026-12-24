@@ -33,6 +33,8 @@ GATE_FALSE_PASS = 0.02
 MIN_LABELLED = 60
 MAX_RATER_GAP = 2
 MIN_DOUBLE_RATED = 30
+MIN_MODEL_PASSED = 30
+MIN_HUMAN_FAILED = 30
 GATE_RATER_KAPPA = 0.60
 SPLIT_SALT = "lexilingo-productive-labels-v1"
 HOLDOUT_SHARE = 30
@@ -181,10 +183,21 @@ def promotion_verdict(items: Sequence[LabelledItem], *, grader_version: str, rub
     if len(held) < MIN_LABELLED:
         return PromotionVerdict("insufficient", [f"{len(held)} of {MIN_LABELLED} labelled held-out items for the current grader"])
     report = agreement_report(held)
-    failed = [name for name, ok in report.gates.items() if ok is False]
+    passed_by_model = sum(1 for i in held if i.ai_passed)
+    if passed_by_model < MIN_MODEL_PASSED or report.human_fails < MIN_HUMAN_FAILED:
+        return PromotionVerdict(
+            "insufficient",
+            [
+                f"{passed_by_model} of {MIN_MODEL_PASSED} held-out answers the grader passed, "
+                f"{report.human_fails} of {MIN_HUMAN_FAILED} that people failed: false passes cannot be measured"
+            ],
+        )
+    failed = [name for name, ok in report.gates.items() if ok is False and not (name == "false_pass" and not report.false_passes)]
     if failed:
         return PromotionVerdict("failed", [f"gate failed: {name}" for name in failed])
     reasons = [f"gate not measurable yet: {name}" for name, ok in report.gates.items() if ok is None]
+    if report.gates.get("false_pass") is False and not report.false_passes:
+        reasons.append("no false pass seen yet, but more human-failed answers are needed to show the rate is at most 2%")
     if report.double_rated < MIN_DOUBLE_RATED:
         reasons.append(f"{report.double_rated} of {MIN_DOUBLE_RATED} items rated by two people")
     elif report.rater_kappa is None or report.rater_kappa < GATE_RATER_KAPPA:
@@ -223,6 +236,7 @@ def attempt_context(qa: QuestionAttempt, level: Any, user_id: Any, lesson_id: An
         "cefr": str(getattr(level, "value", level) or "").upper(),
         "prompt": str(exercise.get("question") or ""),
         "answer": qa.user_answer,
+        "answered_at": qa.created_at,
         "grade": grade,
     }
 

@@ -224,11 +224,12 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   `productive_graded` (weight 0.25) through `is_objective_evidence`, only when mode is `on` and `promotion_verdict` is
   `passed`, with `productive_grade_consumed_at` marking a counted grade; never `weighted_overall` or the exam.
 - The promotion verdict (`productive_grade_eval.promotion_verdict`) reads held-out labels of the current grader/rubric
-  version only; `passed` needs 2 raters on >= 30 items, rater kappa >= 0.6 and the agreement gates. It is computed per
-  request, never stored (`test_productive_grade_eval.py::test_promotion_verdict_table`).
-- Labelling (`/admin/productive-labels`) is blind: no model grade, learner or other label reaches a rater; real learners
-  only, never the rater's own answers; split by learner; ratings immutable. Labels survive the 180-day prune, answer
-  text does not (`tests/test_productive_labels.py`).
+  version only: `passed` needs 2 raters on >= 30 items, rater kappa >= 0.6, the agreement gates and >= 30 model-passed
+  and >= 30 human-failed items. Computed per request, never stored (`test_promotion_verdict_table`).
+- Labelling (`/admin/productive-labels`) is blind: random order (abstains never served, a half-rated answer first), no
+  model grade, learner or label shown, real learners only, never one's own answers, immutable, max 2 per answer.
+- The report is its own page, never beside the form: a rater must not hold `:read` while labelling (owner decision).
+  Answer text is cleared 180 days after the learner wrote it, labels stay (`tests/test_productive_labels.py`).
 - Monitoring reads one rollup, `productive_grade_daily_stats`, written by `productive_grade_stats.record_grade` in the
   grade's transaction (`/admin/ops/productive-grading`, `check_productive_grading_health`).
 - Raw grades are cleared after 180 days (`prune_productive_grades`); never show a learner the score or the answer in admin views.

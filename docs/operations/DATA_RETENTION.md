@@ -53,7 +53,7 @@ the row and its `user_answer` stay under this section's own plan. What survives 
 (day, skill, CEFR level, outcome; counts and sums only), bounded by days, not by answers. Answers a human rated in the
 label tool are snapshotted into `productive_label_items` at the first rating (`catalog`: they grow with admin labelling,
 not with usage), so nothing needs exporting before a grade ages out; `prune_productive_grades` also clears
-`answer_text` there after 180 days and keeps the scores, the grade snapshot and the labels.
+`answer_text` there 180 days after the learner wrote the answer (`answered_at`, not the rating) and keeps the scores, the grade snapshot and the labels.
 
 **Readers (all scoped to one `lesson_attempt_id`, never a time range):**
 - `routes/learning.py` start/resume: distinct answered `question_id`s of the open attempt.
