@@ -117,6 +117,32 @@
       }
     },
     {
+      "id": "lib/features/learning/presentation/widgets/productive_feedback_card.dart::_FeedbackGroup::Card::0",
+      "path": "lib/features/learning/presentation/widgets/productive_feedback_card.dart",
+      "entryPoint": "surface",
+      "symbol": "_FeedbackGroup",
+      "callKind": "Card",
+      "ordinal": 0,
+      "line": 55,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
       "id": "lib/core/widgets/animated_components.dart::_BouncingDotsLoaderState::BoxDecoration::0",
       "path": "lib/core/widgets/animated_components.dart",
       "entryPoint": "surface",

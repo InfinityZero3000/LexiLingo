@@ -18,6 +18,8 @@ import 'package:lexilingo_app/features/learning/domain/usecases/get_course_roadm
 import 'package:lexilingo_app/features/learning/domain/usecases/get_lesson_content_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/request_hint_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/entities/lesson_hint.dart';
+import 'package:lexilingo_app/features/learning/domain/entities/productive_feedback.dart';
+import 'package:lexilingo_app/features/learning/domain/usecases/get_productive_feedback_usecase.dart';
 import 'package:lexilingo_app/core/state/reset_epoch.dart';
 
 typedef SpokenGradeUploader =
@@ -40,6 +42,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   final GetCourseRoadmapUseCase _getCourseRoadmapUseCase;
   final GetLessonContentUseCase _getLessonContentUseCase;
   final RequestHintUseCase? _requestHintUseCase;
+  final GetProductiveFeedbackUseCase? _getProductiveFeedbackUseCase;
   final SpokenGradeUploader? _spokenGradeUploader;
   final Map<int, Uint8List> _spokenAudio = {};
 
@@ -50,8 +53,10 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     required GetCourseRoadmapUseCase getCourseRoadmapUseCase,
     required GetLessonContentUseCase getLessonContentUseCase,
     RequestHintUseCase? requestHintUseCase,
+    GetProductiveFeedbackUseCase? getProductiveFeedbackUseCase,
     SpokenGradeUploader? spokenGradeUploader,
   }) : _requestHintUseCase = requestHintUseCase,
+       _getProductiveFeedbackUseCase = getProductiveFeedbackUseCase,
        _spokenGradeUploader = spokenGradeUploader,
        _startLessonUseCase = startLessonUseCase,
        _submitAnswerUseCase = submitAnswerUseCase,
@@ -519,6 +524,75 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     return outcome;
   }
 
+  static const _feedbackUiTypes = {
+    'short_writing_answer',
+    'speaking_repeat',
+    'pronunciation_practice',
+  };
+  static const feedbackRetries = 3;
+  List<ProductiveFeedbackItem> _feedback = const [];
+  String? _feedbackAttemptId;
+  bool _feedbackOff = false;
+
+  /// Notes on the writing and read-aloud answers of the attempt on screen.
+  List<ProductiveFeedbackItem> get productiveFeedback => _feedback;
+
+  /// Asks once per attempt, after completion. A still-pending grade is asked
+  /// for again up to [feedbackRetries] times, [retryDelay] apart; one that
+  /// never lands reads as unavailable. A 404 means the server has feedback
+  /// switched off, so nothing more is asked this session.
+  Future<void> loadProductiveFeedback({
+    Duration retryDelay = const Duration(seconds: 5),
+  }) async {
+    final useCase = _getProductiveFeedbackUseCase;
+    final attemptId = _currentAttempt?.attemptId;
+    final lesson = _currentLesson;
+    if (useCase == null ||
+        attemptId == null ||
+        lesson == null ||
+        _feedbackOff ||
+        _feedbackAttemptId == attemptId) {
+      return;
+    }
+    final productive = lesson.exercises.any(
+      (e) => _feedbackUiTypes.contains((e.uiType ?? '').toLowerCase()),
+    );
+    if (!productive) return;
+    _feedbackAttemptId = attemptId;
+    final epoch = resetEpoch;
+    bool gone() => isStale(epoch) || _currentAttempt?.attemptId != attemptId;
+
+    for (var tries = 0; tries <= feedbackRetries; tries++) {
+      final result = await useCase(attemptId);
+      if (gone()) return;
+      final items = result.fold<List<ProductiveFeedbackItem>?>((failure) {
+        if (failure is NotFoundFailure) _feedbackOff = true;
+        return null;
+      }, (items) => items);
+      if (items == null) {
+        if (_feedback.any((i) => i.isPending)) {
+          _feedback = [
+            for (final i in _feedback) i.isPending ? i.asUnavailable() : i,
+          ];
+          notifyListeners();
+        }
+        return;
+      }
+      final waiting = items.any((i) => i.isPending);
+      final last = tries == feedbackRetries;
+      _feedback = [
+        for (final i in items)
+          if (i.isPending && last) i.asUnavailable() else i,
+      ];
+      notifyListeners();
+      if (!waiting) return;
+      if (!last) {
+        await Future<void>.delayed(retryDelay);
+        if (gone()) return;
+      }
+    }
+  }
+
   /// A Hint Pack was applied server-side to this attempt.
   void hintsRefilled(int hintsRemaining) {
     _hintsRemaining = hintsRemaining;
@@ -601,6 +675,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     _isCompleting = false;
     _outOfHeartsPromptCount = 0;
     _exerciseStartTime = null;
+    _feedbackOff = false;
     clearLesson();
   }
 
@@ -614,6 +689,8 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     _answerResponses = {};
     _revealed = {};
     _hints = {};
+    _feedback = const [];
+    _feedbackAttemptId = null;
     _xpEarned = 0;
     _livesRemaining = maxLives;
     _hintsRemaining = 3;

@@ -10,6 +10,8 @@ import 'package:lexilingo_app/features/learning/domain/usecases/get_course_roadm
 import 'package:lexilingo_app/features/learning/domain/usecases/get_lesson_content_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/request_hint_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/repositories/lesson_hint_repository.dart';
+import 'package:lexilingo_app/features/learning/domain/repositories/productive_feedback_repository.dart';
+import 'package:lexilingo_app/features/learning/domain/usecases/get_productive_feedback_usecase.dart';
 import 'package:lexilingo_app/features/learning/presentation/providers/learning_provider.dart';
 
 /// Register Learning module dependencies
@@ -44,6 +46,11 @@ void registerLearningModule() {
       repository: sl<LearningRepository>() as LessonHintRepository,
     ),
   );
+  sl.registerLazySingleton<GetProductiveFeedbackUseCase>(
+    () => GetProductiveFeedbackUseCase(
+      repository: sl<LearningRepository>() as ProductiveFeedbackRepository,
+    ),
+  );
   sl.registerLazySingleton<GetLessonContentUseCase>(
     () => GetLessonContentUseCase(repository: sl<LearningRepository>()),
   );
@@ -57,6 +64,7 @@ void registerLearningModule() {
       getCourseRoadmapUseCase: sl<GetCourseRoadmapUseCase>(),
       getLessonContentUseCase: sl<GetLessonContentUseCase>(),
       requestHintUseCase: sl<RequestHintUseCase>(),
+      getProductiveFeedbackUseCase: sl<GetProductiveFeedbackUseCase>(),
       spokenGradeUploader:
           ({required attemptId, required questionId, required audio}) async {
             await sl<ApiClient>().postMultipart(
