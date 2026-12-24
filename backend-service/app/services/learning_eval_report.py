@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.real_users import test_user_ids
+from app.core.real_users import role_test_account_ids
 from app.models.learning_eval import LearningEvalAttempt, LearningEvalEnrollment
 from app.models.proficiency import ExerciseAttempt
 from app.models.user import User
@@ -42,7 +42,7 @@ async def load_study(
     if campaign_start is not None and campaign_end <= campaign_start:
         raise ValueError("Campaign end must follow campaign start")
     users = {u.id: u for u in (await db.execute(select(User))).scalars()}
-    test_ids = set((await db.execute(test_user_ids())).scalars())
+    test_ids = set((await db.execute(role_test_account_ids())).scalars())
     enrollments = list((await db.execute(select(LearningEvalEnrollment).where(
         LearningEvalEnrollment.consented_at <= now
     ))).scalars())

@@ -212,7 +212,7 @@ def test_the_write_detector_sees_each_form() -> None:
 
 TEST_ROLE_FILTER = re.compile(r"""slug\s*(?:==|!=)\s*(?:["']test["']|TEST_ROLE_SLUG)|is_distinct_from\(\s*["']test["']""")
 TEST_ROLE_ALLOWED = {
-    "core/real_users.py": "the one definition: test_user_ids / analytics_user_clause",
+    "core/real_users.py": "the one definition: role_test_account_ids / analytics_user_clause",
     "services/league_settlement.py": "tests the role slug of a row it already loaded, in Python",
 }
 
@@ -224,6 +224,6 @@ def test_test_accounts_are_filtered_in_one_place() -> None:
         for path, source in _app_sources().items()
         if TEST_ROLE_FILTER.search(source) and path not in TEST_ROLE_ALLOWED
     )
-    assert not offenders, f"use analytics_user_clause()/test_user_ids() from app.core.real_users: {offenders}"
+    assert not offenders, f"use analytics_user_clause()/role_test_account_ids() from app.core.real_users: {offenders}"
     for path in TEST_ROLE_ALLOWED:
         assert TEST_ROLE_FILTER.search(_app_sources()[path]), f"{path} no longer filters: drop it from the allowlist"

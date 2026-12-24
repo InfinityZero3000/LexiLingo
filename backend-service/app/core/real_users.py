@@ -14,11 +14,11 @@ def real_user_clause():
     return and_(*(~User.email.ilike(f"%@{d}") for d in SEED_EMAIL_DOMAINS))
 
 
-def test_user_ids() -> Select:
+def role_test_account_ids() -> Select:
     u = aliased(User)
     return select(u.id).join(Role, u.role_id == Role.id).where(Role.slug == TEST_ROLE_SLUG)
 
 
 def analytics_user_clause():
     """Real people only: no seed email and no `test`-role account. The one filter every metric uses."""
-    return and_(real_user_clause(), User.id.not_in(test_user_ids()))
+    return and_(real_user_clause(), User.id.not_in(role_test_account_ids()))
