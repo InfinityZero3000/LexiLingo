@@ -84,3 +84,17 @@ picture. A new type needs a case there and a PNG (256px, under 60KB).
 - The answer to that question earns 3 XP less, decided from
   `lesson_attempts.hinted_question_ids` rather than the client's `hint_used`
   flag.
+
+## Item registry (from CLAUDE.md)
+
+_Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this keeps the reason. Bracketed numbers are line ranges of `CLAUDE.md` at commit `c7bb6abf`._
+
+[203-209]
+
+- **Shop item types live in one list, `ITEM_TYPE_REGISTRY`** (`app/core/shop_catalog.py`).
+  Admin create/update is refused (422) for a type or effect it does not know, the admin
+  forms build from `GET /gamification/item-types`, and the app hides a type it has no code
+  for (`ShopItemEntity.appSupportedTypes`). Double XP scales every capped XP source
+  (`award_xp_transaction` looks it up; `apply_xp_boost` for lessons and reviews). Lesson
+  hints are bought server-side (`POST /learning/attempts/{id}/hint`). How to add a variant
+  or a new type: `docs/SHOP_ITEMS.md`.

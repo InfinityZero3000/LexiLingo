@@ -100,3 +100,11 @@ flutter test test/features/vocabulary test/core/state/paginated_list_controller_
 ```
 
 Thử mở thư viện trên máy, chuyển sang tab tất cả từ, lọc theo cấp độ rồi cập nhật một từ trên staging. Kiểm tra danh sách tự tải lại, giữ bộ lọc, chuyển ngôn ngữ và phát thử audio. Kiểm tra mất mạng và đăng xuất khi đang tải.
+
+## Vocabulary import constraints (from CLAUDE.md)
+
+_Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this keeps the reason. Bracketed numbers are line ranges of `CLAUDE.md` at commit `c7bb6abf`._
+
+[42-42]
+
+- `VocabularyItem`: unique `(lower(word), part_of_speech)` and `(lower(word), md5(definition))` (placeholders excluded): one sense = one card, whatever its label. Bulk imports (sync_vocabulary, admin bulk-import) go through `vocabulary_import_gate.import_gaps`: complete (POS, level, IPA, definition, example, 6 glosses + 6 translated definitions) or not written, with a warning. Only deck rows (`scripts/categorized_words_final.json`) create cards: a kaikki/wiktionary-only candidate is `unreviewed_reference` (their first gloss was the rare or slur sense for ~half of 268 prod cards on 2026-12-22). A word deleted on prod must also go into `scripts/vocabulary_exclusions.json`, or the next import recreates it; a deck row fixes a DB sense only through `replaces` (the old definition). Senses are reviewed in rounds (`enrich_vocabulary_deck status` / `plan --kinds sense`, rows marked `sense_checked`); run `sync_vocabulary --apply` on prod after each merged round, before the next.

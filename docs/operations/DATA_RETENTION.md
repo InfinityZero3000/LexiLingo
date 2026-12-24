@@ -340,3 +340,31 @@ never evicted. Grows with days, not learners. A prune of entries older than thei
 Suggested sequencing: 1, 2 and 4 can share one PR shape (a `retention_service` per table next to
 `wallet_retention_service`, a beat entry between 02:15 and 03:45, a test that seeds rows either side of the cutoff
 and asserts both the deleted and the kept set). 3 and 7 each need a reader moved first and should be their own PRs.
+
+## Bounded growth rules (from CLAUDE.md)
+
+_Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this keeps the reason. Bracketed numbers are line ranges of `CLAUDE.md` at commit `c7bb6abf`._
+
+[190-202]
+
+**Data growth is bounded on purpose:**
+
+- Tables with no retention yet (`question_attempts`, `learner_errors`, `vocabulary_reviews`,
+  `xp_transactions`, `lesson_attempts`, `game_sessions`, `audit_logs`, `activity_feeds`, `notifications`):
+  readers, proposed windows and what must move before pruning are in `docs/operations/DATA_RETENTION.md`.
+  `xp_transactions` is the dedup guard and the balance ledger — never prune it with a plain DELETE.
+- `ExerciseAttempt` is a write-only detail log. Nothing reads it back; it is
+  pruned after 90 days by `app.tasks.skill_history.prune_exercise_attempts`.
+- `SkillDailyStat` is what survives — one row per (user, day, skill), merged
+  with an UPSERT, so a day costs at most six rows however much someone
+  practises. Read history from here, not from the attempts table.
+- `UserSkillScore.trend` reads `score_7d_ago`/`score_30d_ago`, which nothing
+  wrote until `snapshot_skill_scores` ran weekly. Two columns, no history table.
+
+[210-214]
+
+- `WalletTransaction` is gem *history*, pruned after 365 days
+  (`wallet_retention_service`, beat `prune-wallet-transactions`). The balance and
+  lifetime totals live on `UserWallet`, so pruning changes no number. The only
+  backward read is the referral daily cap (today's rows). Before a new feature
+  dedups on old wallet rows, move that dedup to its own table.
