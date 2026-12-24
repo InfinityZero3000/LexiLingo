@@ -60,6 +60,8 @@ TABLE_GROWTH: dict[str, str] = {
     "permissions": "catalog",
     "product_events": "pruned:prune-product-events",
     "productive_grade_daily_stats": "rollup",  # day x skill x CEFR x outcome
+    "productive_label_items": "catalog",  # one per answer a human rated: grows with admin labelling, answer_text cleared at 180 days
+    "productive_labels": "catalog",  # at most one per (item, rater); admin work, not usage
     "question_attempts": "open:DATA_RETENTION#1-question_attempts",
     "question_bank": "catalog",
     "ranking_agent_jobs": "catalog",  # one weekly_settlement job per week plus admin runs
