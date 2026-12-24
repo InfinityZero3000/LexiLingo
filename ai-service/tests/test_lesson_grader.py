@@ -283,3 +283,17 @@ def test_evidence_is_dropped_when_model_output_is_rejected() -> None:
     fake = {name: "an invented quote" for name in _RUBRIC}
     result = _grade_with(_reply_with(fake), _ANSWER)
     assert result.abstain and result.evidence == {}
+
+
+@pytest.mark.parametrize(
+    ("answer", "excerpt", "shown"),
+    [
+        ("Yesterday I go to the market with my mum.", "Yesterday I went to the market", "Yesterday I go to the market"),
+        ("She dont like apples at all.", "She does not like apples", "She dont like apples"),
+        ("Then I has a big dog called Rex.", "I have a big dog", "I has a big dog"),
+        ("I like reading books.", "like reading books", "like reading books"),
+    ],
+)
+def test_evidence_shows_the_learners_words_not_the_models_correction(answer: str, excerpt: str, shown: str) -> None:
+    assert lesson_grader._quoted_from(answer, excerpt)
+    assert lesson_grader._own_words(answer, excerpt) == shown

@@ -211,6 +211,25 @@ def _quoted_from(answer: str, excerpt: str) -> bool:
     return matched >= _MIN_QUOTE_COVERAGE * len(quote)
 
 
+def _own_words(answer: str, excerpt: str) -> str:
+    """The learner's span an accepted excerpt points at: a near-copy may be the model's correction."""
+    if _squash(excerpt) in _squash(answer):
+        return excerpt.strip()
+    blocks = [
+        block
+        for block in SequenceMatcher(None, answer, excerpt, autojunk=False).get_matching_blocks()
+        if block.size
+    ]
+    if not blocks:
+        return ""
+    start, end = blocks[0].a, blocks[-1].a + blocks[-1].size
+    while start > 0 and not answer[start - 1].isspace():
+        start -= 1
+    while end < len(answer) and not answer[end].isspace():
+        end += 1
+    return answer[start:end].strip()
+
+
 def _normalise_speech(text: str) -> str:
     text = _NUMBER.sub(_number_words, text.lower()).replace("’", "").replace("'", "")
     return " ".join(re.findall(r"[^\W_]+", text))
@@ -268,7 +287,7 @@ async def _grade_writing(body: LessonGradeRequest, answer: str, model: str) -> L
         confidence=grade.confidence,
         rubric_version=_RUBRIC_VERSIONS[body.skill],
         model=model,
-        evidence={key: row.excerpt for key, row in grade.criteria.items()},
+        evidence={key: _own_words(answer, row.excerpt) for key, row in grade.criteria.items()},
     )
 
 
