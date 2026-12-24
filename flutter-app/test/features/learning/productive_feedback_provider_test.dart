@@ -130,7 +130,7 @@ void main() {
   });
 
   test(
-    'a grade that never lands reads unavailable after three retries',
+    'a grade that never lands reads unavailable after the last retry',
     () async {
       final repo = _Repo((_) => _ok(FeedbackStatus.pending));
       final provider = await started(repo);

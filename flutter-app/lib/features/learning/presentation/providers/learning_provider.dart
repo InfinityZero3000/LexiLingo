@@ -529,7 +529,8 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     'speaking_repeat',
     'pronunciation_practice',
   };
-  static const feedbackRetries = 3;
+  // Grading takes 3-25 s for writing and up to 50 s for read-aloud.
+  static const feedbackRetries = 6;
   List<ProductiveFeedbackItem> _feedback = const [];
   String? _feedbackAttemptId;
   bool _feedbackOff = false;
@@ -542,7 +543,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   /// never lands reads as unavailable. A 404 means the server has feedback
   /// switched off, so nothing more is asked this session.
   Future<void> loadProductiveFeedback({
-    Duration retryDelay = const Duration(seconds: 5),
+    Duration retryDelay = const Duration(seconds: 10),
   }) async {
     final useCase = _getProductiveFeedbackUseCase;
     final attemptId = _currentAttempt?.attemptId;
