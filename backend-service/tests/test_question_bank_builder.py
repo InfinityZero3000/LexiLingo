@@ -77,6 +77,44 @@ def test_shape_checks(change, fragment):
         assert any(fragment in p for p in problems), problems
 
 
+# Each case is a real prod draft from the first review round (2026-12-25).
+@pytest.mark.parametrize(
+    ("prompt", "options", "answer", "fragment"),
+    [
+        ("___ the committee reviewed the data, the advice would have been sounder.",
+         ["Should the committee", "Had the committee", "Were the committee to", "Could the committee have"],
+         "Had the committee", "repeats the words"),
+        ("At no time ___ the patient left unattended.",
+         ["the patient were", "were the patient", "the patient was", "was the patient"], "was the patient",
+         "repeats the words"),
+        ("She finally managed to ___ her landlord lower the rent.",
+         ["get him to", "have him to", "make him to", "let him to"], "get him to", "pronoun"),
+        ("Only by confronting the issue ___ the organisation to recover.",
+         ["it was able", "was it able", "it is able", "able was it"], "was it able", "pronoun"),
+        ("When the scandal broke, the CEO ___ the junior staff.",
+         ["threw them under the wheel", "threw them under the cart", "threw them under the train",
+          "threw them under the bus"], "threw them under the bus", "pronoun"),
+        ("___ the considerable risk, the board voted to proceed.",
+         ["Notwithstanding of", "Notwithstanding", "Notwithstanding to", "Notwithstanding from"],
+         "Notwithstanding", "every distractor"),
+        # Sound items from the same round stay.
+        ("By the time we arrived, they were already ___; the first arrests came at noon.",
+         ["in the thicket of it", "in the thick of it", "in the thick of that", "in the thick of them"],
+         "in the thick of it", None),
+        ("Unless you ___ your homework by Friday, the teacher will give you extra work.",
+         ["finish", "will finish", "finished", "would finish"], "finish", None),
+        ("Hardly ___ the gate when a gust of wind tore the banner down.",
+         ["had we passed", "we had passed", "did we passed", "we passed"], "had we passed", None),
+    ],
+)
+def test_cue_checks(prompt, options, answer, fragment):
+    problems = b.cue_problems(_draft(prompt=prompt, options=options, answer=answer))
+    if fragment is None:
+        assert problems == []
+    else:
+        assert any(fragment in p for p in problems), problems
+
+
 def test_a_cloze_of_exactly_sixty_words_is_allowed():
     passage = " ".join(["word"] * 59) + " ___"
     assert b.shape_problems(_draft(kind="cloze", prompt=passage)) == []

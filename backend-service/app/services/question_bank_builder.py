@@ -238,6 +238,40 @@ def shape_problems(draft: Draft) -> list[str]:
     return problems
 
 
+_PRONOUNS = frozenset({"him", "her", "them", "me", "us", "it"})
+_NOUN_PHRASE_START = frozenset({"the", "a", "an", "my", "his", "her", "their", "our", "its", "your",
+                                "this", "that", "these", "those"})
+
+
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9']+", text.lower())
+
+
+def cue_problems(draft: Draft) -> list[str]:
+    """Flaws a blind answer and the item rules miss; each was found by review of the first prod drafts.
+
+    ponytail: token heuristics, no parser. "did it become ___ the norm"-style keys
+    are refused along with the real errors; a lost draft is cheaper than a broken exam item.
+    """
+    before, _, after = draft.prompt.partition("___")
+    key, head, tail = _tokens(draft.answer), _tokens(before), _tokens(after)
+    problems: list[str] = []
+    # "___ the committee reviewed" keyed "Had the committee": the key repeats the words beside the gap.
+    if key and any(key[-n:] == tail[:n] or key[:n] == head[-n:] for n in range(1, min(3, len(key)) + 1)):
+        problems.append("the answer repeats the words next to the gap")
+    # "managed to ___ her landlord" keyed "get him to": a pronoun inside the key plus the stem's own noun.
+    next_word = re.match(r"\s*([A-Za-z']+)", after)
+    if next_word and next_word.group(1).lower() in _NOUN_PHRASE_START and _PRONOUNS & set(key[1:]):
+        problems.append("the answer carries a pronoun for the noun that follows the gap")
+    # "Notwithstanding" against "Notwithstanding of/to/from": the one option the others all contain.
+    distractors = [_tokens(o) for o in draft.options if normalise_option(o) != normalise_option(draft.answer)]
+    if key and distractors and all(
+        len(d) > len(key) and any(d[i:i + len(key)] == key for i in range(len(d) - len(key) + 1)) for d in distractors
+    ):
+        problems.append("every distractor contains the answer, so it can be picked without the grammar")
+    return problems
+
+
 def shuffled(options: list[str], rng: random.Random, *, differ_from: list[str] | None = None) -> list[str]:
     """A shuffled copy; with `differ_from`, an order other than that one when one exists."""
     order = list(options)
