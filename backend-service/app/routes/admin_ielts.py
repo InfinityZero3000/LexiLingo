@@ -22,6 +22,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import content_deletion
+from app.core.media_paths import MEDIA_DIR as _MEDIA_DIR
 from app.core.database import get_db
 from app.core.dependencies import require_resource
 from app.core.content_licenses import find_passage_entry, passage_license_problem
@@ -343,7 +344,6 @@ async def admin_list_attempts(
     )
 
 
-_MEDIA_DIR = Path("/app/data/media")
 _AUDIO_TYPES = {
     "audio/mpeg",
     "audio/mp3",

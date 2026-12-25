@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.core.cefr import CEFR_LEVEL_SET
 from app.services.content_agent_artifact_index import (
     ArtifactIndex,
     build_artifact_index,
@@ -21,7 +22,6 @@ from app.services.content_agent_artifact_index import (
 # this module importable before the ORM is initialised)
 # ---------------------------------------------------------------------------
 
-_CEFR_LEVELS: frozenset[str] = frozenset({"A1", "A2", "B1", "B2", "C1", "C2"})
 _POS_VALUES: frozenset[str] = frozenset(
     {
         "noun",
@@ -640,7 +640,7 @@ def _check_provenance(
 def _check_course_levels(index: ArtifactIndex, report: ValidationReport) -> None:
     for course_node in index.courses:
         level = course_node.data.get("level", "")
-        if level not in _CEFR_LEVELS:
+        if level not in CEFR_LEVEL_SET:
             _blocking(
                 report,
                 "INVALID_COURSE_LEVEL",
@@ -700,7 +700,7 @@ def _check_pos_enum(index: ArtifactIndex, report: ValidationReport) -> None:
 def _check_cefr_enum(index: ArtifactIndex, report: ValidationReport) -> None:
     for vocab_node in index.vocabulary:
         level = vocab_node.data.get("difficulty_level", "")
-        if level not in _CEFR_LEVELS:
+        if level not in CEFR_LEVEL_SET:
             _blocking(
                 report,
                 "INVALID_VOCAB_CEFR",

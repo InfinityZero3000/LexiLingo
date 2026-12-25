@@ -7,11 +7,11 @@ from datetime import datetime, timezone
 from sqlalchemy import String, Integer, Boolean, CheckConstraint, ForeignKey, Text, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-_CEFR_LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
+from app.core.cefr import CEFR_LEVELS
 
 
 def _cefr_check(column: str, name: str) -> CheckConstraint:
-    allowed = ", ".join(f"'{level}'" for level in _CEFR_LEVELS)
+    allowed = ", ".join(f"'{level}'" for level in CEFR_LEVELS)
     return CheckConstraint(f"{column} IN ({allowed})", name=name)
 
 from app.core.database import Base

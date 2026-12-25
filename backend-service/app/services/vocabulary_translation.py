@@ -18,13 +18,13 @@ from sqlalchemy import literal, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.llm_endpoints import GROQ_URL
 from app.core.database import release_read_transaction
 from app.core.redis import get_redis
 from app.models.vocabulary import VocabularyItem
 
 logger = logging.getLogger(__name__)
 
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 # Own knob, not EXERCISE_GEN_MODEL: local envs still pin decommissioned models there.
 MODEL = os.getenv("VOCAB_TRANSLATE_MODEL", "qwen/qwen3.8-27b")

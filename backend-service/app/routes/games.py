@@ -19,6 +19,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.advanced_game_questions import ADVANCED_BLANKS, ADVANCED_QUIZZES
+from app.core.cefr import CEFR_LEVEL_SET
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.services import game_completion_service as game_completion
@@ -89,8 +90,6 @@ XP_BY_LEVEL = {
     "B1": 15, "B2": 20,
     "C1": 25, "C2": 30,
 }
-
-VALID_CEFR_LEVELS = {"A1", "A2", "B1", "B2", "C1", "C2"}
 
 # ── Embedded Seed Words ───────────────────────────────────────────────────────
 # Used to auto-seed the DB and supplement sparse levels in all four word games.
@@ -1158,7 +1157,7 @@ async def _insert_seed_words(db: AsyncSession, entries: list[dict]) -> list[Game
 
 def _game_level(level: str) -> str:
     level = level.strip().upper()
-    if level not in VALID_CEFR_LEVELS:
+    if level not in CEFR_LEVEL_SET:
         raise HTTPException(status_code=422, detail="Choose a game level from A1 to C2.")
     return level
 
@@ -2057,7 +2056,7 @@ async def complete_game_session(
 
     # Only server-assigned course rounds may contribute proficiency evidence.
     level_code = session.cefr_level
-    if course_round and answered and level_code in VALID_CEFR_LEVELS:
+    if course_round and answered and level_code in CEFR_LEVEL_SET:
         total = len(answered)
         correct = len(answered - score.incorrect_ids)
         await record_exercise_results_best_effort(

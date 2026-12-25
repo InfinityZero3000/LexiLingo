@@ -18,6 +18,7 @@ from uuid import UUID
 from sqlalchemy import select
 
 from app.clients.ai_service_client import grade_lesson_submission
+from app.core.cefr import CEFR_LEVEL_SET
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.real_users import analytics_user_clause
@@ -25,7 +26,6 @@ from app.models.progress import QuestionAttempt
 from app.models.user import User
 from app.services.productive_grade_stats import (
     OUTCOME_SKIPPED_LEVEL,
-    VALID_CEFR,
     daily_cap_reached,
     record_grade,
     record_skip,
@@ -151,7 +151,7 @@ async def grade_in_background(
                     return
                 # Feedback mode grades test accounts so the owner can check it on prod; the rollup stays real-learner only.
                 counted = False
-            if cefr not in VALID_CEFR:
+            if cefr not in CEFR_LEVEL_SET:
                 if counted:
                     await record_skip(db, skill=skill, cefr="??", outcome=OUTCOME_SKIPPED_LEVEL)
                     await db.commit()

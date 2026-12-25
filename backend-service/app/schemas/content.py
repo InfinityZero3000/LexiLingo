@@ -206,7 +206,7 @@ class TestExamBase(BaseModel):
 
 
 class TestExamCreate(TestExamBase):
-    duration_minutes: int = Field(20, ge=1)
+    duration_minutes: int = Field(20, ge=1, le=600)
     passing_score: int = Field(70, ge=0, le=100)
 
     _level = cefr_field("level")
@@ -219,7 +219,7 @@ class TestExamUpdate(BaseModel):
     title: str | None = None
     description: str | None = None
     level: str | None = None
-    duration_minutes: int | None = Field(None, ge=1)
+    duration_minutes: int | None = Field(None, ge=1, le=600)
     passing_score: int | None = Field(None, ge=0, le=100)
     question_ids: list[UUID] | None = None
     is_published: bool | None = None

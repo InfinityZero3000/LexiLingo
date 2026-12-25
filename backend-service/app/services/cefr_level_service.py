@@ -24,6 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.ai_service_client import invalidate_learner_card
+from app.core.cefr import CEFR_LEVELS
 from app.core.redis import get_redis
 from app.models.proficiency import UserLevelHistory, UserProficiencyProfile
 from app.models.user import User
@@ -37,7 +38,6 @@ from app.services.rank_service import (
 
 logger = logging.getLogger(__name__)
 
-CEFR_LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
 LevelSource = Literal["placement", "exam", "self"]
 
 

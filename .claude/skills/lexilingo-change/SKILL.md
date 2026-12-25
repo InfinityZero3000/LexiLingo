@@ -33,7 +33,7 @@ Never re-implement one of these. Extend it, or call it.
 | Skill scores from graded answers | `record_exercise_results_for_user` (`app/services/exercise_evidence.py`); fallible callers use `record_exercise_results_best_effort` | `tests/test_architecture_guards.py` |
 | Concept mastery / FSRS schedule | `record_concept_observation` (`app/services/learner_state.py`) | `tests/test_architecture_guards.py` |
 | Is this answer evidence? | `is_objective_evidence`, `UNMEASURED_SKILLS` (`app/services/proficiency_service.py`) | none — convention |
-| Working or certified level change | `apply_level_change` then, after commit, `publish_level_change` (`app/services/cefr_level_service.py`) | `tests/test_architecture_guards.py` |
+| Working or certified level change | `apply_level_change` then, after commit, `publish_level_change` (`app/services/cefr_level_service.py`); only the level exam passes `certified=` | `tests/test_architecture_guards.py` (`ALLOWED_WRITES`, `test_only_a_test_moves_the_certified_level`) |
 | Rank tier | `rank_for_user` (`app/services/rank_service.py`) | `tests/test_architecture_guards.py` (`user.rank` writers) |
 | Overall proficiency score | `ProficiencyService.weighted_overall` (`app/services/proficiency_service.py`) | none — convention |
 | Which skill a lesson trains | `ProficiencyService.resolve_lesson_skill` (`app/services/proficiency_service.py`) | none — convention |
@@ -48,6 +48,8 @@ Never re-implement one of these. Extend it, or call it.
 | API refusals with a reason | `refusal` (`app/core/refusal.py`) | none — convention |
 | Daily quest counters | `DAILY_CHALLENGE_TEMPLATES` + `CONTENT_QUEST_SOURCES` (`app/routes/challenges.py`) | `tests/test_challenges_routes.py` |
 | Content XP pricing and budget | `CONTENT_BUDGET` (`app/services/content_xp_policy.py`) | none — convention |
+| Client-claimed durations (`*_ms`, `*_seconds`, `duration*`, `time_spent*`) | declare `le=`/`lt=` on the request field (`app/schemas`, request models in `app/routes`) | `tests/test_architecture_guards.py` (`test_client_claimed_durations_are_bounded`) |
+| Module constants (CEFR levels, endpoints, paths) | define once and import (`app/core/cefr.py`, `app/core/llm_endpoints.py`, `app/core/media_paths.py`) | `tests/test_architecture_guards.py` (`test_module_constants_are_defined_once`) |
 | Live DB vs models | `app/services/schema_drift.py` | `tests/test_schema_drift.py` |
 | Groq request options | `_qwen_reasoning_overrides` / `_throttled_post_json` (`ai-service/api/services/trace_cag/llm_client.py`) | `ai-service/tests/test_architecture_guards.py` |
 | Optional ai-service subsystem at boot | `lifespan` (`ai-service/api/main.py`) | `ai-service/tests/test_main_lifespan.py` |
