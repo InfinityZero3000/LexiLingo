@@ -118,6 +118,21 @@ jobs:
               sys.exit(1)
           "
 
+      # Released apps keep calling the API for months. Both documents are generated here, so there is
+      # no snapshot file for parallel pull requests to conflict on.
+      - name: No API change that breaks released apps
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --quiet --depth=1 origin "$BASE_REF"
+          git worktree add --quiet --detach "$RUNNER_TEMP/base" FETCH_HEAD
+          python -m scripts.api_contract dump "$RUNNER_TEMP/new.json"
+          # This branch's script reads the base branch's app: the base may not have the script yet.
+          cp scripts/api_contract.py "$RUNNER_TEMP/base/backend-service/scripts/api_contract.py"
+          (cd "$RUNNER_TEMP/base/backend-service" && python -m scripts.api_contract dump "$RUNNER_TEMP/old.json")
+          python -m scripts.api_contract compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"
+
       - name: Run proficiency integration tests
         run: |
           pytest tests/test_proficiency_api_integration.py \
