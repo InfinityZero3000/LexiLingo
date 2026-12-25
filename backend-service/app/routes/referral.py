@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -45,6 +45,29 @@ def _generate_code() -> str:
 def referral_link(code: str) -> str:
     """The web app and the app links (Android, iOS) both route /referral/<code>."""
     return f"{settings.APP_PUBLIC_URL.rstrip('/')}/referral/{code}"
+
+
+async def _inbox_already_referred(db: AsyncSession, user: User) -> bool:
+    """Has another account on this user's inbox (canonical_email) already claimed a referral?
+
+    An inbox brings one new learner; its plus-tags and Gmail dots are the same person.
+    SQL narrows by domain and first letter, canonical_email decides.
+    """
+    inbox = canonical_email(user.email)
+    local, _, domain = inbox.rpartition("@")
+    domains = ["gmail.com", "googlemail.com"] if domain == "gmail.com" else [domain]
+    lowered = func.lower(User.email)
+    emails = (
+        await db.execute(
+            select(User.email).where(
+                User.referred_by.is_not(None),
+                User.id != user.id,
+                lowered.startswith(local[:1], autoescape=True),
+                or_(*(lowered.endswith(f"@{d}", autoescape=True) for d in domains)),
+            )
+        )
+    ).scalars().all()
+    return any(canonical_email(email) == inbox for email in emails)
 
 
 class ReferralInfoResponse(BaseModel):
@@ -163,16 +186,10 @@ async def claim_referral_code(
             )
         )
     ).scalar() or 0
-    earlier_inboxes = {
-        canonical_email(email)
-        for email in (
-            await db.execute(select(User.email).where(User.referred_by == referrer.id))
-        ).scalars().all()
-    }
-    if claimer_inbox in earlier_inboxes:
+    repeat_inbox = await _inbox_already_referred(db, locked_user)
+    if repeat_inbox:
         logger.warning(
-            "Referrer %s already referred the inbox of %s; not paid again",
-            referrer.id, locked_user.id,
+            "Inbox of %s was already referred; claim recorded, nobody paid", locked_user.id
         )
     elif rewarded_today < _MAX_REWARDED_REFERRALS_PER_DAY:
         await WalletCRUD.add_gems(
@@ -189,21 +206,27 @@ async def claim_referral_code(
             referrer.id, locked_user.id,
         )
 
-    await WalletCRUD.add_gems(
-        db,
-        locked_user.id,
-        _REFERRAL_REWARD_GEMS,
-        source="referral_bonus",
-        description=f"Welcome bonus for using referral code {code.upper()}",
-        commit=False,
-    )
-    gems_awarded = _REFERRAL_REWARD_GEMS
+    gems_awarded = 0
+    if not repeat_inbox:
+        await WalletCRUD.add_gems(
+            db,
+            locked_user.id,
+            _REFERRAL_REWARD_GEMS,
+            source="referral_bonus",
+            description=f"Welcome bonus for using referral code {code.upper()}",
+            commit=False,
+        )
+        gems_awarded = _REFERRAL_REWARD_GEMS
 
     locked_user.referred_by = referrer.id
     await db.commit()
     logger.info("Referral claimed: %s referred %s", referrer.id, locked_user.id)
 
     return ClaimResponse(
-        message=f"Referral code applied! You both received {_REFERRAL_REWARD_GEMS} gems.",
+        message=(
+            f"Referral code applied! You both received {_REFERRAL_REWARD_GEMS} gems."
+            if gems_awarded
+            else "Referral code applied. This email was already welcomed, so no gems this time."
+        ),
         gems_awarded=gems_awarded,
     )

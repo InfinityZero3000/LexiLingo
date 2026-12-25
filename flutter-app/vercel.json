@@ -5,11 +5,15 @@
   "outputDirectory": "build/web",
   "rewrites": [
     {
-      "source": "/((?!.*\\.(?:js|css|png|jpg|jpeg|gif|svg|ico|wasm|json|ttf|woff|woff2|eot|map)$).*)",
+      "source": "/((?!\\.well-known/)(?!.*\\.(?:js|css|png|jpg|jpeg|gif|svg|ico|wasm|json|ttf|woff|woff2|eot|map)$).*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
+    {
+      "source": "/.well-known/apple-app-site-association",
+      "headers": [{"key": "Content-Type", "value": "application/json"}]
+    },
     {
       "source": "/(.*)",
       "headers": [

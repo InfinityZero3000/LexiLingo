@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:lexilingo_app/core/navigation/word_link.dart';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
+import 'package:lexilingo_app/core/network/response_models.dart';
 import 'package:lexilingo_app/core/services/app_navigation_service.dart';
+import 'package:lexilingo_app/core/storage/fresh_preferences.dart';
 
 /// Handles incoming deep links and universal links.
 ///
@@ -20,11 +22,15 @@ class DeepLinkService {
   static final DeepLinkService instance = DeepLinkService._();
   DeepLinkService._();
 
+  /// Device data, not per account: the code is kept until a sign-in claims it,
+  /// so a web reload before signing up does not lose it.
+  static const pendingReferralKey = 'pending_referral_code';
+
   final _appLinks = AppLinks();
   StreamSubscription<Uri>? _sub;
 
-  /// Referral code received before the user was signed in.
-  String? pendingReferralCode;
+  /// Fallback for when storage fails; storage is read first.
+  String? _pendingReferralCode;
 
   /// Password-reset token received before the reset page is built.
   String? pendingResetToken;
@@ -49,6 +55,51 @@ class DeepLinkService {
   }
 
   void dispose() => _sub?.cancel();
+
+  Future<void> rememberReferralCode(String code) async {
+    _pendingReferralCode = code;
+    try {
+      await (await freshPreferences()).setString(pendingReferralKey, code);
+    } catch (e) {
+      debugPrint('DeepLinkService could not store referral code: $e');
+    }
+  }
+
+  /// The code waiting to be claimed, read fresh so another tab's claim counts.
+  Future<String?> pendingReferralCode() async {
+    try {
+      return (await freshPreferences()).getString(pendingReferralKey);
+    } catch (_) {
+      return _pendingReferralCode;
+    }
+  }
+
+  Future<void> forgetReferralCode() async {
+    _pendingReferralCode = null;
+    try {
+      await (await freshPreferences()).remove(pendingReferralKey);
+    } catch (e) {
+      debugPrint('DeepLinkService could not clear referral code: $e');
+    }
+  }
+
+  /// Sends the stored code once a learner is signed in. It is forgotten when
+  /// the claim lands or the server refuses it (used, invalid, too old); a
+  /// network failure keeps it for the next sign-in.
+  Future<void> claimPendingReferral(Future<void> Function(String) claim) async {
+    final code = await pendingReferralCode();
+    if (code == null || code.isEmpty) return;
+    try {
+      await claim(code);
+      await forgetReferralCode();
+      debugPrint('Referral code $code claimed successfully');
+    } on ApiErrorException catch (e) {
+      await forgetReferralCode();
+      debugPrint('Referral claim refused: ${e.code}');
+    } catch (e) {
+      debugPrint('Referral claim failed (non-blocking): $e');
+    }
+  }
 
   void _route(Uri uri) {
     debugPrint('DeepLink: /${uri.pathSegments.join('/')}');
@@ -82,8 +133,7 @@ class DeepLinkService {
         AppNavigationService.openRoute('/achievements');
       case 'referral':
         if (segments.length > 1) {
-          pendingReferralCode = segments[1];
-          debugPrint('Referral code stored: $pendingReferralCode');
+          unawaited(rememberReferralCode(segments[1]));
         }
       case 'reset-password':
         final token = uri.queryParameters['token'];

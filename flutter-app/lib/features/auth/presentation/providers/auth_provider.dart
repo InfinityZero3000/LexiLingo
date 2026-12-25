@@ -783,17 +783,10 @@ class AuthProvider extends ChangeNotifier {
   }
 
   // Claim a pending referral code stored by DeepLinkService before sign-in.
-  Future<void> _claimPendingReferral() async {
-    final code = DeepLinkService.instance.pendingReferralCode;
-    if (code == null) return;
-    DeepLinkService.instance.pendingReferralCode = null;
-    try {
-      await sl<ApiClient>().post('/referral/claim/$code', body: {});
-      debugPrint('Referral code $code claimed successfully');
-    } catch (e) {
-      debugPrint('Referral claim failed (non-blocking): $e');
-    }
-  }
+  Future<void> _claimPendingReferral() =>
+      DeepLinkService.instance.claimPendingReferral(
+        (code) => sl<ApiClient>().post('/referral/claim/$code', body: {}),
+      );
 
   // Sign out
   Future<void> signOut() async {
