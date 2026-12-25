@@ -64,7 +64,7 @@ Terms: `docs/LEARNER_MODEL_GLOSSARY.md`. Why each rule below exists: its §10–
 | Delta-rule + FSRS schedule | `LearnerConceptState` | `record_concept_observation` (`services/learner_state.py`) |
 
 - **Only server-graded objective evidence** moves skill scores, profile totals/accuracy, learner errors and lesson
-  concept evidence. The one filter is `is_objective_evidence`; a new graded surface must be server-graded to pass it.
+  concept evidence. The one filter is `is_objective_evidence`; a new graded surface must be server-graded to pass it (required, not sufficient: content quizzes are server-graded and still activity).
 - Unverified activity (self-graded flashcard credit, chat turn scores, `/proficiency/record-exercises`, on-device
   pronunciation, speaking, writing) writes `SkillDailyStat.attempts` only; correct/score/difficulty stay 0.
 - Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): no score is written, required or shown.

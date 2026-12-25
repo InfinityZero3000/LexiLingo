@@ -454,8 +454,9 @@ the version that last wrote them, so mixed versions in one table are expected.
   on an outcome nothing verified. `dictation`, `translation_choice` and the
   choice types keep exact matching — those have one right answer.
 - Passive consumption (podcast, YouTube, plain reading) deliberately records
-  **nothing** — finishing an episode is not evidence of comprehension. Wire
-  those up when they gain dictation or a quiz.
+  **nothing** — finishing an episode is not evidence of comprehension. News and
+  book quizzes exist but are activity only until their items come from a
+  verified generator.
 - Client-side graded surfaces go through `SkillEventRecorder`
   (`flutter-app/lib/core/services/skill_event_recorder.dart`), fire-and-forget. Its results
   are activity only now (`/record-exercises`); the concept id it sends is ignored.
