@@ -12,6 +12,7 @@ only once the ledger explains the entire account, and only raises missing XP.
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
+from app.core.client_time import MAX_ATTEMPT_MS
 from app.core.weeks import week_start_of
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -121,7 +122,7 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
                 base_amount=row.xp_earned,
                 multiplier=1.0,
                 source_detail="lesson_completion",
-                duration_seconds=(row.time_spent_ms or 0) // 1000,
+                duration_seconds=min(row.time_spent_ms or 0, MAX_ATTEMPT_MS) // 1000,
                 created_at=_utc(row.finished_at),
                 counts_toward_daily_cap=False,
             )

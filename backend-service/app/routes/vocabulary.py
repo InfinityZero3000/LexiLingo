@@ -881,6 +881,17 @@ async def submit_review(
     else:
         reward_open = _aware(now) - _aware(last_review_at) >= REVIEW_PAY_GAP
     due = user_vocab.next_review_date is None or _aware(user_vocab.next_review_date) <= now
+    # Study time is the client's (clamped) claim, never more than the server
+    # saw pass since this learner's previous review of any card.
+    last_user_review_at = await db.scalar(
+        select(func.max(VocabularyReview.reviewed_at))
+        .join(UserVocabulary, UserVocabulary.id == VocabularyReview.user_vocabulary_id)
+        .where(UserVocabulary.user_id == current_user.id)
+    )
+    review_ms = review.time_spent_ms or 0
+    if last_user_review_at is not None:
+        gap_ms = int((_aware(now) - _aware(last_user_review_at)).total_seconds() * 1000)
+        review_ms = min(review_ms, max(gap_ms, 0))
     pays = reward_open and due and not (definition or "").startswith(USER_SAVED_PLACEHOLDER)
 
     # Submit review
@@ -902,9 +913,9 @@ async def submit_review(
         base_amount=base_xp, multiplier=xp_boost,
         source_detail=FIRST_REVIEW_DETAIL if first_review else "vocabulary_review",
         counts_toward_daily_cap=True,
-        duration_seconds=(review.time_spent_ms or 0) // 1000,
+        duration_seconds=review_ms // 1000,
         vocabulary_reviewed=1,
-        study_time_minutes=(review.time_spent_ms or 0) // 60_000,
+        study_time_minutes=review_ms // 60_000,
     )
     xp_awarded = paid.amount
     updated_vocab.total_xp_earned = (updated_vocab.total_xp_earned or 0) + xp_awarded

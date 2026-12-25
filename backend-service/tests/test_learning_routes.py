@@ -7,7 +7,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 from app.models.course import Course, Unit, Lesson
 from app.models.games import XPTransaction
@@ -307,10 +307,13 @@ class TestLearningSession:
         self,
         async_client: AsyncClient,
         auth_headers: dict,
+        db_session: AsyncSession,
         test_lesson_attempt: LessonAttempt
     ):
         """A hint_used claim alone spends no hint: hints are bought through
         /hint, and the XP penalty follows that record (test_lesson_hints.py)."""
+        test_lesson_attempt.started_at = datetime.now(timezone.utc) - timedelta(seconds=20)
+        await db_session.commit()
         request_data = {
             "question_id": "00000000-0000-0000-0000-000000000002",
             "question_type": "translation",

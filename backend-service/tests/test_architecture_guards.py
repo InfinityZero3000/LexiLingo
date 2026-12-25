@@ -523,12 +523,6 @@ ALLOWED_UNBOUNDED_DURATIONS: dict[str, str] = {
     "LessonUpdate.estimated_minutes": "admin-authored lesson metadata, not a learner claim (same rule as LessonCreate)",
     "OnboardingProfile.daily_minutes": "bounded by its validator: one of ALLOWED_DAILY_MINUTES (5-60)",
     "TestExamBase.duration_minutes": "response base; TestExamCreate/TestExamUpdate re-declare it with bounds",
-    "AnswerSubmitRequest.time_spent_ms": "bounded by fix/learning-time-bounds (PR-6)",
-    "ReviewSubmission.time_spent_ms": "bounded by fix/learning-time-bounds (PR-6)",
-    "ExerciseResult.time_spent_seconds": (
-        "also built on the server from lesson time_spent_ms; a bound before PR-6 bounds that source "
-        "would turn an oversize claim into a 500 at lesson completion; bounded by fix/learning-time-bounds (PR-6)"
-    ),
     "XPAwardRequest.duration_seconds": "ignored: price_content_award sets the duration on the server",
     "SaveAnswersRequest.time_spent_seconds": (
         "IELTS wall-clock time since a resumable attempt started; a 422 would lose the saved answers (D-019)"

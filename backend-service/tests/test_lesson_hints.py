@@ -1,6 +1,8 @@
 """Lesson hints: bought from the attempt's pool, never give the answer away,
 and cost XP on the server's record rather than the client's word."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -132,8 +134,11 @@ async def test_hint_pack_bonus_extends_the_pool(
 
 @pytest.mark.asyncio
 async def test_the_penalty_follows_the_server_record_not_the_claim(
-    async_client: AsyncClient, auth_headers: dict, test_lesson_attempt: LessonAttempt
+    async_client: AsyncClient, auth_headers: dict, db_session: AsyncSession, test_lesson_attempt: LessonAttempt
 ):
+    # Started 20 s ago by the server's clock, so no fast-answer bonus.
+    test_lesson_attempt.started_at = datetime.now(timezone.utc) - timedelta(seconds=20)
+    await db_session.commit()
     await _hint(async_client, auth_headers, test_lesson_attempt.id, MC)
     response = await async_client.post(
         f"/api/v1/learning/attempts/{test_lesson_attempt.id}/answer",
