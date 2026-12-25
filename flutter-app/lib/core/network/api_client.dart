@@ -465,6 +465,18 @@ class ApiClient {
   // Maximum number of additional attempts after the first one.
   static const int _maxRetries = 1;
 
+  static final _topicMessagePost = RegExp(r'/topic-sessions/[^/]+/messages$');
+
+  /// POSTs a resend would charge twice: buying or using an item, and a chat
+  /// turn (each one is a paid LLM call and a slot of the Free cap, and the
+  /// server may have answered before the response was lost).
+  static bool isNonRepeatablePost(String path) =>
+      path.endsWith('/gamification/shop/purchase') ||
+      path.endsWith('/gamification/inventory/use') ||
+      path.endsWith('/chat/messages') ||
+      path.endsWith('/lexi/chat') ||
+      _topicMessagePost.hasMatch(path);
+
   // A deploy swaps the backend container and the gateway answers 502 meanwhile;
   // reads are safe to repeat for long enough to outlast it.
   static const int _maxGatewayRetries = 3;
@@ -601,12 +613,7 @@ class ApiClient {
 
     await _notifyRequest(req);
 
-    // Buying and using an item are not idempotent: a resend after a lost
-    // response would charge or consume twice.
-    var maxRetries =
-        method == 'POST' &&
-            (uri.path.endsWith('/gamification/shop/purchase') ||
-                uri.path.endsWith('/gamification/inventory/use'))
+    var maxRetries = method == 'POST' && isNonRepeatablePost(uri.path)
         ? 0
         : _maxRetries;
     for (int attempt = 0; attempt <= maxRetries; attempt++) {
@@ -869,6 +876,13 @@ class ApiClient {
       // If parsing fails, throw generic error
     }
 
+    if (response.statusCode == 429) {
+      throw rateLimitedFrom(
+        'Request ${response.uri.path} failed with status 429',
+        response.body,
+      );
+    }
+
     if (response.statusCode == 401) {
       throw UnauthorizedException('Unauthorized');
     }
@@ -1002,6 +1016,12 @@ class ApiClient {
         throw UnauthorizedException('Unauthorized');
       }
 
+      if (streamedResponse.statusCode == 429) {
+        throw rateLimitedFrom(
+          'POST stream ${uri.path} failed with status 429',
+          rawBody,
+        );
+      }
       throw ServerException(
         'POST stream ${uri.path} failed with status '
         '${streamedResponse.statusCode}: $rawBody',

@@ -23,7 +23,7 @@ class LexiMessage {
   final List<LexiCourseSuggestion> suggestedCourses;
   final String? nativeHint;
   final Map<String, dynamic>? scores;
-  final String syncStatus; // 'synced' | 'pending_sync'
+  final String syncStatus; // 'synced' | 'pending_sync' | 'streaming' | 'failed'
   final String? clientRequestId;
 
   /// Set on the learner's own message when it was sent by voice — the STT

@@ -577,7 +577,7 @@ well-known không có tiền tố này.
 
 | Method | Endpoint |
 | --- | --- |
-| `POST` | `/api/v1/ai/trace-cag/analyze` |
+| `POST` | `/api/v1/ai/trace-cag/analyze` (admin only: `X-Admin-Key`) |
 | `GET` | `/api/v1/ai/trace-cag/health` |
 | `GET`, `POST` | `/api/v1/ai/warmup` |
 | `GET` | `/api/v1/ai/monitoring/dashboard` |

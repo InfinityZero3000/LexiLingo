@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/exceptions.dart';
+import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexilingo_app/core/di/core_di.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
@@ -472,6 +473,56 @@ void main() {
       },
     );
 
+    test(
+      'a Free-cap 429 from the stream is not resent non-stream and offers Premium',
+      () async {
+        final repo = _FakeLexiChatRepository()
+          ..streamFactory = () =>
+              Stream<LexiStreamEvent>.error(const FreeChatLimitFailure());
+        final provider = LexiChatProvider(
+          repository: repo,
+          aiClient: AiApiClient(),
+        );
+        addTearDown(provider.dispose);
+
+        await provider.sendMessageStreaming('hello', userId: 'user-1');
+
+        expect(repo.streamCalls, 1);
+        expect(repo.sendCalls, 0);
+        expect(provider.sendNoticeText, 'errors.freeChatLimit');
+        expect(provider.sendNoticeOffersPremium, isTrue);
+        expect(provider.error, isNot('lexiChat.offlineQueued'));
+        expect(provider.isSending, isFalse);
+        expect(provider.isLexiResponding, isFalse);
+        expect(provider.messages.where((m) => m.role == 'user'), isEmpty);
+        expect(provider.messages.where((m) => m.syncStatus == 'streaming'), isEmpty);
+      },
+    );
+
+    test(
+      'any other 429 on the non-stream send says rate limited and is not queued',
+      () async {
+        final repo = _FakeLexiChatRepository()
+          ..sendError = const RateLimitFailure();
+        final provider = LexiChatProvider(
+          repository: repo,
+          aiClient: AiApiClient(),
+        );
+        addTearDown(provider.dispose);
+
+        await provider.sendMessage('hello', userId: 'user-1');
+
+        expect(repo.sendCalls, 1);
+        expect(provider.sendNoticeText, 'errors.rateLimited');
+        expect(provider.sendNoticeOffersPremium, isFalse);
+        expect(provider.error, 'errors.rateLimited');
+        expect(provider.messages.where((m) => m.role == 'user'), isEmpty);
+
+        provider.dismissSendNotice();
+        expect(provider.sendNoticeText, isNull);
+      },
+    );
+
     test('falls back to non-streaming send when SSE closes empty', () async {
       final repo = _FakeLexiChatRepository()
         ..streamFactory = () => const Stream<LexiStreamEvent>.empty();
@@ -532,6 +583,70 @@ void main() {
       // before addTearDown disposes the provider (it calls notifyListeners()
       // on completion, which throws if disposal already happened).
       await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+
+    test(
+      'an error after the server accepted the stream is not resent as /chat',
+      () async {
+        final repo = _FakeLexiChatRepository()
+          ..streamFactory = () => Stream<LexiStreamEvent>.fromIterable([
+            const LexiStreamAccepted(),
+            const LexiStreamThinking(),
+            const LexiStreamError('pipeline failed'),
+          ]);
+        final provider = LexiChatProvider(
+          repository: repo,
+          aiClient: AiApiClient(),
+        );
+        addTearDown(provider.dispose);
+
+        await provider.sendMessageStreaming('hello', userId: 'user-1');
+
+        expect(repo.streamCalls, 1);
+        expect(repo.sendCalls, 0);
+        expect(provider.sendNoticeText, 'errors.genericRetry');
+        expect(provider.sendNoticeOffersPremium, isFalse);
+        expect(provider.isSending, isFalse);
+        expect(provider.messages.where((m) => m.role == 'user'), isEmpty);
+      },
+    );
+
+    test('a connection dropped after the 200 is not resent either', () async {
+      final controller = StreamController<LexiStreamEvent>();
+      final repo = _FakeLexiChatRepository()
+        ..streamFactory = () => controller.stream;
+      final provider = LexiChatProvider(
+        repository: repo,
+        aiClient: AiApiClient(),
+      );
+      addTearDown(provider.dispose);
+
+      final sending = provider.sendMessageStreaming('hello', userId: 'user-1');
+      controller
+        ..add(const LexiStreamAccepted())
+        ..addError(const ServerException('Connection closed'));
+      await controller.close();
+      await sending;
+
+      expect(repo.sendCalls, 0);
+      expect(provider.sendNoticeText, 'errors.genericRetry');
+    });
+
+    test('a failure before any response still gets one plain send', () async {
+      final repo = _FakeLexiChatRepository()
+        ..streamFactory = () => Stream<LexiStreamEvent>.error(
+          const ServerException('No network connection'),
+        );
+      final provider = LexiChatProvider(
+        repository: repo,
+        aiClient: AiApiClient(),
+      );
+      addTearDown(provider.dispose);
+
+      await provider.sendMessageStreaming('hello', userId: 'user-1');
+
+      expect(repo.sendCalls, 1);
+      expect(provider.sendNoticeText, isNull);
     });
 
     test('keeps streamed text when SSE has chunks but no done event', () async {

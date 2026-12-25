@@ -98,17 +98,25 @@ async def test_legacy_chat_routes_require_bearer_token():
 
 
 @pytest.mark.asyncio
-async def test_legacy_ai_analyze_requires_bearer_token():
+async def test_trace_cag_analyze_is_admin_key_only(monkeypatch):
+    """A learner token here would reach the chat pipeline past the Free cap."""
+    monkeypatch.setenv("AI_ADMIN_API_KEY", "admin-secret")
     app = FastAPI()
     app.include_router(ai_route.router, prefix="/api/v1/ai")
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.post(
+        no_key = await client.post(
             "/api/v1/ai/trace-cag/analyze",
             json={"text": "hello", "session_id": "s1"},
         )
+        learner_token = await client.post(
+            "/api/v1/ai/trace-cag/analyze",
+            json={"text": "hello", "session_id": "s1"},
+            headers={"Authorization": "Bearer learner-token"},
+        )
 
-    assert response.status_code == 401
+    assert no_key.status_code == 403
+    assert learner_token.status_code == 403
 
 
 def _jose_hs256(claims: dict, secret: str) -> str:

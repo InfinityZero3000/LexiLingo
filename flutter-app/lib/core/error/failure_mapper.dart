@@ -42,6 +42,15 @@ Failure mapFailure(Object error, {String? fallbackMessage}) {
   if (error is BadRequestException) return ValidationFailure(error.message);
   if (error is AuthException) return AuthFailure(error.message);
   if (error is CacheException) return CacheFailure(error.message);
+  if (error is RateLimitedException) {
+    if (!error.isFreeChatLimit) return const RateLimitFailure();
+    final seconds = error.retryAfterSeconds;
+    return FreeChatLimitFailure(
+      retryAfter: seconds == null || seconds <= 0
+          ? null
+          : Duration(seconds: seconds),
+    );
+  }
   if (error is ServerException) return ServerFailure(error.message);
 
   // Anything left is a genuine programming error — keep toString() for the

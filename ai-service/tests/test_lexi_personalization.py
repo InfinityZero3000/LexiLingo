@@ -9,12 +9,22 @@ from api.routes import lexi_chat as lexi_route
 from api.services import learner_card as lc
 from api.services import lexi_chat_service as svc
 from tests.test_lexi_chat_routes import (  # noqa: F401  (fixtures)
+
     _make_db,
     _quota,
     _user,
     mock_idempotency,
     mock_store,
 )
+
+
+def _llm_quota_mock(**kwargs):
+    """enforce_llm_quota mocked with its real signature (autospec)."""
+    from unittest.mock import create_autospec
+
+    from api.core import quota_guard
+
+    return create_autospec(quota_guard.enforce_llm_quota, **kwargs)
 
 CARD = {
     "display_name": "Thang Nguyen",
@@ -189,7 +199,7 @@ def test_recall_facts_render_without_a_card_but_data_facts_do_not():
 
 async def _profile_sent_to_orchestrator(monkeypatch, mock_store, mock_idempotency, message):
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: uid)
-    monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(lexi_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
     monkeypatch.setattr(lexi_route, "emit_ai_audit_event", AsyncMock())
     monkeypatch.setattr(lc, "get_learner_card", AsyncMock(return_value=CARD))
     orchestrator = MagicMock()

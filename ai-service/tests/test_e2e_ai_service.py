@@ -153,7 +153,12 @@ async def test_async_main_writes_failed_report_and_returns_one(monkeypatch, tmp_
     monkeypatch.setattr(
         e2e,
         "load_env",
-        lambda _: {"GROQ_API_KEYS": ",".join(f"key-{i}" for i in range(7)), "SECRET_KEY": "s" * 32},
+        lambda _: {
+            "GROQ_API_KEYS": ",".join(f"key-{i}" for i in range(7)),
+            "SECRET_KEY": "s" * 32,
+            "AI_ADMIN_API_KEY": "admin-key",
+            "LLM_FREE_DAILY_LIMIT": "1000",
+        },
     )
     monkeypatch.setattr(e2e, "run_benchmark", AsyncMock(return_value={"run_id": "failed", "passed": False}))
     write_report = MagicMock(return_value=tmp_path / "failed.json")
@@ -168,3 +173,30 @@ async def test_async_main_writes_failed_report_and_returns_one(monkeypatch, tmp_
 
     assert result == 1
     write_report.assert_called_once()
+
+
+def test_benchmark_needs_the_admin_key_and_a_free_cap_above_its_turns():
+    assert len(e2e.benchmark_config_problems({})) == 2
+    assert e2e.benchmark_config_problems(
+        {"AI_ADMIN_API_KEY": "k", "LLM_FREE_DAILY_LIMIT": str(e2e.BENCHMARK_CHAT_TURNS)}
+    ) == []
+    assert e2e.benchmark_config_problems(
+        {"AI_ADMIN_API_KEY": "k", "LEXI_CHAT_FREE_DAILY_LIMIT": "30"}
+    )
+
+
+@pytest.mark.asyncio
+async def test_analyze_sends_the_admin_key_not_the_learner_token(monkeypatch):
+    timed = AsyncMock(
+        return_value=(
+            httpx.Response(
+                200,
+                json={"tutor_response": "ok"},
+                request=httpx.Request("POST", "http://127.0.0.1/x"),
+            ),
+            1.0,
+        )
+    )
+    monkeypatch.setattr(e2e, "_timed", timed)
+    await e2e.analyze(AsyncMock(), {"X-Admin-Key": "k"}, "u", "s", "hi")
+    assert timed.await_args.kwargs["headers"] == {"X-Admin-Key": "k"}

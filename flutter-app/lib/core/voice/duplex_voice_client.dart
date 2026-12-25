@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:record/record.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../error/exceptions.dart';
 import '../network/api_config.dart';
 import '../network/backend_auth_header_provider.dart';
 import 'duplex_voice_phase.dart';
@@ -72,6 +73,21 @@ class DuplexVoiceClient {
   final inputLevel = ValueNotifier<double>(0);
   String? lastErrorCode;
 
+  /// Why the server refused the ticket or a turn (`free_daily_limit` when the
+  /// Free cap is used up), and when it resets if it said.
+  String? lastErrorReason;
+  Duration? lastRetryAfter;
+
+  bool get refusedForFreeLimit => lastErrorReason == kFreeChatLimitReason;
+
+  void _noteRefusal(RateLimitedException refusal) {
+    lastErrorReason = refusal.reason;
+    final seconds = refusal.retryAfterSeconds;
+    lastRetryAfter = seconds == null || seconds <= 0
+        ? null
+        : Duration(seconds: seconds);
+  }
+
   bool get canReplay =>
       phase.value == DuplexVoicePhase.listening && _replay.length > 0;
 
@@ -98,6 +114,8 @@ class DuplexVoiceClient {
     final args = _args!;
     phase.value = DuplexVoicePhase.connecting;
     lastErrorCode = null;
+    lastErrorReason = null;
+    lastRetryAfter = null;
     _stopping = false;
     _cancelPending = false;
     _cancelledTurnSeq = null;
@@ -119,6 +137,9 @@ class DuplexVoiceClient {
         serverUnavailable = true;
         lastErrorCode = 'UNAVAILABLE';
         throw StateError('Voice is disabled on the server');
+      }
+      if (response.statusCode == 429) {
+        _noteRefusal(rateLimitedFrom('', response.body));
       }
       if (response.statusCode != 200) {
         lastErrorCode = response.statusCode == 429
@@ -368,6 +389,7 @@ class DuplexVoiceClient {
       }
       if (type == 'voice.error' || type == 'stt.error') {
         lastErrorCode = event['code']?.toString();
+        _noteRefusal(voiceRefusalOf(event));
       }
       if ((type == 'voice.error' && isRecoverableVoiceError(lastErrorCode)) ||
           type == 'turn.done' ||
@@ -543,5 +565,17 @@ TtsAudioFrame unpackTtsFrame(Uint8List frame) {
     sentenceSeq: header.getUint16(6, Endian.big),
     audioSeq: header.getUint32(8, Endian.big),
     pcm: Uint8List.sublistView(frame, 16),
+  );
+}
+
+/// The reason and reset time a `voice.error` carries (`QUOTA_EXCEEDED` with
+/// `reason: free_daily_limit` when the Free cap refused the turn).
+RateLimitedException voiceRefusalOf(Map<String, dynamic> event) {
+  final reason = event['reason'];
+  final retryAfter = event['retry_after'];
+  return RateLimitedException(
+    'voice ${event['code']}',
+    reason: reason is String ? reason : null,
+    retryAfterSeconds: retryAfter is num ? retryAfter.toInt() : null,
   );
 }
