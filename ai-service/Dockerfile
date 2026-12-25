@@ -7,7 +7,7 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
 
 WORKDIR /app
 
-# Native build deps are needed for packages like llama-cpp-python.
+# Native build deps for packages without a wheel (llama-cpp-python is not installed: requirements-local-llm.txt).
 RUN apt-get update && apt-get install -y --no-install-recommends \
 	gcc \
 	g++ \

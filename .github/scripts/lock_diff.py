@@ -7,7 +7,7 @@ before_dir = Path(sys.argv[1])
 PIN = re.compile(r"^([A-Za-z0-9._-]+)==(\S+)", re.M)
 
 print("Monthly refresh from `scripts/lock-deps.sh --upgrade`: newest minor/patch releases published at least 7 days ago.")
-print("torch and llama-cpp-python are held; a major version moves only by editing requirements.txt.\n")
+print("torch is held; a major version moves only by editing requirements.txt.\n")
 for service in ("backend-service", "ai-service"):
     old = dict(PIN.findall((before_dir / f"{service}.before").read_text()))
     new = dict(PIN.findall(Path(service, "requirements.lock").read_text()))

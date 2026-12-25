@@ -361,6 +361,13 @@ def profile_defaults(card: dict[str, Any] | None) -> dict[str, str]:
     return {key: value for key, value in found.items() if value}
 
 
+async def backend_profile(user_id: str | None) -> dict[str, str] | None:
+    """Learner-profile keys from the backend's learner card, or None without a user or a card."""
+    if not user_id:
+        return None
+    return profile_defaults(await get_learner_card(user_id)) or None
+
+
 def render_profile_brief(card: dict[str, Any] | None, native_language_name: str) -> str:
     """Who this learner is, for every turn — small enough to always send.
 

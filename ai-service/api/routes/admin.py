@@ -51,6 +51,14 @@ async def verify_admin_api_key(
     return api_key
 
 
+async def optional_admin_api_key(
+    api_key: Optional[str] = Depends(_admin_api_key_header),
+) -> bool:
+    """True when X-Admin-Key is valid; never refuses, for routes that only add detail for admins."""
+    expected = os.getenv("AI_ADMIN_API_KEY", "")
+    return bool(expected and api_key and hmac.compare_digest(api_key, expected))
+
+
 def _slugify(value: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
     return slug or "topic"

@@ -1,3 +1,5 @@
+import pytest
+
 from api.services.learner_card import (
     course_suggestions,
     detect_learner_intents,
@@ -93,3 +95,18 @@ def test_a_verified_or_older_card_reads_as_before():
     for text in (verified, older):
         assert "CEFR level: B2 (overall score 71.5/100)" in text
         assert "chosen by the learner" not in text
+
+
+@pytest.mark.asyncio
+async def test_backend_profile_reads_the_card_and_never_without_a_user(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    import api.services.learner_card as lc
+
+    fetch = AsyncMock(return_value=CARD)
+    monkeypatch.setattr(lc, "get_learner_card", fetch)
+    assert await lc.backend_profile("u1") == {"level": "B2", "goal": "career", "interest": "technology"}
+    assert await lc.backend_profile(None) is None
+    fetch.assert_awaited_once_with("u1")
+    fetch.return_value = None
+    assert await lc.backend_profile("u2") is None

@@ -11,7 +11,7 @@ mode="${1:-}"
 case "$mode" in "" | --upgrade | --check) ;; *) sed -n '2,6p' "$0"; exit 2 ;; esac
 
 # Large builds that are moved on purpose (torch is also pinned in constraints-ai.txt).
-HELD_PACKAGES="torch llama-cpp-python"
+HELD_PACKAGES="torch"
 COOLDOWN_DAYS=7
 
 # One constraint per locked package: stay below the next major (the next minor for 0.x)

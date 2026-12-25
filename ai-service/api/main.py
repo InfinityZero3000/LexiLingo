@@ -8,7 +8,7 @@ Initializes resources and includes modular routers.
 import sentry_sdk
 import asyncio
 from sentry_sdk.integrations.fastapi import FastApiIntegration
-from fastapi import FastAPI, BackgroundTasks, Request
+from fastapi import FastAPI, BackgroundTasks, Depends, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -566,6 +566,7 @@ from api.routes import (  # noqa: E402
     tts,
     voice,
 )
+from api.routes.admin import verify_admin_api_key  # noqa: E402
 
 app.include_router(chat.router, prefix="/api/v1/chat", tags=["Chat"])
 app.include_router(stt.router, prefix="/api/v1/stt", tags=["STT"])
@@ -646,12 +647,8 @@ async def _run_model_warmup() -> None:
 @app.get("/warmup")
 @app.post("/api/v1/warmup")
 @app.get("/api/v1/warmup")
-async def warmup(background_tasks: BackgroundTasks):
-    """
-    Trigger background model warmup.
-
-    Supports legacy and versioned paths/methods for compatibility.
-    """
+async def warmup(background_tasks: BackgroundTasks, _key: str = Depends(verify_admin_api_key)):
+    """Admin key only: startup already warms the models, and an open trigger let anyone reload them."""
     background_tasks.add_task(_run_model_warmup)
     return {"status": "warming_up", "message": "Model preload started in background"}
 
