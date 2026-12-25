@@ -24,8 +24,12 @@ def prefetch_podcasts_task() -> dict:
 
 
 async def _with_db_cleanup(coro):
+    from app.core.redis import redis_for_task_run
+
     try:
-        return await coro
+        # QuotaManager and the API cache read Redis; the worker has no lifespan to connect it.
+        async with redis_for_task_run():
+            return await coro
     finally:
         await close_db()
 
@@ -38,15 +42,10 @@ async def _run_news() -> dict:
 
 
 async def _run_youtube() -> dict:
-    from app.core.redis import RedisClient
     from app.tasks.content_prefetch import prefetch_youtube
 
-    try:
-        await RedisClient.connect()
-        async with AsyncSessionLocal() as db:
-            return await prefetch_youtube(db)
-    finally:
-        await RedisClient.close()
+    async with AsyncSessionLocal() as db:
+        return await prefetch_youtube(db)
 
 
 async def _run_podcasts() -> dict:

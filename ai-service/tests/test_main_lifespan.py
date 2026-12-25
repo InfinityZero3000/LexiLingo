@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 from pathlib import Path
 import re
@@ -100,6 +101,8 @@ def _prepare_lifespan(
         ai_main.settings, "LEARNER_STATE_MODE", learner_state_mode
     )
     monkeypatch.setattr(ai_main.settings, "OPS_ERROR_REPORTING_ENABLED", False)
+    # Never read or write the checkout's vector file from a test.
+    monkeypatch.setattr(ai_main.settings, "MINILM_VECTOR_CACHE_PATH", "")
 
     http_client = MagicMock()
     http_client.aclose = AsyncMock()
@@ -338,3 +341,45 @@ def test_llama_cpp_is_not_in_the_production_lockfile():
         pins = (root / name).read_text(encoding="utf-8").lower()
         assert not re.search(r"^llama-cpp-python", pins, re.M), f"{name} pulls llama-cpp-python into the image"
     assert "llama-cpp-python" in (root / "requirements-local-llm.txt").read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_a_failing_vector_warmup_does_not_stop_startup(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    ai_main, http_client, _, _ = _prepare_lifespan(monkeypatch)
+    monkeypatch.setattr(ai_main.settings, "MINILM_VECTOR_CACHE_PATH", str(tmp_path / "v.npz"))
+    import api.services.handlers.minilm_handler as minilm
+
+    monkeypatch.setattr(minilm, "warm_vector_cache", MagicMock(side_effect=RuntimeError("boom")))
+    monkeypatch.setattr(minilm, "write_vector_file", MagicMock(side_effect=OSError("disk full")))
+
+    async with ai_main.lifespan(FastAPI()):
+        pass
+
+    http_client.aclose.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_candidate_vectors_survive_a_restart(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    import numpy as np
+
+    import api.services.handlers.minilm_handler as minilm
+
+    ai_main, _, _, _ = _prepare_lifespan(monkeypatch)
+    monkeypatch.setattr(ai_main.settings, "MINILM_VECTOR_CACHE_PATH", str(tmp_path / "v.npz"))
+    monkeypatch.setattr(minilm, "_vector_cache", minilm.OrderedDict())
+    key = ((minilm.gateway_model_id(), False), "Past simple: regular verbs A2")
+    vec = np.full(minilm.MiniLMHandler.EMBEDDING_DIM, 0.05, dtype=np.float32)
+    minilm._vector_cache[key] = vec
+
+    async with ai_main.lifespan(FastAPI()):
+        pass  # shutdown writes the file
+    minilm._vector_cache.clear()
+
+    async with ai_main.lifespan(FastAPI()):
+        for _ in range(100):
+            if key in minilm._vector_cache:
+                break
+            await asyncio.sleep(0.01)
+        assert np.array_equal(minilm._vector_cache[key], vec)

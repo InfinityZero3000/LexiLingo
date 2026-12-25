@@ -65,3 +65,53 @@ def test_beat_keeps_its_schedule_out_of_a_file():
     assert not issubclass(scheduler, PersistentScheduler)
     entries = scheduler(app=celery_app, schedule_filename="/nonexistent/schedule").schedule
     assert set(celery_app.conf.beat_schedule) <= set(entries)
+
+
+def test_task_results_are_not_stored_by_default():
+    """Results nobody read filled Redis with celery-task-meta keys (~11k, 95% of keys)."""
+    assert celery_app.conf.task_ignore_result is True
+    assert celery_app.conf.result_expires == 3600
+
+
+_RESULT_READS = re.compile(
+    r"\b(AsyncResult|GroupResult)\b"
+    r"|\.ready\(\)"
+    r"|\.(get|wait)\(\s*(timeout|propagate|interval)\s*="
+    r"|\.(delay|apply_async)\([^\n]*\)\s*\.(get|wait)\("
+)
+_DISPATCHED = re.compile(r"(\w+)\s*=\s*[\w.]+\.(?:delay|apply_async)\(")
+
+
+def _reads_a_task_result(source: str) -> bool:
+    if _RESULT_READS.search(source):
+        return True
+    # `result = task.delay(...)` then `result.get()` / `result.wait()`; a later `result.get("key")`
+    # on a dict that reuses the name (routes/ranking_agent.py) is not a task result
+    return any(
+        re.search(rf"\b{re.escape(name)}\.(get|wait)\(\s*(\)|\w+\s*=)", source)
+        for name in set(_DISPATCHED.findall(source))
+    )
+
+
+def test_no_code_waits_on_a_task_result():
+    """With results off, `.get()` / `.wait()` / `.ready()` on an AsyncResult would wait forever."""
+    root = TASKS_DIR.parents[1]
+    offenders = [
+        str(path.relative_to(root))
+        for folder in ("app", "scripts")
+        for path in (root / folder).rglob("*.py")
+        if _reads_a_task_result(path.read_text())
+    ]
+    assert not offenders, (
+        f"{offenders} read a task result; give that task ignore_result=False and update this test"
+    )
+
+
+def test_the_result_read_detector_sees_the_usual_forms():
+    assert _reads_a_task_result("r = run_job.delay(job_id)\nr.get()")
+    assert _reads_a_task_result("r = run_job.apply_async(args=[1])\nr.wait()")
+    assert _reads_a_task_result("run_job.delay(1).get()")
+    assert _reads_a_task_result("AsyncResult(task_id)")
+    assert not _reads_a_task_result("result = run_job.delay(job_id)\njob.celery_task_id = result.id")
+    assert not _reads_a_task_result("value = payload.get('x')")
+    assert not _reads_a_task_result("result = run_job.delay(1)\nresult = run()\nresult.get('n', 0)")

@@ -363,6 +363,24 @@ async def lifespan(app: FastAPI):
                 exc_info=True,
             )
 
+    if settings.MINILM_VECTOR_CACHE_PATH:
+        # Degraded, not fatal: without the file the vectors fill from requests, as before.
+        try:
+            from api.core.background import spawn
+            from api.services.handlers.minilm_handler import warm_vector_cache
+
+            spawn(
+                warm_vector_cache(settings.MINILM_VECTOR_CACHE_PATH),
+                name="minilm_vector_warmup",
+            )
+        except Exception as e:
+            logger.error(
+                "MiniLM vector warm-up failed to start; the first recommendation request "
+                "will encode the catalog: %s",
+                e,
+                exc_info=True,
+            )
+
     if USE_GATEWAY:
         try:
             from api.services.gateway_setup import setup_gateway
@@ -444,6 +462,14 @@ async def lifespan(app: FastAPI):
         logger.warning(f"Failed to stop ops error reporter cleanly: {e}")
     if _http_client:
         await _http_client.aclose()
+    if settings.MINILM_VECTOR_CACHE_PATH:
+        try:
+            from api.services.handlers.minilm_handler import persist_vector_cache
+
+            saved = await persist_vector_cache(settings.MINILM_VECTOR_CACHE_PATH)
+            logger.info("MiniLM candidate vectors saved: %d", saved)
+        except Exception as e:
+            logger.warning(f"Failed to save MiniLM candidate vectors: {e}")
     if _kg_prereq_task is not None:
         _kg_prereq_task.cancel()
     try:
