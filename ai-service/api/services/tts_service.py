@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import logging
 import os
 import threading
 import wave
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Iterator, Optional
 
@@ -160,6 +163,64 @@ class TTSService:
                 if chunk.audio_int16_bytes:
                     yield chunk.audio_int16_bytes
 
+
+class SpeechBusyError(RuntimeError):
+    """No synthesis slot in time; the caller should retry shortly."""
+
+
+class SpeechQueue:
+    """Synthesis on its own few threads, so a burst cannot take the pool every other route shares.
+
+    Repeated sentences are served from memory. A slot is held until its thread is really done, even after a timeout.
+    """
+
+    def __init__(self, workers: int, waiting: int, timeout: float, cache_bytes: int) -> None:
+        self._executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="tts")
+        self._capacity = workers + waiting
+        self._timeout = timeout
+        self._active = 0
+        self._lock = threading.Lock()
+        self._cache: OrderedDict[str, bytes] = OrderedDict()
+        self._cache_left = cache_bytes
+
+    def _release(self, _future: object) -> None:
+        with self._lock:
+            self._active -= 1
+
+    def _remember(self, text: str, audio: bytes) -> None:
+        if text in self._cache or len(audio) > 1_000_000:
+            return
+        self._cache[text] = audio
+        self._cache_left -= len(audio)
+        while self._cache_left < 0 and self._cache:
+            self._cache_left += len(self._cache.popitem(last=False)[1])
+
+    async def synthesize(self, service: TTSService, text: str) -> bytes:
+        cached = self._cache.get(text)
+        if cached is not None:
+            self._cache.move_to_end(text)
+            return cached
+        with self._lock:
+            if self._active >= self._capacity:
+                raise SpeechBusyError("speech queue is full")
+            self._active += 1
+        future = self._executor.submit(service.synthesize, text)
+        future.add_done_callback(self._release)
+        try:
+            audio = await asyncio.wait_for(asyncio.wrap_future(future), timeout=self._timeout)
+        except asyncio.TimeoutError as exc:
+            raise SpeechBusyError("speech took too long") from exc
+        self._remember(text, audio)
+        return audio
+
+
+speech_queue = SpeechQueue(
+    workers=max(1, int(os.getenv("TTS_WORKERS", "2"))),
+    waiting=max(0, int(os.getenv("TTS_MAX_WAITING", "16"))),
+    # Under the 30 s that the app and backend-service wait.
+    timeout=float(os.getenv("TTS_TIMEOUT_SECONDS", "25")),
+    cache_bytes=16_000_000,
+)
 
 _tts_service: Optional[TTSService] = None
 

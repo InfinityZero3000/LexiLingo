@@ -83,7 +83,9 @@ class RedisClient:
         password = settings.REDIS_PASSWORD if settings.REDIS_PASSWORD else None
         socket_connect_timeout, socket_timeout = cls._socket_timeouts()
 
-        cls._pool = redis.ConnectionPool(
+        # A burst waits briefly for a free connection; the plain pool raised at once when it was full.
+        cls._pool = redis.BlockingConnectionPool(
+            timeout=float(os.getenv("REDIS_POOL_WAIT_SECONDS", "2")),
             host=settings.REDIS_HOST,
             port=settings.REDIS_PORT,
             password=password,

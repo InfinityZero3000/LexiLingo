@@ -292,12 +292,16 @@ async def _throttled_post_json(
     headers: Optional[Dict[str, str]] = None,
     timeout: float = 30.0,
     max_retries: int = 3,
+    max_wait: Optional[float] = None,
 ) -> Any:
     """Queue provider requests and enforce a conservative per-minute cap.
 
     Rate-limit waits and 429 backoff sleeps happen OUTSIDE the lock so that a
     cooling key does not block other callers (e.g. a rotated key) from proceeding.
     The lock is held only during the actual HTTP round-trip + timestamp update.
+
+    `max_wait` caps the seconds spent waiting for a slot; past it the last response (or None) is returned.
+    Leave it unset for batch work, which paces itself on purpose.
     """
     # Allow benchmark mode to fast-fail immediately via TRACECAG_LLM_MAX_RETRIES=1
     env_retries = os.getenv("TRACECAG_LLM_MAX_RETRIES")
@@ -326,6 +330,8 @@ async def _throttled_post_json(
     response = None
     retry_after: float = 0.0
 
+    waited = 0.0
+
     for attempt in range(1, max_retries + 1):
         if _provider_is_disabled(state_key):
             logger.warning(f"[llm_throttle] Skipping disabled provider={provider} (quota cooldown active)")
@@ -344,6 +350,10 @@ async def _throttled_post_json(
             # budget while a 3,900-token arm exceeds it on the second request.
             wait = max(wait, _token_window_wait(state_key, provider, est_tokens))
             if wait > 0:
+                if max_wait is not None and waited + wait > max_wait:
+                    logger.warning("[llm_throttle] %s queue is longer than %.0fs; giving up", provider, max_wait)
+                    return response
+                waited += min(wait, 1.0)
                 last_log_at = _PROVIDER_LAST_WAIT_LOG_AT.get(state_key, 0.0)
                 if (now - last_log_at) >= 10.0 or wait <= 3.0:
                     logger.info(
@@ -420,6 +430,9 @@ async def _throttled_post_json(
                 state_key = _state_key()
                 lock = _PROVIDER_QUEUE_LOCKS.setdefault(state_key, asyncio.Lock())
                 continue
+            if max_wait is not None and waited + retry_after > max_wait:
+                return response
+            waited += retry_after
             await asyncio.sleep(retry_after)
 
     return response

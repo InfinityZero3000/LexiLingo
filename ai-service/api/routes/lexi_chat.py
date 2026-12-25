@@ -69,7 +69,7 @@ async def _enforce_free_tier_chat_cap(user_id: str) -> None:
         return
     await enforce_user_quota(
         user_id,
-        "lexi.chat.free_tier",
+        svc.FREE_CHAT_QUOTA_KEY,
         fail_closed=True,
         rpd_limit=LEXI_CHAT_FREE_DAILY_LIMIT,
     )
