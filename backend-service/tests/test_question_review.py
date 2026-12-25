@@ -276,3 +276,28 @@ async def test_a_human_question_behaves_as_before(async_client, admin_headers, d
     nothing = await async_client.post(f"{URL}/{row.id}/review", headers=admin_headers, json={"decision": "approve"})
     assert nothing.status_code == 409
     assert nothing.json()["error"]["details"]["reason"] == "not_ai_drafted"
+
+
+@pytest.mark.asyncio
+async def test_an_imported_question_waits_for_review_like_a_draft(async_client, admin_headers, admin_user, db_session):
+    csv_text = (
+        "prompt,question_type,difficulty_level,options,answer,explanation,tags\n"
+        '"Had the board ___ the risk, it would have acted.",mcq,C2,'
+        '"[""foreseen"",""foreseeing"",""foresee"",""to foresee""]","{""correct"": ""foreseen""}",'
+        "Inverted third conditional takes the past participle.,grammar\n"
+    )
+    done = await async_client.post(f"{URL}/bulk-import", headers=admin_headers,
+                                   files={"file": ("bank.csv", csv_text.encode(), "text/csv")})
+    assert done.status_code == 200 and done.json()["data"]["created"] == 1, done.json()
+
+    row = (await db_session.execute(select(QuestionItem))).scalar_one()
+    assert row.is_active is False and row.review_state == review.NEEDS_REVIEW
+    assert row.provenance["origin"] == "csv_import" and row.provenance["imported_by"] == str(admin_user.id)
+    assert not review.is_servable(row)
+
+    on = await async_client.put(f"{URL}/{row.id}", headers=admin_headers, json={"is_active": True})
+    assert on.status_code == 422
+
+    assert (await _approve(async_client, admin_headers, row)).status_code == 200
+    await db_session.refresh(row)
+    assert row.is_active and review.is_servable(row)

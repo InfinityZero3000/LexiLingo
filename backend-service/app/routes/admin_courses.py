@@ -2208,12 +2208,22 @@ async def bulk_import_questions(
         except Exception as e:
             errors.append(f"Row {row_num}: {str(e)}")
 
+    # A file can carry anything, model output included, so an imported question goes
+    # through the same review gate as an AI draft before the level exam may draw it.
+    imported_at = datetime.now(timezone.utc).isoformat()
+    for parsed_row in rows:
+        parsed_row.update(
+            is_active=False,
+            review_state=question_review.NEEDS_REVIEW,
+            provenance={"origin": "csv_import", "imported_by": str(admin_user.id),
+                        "imported_at": imported_at, "source_file": file.filename},
+        )
     created = await _bulk_insert_rows(db, QuestionItem, rows)
     await db.commit()
 
     return ApiResponse(
         success=True,
-        message=f"Imported {created} questions, skipped {skipped} blank rows",
+        message=f"Imported {created} questions for review, skipped {skipped} blank rows",
         data={"created": created, "skipped": skipped, "errors": errors[:10]}
     )
 
