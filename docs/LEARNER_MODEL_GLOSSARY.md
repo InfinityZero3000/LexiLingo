@@ -96,7 +96,7 @@ A flashcard self-grade schedules its concept through `crud/vocabulary.py`, using
 | Start point | floor of the learner's current level when a skill has no score | `:305-308` |
 | Update | one EMA step per exercise; target = `score/100 * evidence_ceiling`; `is_correct` is a label for accuracy stats only | `calculate_skill_score` `:259` |
 | `UNCOUNTED_EXERCISE_TYPES` | `{"conversation_turn"}`: counts toward neither volume, accuracy nor confidence | `:83` |
-| `UNMEASURED_SKILLS` / `UNVERIFIED_EXERCISE_TYPES` | `{speaking, writing}` / `{vocab_review, conversation_turn, pronunciation, pronunciation_word}`: never evidence | `is_objective_evidence` |
+| `UNMEASURED_SKILLS` / `UNVERIFIED_EXERCISE_TYPES` | `{speaking, writing}` / `{vocab_review, conversation_turn, pronunciation, pronunciation_word, news_quiz, book_quiz}`: never evidence (content quizzes until a calibrated generator) | `is_objective_evidence` |
 
 ### Feedback mode: formative, never evidence
 

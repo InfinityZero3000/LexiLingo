@@ -45,7 +45,7 @@ async def test_nine_of_ten_is_ninety_percent_everywhere(db_session, test_user):
 
 async def test_a_single_wrong_answer_is_still_filed(db_session, test_user):
     wrong = ExerciseResult(
-        exercise_type="news_quiz", skill=SkillType.READING,
+        exercise_type="lesson", skill=SkillType.READING,
         difficulty_level=ProficiencyLevel.A1, is_correct=False, score=0,
     )
     await record_exercise_results_for_user(db_session, test_user, [wrong])
