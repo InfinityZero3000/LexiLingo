@@ -1,8 +1,9 @@
 import logging
 from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
-from sqlalchemy import and_, func, select, text
+from sqlalchemy import and_, event, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from app.core.weeks import week_start_of
 from app.models.gamification import LeaderboardEntry
@@ -85,31 +86,59 @@ async def get_or_create_daily_activity(
 COHORT_SIZE = 30
 
 
-async def open_cohort(db: AsyncSession, week_start: datetime, league: str) -> int:
+def _open_cohort(session: Session, week_start: datetime, league: str) -> int:
     """The lowest cohort of this tier and week with a free seat, else a new one."""
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
+    if session.get_bind().dialect.name == "postgresql":
         # Two first awards of one tier at once would both see the same free seat.
-        await db.execute(
+        session.execute(
             text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
             {"key": f"league:{week_start.date()}:{league}"},
         )
     sizes = dict(
-        (
-            await db.execute(
-                select(LeaderboardEntry.cohort, func.count())
-                .where(
-                    LeaderboardEntry.week_start == week_start,
-                    LeaderboardEntry.league == league,
-                    LeaderboardEntry.cohort.is_not(None),
-                )
-                .group_by(LeaderboardEntry.cohort)
+        session.execute(
+            select(LeaderboardEntry.cohort, func.count())
+            .where(
+                LeaderboardEntry.week_start == week_start,
+                LeaderboardEntry.league == league,
+                LeaderboardEntry.cohort.is_not(None),
             )
+            .group_by(LeaderboardEntry.cohort)
         ).all()
     )
     return next(
         (cohort for cohort in sorted(sizes) if sizes[cohort] < COHORT_SIZE),
         max(sizes, default=0) + 1,
     )
+
+
+async def open_cohort(db: AsyncSession, week_start: datetime, league: str) -> int:
+    """A seat for a row the caller builds itself; the tier stays locked until its transaction ends."""
+    return await db.run_sync(_open_cohort, week_start, league)
+
+
+_UNSEATED = "unseated_league_entries"
+
+
+@event.listens_for(Session, "before_commit")
+def _seat_new_entries(session: Session) -> None:
+    """Seat this week's newcomers as the last thing before the commit.
+
+    The tier is locked until the transaction ends. Seating at the award held that lock through the
+    rest of the request: on Monday morning 100 first awards queued behind each other for 8 seconds.
+    """
+    if session.in_nested_transaction() or _UNSEATED not in session.info:
+        return
+    entries = [entry for entry in session.info.pop(_UNSEATED) if entry in session]
+    session.flush()
+    for entry in sorted(entries, key=lambda row: (row.week_start, row.league)):
+        entry.cohort = _open_cohort(session, entry.week_start, entry.league)
+        session.flush([entry])
+
+
+@event.listens_for(Session, "after_transaction_end")
+def _forget_unseated(session: Session, transaction) -> None:
+    if transaction.parent is None:
+        session.info.pop(_UNSEATED, None)
 
 
 async def record_weekly_leaderboard_activity(
@@ -119,8 +148,9 @@ async def record_weekly_leaderboard_activity(
     """Add league XP and completed lessons to this week's entry. Never commits.
 
     A learner joins the week with their first XP: the entry takes `league`, the
-    tier that award leaves them in, and a seat in one of its cohorts, and keeps
-    both until the week ends, whatever tier they reach meanwhile.
+    tier that award leaves them in, gets a seat in one of its cohorts when the
+    transaction commits, and keeps both until the week ends, whatever tier they
+    reach meanwhile.
 
     Callers must not commit on our behalf: lesson completion and challenge
     claims hold a row lock and finish their own transaction.
@@ -159,18 +189,16 @@ async def record_weekly_leaderboard_activity(
     if xp <= 0:
         return
 
-    league = league or "bronze"
-    db.add(
-        LeaderboardEntry(
-            user_id=user_id,
-            week_start=week_start,
-            week_end=week_start + timedelta(days=7),
-            league=league,
-            cohort=await open_cohort(db, week_start, league),
-            xp_earned=xp,
-            lessons_completed=lessons,
-        )
+    entry = LeaderboardEntry(
+        user_id=user_id,
+        week_start=week_start,
+        week_end=week_start + timedelta(days=7),
+        league=league or "bronze",
+        xp_earned=xp,
+        lessons_completed=lessons,
     )
+    db.add(entry)
+    db.info.setdefault(_UNSEATED, []).append(entry)
 
 
 async def record_daily_activity(

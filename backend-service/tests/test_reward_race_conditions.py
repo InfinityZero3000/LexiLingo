@@ -133,3 +133,47 @@ async def test_concurrent_first_xp_never_overfills_a_cohort(db_engine, monkeypat
         )
     assert sizes == {1: 2, 2: 2, 3: 1}
 
+
+@pytest.mark.asyncio
+async def test_a_first_award_does_not_lock_its_tier_until_it_commits(db_engine):
+    """The rest of a request (achievements, streak, caches) used to run while the whole tier waited."""
+    from app.services import streak_service
+
+    if db_engine.dialect.name != "postgresql":
+        pytest.skip("advisory locks are PostgreSQL's")
+    make_session = _sessionmaker(db_engine)
+    async with make_session() as setup:
+        users = [User(email=f"wait{i}@example.com", username=f"wait{i}", hashed_password="x") for i in range(2)]
+        setup.add_all(users)
+        await setup.commit()
+        slow_id, quick_id = (user.id for user in users)
+
+    async with make_session() as slow, make_session() as quick:
+        await streak_service.record_daily_activity(slow, slow_id, xp_earned=5, league="bronze")
+        await slow.flush()
+        async with slow.begin_nested():
+            pass  # a savepoint is not the end of the transaction
+        await streak_service.record_daily_activity(quick, quick_id, xp_earned=5, league="bronze")
+        await asyncio.wait_for(quick.commit(), timeout=5)
+        await slow.commit()
+
+    async with make_session() as verify:
+        seats = (await verify.scalars(select(LeaderboardEntry.cohort))).all()
+    assert seats == [1, 1]
+
+
+@pytest.mark.asyncio
+async def test_a_rolled_back_award_takes_no_seat(db_engine):
+    from app.services import streak_service
+
+    async with _sessionmaker(db_engine)() as session:
+        user = User(email="undo@example.com", username="undo", hashed_password="x")
+        session.add(user)
+        await session.commit()
+        savepoint = await session.begin_nested()
+        await streak_service.record_daily_activity(session, user.id, xp_earned=5, league="bronze")
+        await session.flush()
+        await savepoint.rollback()
+        await session.commit()
+        assert (await session.scalars(select(LeaderboardEntry))).all() == []
+
