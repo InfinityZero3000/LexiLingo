@@ -12,9 +12,7 @@ Language learning app (Duolingo-style). Stack:
 - `backend-service/` — FastAPI + SQLAlchemy async (PostgreSQL)
 - `ai-service/` — Python AI/ML (sentence-transformers, Whisper STT, TRACE-CAG pipeline)
 - `admin-service/` — React admin dashboard
-- `gateway/` — API gateway. **nginx** is what actually runs: `docker-compose.yml`
-  mounts `gateway/nginx/`. The `gateway/kong/` and `gateway/apim/` configs are
-  not referenced by any compose file or deploy script.
+- `gateway/` — API gateway: nginx, mounted by `docker-compose.yml` from `gateway/nginx/`.
 - `mcp-server/` — Custom MCP server for LexiLingo tools
 
 ## Architecture Rules
