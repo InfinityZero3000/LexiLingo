@@ -664,7 +664,54 @@
     "noHintsMessage": "모든 레슨에는 무료 힌트 3개가 있어요. 힌트 팩으로 이 레슨의 힌트를 늘릴 수 있어요.",
     "useHintPack": "힌트 팩 사용 ({count}개 보유)",
     "buyHintPack": "힌트 팩 구매 · {price}젬",
-    "hintPackFailed": "힌트를 추가하지 못했어요. 다시 시도하세요."
+    "hintPackFailed": "힌트를 추가하지 못했어요. 다시 시도하세요.",
+    "feedback": {
+      "titleWriting": "Lexi가 남기는 글쓰기 노트",
+      "titleReadAloud": "Lexi가 남기는 소리 내어 읽기 노트",
+      "disclaimer": "AI 피드백이라 부정확할 수 있습니다. 점수나 레벨에는 영향을 주지 않습니다.",
+      "pending": "Lexi가 답변을 읽고 있어요…",
+      "ownWords": "노트를 받으려면 자신의 말로 써 보세요",
+      "unavailable": "이 답변에 대한 노트를 만들 수 없어요",
+      "heard": "Lexi가 들은 내용: \"{text}\"",
+      "band": {
+        "strong": "좋음",
+        "partly": "거의 다 왔어요",
+        "focus": "집중 필요"
+      },
+      "criterion": {
+        "task_fulfilment": "과제 수행",
+        "coherence": "생각의 연결",
+        "grammar": "문법",
+        "vocabulary": "어휘"
+      },
+      "tip": {
+        "task_fulfilment": {
+          "strong": "과제에서 요구한 내용에 답했어요. 요구된 세부 내용을 계속 포함해 보세요.",
+          "partly": "과제의 일부만 다뤘어요. 질문의 모든 부분에 답했는지 확인해 보세요.",
+          "focus": "과제를 다시 읽고 요구한 내용을 답에 담았는지 확인해 보세요."
+        },
+        "coherence": {
+          "strong": "생각이 잘 이어져요. 연결어가 제 역할을 하고 있어요.",
+          "partly": "because, but, then 같은 연결어로 생각을 이어 보세요.",
+          "focus": "생각을 순서대로 놓고 and, but, because 같은 말로 이어 보세요."
+        },
+        "grammar": {
+          "strong": "이 레벨에 맞게 문장이 잘 만들어졌어요.",
+          "partly": "위에 인용한 문장의 동사 형태와 어순을 확인해 보세요.",
+          "focus": "위에 인용한 문장을 천천히 읽고 동사 시제와 어순을 확인해 보세요."
+        },
+        "vocabulary": {
+          "strong": "이 레벨에 알맞은 단어를 잘 골랐어요.",
+          "partly": "흔한 단어 하나를 더 정확한 단어로 바꿔 보세요.",
+          "focus": "이 레슨에서 배운 단어를 답에 더 많이 써 보세요."
+        }
+      },
+      "readAloudTip": {
+        "strong": "또렷하게 읽었어요. Lexi가 거의 모든 단어를 알아들었어요.",
+        "partly": "대체로 또렷해요. 놓친 단어는 천천히 읽고 다시 시도해 보세요.",
+        "focus": "알아듣기 어려운 단어가 여러 개 있었어요. 문장을 다시 듣고 더 천천히 읽어 보세요."
+      }
+    }
   },
   "flashcard": {
     "reviewSessionTitle": "검토 세션",
