@@ -367,21 +367,36 @@ _SWEEP_COLUMNS = (
 )
 
 
+@dataclass
+class IncompleteScan:
+    ids: list[uuid.UUID]
+    # updated_at of the first non-NULL candidate, in sweep order (the oldest).
+    oldest_updated_at: datetime | None = None
+    has_null_updated_at: bool = False
+    # The scan reached the end of the table, so `ids` is every incomplete row it covers.
+    exhausted: bool = False
+
+
 async def find_incomplete_ids(
     db: AsyncSession, limit: int, chunk: int = 500, since: datetime | None = None
-) -> list[uuid.UUID]:
+) -> IncompleteScan:
     """Oldest-touched incomplete items first, by keyset on (updated_at, id); `since` skips rows untouched since then.
 
     The gap test stays in Python (`item_gaps`): it compares text with the definition ignoring
     case and punctuation and rejects Latin-only ja/ko/zh, which SQLite cannot express. Keyset
     on ix_vocabulary_items_updated_at_id keeps each page an index range scan, never a sort.
     """
-    found: list[uuid.UUID] = []
+    scan = IncompleteScan(ids=[])
+    found = scan.ids
 
     def take(rows: list) -> bool:
         for r in rows:
             if item_gaps(r):
                 found.append(r.id)
+                if r.updated_at is None:
+                    scan.has_null_updated_at = True
+                elif scan.oldest_updated_at is None:
+                    scan.oldest_updated_at = r.updated_at
                 if len(found) >= limit:
                     return True
         return False
@@ -412,10 +427,16 @@ async def find_incomplete_ids(
                 query.order_by(VocabularyItem.updated_at, VocabularyItem.id).limit(chunk)
             )
         ).all()
-        if not rows or take(rows):
+        if not rows:
+            scan.exhausted = True
+            break
+        if take(rows):
+            break
+        if len(rows) < chunk:
+            scan.exhausted = True
             break
         cursor = (rows[-1].updated_at, rows[-1].id)
-    return found
+    return scan
 
 
 PENDING_TTL_SECONDS = 3600
@@ -437,17 +458,22 @@ async def _claim_pending(item_id: Any) -> bool:
         return True
 
 
+def standalone_redis() -> redis_asyncio.Redis | None:
+    """A client of its own for a process without the app's Redis (a Celery task); the caller closes it."""
+    if not (settings.REDIS_URL or "").startswith(("redis://", "rediss://", "unix://")):
+        return None
+    return redis_asyncio.from_url(settings.REDIS_URL, password=settings.REDIS_PASSWORD, decode_responses=True)
+
+
 async def release_pending(item_id: Any) -> None:
     """Drop the pending marker once a task is done with the item; never raises."""
     client = None
     own = False
     try:
         client = await get_redis()
-        if client is None and (settings.REDIS_URL or "").startswith(("redis://", "rediss://", "unix://")):
-            client = redis_asyncio.from_url(
-                settings.REDIS_URL, password=settings.REDIS_PASSWORD, decode_responses=True
-            )
-            own = True
+        if client is None:
+            client = standalone_redis()
+            own = client is not None
         if client is not None:
             await client.delete(pending_key(item_id))
     except Exception as exc:  # noqa: BLE001

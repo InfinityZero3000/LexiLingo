@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-import redis.asyncio as redis_asyncio
 from sqlalchemy import text
 
 from app.core.celery_app import celery_app
@@ -20,9 +19,11 @@ from app.services import reference_content
 from app.services.vocabulary_translation import (
     GroqFatal,
     GroqRetryable,
+    IncompleteScan,
     enrich_item,
     find_incomplete_ids,
     release_pending,
+    standalone_redis,
 )
 
 logger = logging.getLogger(__name__)
@@ -99,20 +100,17 @@ def enrich_incomplete_vocabulary() -> dict:
     )
 
 
-# "Every row untouched since this instant was complete." Rows only become incomplete by being
-# written, and every ORM write bumps updated_at, so a clean pass lets the next runs look only
-# at rows written since. The TTL forces a full pass every 6 h, which also catches raw SQL writes
-# and a change to what counts as complete. Bump the version when item_gaps changes meaning.
+# The clean mark: "every incomplete row has updated_at >= this instant". A row only becomes
+# incomplete by being written, and every ORM write and the JSON importer's upsert set
+# updated_at, so later runs read only rows from the mark on. Known exceptions, caught by the
+# full pass the 6 h TTL forces: raw SQL that changes gap columns without touching updated_at
+# (migrations), rows whose updated_at is NULL (read on full passes only), and a change to what
+# item_gaps counts as complete (bump the key version then).
 CLEAN_MARK_KEY = "vocab:enrich:clean_since:v1"
 FULL_PASS_EVERY_S = 6 * 3600
-# Postgres stamps a transaction's start time; one open this long would hide its rows.
+# The ORM stamps updated_at at flush; a row committed this long after its flush, and after the
+# scan, would sit just under the mark.
 CLEAN_MARK_MARGIN = timedelta(minutes=10)
-
-
-async def _open_redis() -> Any | None:
-    if not (settings.REDIS_URL or "").startswith(("redis://", "rediss://", "unix://")):
-        return None
-    return redis_asyncio.from_url(settings.REDIS_URL, password=settings.REDIS_PASSWORD, decode_responses=True)
 
 
 async def _read_clean_mark(redis: Any | None) -> datetime | None:
@@ -139,24 +137,37 @@ async def _write_clean_mark(redis: Any | None, mark: datetime, full_pass: bool) 
         logger.warning("Vocabulary sweep mark not saved: %s", type(exc).__name__)
 
 
+def next_clean_mark(scan: IncompleteScan, started: datetime, since: datetime | None) -> datetime | None:
+    """Where the next run may start, or None when this scan cannot vouch for anything before it."""
+    if not scan.exhausted or scan.has_null_updated_at:
+        return None
+    mark = started - CLEAN_MARK_MARGIN
+    # A row that stays incomplete keeps the mark at its own updated_at instead of disabling it.
+    if scan.oldest_updated_at is not None:
+        mark = min(mark, scan.oldest_updated_at)
+    return max(mark, since) if since is not None else mark
+
+
 async def _sweep(limit: int, delay: float) -> dict:
     stats: dict[str, Any] = {"candidates": 0, "enriched": 0, "partial": 0, "stopped": None, "scope": "full"}
     started = datetime.now(UTC)
     redis = None
     try:
         try:
-            redis = await _open_redis()
+            redis = standalone_redis()
         except Exception as exc:  # noqa: BLE001
             logger.warning("Vocabulary sweep without Redis: %s", type(exc).__name__)
         since = await _read_clean_mark(redis)
         if since is not None:
             stats["scope"] = "since_clean"
         async with AsyncSessionLocal() as db:
-            ids = await find_incomplete_ids(db, limit, since=since)
+            scan = await find_incomplete_ids(db, limit, since=since)
+        ids = scan.ids
         stats["candidates"] = len(ids)
+        mark = next_clean_mark(scan, started, since)
+        if mark is not None:
+            await _write_clean_mark(redis, mark, full_pass=since is None)
         if not ids:
-            mark = started - CLEAN_MARK_MARGIN
-            await _write_clean_mark(redis, max(mark, since) if since else mark, full_pass=since is None)
             logger.info("Vocabulary enrichment sweep: %s", stats)
             return stats
         async with httpx.AsyncClient() as client:

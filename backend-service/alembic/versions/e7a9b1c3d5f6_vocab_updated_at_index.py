@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from alembic import op
+from app.core.migration_ops import create_index_concurrently, drop_index_concurrently
 
 revision: str = "e7a9b1c3d5f6"
 down_revision: str | None = "d6f8a0b2c4e5"
@@ -23,21 +23,8 @@ INDEX = "ix_vocabulary_items_updated_at_id"
 
 
 def upgrade() -> None:
-    if op.get_bind().dialect.name == "postgresql":
-        # CONCURRENTLY cannot run inside a transaction; a failed build leaves an INVALID index,
-        # which IF NOT EXISTS would keep, so drop that first.
-        with op.get_context().autocommit_block():
-            op.execute(
-                "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
-                f"WHERE c.relname = '{INDEX}' AND NOT i.indisvalid) THEN EXECUTE 'DROP INDEX {INDEX}'; END IF; END $$"
-            )
-            op.create_index(
-                INDEX, "vocabulary_items", ["updated_at", "id"],
-                postgresql_concurrently=True, if_not_exists=True,
-            )
-    else:
-        op.create_index(INDEX, "vocabulary_items", ["updated_at", "id"], if_not_exists=True)
+    create_index_concurrently(INDEX, "vocabulary_items", ["updated_at", "id"])
 
 
 def downgrade() -> None:
-    op.drop_index(INDEX, table_name="vocabulary_items", if_exists=True)
+    drop_index_concurrently(INDEX, "vocabulary_items")
