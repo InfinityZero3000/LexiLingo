@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -9,10 +10,12 @@ from app.services import api_cache_service
 from app.services.api_cache_service import APICacheService
 from app.services.quota_manager import QuotaStatus
 
+IDLE_DB = SimpleNamespace(in_transaction=lambda: False)
+
 
 @pytest.mark.asyncio
 async def test_zero_cost_fetch_bypasses_quota_manager(monkeypatch):
-    service = APICacheService(db=object())
+    service = APICacheService(db=IDLE_DB)
     monkeypatch.setattr(api_cache_service.RedisClient, "get_instance", AsyncMock(return_value=None))
     monkeypatch.setattr(service, "_get_db_entry", AsyncMock(return_value=None))
     monkeypatch.setattr(service, "_warm_redis", AsyncMock())
@@ -37,7 +40,7 @@ async def test_zero_cost_fetch_bypasses_quota_manager(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_fetch_forwards_quota_cost(monkeypatch):
-    service = APICacheService(db=object())
+    service = APICacheService(db=IDLE_DB)
     monkeypatch.setattr(api_cache_service.RedisClient, "get_instance", AsyncMock(return_value=None))
     monkeypatch.setattr(service, "_get_db_entry", AsyncMock(return_value=None))
     monkeypatch.setattr(service, "_warm_redis", AsyncMock())
@@ -88,7 +91,7 @@ async def test_failed_cache_write_does_not_poison_session(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("translation", ["", "chạy"])
 async def test_a_value_not_worth_caching_is_returned_but_not_stored(monkeypatch, translation):
-    service = APICacheService(db=object())
+    service = APICacheService(db=IDLE_DB)
     monkeypatch.setattr(api_cache_service.RedisClient, "get_instance", AsyncMock(return_value=None))
     monkeypatch.setattr(service, "_get_db_entry", AsyncMock(return_value=None))
     warm, upsert = AsyncMock(), AsyncMock()

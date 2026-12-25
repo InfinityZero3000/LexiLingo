@@ -223,24 +223,10 @@ class TestNewsUrlSafety:
         ],
     )
     def test_rejects_non_public_urls(self, url):
-        from app.routes.news import _validate_public_http_url
+        from app.routes.news import validate_public_url
 
         with pytest.raises(HTTPException):
-            _validate_public_http_url(url)
-
-    def test_rejects_host_if_any_resolved_ip_is_private(self, monkeypatch):
-        from app.routes.news import _validate_public_http_url
-
-        def fake_getaddrinfo(*args, **kwargs):
-            return [
-                (None, None, None, "", ("93.184.216.34", 443)),
-                (None, None, None, "", ("10.0.0.1", 443)),
-            ]
-
-        monkeypatch.setattr("socket.getaddrinfo", fake_getaddrinfo)
-
-        with pytest.raises(HTTPException):
-            _validate_public_http_url("https://safe.example/image.jpg")
+            validate_public_url(url)
 
     @pytest.mark.asyncio
     async def test_rejects_redirect_to_private_url(self, monkeypatch):

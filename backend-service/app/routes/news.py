@@ -13,14 +13,14 @@ import re
 from typing import Optional
 
 import httpx
-from urllib.parse import quote, urlparse
+from urllib.parse import quote
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.proxy_cache import get_cached_image, put_cached_image
-from app.core.safe_http import image_proxy_response, safe_get as _safe_get, safe_stream_get as _safe_stream_get
+from app.core.safe_http import image_proxy_response, safe_get as _safe_get, safe_stream_get as _safe_stream_get, validate_public_url
 from app.services.content_quiz import NEWS_QUIZ_PREFIX, public_quiz, seal_quiz
 from app.services.api_cache_service import (
     APICacheService,
@@ -35,13 +35,6 @@ router = APIRouter(prefix="/news", tags=["News"])
 
 NEWSAPI_BASE = "https://newsapi.org/v2"
 NEWSDATA_BASE = "https://newsdata.io/api/1"
-_PRIVATE_HOST_PREFIXES = (
-    "localhost", "127.", "0.0.0.0", "10.", "192.168.", "172.16.",
-    "172.17.", "172.18.", "172.19.", "172.20.", "172.21.",
-    "172.22.", "172.23.", "172.24.", "172.25.", "172.26.",
-    "172.27.", "172.28.", "172.29.", "172.30.", "172.31.",
-    "169.254.", "fc00", "fd", "fe80",
-)
 
 # ── CEFR Level Definitions ──────────────────────────────────────
 CEFR_LEVELS = {
@@ -172,7 +165,7 @@ async def proxy_image(url: str = Query(..., description="The image URL to proxy"
     """
     Proxy news images to bypass browser CORS on web.
     """
-    _validate_public_http_url(url)
+    validate_public_url(url)
     cached = await get_cached_image(url)
     if cached is not None:
         return cached
@@ -225,7 +218,7 @@ async def get_full_article_content(
 
     Cache: Redis 24h, DB 7 days (article content doesn't change).
     """
-    _validate_public_http_url(url)
+    validate_public_url(url)
 
     cache_key = f"news:full:{hashlib.md5(url.encode()).hexdigest()[:16]}"
     cache_service = APICacheService(db)
@@ -322,45 +315,6 @@ async def _scrape_full_article(url: str) -> dict:
             html = response.text
 
         return {"content": _strip_html_basic(html)}
-
-
-def _validate_public_http_url(url: str) -> None:
-    """Reject non-public URLs before server-side fetches."""
-    try:
-        parsed_url = urlparse(url)
-        if parsed_url.scheme not in ("http", "https") or not parsed_url.hostname:
-            raise ValueError
-        host = parsed_url.hostname.lower()
-        if any(host == prefix or host.startswith(prefix) for prefix in _PRIVATE_HOST_PREFIXES):
-            raise ValueError
-
-        from ipaddress import ip_address
-        import socket
-
-        try:
-            resolved_ips = {
-                result[4][0]
-                for result in socket.getaddrinfo(
-                    host, None, socket.AF_UNSPEC, socket.SOCK_STREAM
-                )
-            }
-        except socket.gaierror:
-            return
-        for resolved_ip in resolved_ips:
-            parsed_ip = ip_address(resolved_ip)
-            if (
-                parsed_ip.is_private
-                or parsed_ip.is_loopback
-                or parsed_ip.is_link_local
-            ):
-                raise ValueError
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only public HTTP/HTTPS URLs are allowed.",
-        ) from exc
 
 
 async def _get_public_url(client: httpx.AsyncClient, url: str, **kwargs) -> httpx.Response:
