@@ -179,6 +179,11 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   Timer? _searchDebounce;
   final Set<String> _awardedMilestones = {};
+  // A milestone the server is not ready to pay (too little reading time yet,
+  // or the content budget is full) is asked again after this long.
+  static const milestoneRetryAfter = Duration(minutes: 5);
+  final Map<String, DateTime> _milestoneRetryAt = {};
+  final Map<String, Future<bool>> _milestoneClaims = {};
 
   // ── Getters ────────────────────────────────────────────────
 
@@ -677,22 +682,54 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
     // Award reading milestone XP (fire-and-forget; backend dedup prevents doubles)
     final pct = _pages.length > 1 ? reached / (_pages.length - 1) : 1.0;
-    if (pct >= 0.5) {
-      _tryAwardMilestone('${book.id}_50pct', 10, 'reading_50pct');
-    }
+    if (pct < 0.5) return;
+    final half = _claimMilestone('${book.id}_50pct', 10, 'reading_50pct');
     if (reached == _pages.length - 1) {
-      _tryAwardMilestone('${book.id}_100pct', 20, 'reading_complete');
+      // The server pays 100% only after 50%, so ask in that order.
+      final epoch = resetEpoch;
+      unawaited(
+        half.then((paid) {
+          if (paid && !isStale(epoch)) {
+            _claimMilestone('${book.id}_100pct', 20, 'reading_complete');
+          }
+        }),
+      );
     }
   }
 
-  void _tryAwardMilestone(String key, int xp, String detail) {
-    if (_awardedMilestones.contains(key)) return;
+  /// Claims a milestone once per session; completes with false when the server
+  /// asked to try later (asked again after [milestoneRetryAfter]).
+  Future<bool> _claimMilestone(String key, int xp, String detail) {
+    final pending = _milestoneClaims[key];
+    if (_awardedMilestones.contains(key) && pending != null) return pending;
+    final retryAt = _milestoneRetryAt[key];
+    if (retryAt != null && DateTime.now().isBefore(retryAt)) {
+      return Future.value(false);
+    }
     _awardedMilestones.add(key);
-    _repository.awardXP(
-      baseXp: xp,
-      sourceId: 'book_milestone_$key',
-      sourceDetail: detail,
-    );
+    final epoch = resetEpoch;
+    final claim = _repository
+        .awardMilestone(
+          baseXp: xp,
+          sourceId: 'book_milestone_$key',
+          sourceDetail: detail,
+        )
+        .then((settled) {
+          if (isStale(epoch)) return settled;
+          if (settled) {
+            // A 100% claim deferred while 50% was unpaid may go now.
+            if (key.endsWith('_50pct')) {
+              _milestoneRetryAt.remove(key.replaceFirst('_50pct', '_100pct'));
+            }
+          } else {
+            _awardedMilestones.remove(key);
+            _milestoneClaims.remove(key);
+            _milestoneRetryAt[key] = DateTime.now().add(milestoneRetryAfter);
+          }
+          return settled;
+        });
+    _milestoneClaims[key] = claim;
+    return claim;
   }
 
   // ── Bookmarks ──────────────────────────────────────────────
@@ -1122,6 +1159,8 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     _continueReading = [];
     _snapshotted.clear();
     _awardedMilestones.clear();
+    _milestoneRetryAt.clear();
+    _milestoneClaims.clear();
     notifyListeners();
   }
 

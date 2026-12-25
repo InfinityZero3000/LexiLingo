@@ -94,26 +94,34 @@ class TestContentQuiz:
         ))).scalars().all()
         assert unpaid == [0]
 
-    async def test_a_paid_quiz_uses_a_slot_of_the_reading_budget(
+    async def test_a_paid_quiz_uses_its_xp_of_the_reading_budget(
         self, async_client, auth_headers, db_session: AsyncSession, test_user: User
     ):
         from datetime import datetime, timezone
-        for i in range(3):
-            db_session.add(XPTransaction(
-                user_id=test_user.id, source="book", source_id=f"read:b:{i}", amount=5,
-                base_amount=5, created_at=datetime.now(timezone.utc),
-            ))
+        # A 25 XP book quiz this window; the news quiz's XP comes out of the same 45.
+        db_session.add(XPTransaction(
+            user_id=test_user.id, source="book", source_id="quiz:b", amount=25,
+            base_amount=25, created_at=datetime.now(timezone.utc),
+        ))
         await db_session.commit()
         quiz = await _news_quiz(async_client, auth_headers)
         key = await _right_answers(async_client, auth_headers, quiz)
         done = await async_client.post("/api/v1/content-quiz/complete", headers=auth_headers, json={
             "quiz_key": quiz["quiz_key"], "answers": key,
         })
-        assert done.json()["xp_awarded"] > 0
-        chunk = await async_client.post("/api/v1/xp/award", headers=auth_headers, json={
-            "source": "news", "source_id": "read:after-quiz:0", "base_xp": 5,
-        })
-        assert chunk.status_code == 429, chunk.text
+        paid = done.json()["xp_awarded"]
+        assert paid > 0
+        accepted = 0
+        for i in range(6):
+            chunk = await async_client.post("/api/v1/xp/award", headers=auth_headers, json={
+                "source": "news", "source_id": f"read:after-quiz:{i}", "base_xp": 5,
+            })
+            if chunk.status_code == 429:
+                break
+            assert chunk.status_code == 200, chunk.text
+            accepted += 1
+        # Two award slots remain; XP allows (45 - 25 - paid) // 5 chunks.
+        assert accepted == min(2, (45 - 25 - paid) // 5)
 
     async def test_completing_pays_once_and_counts_for_the_quest(
         self, async_client, auth_headers, db_session: AsyncSession, test_user: User

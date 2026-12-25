@@ -170,8 +170,15 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   `POST /progress/streak/update` credits only a day with XP, a passed lesson or a review (`test_streak_update_guard.py`).
   A failed lesson records nothing and runs no achievement checks.
 - Content XP is priced by the server (`services/content_xp_policy.py`): `source_id` must be a chunk, a book milestone or
-  a legacy podcast guid; the server sets amount, `source_detail` and duration; all content awards share `CONTENT_BUDGET`
-  under the user lock; over it `/xp/award` answers 429 `content_budget`.
+  a legacy podcast guid; the server sets amount, `source_detail` and duration; all content awards (quizzes too) share
+  `CONTENT_BUDGET` under the user lock, limited in awards **and** base XP: 4 awards / 45 XP per 15 min, 16 / 120 per
+  60 min (a steady reader: 3 chunks = 15 XP per 15 min, plus room for one quiz and one milestone). The count alone let a
+  script send a 20 XP milestone in every slot; the XP sum alone let it send 12 unverifiable chunks per 15 min. Over it
+  `/xp/award` answers 429 `content_budget`. A book milestone needs a library book id (`gutenberg-<n>` / `ol-OL<n>W`,
+  else 422 `unknown_content_award`; no upstream call on the XP path) and paid `read:<book>:<n>` chunks: 2 for 50%,
+  4 plus the paid 50% row for 100% (low so short graded readers earn them; the budget bounds the rate), else 422
+  `milestone_not_reached`. The reader claims 100% only after 50% settles and retries a "not yet" refusal after 5 min
+  within the app session; a re-claim after that is deduped by the server (409).
 - `XPTransaction.duration_seconds` is a client claim: totals cap each award with `capped_duration_seconds()`
   (a CASE, never `least()`, which SQLite lacks).
 - One client tracker for content time: `ContentTimeTracker` (idempotent 5-minute chunks, part chunks dropped;

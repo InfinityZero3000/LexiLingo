@@ -24,6 +24,7 @@ from app.schemas.common import ErrorCodes
 from app.services.content_xp_policy import (
     UnknownContentAward,
     content_budget_exhausted,
+    milestone_reached,
     price_content_award,
 )
 from app.core.database import get_db
@@ -148,7 +149,14 @@ async def award_xp(
             code=ErrorCodes.VALIDATION_ERROR,
         ) from None
     user = await lock_reward_user(db, current_user)
-    if await content_budget_exhausted(db, user.id):
+    if not await milestone_reached(db, user.id, award):
+        raise refusal(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Keep reading: this milestone counts once enough reading time is recorded.",
+            {"reason": "milestone_not_reached"},
+            code=ErrorCodes.VALIDATION_ERROR,
+        )
+    if await content_budget_exhausted(db, user.id, award.base_xp):
         raise refusal(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "Content XP is earned at reading speed. Try again in a few minutes.",

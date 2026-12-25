@@ -146,7 +146,7 @@ async def complete_quiz(
         xp = quiz_xp(int(quiz.get("xp_reward") or 0), correct, len(questions))
         # Quiz ids come from the client, so a quiz shares the content budget
         # with reading time: graded, but not paid faster than reading.
-        if xp and await content_budget_exhausted(db, current_user.id):
+        if xp and await content_budget_exhausted(db, current_user.id, xp):
             xp, xp_reason = 0, "content_budget"
             try:
                 # A 0 XP ledger row: the quest and badge readers count these rows,
