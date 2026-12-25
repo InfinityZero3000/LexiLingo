@@ -20,6 +20,7 @@ SERVICE_ID = "com.example.lexilingo.test.web"
 KID = "test-kid-1"
 RAW_NONCE = "raw-nonce-0123456789abcdef"
 
+_REAL_FETCH = apple_auth.fetch_apple_jwks
 _KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 _OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
@@ -251,3 +252,174 @@ async def test_account_deletion_removes_the_link(async_client, db_session):
     await db_session.commit()
 
     assert await _identities(db_session) == []
+
+
+# ── Linking notice, staff accounts, races ──
+
+
+async def _audit_actions(db) -> list[tuple[str, str]]:
+    from app.models.rbac import AuditLog
+
+    rows = (await db.execute(select(AuditLog.action, AuditLog.details))).all()
+    return [(action, details) for action, details in rows]
+
+
+async def test_linking_an_existing_account_is_audited_and_its_owner_told(async_client, db_session):
+    from app.services.email_service import EmailService
+
+    user = await _account(db_session, "learner@example.com")
+    with patch.object(EmailService, "send_sign_in_linked_email", autospec=True) as notice:
+        response = await _sign_in(async_client, _token())
+
+    assert response.status_code == 200, response.text
+    assert ("link_provider", '{"provider": "apple"}') in await _audit_actions(db_session)
+    notice.assert_called_once()
+    assert notice.call_args.kwargs["to_email"] == user.email
+    assert notice.call_args.kwargs["provider"] == "Apple"
+
+
+async def test_a_new_account_gets_no_link_notice(async_client, db_session):
+    from app.services.email_service import EmailService
+
+    with patch.object(EmailService, "send_sign_in_linked_email", autospec=True) as notice:
+        assert (await _sign_in(async_client, _token())).status_code == 200
+    notice.assert_not_called()
+    assert await _audit_actions(db_session) == []
+
+
+async def test_the_link_notice_renders_in_every_language():
+    from app.services.email_copy import COPY
+    from app.services.email_service import EmailService
+
+    for lang in COPY:
+        html = EmailService._render_template(
+            "sign_in_linked_email.html",
+            {"display_name": "Ada", "linked_at": "2026-12-25 10:00 UTC", "provider": "Apple",
+             "support_email": "support@example.com"},
+            lang=lang,
+        )
+        assert "Apple" in html and "{" not in html.replace("{{", ""), lang
+
+
+async def test_apple_is_never_linked_to_a_staff_account(async_client, db_session, admin_user):
+    response = await _sign_in(async_client, _token(email=admin_user.email))
+
+    assert response.status_code == 409
+    assert _reason(response) == "admin_google_only"
+    assert await _identities(db_session) == []
+
+
+async def test_a_concurrent_first_sign_in_that_linked_first_is_reused(async_client, db_session):
+    from sqlalchemy.exc import IntegrityError
+
+    from app.services import apple_sign_in
+
+    async def concurrent_winner(db, claims, *, provider_tag=None):
+        winner = User(email="learner@example.com", username="winner", hashed_password="x",
+                      provider=["apple"], is_verified=True, is_active=True)
+        db.add(winner)
+        await db.flush()
+        db.add(UserAuthIdentity(user_id=winner.id, provider="apple", subject=claims["sub"]))
+        await db.commit()
+        raise IntegrityError("INSERT INTO users", None, Exception("duplicate key"))
+
+    with patch.object(
+        apple_sign_in, "get_or_create_user_from_claims", autospec=True, side_effect=concurrent_winner
+    ):
+        response = await _sign_in(async_client, _token())
+
+    assert response.status_code == 200, response.text
+    assert response.json()["username"] == "winner"
+    assert len(await _identities(db_session)) == 1
+
+
+# ── Apple outage ──
+
+
+async def test_apple_down_is_fetched_once_per_cooldown_however_many_sign_ins(async_client, _apple):
+    import asyncio
+
+    import httpx
+
+    _apple.side_effect = httpx.ConnectError("down")
+    responses = await asyncio.gather(*(_sign_in(async_client, _token()) for _ in range(5)))
+
+    assert {r.status_code for r in responses} == {503}
+    assert _apple.call_count == 1
+
+
+async def test_a_stale_key_is_served_during_an_outage(async_client, _apple):
+    import httpx
+
+    assert (await _sign_in(async_client, _token())).status_code == 200
+    apple_auth._cache._fetched_at -= apple_auth.JWKS_TTL_SECONDS + 1
+    _apple.side_effect = httpx.ConnectError("down")
+
+    assert (await _sign_in(async_client, _token())).status_code == 200
+    assert (await _sign_in(async_client, _token())).status_code == 200
+    assert _apple.call_count == 2
+
+
+@pytest.mark.parametrize("body", [[{"kid": "x"}], {"keys": "nope"}, {"keys": []}, "text"])
+async def test_a_jwks_body_that_is_not_a_key_set_is_a_fetch_failure(monkeypatch, body):
+    import httpx
+
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=body))
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        apple_auth.httpx, "AsyncClient", lambda **kwargs: real_client(transport=transport, **kwargs)
+    )
+    with pytest.raises(ValueError):
+        await _REAL_FETCH()
+
+
+def test_apple_sign_in_has_a_strict_rate_limit():
+    from app.core.middleware import _build_strict_limits
+
+    assert _build_strict_limits(False)["/api/v1/auth/apple"] == 20
+
+
+# ── Unlink ──
+
+
+async def _bearer(response) -> dict:
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+async def test_unlink_removes_apple_when_a_password_remains(async_client, db_session):
+    user = await _account(db_session, "learner@example.com")
+    signed_in = await _sign_in(async_client, _token())
+
+    response = await async_client.delete(
+        "/api/v1/users/me/auth-identities/apple", headers=await _bearer(signed_in)
+    )
+
+    assert response.status_code == 200, response.text
+    assert await _identities(db_session) == []
+    await db_session.refresh(user)
+    assert user.provider == ["local"]
+    assert ("unlink_provider", '{"provider": "apple"}') in await _audit_actions(db_session)
+
+
+async def test_unlink_refuses_the_last_way_in(async_client, db_session):
+    signed_in = await _sign_in(async_client, _token())
+
+    response = await async_client.delete(
+        "/api/v1/users/me/auth-identities/apple", headers=await _bearer(signed_in)
+    )
+
+    assert response.status_code == 409
+    assert _reason(response) == "last_sign_in_method"
+    assert len(await _identities(db_session)) == 1
+
+
+async def test_unlink_without_a_link_is_404(async_client, db_session):
+    from app.core.security import create_user_access_token
+
+    user = await _account(db_session, "learner@example.com")
+    token = create_user_access_token(user.id, user.hashed_password, auth_time=int(time.time()), amr="password")
+    response = await async_client.delete(
+        "/api/v1/users/me/auth-identities/apple", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert response.status_code == 404
+    assert _reason(response) == "not_linked"

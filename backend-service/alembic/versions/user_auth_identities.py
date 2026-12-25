@@ -4,7 +4,7 @@ Apple sends the email only at the first sign-in, so later sign-ins are matched b
 Expand-only: a new table; downgrade drops it.
 
 Revision ID: user_auth_identities
-Revises: e7a9c1d3f5b7
+Revises: f1c3e5a7b9d2
 Create Date: 2026-12-25
 """
 
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "user_auth_identities"
-down_revision: str | None = "e7a9c1d3f5b7"
+down_revision: str | None = "f1c3e5a7b9d2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

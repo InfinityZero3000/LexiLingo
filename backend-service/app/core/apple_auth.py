@@ -23,6 +23,9 @@ JWKS_TTL_SECONDS = 24 * 3600
 # stream of forged kids cannot turn every request into a call to Apple.
 UNKNOWN_KID_REFETCH_SECONDS = 60
 JWKS_TIMEOUT_SECONDS = 5.0
+# After a failed fetch, requests are answered from the cache (even stale) or refused at
+# once for this long, so an Apple outage does not send every sign-in to Apple again.
+FETCH_FAILURE_COOLDOWN_SECONDS = 60
 
 
 class AppleTokenError(Exception):
@@ -41,18 +44,23 @@ async def fetch_apple_jwks() -> list[dict[str, Any]]:
     async with httpx.AsyncClient(timeout=JWKS_TIMEOUT_SECONDS) as client:
         response = await client.get(APPLE_JWKS_URL)
         response.raise_for_status()
-        return list(response.json().get("keys") or [])
+        data = response.json()
+    if not isinstance(data, dict) or not isinstance(data.get("keys"), list) or not data["keys"]:
+        raise ValueError("Apple JWKS body is not an object with a non-empty keys list")
+    return [jwk for jwk in data["keys"] if isinstance(jwk, dict)]
 
 
 class AppleKeyCache:
     def __init__(self) -> None:
         self._keys: dict[str, Any] = {}
         self._fetched_at: float | None = None
+        self._failed_at: float | None = None
         self._lock = asyncio.Lock()
 
     def clear(self) -> None:
         self._keys = {}
         self._fetched_at = None
+        self._failed_at = None
 
     def _fresh(self, now: float) -> bool:
         return self._fetched_at is not None and now - self._fetched_at < JWKS_TTL_SECONDS
@@ -65,6 +73,10 @@ class AppleKeyCache:
             now = time.monotonic()
             if kid in self._keys and self._fresh(now):
                 return self._keys[kid]
+            if self._failed_at is not None and now - self._failed_at < FETCH_FAILURE_COOLDOWN_SECONDS:
+                if kid in self._keys:
+                    return self._keys[kid]
+                raise AppleKeysUnavailable()
             recently = self._fetched_at is not None and now - self._fetched_at < UNKNOWN_KID_REFETCH_SECONDS
             if recently and self._fresh(now):
                 raise AppleTokenError("unknown_kid")
@@ -72,6 +84,7 @@ class AppleKeyCache:
                 jwks = await fetch_apple_jwks()
             except (httpx.HTTPError, ValueError) as exc:
                 logger.warning("Apple JWKS fetch failed: %s", exc)
+                self._failed_at = now
                 if kid in self._keys:
                     return self._keys[kid]
                 raise AppleKeysUnavailable() from exc
@@ -85,6 +98,7 @@ class AppleKeyCache:
                     logger.warning("Skipping unreadable Apple JWK kid=%s", jwk.get("kid"))
             self._keys = keys
             self._fetched_at = now
+            self._failed_at = None
             if kid not in keys:
                 raise AppleTokenError("unknown_kid")
             return keys[kid]

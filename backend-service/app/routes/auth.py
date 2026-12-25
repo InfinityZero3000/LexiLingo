@@ -733,6 +733,8 @@ async def google_login(
 @router.post("/apple", response_model=LoginResponse)
 async def apple_login(
     request: AppleLoginRequest,
+    http_request: Request,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ) -> LoginResponse:
     """Sign in or register with Apple (app only; admin sign-in stays Google)."""
@@ -764,7 +766,9 @@ async def apple_login(
 
     name = " ".join(part.strip() for part in (request.given_name, request.family_name) if part and part.strip())
     try:
-        user = await user_for_apple_claims(db, claims, display_name=name or None)
+        result = await user_for_apple_claims(
+            db, claims, display_name=name or None, request=http_request
+        )
     except AppleSignInRefused as exc:
         if exc.reason == "apple_email_missing":
             raise refusal(
@@ -772,10 +776,25 @@ async def apple_login(
                 "Apple did not share an email address. Remove LexiLingo from your Apple ID's apps and try again.",
                 {"reason": exc.reason},
             )
+        if exc.reason == "admin_google_only":
+            raise refusal(
+                status.HTTP_409_CONFLICT,
+                "Staff accounts sign in with Google only.",
+                {"reason": exc.reason},
+            )
         raise refusal(
             status.HTTP_409_CONFLICT,
             "An account with this email already exists. Sign in with your existing method.",
             {"reason": exc.reason},
+        )
+    user = result.user
+    if result.linked_existing:
+        background_tasks.add_task(
+            EmailService.send_sign_in_linked_email,
+            to_email=user.email,
+            display_name=user.display_name,
+            provider="Apple",
+            lang=user.native_language,
         )
 
     if not user.is_active:
