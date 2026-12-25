@@ -34,6 +34,9 @@ class UserEntitlement(Base):
         nullable=True,
     )
     source: Mapped[str] = mapped_column(String(20), nullable=False, default="revenuecat")
+    # When the store event that last wrote this row happened: an older event delivered
+    # late (RevenueCat retries out of order) must not undo a newer one.
+    last_event_at: Mapped[datetime | None] = mapped_column(TZDateTime, nullable=True)
     synced_at: Mapped[datetime] = mapped_column(
         TZDateTime,
         default=lambda: datetime.now(timezone.utc),
@@ -47,4 +50,23 @@ class UserEntitlement(Base):
             "entitlement_id",
             name="uq_user_entitlement_user_entitlement",
         ),
+    )
+
+
+class RevenueCatWebhookEvent(Base):
+    """One row per RevenueCat webhook event id we answered, so a retry is a no-op.
+    Pruned after `WEBHOOK_EVENT_RETENTION_DAYS` (RevenueCat stops retrying within hours)."""
+
+    __tablename__ = "revenuecat_webhook_events"
+
+    event_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    app_user_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    outcome: Mapped[str] = mapped_column(String(32), nullable=False)
+    event_at: Mapped[datetime | None] = mapped_column(TZDateTime, nullable=True)
+    received_at: Mapped[datetime] = mapped_column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+        index=True,
     )

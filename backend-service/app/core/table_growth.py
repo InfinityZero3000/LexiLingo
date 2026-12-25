@@ -66,6 +66,7 @@ TABLE_GROWTH: dict[str, str] = {
     "question_bank": "catalog",
     "ranking_agent_jobs": "catalog",  # one weekly_settlement job per week plus admin runs
     "refresh_tokens": "pruned:prune-refresh-tokens",
+    "revenuecat_webhook_events": "pruned:prune-revenuecat-webhook-events",  # dedup ids, 90 days
     "reminder_deliveries": "open:DATA_RETENTION#11-reminder_deliveries",
     "role_permissions": "catalog",
     "roles": "catalog",

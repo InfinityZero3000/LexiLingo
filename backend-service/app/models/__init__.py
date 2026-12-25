@@ -150,7 +150,7 @@ from app.models.partner import PartnerApiKey
 from app.models.product_event import ProductEvent
 
 # Entitlement models (server-verified premium state)
-from app.models.entitlement import UserEntitlement
+from app.models.entitlement import RevenueCatWebhookEvent, UserEntitlement
 
 __all__ = [
     "Banner",
@@ -262,4 +262,5 @@ __all__ = [
     "LearningEvalEnrollment",
     # Entitlements
     "UserEntitlement",
+    "RevenueCatWebhookEvent",
 ]

@@ -283,6 +283,16 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
 - Benchmarks (`benchmark_writing_grader.py`, `benchmark_speaking_grader.py`) spend quota: `--run` required. They are
   sanity checks, never the promotion gate. Do not blend `writing_features.py` into the lesson score. Numbers: glossary §10.
 
+## Premium entitlement
+
+- **"Premium now" is `EntitlementService.is_active`** (`row_is_active` for a row in hand): status `active` and not past
+  `expires_at`. Only the service names `UserEntitlement` or compares its status/expiry
+  (`test_premium_is_decided_in_one_place`); admin grant/revoke, sync and the webhook write through it.
+- **`POST /entitlements/revenuecat/webhook`** keeps it current: Authorization header == `REVENUECAT_WEBHOOK_SECRET`
+  (unset: 503 `revenuecat_not_configured`), one `revenuecat_webhook_events` row per event id (replay = no-op, pruned 90 d),
+  an older event never undoes a newer one (`last_event_at`), refund revokes now, cancellation runs to expiry.
+- `require_premium` refuses 403 `premium_required`. No route uses it yet; the book text proxy stays open (free reading uses it).
+
 ## Schema drift
 
 `app/services/schema_drift.py` compares the live DB with the models (tables, columns, enum
