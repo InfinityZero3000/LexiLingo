@@ -11,7 +11,10 @@ from sqlalchemy.engine import Connection
 
 from alembic import op
 
-_TIMEOUTS = ("lock_timeout", "statement_timeout")
+# Long enough for a build that waits on older transactions; bounded so an idle-in-transaction
+# session fails the migration (and auto-deploy rolls back) instead of hanging it forever.
+BUILD_LOCK_TIMEOUT = "15min"
+BUILD_STATEMENT_TIMEOUT = "60min"
 
 
 def _quote(name: str) -> str:
@@ -19,11 +22,12 @@ def _quote(name: str) -> str:
 
 
 @contextmanager
-def _timeouts_off(conn: Connection) -> Iterator[None]:
+def _build_timeouts(conn: Connection, lock_timeout: str, statement_timeout: str) -> Iterator[None]:
     """CONCURRENTLY waits for every older transaction; env.py's 5 s lock_timeout would abort it half-built."""
-    previous = {name: conn.execute(sa.text(f"SHOW {name}")).scalar() for name in _TIMEOUTS}
-    for name in _TIMEOUTS:
-        conn.execute(sa.text("SELECT set_config(:n, '0', false)"), {"n": name})
+    wanted = {"lock_timeout": lock_timeout, "statement_timeout": statement_timeout}
+    previous = {name: conn.execute(sa.text(f"SHOW {name}")).scalar() for name in wanted}
+    for name, value in wanted.items():
+        conn.execute(sa.text("SELECT set_config(:n, :v, false)"), {"n": name, "v": value})
     try:
         yield
     finally:
@@ -44,24 +48,38 @@ def invalid_index_exists(conn: Connection, name: str) -> bool:
     )
 
 
-def create_index_concurrently(name: str, table: str, columns: Sequence[Any], **kw: Any) -> None:
+def create_index_concurrently(
+    name: str,
+    table: str,
+    columns: Sequence[Any],
+    *,
+    lock_timeout: str = BUILD_LOCK_TIMEOUT,
+    statement_timeout: str = BUILD_STATEMENT_TIMEOUT,
+    **kw: Any,
+) -> None:
     """CREATE INDEX CONCURRENTLY IF NOT EXISTS on Postgres, replacing an INVALID leftover; plain elsewhere."""
     if op.get_bind().dialect.name != "postgresql":
         op.create_index(name, table, list(columns), if_not_exists=True, **kw)
         return
     with op.get_context().autocommit_block():
         conn = op.get_bind()
-        with _timeouts_off(conn):
+        with _build_timeouts(conn, lock_timeout, statement_timeout):
             if invalid_index_exists(conn, name):
                 op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {_quote(name)}")
             op.create_index(name, table, list(columns), postgresql_concurrently=True, if_not_exists=True, **kw)
 
 
-def drop_index_concurrently(name: str, table: str) -> None:
+def drop_index_concurrently(
+    name: str,
+    table: str,
+    *,
+    lock_timeout: str = BUILD_LOCK_TIMEOUT,
+    statement_timeout: str = BUILD_STATEMENT_TIMEOUT,
+) -> None:
     """DROP INDEX CONCURRENTLY IF EXISTS on Postgres; plain elsewhere."""
     if op.get_bind().dialect.name != "postgresql":
         op.drop_index(name, table_name=table, if_exists=True)
         return
     with op.get_context().autocommit_block():
-        with _timeouts_off(op.get_bind()):
+        with _build_timeouts(op.get_bind(), lock_timeout, statement_timeout):
             op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {_quote(name)}")

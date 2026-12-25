@@ -253,7 +253,8 @@ panel) and a startup warning use it; it never fails startup or `/health`. A new 
 change that the models do not declare is invisible to it.
 Tests: `tests/test_schema_drift.py`. Declare in the models anything a migration adds.
 A concurrent index build or drop goes through `create_index_concurrently` / `drop_index_concurrently`
-(`app/core/migration_ops.py`), never a hand-written `CONCURRENTLY`: env.py's 5 s `lock_timeout` aborts one half-built.
+(`app/core/migration_ops.py`), never a hand-written `CONCURRENTLY`: env.py's 5 s `lock_timeout` aborts one half-built,
+so the helper raises it to 15 min (statement 60 min) for the build only; a timeout fails cleanly and the next run replaces the INVALID index.
 
 ## Learning-effectiveness evaluation
 

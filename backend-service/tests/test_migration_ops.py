@@ -65,3 +65,25 @@ async def test_create_replaces_invalid_index_and_restores_timeouts(db_engine):
         async with db_engine.connect() as cleanup:
             await cleanup.execute(text(f"DROP TABLE IF EXISTS {TABLE}"))
             await cleanup.commit()
+
+
+def _inside_build(sync_conn) -> dict:
+    with migration_ops._build_timeouts(
+        sync_conn, migration_ops.BUILD_LOCK_TIMEOUT, migration_ops.BUILD_STATEMENT_TIMEOUT
+    ):
+        inside = _state(sync_conn)
+    return {"inside": inside, "after": _state(sync_conn)}
+
+
+@pytest.mark.asyncio
+async def test_build_timeouts_are_bounded_then_restored(db_engine):
+    if db_engine.dialect.name != "postgresql":
+        pytest.skip("Postgres settings")
+    async with db_engine.connect() as conn:
+        await conn.execute(text("SET lock_timeout = '5s'"))
+        await conn.execute(text("SET statement_timeout = '0'"))
+        seen = await conn.run_sync(_inside_build)
+        await conn.rollback()
+    # Bounded, never 0: an idle-in-transaction session must fail the deploy, not hang it.
+    assert (seen["inside"]["lock_timeout"], seen["inside"]["statement_timeout"]) == ("15min", "1h")
+    assert (seen["after"]["lock_timeout"], seen["after"]["statement_timeout"]) == ("5s", "0")
