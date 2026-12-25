@@ -98,6 +98,21 @@ A flashcard self-grade schedules its concept through `crud/vocabulary.py`, using
 | `UNCOUNTED_EXERCISE_TYPES` | `{"conversation_turn"}`: counts toward neither volume, accuracy nor confidence | `:83` |
 | `UNMEASURED_SKILLS` / `UNVERIFIED_EXERCISE_TYPES` | `{speaking, writing}` / `{vocab_review, conversation_turn, pronunciation, pronunciation_word}`: never evidence | `is_objective_evidence` |
 
+### Feedback mode: formative, never evidence
+
+`LESSON_PRODUCTIVE_GRADING_MODE` is `off | shadow | feedback` (anything else is `off`, logged once).
+`shadow` stores the ai-service grade of written and read-aloud lesson answers on
+`QuestionAttempt.productive_grade`; `feedback` does the same and also lets the learner read
+`GET /learning/attempts/{id}/feedback` (owner only, others 404; 404 `feedback_disabled` in any other mode).
+That endpoint is a *view* of the stored grade (`feedback_view`): per criterion a band
+(`strong` = rubric 3, `partly` = 2, `focus` = 0-1) and the learner's own quoted words, or for read-aloud
+what the recogniser heard and a band (`strong` from 85, `partly` from 70, the grader's pass line).
+It never carries a score, pass flag, subscore, reference answer or model name, and it feeds nothing:
+`UNMEASURED_SKILLS` and `is_objective_evidence` are unchanged, so these grades are not skill evidence, do
+not move a level and are not in `weighted_overall` or the exam. Feedback is formative; evidence needs the
+human-label gate first. Test accounts are graded in `feedback` mode (so the owner can check it on prod) but
+never enter the monitoring rollup; in `shadow` they are not graded at all.
+
 ## 4. Levels
 
 Five different "level" things. Only the first two are CEFR claims.

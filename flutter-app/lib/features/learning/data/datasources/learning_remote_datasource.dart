@@ -16,6 +16,10 @@ abstract class LearningRemoteDataSource {
     required String questionId,
   });
 
+  /// GET /learning/attempts/{id}/feedback — the raw `data` of the envelope.
+  /// A 404 means feedback is switched off on the server.
+  Future<Map<String, dynamic>> getProductiveFeedback(String attemptId);
+
   /// POST /learning/lessons/{lesson_id}/start - Start or resume a lesson
   Future<ApiResponseEnvelope<LessonAttemptModel>> startLesson(String lessonId);
 
@@ -127,6 +131,15 @@ class LearningRemoteDataSourceImpl implements LearningRemoteDataSource {
       throw ServerException('Invalid hint response');
     }
     return payload;
+  }
+
+  @override
+  Future<Map<String, dynamic>> getProductiveFeedback(String attemptId) async {
+    final response = await _apiClient.get(
+      '/learning/attempts/$attemptId/feedback',
+    );
+    final nested = response['data'];
+    return nested is Map<String, dynamic> ? nested : response;
   }
 
   @override

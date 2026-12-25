@@ -1,4 +1,6 @@
 import 'package:lexilingo_app/features/learning/domain/entities/lesson_hint.dart';
+import 'package:lexilingo_app/features/learning/domain/entities/productive_feedback.dart';
+import 'package:lexilingo_app/features/learning/domain/repositories/productive_feedback_repository.dart';
 import 'package:lexilingo_app/features/learning/domain/repositories/lesson_hint_repository.dart';
 import 'package:dartz/dartz.dart';
 import 'package:lexilingo_app/core/error/failure_mapper.dart';
@@ -13,7 +15,10 @@ import 'package:lexilingo_app/features/learning/domain/repositories/learning_rep
 
 /// Implementation of LearningRepository
 class LearningRepositoryImpl
-    implements LearningRepository, LessonHintRepository {
+    implements
+        LearningRepository,
+        LessonHintRepository,
+        ProductiveFeedbackRepository {
   final LearningRemoteDataSource _remoteDataSource;
 
   LearningRepositoryImpl({required LearningRemoteDataSource remoteDataSource})
@@ -66,6 +71,21 @@ class LearningRepositoryImpl
         questionId: questionId,
       );
       return Right(LessonHint.fromJson(data));
+    } catch (e) {
+      return Left(mapFailure(e));
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<ProductiveFeedbackItem>>> getFeedback(
+    String attemptId,
+  ) async {
+    try {
+      final data = await _remoteDataSource.getProductiveFeedback(attemptId);
+      return Right([
+        for (final raw in data['items'] as List? ?? const [])
+          ?ProductiveFeedbackItem.tryParse(raw),
+      ]);
     } catch (e) {
       return Left(mapFailure(e));
     }

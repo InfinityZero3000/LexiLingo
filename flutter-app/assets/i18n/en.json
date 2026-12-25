@@ -664,7 +664,54 @@
     "noHintsMessage": "Every lesson comes with 3 free hints. A Hint Pack adds more to this lesson.",
     "useHintPack": "Use a Hint Pack ({count} owned)",
     "buyHintPack": "Buy a Hint Pack · {price} gems",
-    "hintPackFailed": "Couldn't add hints. Please try again."
+    "hintPackFailed": "Couldn't add hints. Please try again.",
+    "feedback": {
+      "titleWriting": "Lexi's notes on your writing",
+      "titleReadAloud": "Lexi's notes on your reading aloud",
+      "disclaimer": "AI feedback, may be imperfect. It does not change your score or level.",
+      "pending": "Lexi is reading your answer…",
+      "ownWords": "Write it in your own words to get notes",
+      "unavailable": "Notes aren't available for this answer",
+      "heard": "Lexi heard: \"{text}\"",
+      "band": {
+        "strong": "Strong",
+        "partly": "Getting there",
+        "focus": "Work on this"
+      },
+      "criterion": {
+        "task_fulfilment": "Task",
+        "coherence": "Flow of ideas",
+        "grammar": "Grammar",
+        "vocabulary": "Vocabulary"
+      },
+      "tip": {
+        "task_fulfilment": {
+          "strong": "You answered what was asked. Keep including the details the task requests.",
+          "partly": "You covered part of the task. Check that you answered every part of the question.",
+          "focus": "Re-read the task and make sure your answer says what it asks for."
+        },
+        "coherence": {
+          "strong": "Your ideas connect well. Your linking words are doing their job.",
+          "partly": "Add a linking word such as because, but or then to join your ideas.",
+          "focus": "Put your ideas in order and join them with words like and, but or because."
+        },
+        "grammar": {
+          "strong": "Your sentences are well built for this level.",
+          "partly": "Check the verb forms and word order in the sentence quoted above.",
+          "focus": "Read the quoted sentence slowly and check the verb tense and word order."
+        },
+        "vocabulary": {
+          "strong": "Good choice of words for this level.",
+          "partly": "Try swapping one common word for a more precise one.",
+          "focus": "Use more of the words from this lesson in your answer."
+        }
+      },
+      "readAloudTip": {
+        "strong": "Clear reading. Lexi understood almost every word.",
+        "partly": "Mostly clear. Slow down on the words that were missed and try again.",
+        "focus": "Several words were hard to hear. Listen to the sentence again and read it more slowly."
+      }
+    }
   },
   "flashcard": {
     "reviewSessionTitle": "Review Session",

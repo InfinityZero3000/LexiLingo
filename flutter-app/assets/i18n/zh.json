@@ -664,7 +664,54 @@
     "noHintsMessage": "每节课有 3 次免费提示。提示包可为本节课增加次数。",
     "useHintPack": "使用提示包（拥有 {count} 个）",
     "buyHintPack": "购买提示包 · {price} 宝石",
-    "hintPackFailed": "无法添加提示，请重试。"
+    "hintPackFailed": "无法添加提示，请重试。",
+    "feedback": {
+      "titleWriting": "Lexi 对你写作的点评",
+      "titleReadAloud": "Lexi 对你朗读的点评",
+      "disclaimer": "AI 反馈，可能不完全准确。它不会改变你的分数或等级。",
+      "pending": "Lexi 正在阅读你的回答…",
+      "ownWords": "用你自己的话来写，才能获得点评",
+      "unavailable": "这个回答暂时没有点评",
+      "heard": "Lexi 听到的是：“{text}”",
+      "band": {
+        "strong": "很好",
+        "partly": "快了",
+        "focus": "需加强"
+      },
+      "criterion": {
+        "task_fulfilment": "切题",
+        "coherence": "思路连贯",
+        "grammar": "语法",
+        "vocabulary": "词汇"
+      },
+      "tip": {
+        "task_fulfilment": {
+          "strong": "你回答了题目的要求。继续写出题目要求的细节。",
+          "partly": "你只回答了题目的一部分。检查是否回答了问题的每个部分。",
+          "focus": "重新读一遍题目，确保你的回答说到了题目要求的内容。"
+        },
+        "coherence": {
+          "strong": "你的想法衔接得很好，连接词起了作用。",
+          "partly": "加上 because、but 或 then 这样的连接词，把想法连起来。",
+          "focus": "把想法按顺序排好，并用 and、but 或 because 等词连接。"
+        },
+        "grammar": {
+          "strong": "就这个等级而言，你的句子结构很好。",
+          "partly": "检查上面引用的句子里的动词形式和词序。",
+          "focus": "慢慢读上面引用的句子，检查动词时态和词序。"
+        },
+        "vocabulary": {
+          "strong": "就这个等级而言，用词选得很好。",
+          "partly": "试着把一个常见的词换成更精确的词。",
+          "focus": "在回答中多用这节课学到的词。"
+        }
+      },
+      "readAloudTip": {
+        "strong": "读得很清楚，Lexi 几乎听懂了每个词。",
+        "partly": "基本清楚。把漏掉的词读慢一点，再试一次。",
+        "focus": "有几个词不太好听清。再听一遍句子，读慢一点。"
+      }
+    }
   },
   "flashcard": {
     "reviewSessionTitle": "审查会议",

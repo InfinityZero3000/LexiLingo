@@ -664,7 +664,54 @@
     "noHintsMessage": "Cada lección incluye 3 pistas gratis. Un paquete de pistas añade más a esta lección.",
     "useHintPack": "Usar un paquete de pistas (tienes {count})",
     "buyHintPack": "Comprar paquete de pistas · {price} gemas",
-    "hintPackFailed": "No se pudieron añadir pistas. Inténtalo de nuevo."
+    "hintPackFailed": "No se pudieron añadir pistas. Inténtalo de nuevo.",
+    "feedback": {
+      "titleWriting": "Notas de Lexi sobre tu escritura",
+      "titleReadAloud": "Notas de Lexi sobre tu lectura en voz alta",
+      "disclaimer": "Comentarios de IA, pueden no ser exactos. No cambian tu puntuación ni tu nivel.",
+      "pending": "Lexi está leyendo tu respuesta…",
+      "ownWords": "Escríbelo con tus propias palabras para recibir notas",
+      "unavailable": "No hay notas disponibles para esta respuesta",
+      "heard": "Lexi escuchó: \"{text}\"",
+      "band": {
+        "strong": "Fuerte",
+        "partly": "Vas bien",
+        "focus": "A mejorar"
+      },
+      "criterion": {
+        "task_fulfilment": "Tarea",
+        "coherence": "Fluidez de ideas",
+        "grammar": "Gramática",
+        "vocabulary": "Vocabulario"
+      },
+      "tip": {
+        "task_fulfilment": {
+          "strong": "Respondiste lo que se pedía. Sigue incluyendo los detalles que pide la tarea.",
+          "partly": "Cubriste parte de la tarea. Comprueba que respondes a todas las partes de la pregunta.",
+          "focus": "Vuelve a leer la tarea y asegúrate de que tu respuesta dice lo que se pide."
+        },
+        "coherence": {
+          "strong": "Tus ideas se conectan bien. Los conectores cumplen su función.",
+          "partly": "Añade un conector como because, but o then para unir tus ideas.",
+          "focus": "Ordena tus ideas y únelas con palabras como and, but o because."
+        },
+        "grammar": {
+          "strong": "Tus oraciones están bien construidas para este nivel.",
+          "partly": "Revisa las formas verbales y el orden de las palabras en la oración citada arriba.",
+          "focus": "Lee despacio la oración citada y revisa el tiempo verbal y el orden de las palabras."
+        },
+        "vocabulary": {
+          "strong": "Buena elección de palabras para este nivel.",
+          "partly": "Prueba a cambiar una palabra común por otra más precisa.",
+          "focus": "Usa más palabras de esta lección en tu respuesta."
+        }
+      },
+      "readAloudTip": {
+        "strong": "Lectura clara. Lexi entendió casi todas las palabras.",
+        "partly": "Bastante clara. Ve más despacio en las palabras que faltaron e inténtalo de nuevo.",
+        "focus": "Varias palabras costaron de oír. Escucha la frase otra vez y léela más despacio."
+      }
+    }
   },
   "flashcard": {
     "reviewSessionTitle": "Sesión de revisión",

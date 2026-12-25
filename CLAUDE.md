@@ -215,14 +215,20 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
 - Add every new route that serves something to be answered to `tests/test_no_answer_keys_in_learner_responses.py`.
   Never "encrypt" a key for the client: whatever the app can decrypt, a proxy can read.
 
-## Productive grading (writing and read-aloud) — shadow only
+## Productive grading (writing and read-aloud) — graded, never scored
 
-- `LESSON_PRODUCTIVE_GRADING_MODE` = `off` (default) | `shadow`. Grades go to `QuestionAttempt.productive_grade` via
+- `LESSON_PRODUCTIVE_GRADING_MODE` = `off` (default) | `shadow` | `feedback`; an unknown value is `off`, and `on` does
+  not exist (it is the future evidence step). Grades go to `QuestionAttempt.productive_grade` via
   `lesson_productive_grading.grade_in_background` → ai-service `/api/v1/internal/lesson-grade` (`lesson_grader.py`).
 - An unreachable or unsure grader stores `abstain`, never a score. Add a new abstain reason to `ABSTAIN_REASONS`.
-- Nothing reads the grade; `UNMEASURED_SKILLS` is unchanged. Promotion is not wired; its one plug point is exercise type
-  `productive_graded` (weight 0.25) through `is_objective_evidence`, only when mode is `on` and `promotion_verdict` is
-  `passed`, with `productive_grade_consumed_at` marking a counted grade; never `weighted_overall` or the exam.
+- `feedback` also serves `GET /learning/attempts/{id}/feedback` (owner only, else 404; 404 `feedback_disabled` in other
+  modes): `feedback_view` bands (rubric 3 strong, 2 partly, 0-1 focus; read-aloud strong ≥ 85, partly ≥ 70) and the
+  learner's own words (`_own_words`: never the model's corrected excerpt). Never a score, pass flag, subscore, reference
+  answer or model name (`test_no_answer_keys_in_learner_responses.py`, `test_productive_feedback.py`).
+- Nothing scores from the grade; `UNMEASURED_SKILLS` and `is_objective_evidence` are unchanged. Promotion is not wired;
+  its one plug point is exercise type `productive_graded` (weight 0.25) through `is_objective_evidence`, only when
+  mode is `on` and `promotion_verdict` is `passed`, with `productive_grade_consumed_at` marking a counted grade; never
+  `weighted_overall` or the exam.
 - The promotion verdict (`productive_grade_eval.promotion_verdict`) reads held-out labels of the current grader/rubric
   version only: `passed` needs 2 raters on >= 30 items, rater kappa >= 0.6, the agreement gates and >= 30 model-passed
   and >= 30 human-failed items. Computed per request, never stored (`test_promotion_verdict_table`).
@@ -233,7 +239,9 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
 - Monitoring reads one rollup, `productive_grade_daily_stats`, written by `productive_grade_stats.record_grade` in the
   grade's transaction (`/admin/ops/productive-grading`, `check_productive_grading_health`).
 - Raw grades are cleared after 180 days (`prune_productive_grades`); never show a learner the score or the answer in admin views.
-- Seed/test accounts are never graded; `LESSON_PRODUCTIVE_GRADING_DAILY_CAP` (300) protects chat's Groq quota.
+- Seed/test accounts are not graded in `shadow`; in `feedback` they are graded (so the owner can check prod) but never
+  reach `productive_grade_daily_stats`. A read-aloud grade stores `heard` (the transcript), pruned with the grade.
+- `LESSON_PRODUCTIVE_GRADING_DAILY_CAP` (300) protects chat's Groq quota.
 - Benchmarks (`benchmark_writing_grader.py`, `benchmark_speaking_grader.py`) spend quota: `--run` required. They are
   sanity checks, never the promotion gate. Do not blend `writing_features.py` into the lesson score. Numbers: glossary §10.
 

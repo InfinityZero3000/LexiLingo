@@ -664,7 +664,54 @@
     "noHintsMessage": "Chaque leçon offre 3 indices gratuits. Un pack d'indices en ajoute pour cette leçon.",
     "useHintPack": "Utiliser un pack d'indices ({count} possédés)",
     "buyHintPack": "Acheter un pack d'indices · {price} gemmes",
-    "hintPackFailed": "Impossible d'ajouter des indices. Réessayez."
+    "hintPackFailed": "Impossible d'ajouter des indices. Réessayez.",
+    "feedback": {
+      "titleWriting": "Les remarques de Lexi sur votre écrit",
+      "titleReadAloud": "Les remarques de Lexi sur votre lecture à voix haute",
+      "disclaimer": "Retour généré par IA, parfois imparfait. Il ne change ni votre score ni votre niveau.",
+      "pending": "Lexi lit votre réponse…",
+      "ownWords": "Écrivez avec vos propres mots pour recevoir des remarques",
+      "unavailable": "Aucune remarque disponible pour cette réponse",
+      "heard": "Lexi a entendu : « {text} »",
+      "band": {
+        "strong": "Solide",
+        "partly": "En bonne voie",
+        "focus": "À travailler"
+      },
+      "criterion": {
+        "task_fulfilment": "Consigne",
+        "coherence": "Enchaînement des idées",
+        "grammar": "Grammaire",
+        "vocabulary": "Vocabulaire"
+      },
+      "tip": {
+        "task_fulfilment": {
+          "strong": "Vous avez répondu à la consigne. Continuez à donner les détails demandés.",
+          "partly": "Vous avez traité une partie de la consigne. Vérifiez que vous répondez à toutes les parties de la question.",
+          "focus": "Relisez la consigne et assurez-vous que votre réponse dit ce qui est demandé."
+        },
+        "coherence": {
+          "strong": "Vos idées s'enchaînent bien. Les mots de liaison font leur travail.",
+          "partly": "Ajoutez un mot de liaison comme because, but ou then pour relier vos idées.",
+          "focus": "Mettez vos idées dans l'ordre et reliez-les avec des mots comme and, but ou because."
+        },
+        "grammar": {
+          "strong": "Vos phrases sont bien construites pour ce niveau.",
+          "partly": "Vérifiez les formes verbales et l'ordre des mots dans la phrase citée ci-dessus.",
+          "focus": "Relisez lentement la phrase citée et vérifiez le temps du verbe et l'ordre des mots."
+        },
+        "vocabulary": {
+          "strong": "Bon choix de mots pour ce niveau.",
+          "partly": "Essayez de remplacer un mot courant par un mot plus précis.",
+          "focus": "Utilisez davantage de mots de cette leçon dans votre réponse."
+        }
+      },
+      "readAloudTip": {
+        "strong": "Lecture claire. Lexi a compris presque tous les mots.",
+        "partly": "Plutôt clair. Ralentissez sur les mots manqués et réessayez.",
+        "focus": "Plusieurs mots étaient difficiles à entendre. Écoutez à nouveau la phrase et lisez-la plus lentement."
+      }
+    }
   },
   "flashcard": {
     "reviewSessionTitle": "Séance de révision",
