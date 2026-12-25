@@ -11,7 +11,8 @@ COMPOSE = Path(__file__).resolve().parents[2] / "docker-compose.yml"
 
 
 def test_default_pools_fit_the_compose_worker_count():
-    workers = int(re.search(r"UVICORN_WORKERS: \$\{UVICORN_WORKERS:-(\d+)\}", COMPOSE.read_text()).group(1))
+    containers = COMPOSE.read_text().count("container_name: lexilingo-backend-service")
+    workers = containers * int(re.search(r"UVICORN_WORKERS: \$\{UVICORN_WORKERS:-(\d+)\}", COMPOSE.read_text()).group(1))
     per_worker = Settings.model_fields["DB_POOL_SIZE"].default + Settings.model_fields["DB_MAX_OVERFLOW"].default
 
     assert workers * per_worker <= POSTGRES_MAX_CONNECTIONS - RESERVE
