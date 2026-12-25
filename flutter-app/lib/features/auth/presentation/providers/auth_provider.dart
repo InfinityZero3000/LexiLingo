@@ -118,7 +118,8 @@ class AuthProvider extends ChangeNotifier {
     required this.facebookSignInService,
     this.loadCachedUser,
     this.popupClosureWatcher = watchAuthPopupClosure,
-  }) {
+    Future<void> Function(String code)? claimReferral,
+  }) : _claimReferral = claimReferral ?? _postReferralClaim {
     _checkCurrentUser();
     _sessionExpiredSub = SessionExpiredService.instance.onSessionExpired.listen(
       (_) => _onSessionExpired(),
@@ -259,12 +260,14 @@ class AuthProvider extends ChangeNotifier {
     final operation = _authOperation;
     final result = await getCurrentUserUseCase(NoParams());
     if (_disposed || operation != _authOperation || _user?.id != userId) return;
+    final before = _user;
     result.fold((failure) => _errorMessage = _getFailureMessage(failure), (
       user,
     ) {
       _user = user;
       _errorMessage = null;
       _markUserFresh(user);
+      _claimIfJustVerified(before, user);
     });
     notifyListeners();
   }
@@ -377,6 +380,7 @@ class AuthProvider extends ChangeNotifier {
 
     final confirmed = result.fold((_) => null, (user) => user);
     if (confirmed != null) {
+      _claimIfJustVerified(_user, confirmed);
       _user = confirmed;
       _errorMessage = null;
       _markUserFresh(confirmed);
@@ -782,16 +786,22 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  final Future<void> Function(String code) _claimReferral;
+
+  static Future<void> _postReferralClaim(String code) =>
+      sl<ApiClient>().post('/referral/claim/$code', body: {});
+
   // Claim a pending referral code stored by DeepLinkService before sign-in.
-  Future<void> _claimPendingReferral() async {
-    final code = DeepLinkService.instance.pendingReferralCode;
-    if (code == null) return;
-    DeepLinkService.instance.pendingReferralCode = null;
-    try {
-      await sl<ApiClient>().post('/referral/claim/$code', body: {});
-      debugPrint('Referral code $code claimed successfully');
-    } catch (e) {
-      debugPrint('Referral claim failed (non-blocking): $e');
+  Future<void> _claimPendingReferral() =>
+      DeepLinkService.instance.claimPendingReferral(_claimReferral);
+
+  /// A claim refused as unverified waits for this: retry once the email is.
+  void _claimIfJustVerified(UserEntity? before, UserEntity after) {
+    if (before != null &&
+        before.id == after.id &&
+        !before.isVerified &&
+        after.isVerified) {
+      unawaited(_claimPendingReferral());
     }
   }
 

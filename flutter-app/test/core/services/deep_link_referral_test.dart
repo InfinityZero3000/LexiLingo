@@ -1,0 +1,96 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/error/exceptions.dart';
+import 'package:lexilingo_app/core/network/response_models.dart';
+import 'package:lexilingo_app/core/services/deep_link_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+ApiErrorException _refused(String code, {String? reason}) => ApiErrorException(
+  ErrorResponseEnvelope.fromJson({
+    'error': {
+      'code': code,
+      'message': 'refused',
+      if (reason != null) 'details': {'reason': reason},
+    },
+    'meta': {'request_id': 'r1', 'timestamp': '2026-12-25T00:00:00Z'},
+  }),
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final service = DeepLinkService.instance;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await service.forgetReferralCode();
+  });
+
+  test(
+    'a stored code survives a reload, because it lives in storage',
+    () async {
+      await service.rememberReferralCode('ABCD1234');
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(DeepLinkService.pendingReferralKey), 'ABCD1234');
+      expect(await service.pendingReferralCode(), 'ABCD1234');
+    },
+  );
+
+  test(
+    'a code stored before this page load is claimed and then cleared',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        DeepLinkService.pendingReferralKey: 'WXYZ5678',
+      });
+      final claimed = <String>[];
+
+      await service.claimPendingReferral((code) async => claimed.add(code));
+
+      expect(claimed, ['WXYZ5678']);
+      expect(await service.pendingReferralCode(), isNull);
+    },
+  );
+
+  for (final code in [
+    ErrorCodes.invalidInput,
+    ErrorCodes.notFound,
+    ErrorCodes.conflict,
+    ErrorCodes.validationError,
+  ]) {
+    test('a definitive refusal ($code) clears the code', () async {
+      await service.rememberReferralCode('REFUSED1');
+      await service.claimPendingReferral((_) async => throw _refused(code));
+      expect(await service.pendingReferralCode(), isNull);
+    });
+  }
+
+  final kept = <String, Object Function()>{
+    'email not verified (403)': () =>
+        _refused(ErrorCodes.authForbidden, reason: 'email_unverified'),
+    'server error': () => _refused(ErrorCodes.internalError),
+    'rate limited': () => _refused(ErrorCodes.rateLimited),
+    'auth error': () => _refused(ErrorCodes.authExpired),
+    'network error': () => const NetworkException('offline'),
+  };
+  for (final entry in kept.entries) {
+    test('${entry.key} keeps the code for a retry', () async {
+      await service.rememberReferralCode('KEEPME12');
+      await service.claimPendingReferral((_) async => throw entry.value());
+      expect(await service.pendingReferralCode(), 'KEEPME12');
+    });
+  }
+
+  test('a code only in memory still answers when storage holds none', () async {
+    await service.rememberReferralCode('MEMORY12');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(DeepLinkService.pendingReferralKey);
+    expect(await service.pendingReferralCode(), 'MEMORY12');
+    await service.forgetReferralCode();
+    expect(await service.pendingReferralCode(), isNull);
+  });
+
+  test('nothing is sent when no code is waiting', () async {
+    var calls = 0;
+    await service.claimPendingReferral((_) async => calls++);
+    expect(calls, 0);
+  });
+}
