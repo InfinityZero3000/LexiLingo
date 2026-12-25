@@ -24,7 +24,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
 from app.core.dependencies import get_current_user
 from app.core.cache import build_cache_key, get_cached, set_cached, delete_cached
 from app.clients.ai_service_client import AIServiceClient
@@ -653,6 +653,7 @@ async def evaluate_pronunciation(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Vocabulary item not found",
         )
+    await release_read_transaction(db)
 
     max_audio_bytes = 20 * 1024 * 1024
     audio_bytes = await audio.read(max_audio_bytes + 1)

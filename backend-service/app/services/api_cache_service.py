@@ -22,6 +22,7 @@ from typing import Any, Callable, Optional
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database import release_read_transaction
 from app.core.redis import RedisClient
 from app.models.api_cache import APICacheEntry
 from app.services.quota_manager import Priority, QuotaManager, QuotaStatus
@@ -203,6 +204,9 @@ class APICacheService:
                 # No cache at all → allow even LOW (user should see something)
         
         # ──── Layer 3: Fetch from external API ────
+        # Nothing below needs the database until the result is stored, and the lease wait or the
+        # upstream call can take many seconds: waiters on one slow item used to drain the pool.
+        await release_read_transaction(self.db)
         # Acquire a short lease so concurrent requests/replicas for the same
         # cache_key don't all call the upstream API at once. If another
         # request holds the lease, poll the cache briefly for its result

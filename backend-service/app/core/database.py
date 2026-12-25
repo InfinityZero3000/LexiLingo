@@ -44,6 +44,8 @@ else:
         pool_timeout=30,            # wait up to 30s for a free connection before raising
         pool_pre_ping=True,         # verify connection health before checkout
         pool_use_lifo=True,         # reuse recently-returned connections (better cache locality)
+        # Backstop for a transaction left open by a bug: it would block vacuum and migrations forever.
+        connect_args={"server_settings": {"idle_in_transaction_session_timeout": "300000"}},
     )
 
 # Session factory
