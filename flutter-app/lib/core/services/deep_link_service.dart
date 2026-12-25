@@ -68,7 +68,8 @@ class DeepLinkService {
   /// The code waiting to be claimed, read fresh so another tab's claim counts.
   Future<String?> pendingReferralCode() async {
     try {
-      return (await freshPreferences()).getString(pendingReferralKey);
+      return (await freshPreferences()).getString(pendingReferralKey) ??
+          _pendingReferralCode;
     } catch (_) {
       return _pendingReferralCode;
     }
@@ -83,9 +84,19 @@ class DeepLinkService {
     }
   }
 
+  /// Error codes for a refusal no retry can change: 400 (own code, too old),
+  /// 404 (no such code), 409 (already referred), 422 (malformed code).
+  static const _definitiveRefusals = {
+    ErrorCodes.invalidInput,
+    ErrorCodes.notFound,
+    ErrorCodes.conflict,
+    ErrorCodes.validationError,
+  };
+
   /// Sends the stored code once a learner is signed in. It is forgotten when
-  /// the claim lands or the server refuses it (used, invalid, too old); a
-  /// network failure keeps it for the next sign-in.
+  /// the claim lands or is definitively refused. Anything else (403 email not
+  /// verified yet, auth, rate limit, server or network error) keeps it, and the
+  /// next sign-in or the verification that follows tries again.
   Future<void> claimPendingReferral(Future<void> Function(String) claim) async {
     final code = await pendingReferralCode();
     if (code == null || code.isEmpty) return;
@@ -94,7 +105,9 @@ class DeepLinkService {
       await forgetReferralCode();
       debugPrint('Referral code $code claimed successfully');
     } on ApiErrorException catch (e) {
-      await forgetReferralCode();
+      if (_definitiveRefusals.contains(e.code)) {
+        await forgetReferralCode();
+      }
       debugPrint('Referral claim refused: ${e.code}');
     } catch (e) {
       debugPrint('Referral claim failed (non-blocking): $e');
@@ -132,6 +145,8 @@ class DeepLinkService {
       case 'achievement':
         AppNavigationService.openRoute('/achievements');
       case 'referral':
+        // Device data: a link tapped while signed in is kept on purpose and
+        // claimed at the next sign-in (the current account may be too old).
         if (segments.length > 1) {
           unawaited(rememberReferralCode(segments[1]));
         }

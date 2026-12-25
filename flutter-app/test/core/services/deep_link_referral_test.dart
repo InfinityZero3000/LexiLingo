@@ -4,9 +4,13 @@ import 'package:lexilingo_app/core/network/response_models.dart';
 import 'package:lexilingo_app/core/services/deep_link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-ApiErrorException _refused() => ApiErrorException(
+ApiErrorException _refused(String code, {String? reason}) => ApiErrorException(
   ErrorResponseEnvelope.fromJson({
-    'error': {'code': 'BAD_REQUEST', 'message': 'already used'},
+    'error': {
+      'code': code,
+      'message': 'refused',
+      if (reason != null) 'details': {'reason': reason},
+    },
     'meta': {'request_id': 'r1', 'timestamp': '2026-12-25T00:00:00Z'},
   }),
 );
@@ -15,7 +19,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final service = DeepLinkService.instance;
 
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await service.forgetReferralCode();
+  });
 
   test(
     'a stored code survives a reload, because it lives in storage',
@@ -43,14 +50,41 @@ void main() {
     },
   );
 
-  test('a refused code is cleared, a network failure keeps it', () async {
-    await service.rememberReferralCode('NETFAIL1');
-    await service.claimPendingReferral(
-      (_) async => throw NetworkException('offline'),
-    );
-    expect(await service.pendingReferralCode(), 'NETFAIL1');
+  for (final code in [
+    ErrorCodes.invalidInput,
+    ErrorCodes.notFound,
+    ErrorCodes.conflict,
+    ErrorCodes.validationError,
+  ]) {
+    test('a definitive refusal ($code) clears the code', () async {
+      await service.rememberReferralCode('REFUSED1');
+      await service.claimPendingReferral((_) async => throw _refused(code));
+      expect(await service.pendingReferralCode(), isNull);
+    });
+  }
 
-    await service.claimPendingReferral((_) async => throw _refused());
+  final kept = <String, Object Function()>{
+    'email not verified (403)': () =>
+        _refused(ErrorCodes.authForbidden, reason: 'email_unverified'),
+    'server error': () => _refused(ErrorCodes.internalError),
+    'rate limited': () => _refused(ErrorCodes.rateLimited),
+    'auth error': () => _refused(ErrorCodes.authExpired),
+    'network error': () => const NetworkException('offline'),
+  };
+  for (final entry in kept.entries) {
+    test('${entry.key} keeps the code for a retry', () async {
+      await service.rememberReferralCode('KEEPME12');
+      await service.claimPendingReferral((_) async => throw entry.value());
+      expect(await service.pendingReferralCode(), 'KEEPME12');
+    });
+  }
+
+  test('a code only in memory still answers when storage holds none', () async {
+    await service.rememberReferralCode('MEMORY12');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(DeepLinkService.pendingReferralKey);
+    expect(await service.pendingReferralCode(), 'MEMORY12');
+    await service.forgetReferralCode();
     expect(await service.pendingReferralCode(), isNull);
   });
 
