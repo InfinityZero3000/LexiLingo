@@ -7,7 +7,7 @@ from api.services.embedding_service_v3 import EmbeddingServiceV3
 @pytest.fixture
 def clean_env(monkeypatch):
     """Ensure environment is set up properly for embedding tests."""
-    monkeypatch.setenv("TRACECAG_PREFER_CLOUD_LLM", "true")
+    monkeypatch.setenv("TRACECAG_CLOUD_EMBEDDINGS", "true")
     monkeypatch.setenv("GEMINI_API_KEY", "mock-gemini-key")
     monkeypatch.setenv("V3_FORCE_HASH_EMBEDDINGS", "")
 
@@ -70,8 +70,8 @@ def test_gemini_embeddings_fallback_on_api_error(clean_env, monkeypatch):
         np.testing.assert_allclose(norms, [1.0, 1.0], rtol=1e-5)
 
 def test_gemini_embeddings_skipped_when_disabled(monkeypatch):
-    """Test Gemini embedding is skipped when TRACECAG_PREFER_CLOUD_LLM=False."""
-    monkeypatch.setenv("TRACECAG_PREFER_CLOUD_LLM", "false")
+    """Test Gemini embedding is skipped when TRACECAG_CLOUD_EMBEDDINGS=False."""
+    monkeypatch.setenv("TRACECAG_CLOUD_EMBEDDINGS", "false")
     monkeypatch.setenv("GEMINI_API_KEY", "mock-gemini-key")
     monkeypatch.setenv("V3_FORCE_HASH_EMBEDDINGS", "true")
     
@@ -87,7 +87,7 @@ def test_gemini_embeddings_skipped_when_disabled(monkeypatch):
 
 def test_gemini_embeddings_skipped_when_key_missing(monkeypatch):
     """Test Gemini embedding is skipped when GEMINI_API_KEY is empty."""
-    monkeypatch.setenv("TRACECAG_PREFER_CLOUD_LLM", "true")
+    monkeypatch.setenv("TRACECAG_CLOUD_EMBEDDINGS", "true")
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("V3_FORCE_HASH_EMBEDDINGS", "true")
     

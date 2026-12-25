@@ -117,4 +117,4 @@ async def test_provider_info_reports_gemini_when_groq_yields_nothing(monkeypatch
     ]
 
     assert "".join(tokens) == "Xin chào"
-    assert (provider_info["provider"], provider_info["model"]) == ("gemini", "gemini-2.0-flash")
+    assert (provider_info["provider"], provider_info["model"]) == ("gemini", "gemini-3.5-flash-lite")

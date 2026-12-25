@@ -119,8 +119,8 @@ class EmbeddingServiceV3:
         if not texts:
             return "hash-v1", np.empty((0, self._fallback_dim), dtype=np.float32)
 
-        # Attempt Gemini Cloud Embeddings first if configured
-        prefer_cloud = os.getenv("TRACECAG_PREFER_CLOUD_LLM", "true").lower() in {
+        # Opt-in: a Gemini key is set as the chat fallback, and must not move retrieval to another vector space.
+        prefer_cloud = os.getenv("TRACECAG_CLOUD_EMBEDDINGS", "false").lower() in {
             "1",
             "true",
             "yes",

@@ -15,6 +15,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, Dict, List
 
+from api.core.gemini_model import resolve_gemini_model
 from api.core.groq_key_pool import resolve_groq_model
 from api.core.groq_endpoint import groq_chat_url
 from api.services.trace_cag.state import TraceCAGState
@@ -57,6 +58,10 @@ SAFE_TUTOR_FALLBACK = (
 
 _GROQ_STREAM_ATTEMPTS = 3
 _GROQ_LEASE_WAIT_SECONDS = 3.0
+# Turns allowed to wait for a key at once. Every waiter polls Redis, and one past this many would time out anyway.
+_GROQ_MAX_WAITING = max(1, int(os.getenv("GROQ_QUEUE_MAX_WAITING", "20")))
+_groq_waiting = 0
+_CHAT_QUEUE_WAIT_SECONDS = 10.0
 
 
 class ProviderBusyError(RuntimeError):
@@ -483,7 +488,9 @@ async def stream_llm_tokens(
 
     groq_admitted = False
     groq_finished = False
+    groq_busy = False
     groq_model_used = resolve_groq_model()
+    gemini_model_used = resolve_gemini_model()
     # Groq can bill a turn it then produced nothing for, so each provider keeps its own and the turn pays both.
     groq_usage: Dict[str, int] = {}
     gemini_usage: Dict[str, int] = {}
@@ -496,10 +503,18 @@ async def stream_llm_tokens(
         # Voice fails fast by design; a text turn waits a moment for a lease instead of reporting an outage.
         if key or not allow_gemini_fallback or get_configured_key_count() == 0:
             return key
-        deadline = time.monotonic() + _GROQ_LEASE_WAIT_SECONDS
-        while key is None and time.monotonic() < deadline:
-            await asyncio.sleep(0.2)
-            key = await try_acquire_groq_key(estimated_tokens=estimate)
+        nonlocal groq_busy
+        global _groq_waiting
+        if _groq_waiting < _GROQ_MAX_WAITING:
+            _groq_waiting += 1
+            try:
+                deadline = time.monotonic() + _GROQ_LEASE_WAIT_SECONDS
+                while key is None and time.monotonic() < deadline:
+                    await asyncio.sleep(0.2)
+                    key = await try_acquire_groq_key(estimated_tokens=estimate)
+            finally:
+                _groq_waiting -= 1
+        groq_busy = key is None
         return key
 
     async def _try_groq() -> "AsyncGenerator[str, None]":
@@ -613,7 +628,7 @@ async def stream_llm_tokens(
 
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
-            "gemini-2.0-flash:streamGenerateContent?alt=sse"
+            f"{gemini_model_used}:streamGenerateContent?alt=sse"
         )
         request_body = {
             "contents": _gemini_contents(messages, user_input),
@@ -697,8 +712,10 @@ async def stream_llm_tokens(
         yield token
     if gemini_yielded and provider_info is not None:
         provider_info["provider"] = "gemini"
-        provider_info["model"] = "gemini-2.0-flash"
+        provider_info["model"] = gemini_model_used
         _report_usage()
+    elif provider_info is not None and groq_busy:
+        provider_info["busy"] = True
 
 
 async def generate_node(state: TraceCAGState) -> Dict[str, Any]:
@@ -850,9 +867,8 @@ async def generate_node(state: TraceCAGState) -> Dict[str, Any]:
         system_prompt, messages = _assemble_messages(system_prompt, state, str(user_input))
 
         if not response:
-            # Race Groq and Gemini concurrently; first successful response wins.
-            # Ollama is kept as last-resort with a tighter 15s timeout.
-            import asyncio as _asyncio
+            # Groq, then Gemini only when Groq gave nothing (racing them spent Gemini quota on every turn),
+            # then Ollama as last resort with a tighter 15s timeout.
             from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage
 
             # The pool debits this against each key's per-minute budget, so it
@@ -893,6 +909,7 @@ async def generate_node(state: TraceCAGState) -> Dict[str, Any]:
                             **_qwen_reasoning_overrides(groq_model),
                         },
                         timeout=20.0,
+                        max_wait=_CHAT_QUEUE_WAIT_SECONDS,
                     )
                     if resp is not None and resp.status_code == 200:
                         data = resp.json()
@@ -909,7 +926,8 @@ async def generate_node(state: TraceCAGState) -> Dict[str, Any]:
                     return None, None
                 try:
                     gemini_contents = _gemini_contents(messages, user_input)
-                    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+                    gemini_model = resolve_gemini_model()
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent"
                     request_body = {
                         "contents": gemini_contents,
                         "systemInstruction": {"parts": [{"text": system_prompt}]},
@@ -924,44 +942,16 @@ async def generate_node(state: TraceCAGState) -> Dict[str, Any]:
                     if resp is not None and resp.status_code == 200:
                         candidates = resp.json().get("candidates", [])
                         if candidates:
-                            return candidates[0]["content"]["parts"][0]["text"], "gemini-2.0-flash"
+                            return candidates[0]["content"]["parts"][0]["text"], gemini_model
                 except Exception as e:
                     logger.warning(f"[generate_node] Gemini failed: {e}")
                 return None, None
 
-            # Launch both concurrently; pick first non-None result.
-            tasks = [_asyncio.ensure_future(_try_groq()), _asyncio.ensure_future(_try_gemini())]
-            try:
-                done, pending = await _asyncio.wait(tasks, return_when=_asyncio.FIRST_COMPLETED)
-                for task in done:
-                    try:
-                        _text, _model = task.result()
-                        if _text:
-                            response = _text
-                            model_used = _model
-                            break
-                    except Exception as _exc:
-                        logger.debug("[generate] ignored: %s", _exc)
-                        pass
-                if not response:
-                    # Wait for the second one too before falling back to Ollama.
-                    if pending:
-                        done2, _ = await _asyncio.wait(pending, timeout=15.0)
-                        for task in done2:
-                            try:
-                                _text, _model = task.result()
-                                if _text:
-                                    response = _text
-                                    model_used = _model
-                                    break
-                            except Exception as _exc:
-                                logger.debug("[generate] ignored: %s", _exc)
-                                pass
-            finally:
-                # Loser, straggler or cancelled turn: none may keep spending quota behind the reply.
-                for _task in tasks:
-                    _task.cancel()
-                await _asyncio.gather(*tasks, return_exceptions=True)
+            for _provider in (_try_groq, _try_gemini):
+                _text, _model = await _provider()
+                if _text:
+                    response, model_used = _text, _model
+                    break
 
             # Ollama — last resort, tight 15s timeout.
             if not response:

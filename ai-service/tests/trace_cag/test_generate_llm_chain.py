@@ -1,4 +1,4 @@
-"""generate_node's real provider chain: Groq / Gemini race, Ollama last resort, safe fallback.
+"""generate_node's real provider chain: Groq, then Gemini, Ollama last resort, safe fallback.
 
 test_generate_node covers prompt building and a couple of failure cases through one shared mock. These tests
 drive each provider branch separately and look at what comes out and what gets sent.
@@ -105,8 +105,15 @@ class TestWinners:
         rig.by_provider["gemini"] = GEMINI_OK("Hello from Gemini")
         out = await gen.generate_node(state(1))
         assert out["tutor_response"] == "Hello from Gemini"
-        assert out["models_used"] == ["gemini-2.0-flash"]
+        assert out["models_used"] == ["gemini-3.5-flash-lite"]
         assert "groq" not in rig.providers()
+
+    @pytest.mark.asyncio
+    async def test_gemini_is_not_called_when_groq_answers(self, rig, monkeypatch):
+        monkeypatch.setenv("GEMINI_API_KEY", "gem")
+        rig.by_provider.update(groq=GROQ_OK(), gemini=GEMINI_OK())
+        await gen.generate_node(state(1))
+        assert rig.providers() == ["groq"]
 
     @pytest.mark.asyncio
     async def test_gemini_answers_when_groq_returns_500(self, rig, monkeypatch):
@@ -114,7 +121,7 @@ class TestWinners:
         rig.by_provider["groq"] = _resp(500)
         rig.by_provider["gemini"] = GEMINI_OK()
         out = await gen.generate_node(state(1))
-        assert out["models_used"] == ["gemini-2.0-flash"]
+        assert out["models_used"] == ["gemini-3.5-flash-lite"]
 
     @pytest.mark.asyncio
     async def test_gemini_empty_candidates_is_treated_as_failure(self, rig, monkeypatch):
