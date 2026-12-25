@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/exceptions.dart';
 import 'package:lexilingo_app/core/network/response_models.dart';
@@ -174,5 +177,29 @@ void main() {
       await pumpEventQueue();
       expect(await service.pendingReferralCode(), isNull);
     });
+  });
+
+  test('every path the AASA claims has a case in DeepLinkService', () {
+    final aasa =
+        jsonDecode(
+              File(
+                'web/.well-known/apple-app-site-association',
+              ).readAsStringSync(),
+            )
+            as Map<String, dynamic>;
+    final details =
+        ((aasa['applinks'] as Map<String, dynamic>)['details'] as List).first
+            as Map<String, dynamic>;
+    final source = File(
+      'lib/core/services/deep_link_service.dart',
+    ).readAsStringSync();
+    for (final path in (details['paths'] as List).cast<String>()) {
+      final first = path.split('/')[1];
+      expect(source, contains("case '$first':"), reason: path);
+    }
+    expect(
+      File('lib/main.dart').readAsStringSync(),
+      contains("'/settings': LearnerRoute.builder"),
+    );
   });
 }

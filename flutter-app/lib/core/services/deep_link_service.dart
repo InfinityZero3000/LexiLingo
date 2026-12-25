@@ -18,6 +18,7 @@ import 'package:lexilingo_app/core/storage/fresh_preferences.dart';
 ///   /vocabulary/review    → open flashcard review
 ///   /leaderboard          → open leaderboard tab
 ///   /achievement/{id}     → open achievements screen
+///   /settings             → open settings (notifications and reminders)
 ///   /referral/{code}      → store referral code, claim after sign-in
 class DeepLinkService {
   static final DeepLinkService instance = DeepLinkService._();
@@ -182,6 +183,8 @@ class DeepLinkService {
         AppNavigationService.openRoute('/leaderboard');
       case 'achievement':
         AppNavigationService.openRoute('/achievements');
+      case 'settings':
+        AppNavigationService.openRoute('/settings');
       case 'referral':
         // Device data: a link tapped while signed in is kept on purpose and
         // claimed at the next sign-in (the current account may be too old).

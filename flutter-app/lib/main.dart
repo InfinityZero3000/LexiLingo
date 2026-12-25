@@ -67,6 +67,7 @@ import 'package:lexilingo_app/features/level/presentation/providers/placement_te
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/notifications/presentation/providers/notification_provider.dart';
 import 'package:lexilingo_app/features/profile/presentation/pages/edit_profile_screen.dart';
+import 'package:lexilingo_app/features/user/presentation/pages/settings_page.dart';
 import 'package:lexilingo_app/features/profile/presentation/providers/profile_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/progress_provider.dart';
 import 'package:lexilingo_app/features/social/presentation/providers/social_provider.dart';
@@ -509,6 +510,10 @@ class _LexiLingoAppState extends State<LexiLingoApp>
             ),
             '/profile/edit': LearnerRoute.builder(
               (context) => const EditProfileScreen(),
+            ),
+            // Reminder emails link here (`settings_link`, AASA `/settings`).
+            '/settings': LearnerRoute.builder(
+              (context) => const SettingsPage(),
             ),
             '/achievements': LearnerRoute.builder(
               (context) => const AchievementsScreen(),

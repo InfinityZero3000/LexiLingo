@@ -43,15 +43,17 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="lexilingo-app"/>
             </intent-filter>
-            <!-- Android App Links: https://www.lexilingo.me/path (and the apex) → opens app directly.
+            <!-- Android App Links: https://www.lexilingo.me/path → opens app directly.
                  Each host verifies on its own /.well-known/assetlinks.json; a redirect fails it.
+                 The apex is not declared: it answers 307 to www, and on Android 11 and below
+                 one failing autoVerify host fails them all. Re-add lexilingo.me only after the
+                 Vercel apex->www redirect is removed (docs/audits/DEBT_REGISTER.md D-022).
                  Only the paths of the iOS AASA list: the rest of the site, account actions
                  (/#/reset-password, /#/verify-email) included, stays in the browser. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="lexilingo.me"/>
                 <data android:scheme="https" android:host="www.lexilingo.me"/>
                 <data android:path="/vocabulary/review"/>
                 <data android:pathPrefix="/course/"/>
