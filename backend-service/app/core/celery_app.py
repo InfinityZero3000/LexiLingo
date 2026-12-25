@@ -28,6 +28,7 @@ if Celery is not None:
             "app.tasks.auth_tokens",
             "app.tasks.content_agent",
             "app.tasks.content_prefetch_schedule",
+            "app.tasks.entitlements",
             "app.tasks.event_worker",
             "app.tasks.learner_state",
             "app.tasks.notification_campaign",
@@ -152,6 +153,11 @@ if Celery is not None:
         "check-productive-grading-health": {
             "task": "app.tasks.productive_grading.check_productive_grading_health",
             "schedule": crontab(minute=35),
+        },
+        # RevenueCat stops retrying within hours; 90 days of event ids is ample dedup.
+        "prune-revenuecat-webhook-events": {
+            "task": "app.tasks.entitlements.prune_revenuecat_webhook_events",
+            "schedule": crontab(hour=3, minute=55),
         },
         "prune-wallet-transactions": {
             "task": "app.tasks.wallet_history.prune_wallet_transactions",

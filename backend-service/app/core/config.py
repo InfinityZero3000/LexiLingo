@@ -353,6 +353,12 @@ class Settings(BaseSettings):
     # RevenueCat (server-side entitlement verification)
     REVENUECAT_SECRET_API_KEY: str | None = None
     REVENUECAT_TIMEOUT_SECONDS: float = 5.0
+    # The exact Authorization header value set on the RevenueCat webhook. Unset: the
+    # webhook refuses every call (503 revenuecat_not_configured).
+    REVENUECAT_WEBHOOK_SECRET: str | None = None
+    # Sandbox purchases (store review, TestFlight) grant premium. Set false once real
+    # products are live if sandbox events must not reach production users.
+    REVENUECAT_ACCEPT_SANDBOX: bool = True
 
     @staticmethod
     def _parse_email_list(raw_value: str) -> list[str]:
