@@ -123,6 +123,43 @@ void main() {
     },
   );
 
+  test('reads sent while the bundle is loading wait for it', () async {
+    final priming = client.primeBootstrap();
+    final results = await Future.wait([
+      client.get('/users/me'),
+      client.get('/courses/enrolled?page=1&page_size=10'),
+      client.get('/notifications'),
+      client.primeBootstrap().then((_) => <String, dynamic>{}),
+      priming.then((_) => <String, dynamic>{}),
+    ]);
+
+    expect(results.first, {'name': 'seeded'});
+    expect(requests.map((r) => r.url.path.split('/api/v1').last), [
+      '/users/me/bootstrap',
+      '/notifications',
+    ]);
+  });
+
+  test('checking the subscription at start-up keeps the bundle', () async {
+    final priming = client.primeBootstrap();
+    await client.post('/entitlements/sync?entitlement_id=premium');
+    await priming;
+    expect(await client.get('/users/me'), {'name': 'seeded'});
+  });
+
+  test(
+    'a read waiting for the bundle is dropped when the account changes',
+    () async {
+      final priming = client.primeBootstrap();
+      final read = client.get('/users/me');
+      final dropped = expectLater(read, throwsA(anything));
+      coordinator.setSession('someone-else');
+      await priming;
+      await dropped;
+      expect(network('/users/me'), 0);
+    },
+  );
+
   test('an older server without the endpoint just means no seeds', () async {
     client.close();
     client = build(bootstrapStatus: 404);

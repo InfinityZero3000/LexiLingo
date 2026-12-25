@@ -31,7 +31,16 @@ def render_body(result: Any) -> Any:
     return jsonable_encoder(result)
 
 
-async def run_sections(db: AsyncSession, sections: list[Section]) -> dict[str, dict[str, Any]]:
+async def _recover(db: AsyncSession, shared: tuple[Any, ...]) -> None:
+    """Clear a failed section's transaction. The rollback expires `shared`, which later sections read."""
+    await db.rollback()
+    for instance in shared:
+        await db.refresh(instance)
+
+
+async def run_sections(
+    db: AsyncSession, sections: list[Section], *, shared: tuple[Any, ...] = ()
+) -> dict[str, dict[str, Any]]:
     """Run sequentially on one session; a failing section is reported, never fatal to the others."""
     out: dict[str, dict[str, Any]] = {}
     for section in sections:
@@ -42,10 +51,10 @@ async def run_sections(db: AsyncSession, sections: list[Section]) -> dict[str, d
                 "body": render_body(await section.handler(db)),
             }
         except HTTPException as exc:
-            await db.rollback()
+            await _recover(db, shared)
             out[section.key] = {"path": section.path, "status": exc.status_code, "body": None}
         except Exception:
             logger.exception("bootstrap section %s failed", section.key)
-            await db.rollback()
+            await _recover(db, shared)
             out[section.key] = {"path": section.path, "status": 500, "body": None}
     return out

@@ -217,6 +217,8 @@ abstract final class UserSessionSync {
         _maybe<AuthProvider>(context)?.currentUser?.id,
       );
     }
+    // Started before the reads below, which then wait for it instead of repeating it.
+    unawaited(primeBootstrap());
     final streak = _maybe<StreakProvider>(context);
     final level = _maybe<LevelProvider>(context);
     final home = _maybe<HomeProvider>(context);
@@ -233,7 +235,8 @@ abstract final class UserSessionSync {
       if (vocab != null) ...[vocab.loadWords(), vocab.loadDecks()],
       if (games != null && !kIsWeb) games.loadXPProfile(),
       if (story != null) story.loadRecentlyUsed(),
-      if (notifications != null) notifications.loadNotifications(),
+      if (notifications != null)
+        notifications.loadNotifications(maxAge: kPassiveReloadWindow),
     ]);
   }
 
