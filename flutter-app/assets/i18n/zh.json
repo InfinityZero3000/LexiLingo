@@ -1590,6 +1590,8 @@
     "notFoundContent": "找不到所请求的内容。",
     "alreadyExists": "该内容已存在。",
     "rateLimited": "请求过于频繁，请稍候。",
+    "freeChatLimit": "你的免费 AI 消息已用完。几小时后会恢复，或升级 Premium 畅聊无限制。",
+    "freeChatLimitInHours": "你的免费 AI 消息已用完。约 {hours} 小时后恢复，或升级 Premium 畅聊无限制。",
     "permissionDenied": "你没有执行此操作的权限。",
     "somethingWrong": "出了点问题",
     "timeoutRetry": "请求超时，请重试。",

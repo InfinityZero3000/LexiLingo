@@ -1590,6 +1590,8 @@
     "notFoundContent": "Le contenu demandé est introuvable.",
     "alreadyExists": "Cet élément existe déjà.",
     "rateLimited": "Trop de requêtes. Patientez un instant.",
+    "freeChatLimit": "Vous avez utilisé vos messages IA gratuits pour le moment. Ils se rechargent dans quelques heures, ou passez à Premium pour discuter sans limite.",
+    "freeChatLimitInHours": "Vous avez utilisé vos messages IA gratuits pour le moment. D'autres dans environ {hours} h, ou passez à Premium pour discuter sans limite.",
     "permissionDenied": "Vous n'avez pas l'autorisation de faire cela.",
     "somethingWrong": "Une erreur est survenue",
     "timeoutRetry": "La requête a pris trop de temps. Réessayez.",

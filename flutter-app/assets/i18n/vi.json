@@ -1590,6 +1590,8 @@
     "notFoundContent": "Không tìm thấy nội dung yêu cầu.",
     "alreadyExists": "Mục này đã tồn tại.",
     "rateLimited": "Bạn thao tác quá nhanh. Vui lòng đợi một chút.",
+    "freeChatLimit": "Bạn đã dùng hết lượt nhắn AI miễn phí. Lượt mới sẽ có sau vài giờ, hoặc nâng cấp Premium để trò chuyện không giới hạn.",
+    "freeChatLimitInHours": "Bạn đã dùng hết lượt nhắn AI miễn phí. Lượt mới sẽ có sau khoảng {hours} giờ, hoặc nâng cấp Premium để trò chuyện không giới hạn.",
     "permissionDenied": "Bạn không có quyền thực hiện thao tác này.",
     "somethingWrong": "Đã xảy ra lỗi",
     "timeoutRetry": "Yêu cầu mất quá nhiều thời gian. Vui lòng thử lại.",

@@ -18,7 +18,6 @@ parses requests, enforces auth/quota, and shapes responses.
 
 import asyncio
 import logging
-import os
 import time
 import uuid
 from datetime import datetime, timezone
@@ -29,11 +28,10 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo.errors import OperationFailure
-from api.clients.entitlement_client import is_premium
 from api.core.request_clock import pre_handler_ms
 from api.core.auth import AuthenticatedUser, assert_session_owner, enforce_user_scope, get_current_user
 from api.core.audit_emitter import emit_ai_audit_event
-from api.core.quota_guard import QuotaDecision, default_token_cost_for_endpoint, enforce_user_quota
+from api.core.quota_guard import enforce_llm_aux_quota, enforce_llm_quota
 from api.core.database import get_database
 from api.utils.cursor import (
     build_pagination,
@@ -57,38 +55,6 @@ from api.services.lexi_chat_service import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/lexi", tags=["lexi-chat"])
-
-# Premium's whole pitch is "unlimited Lexi chat" — this is the free-tier cap
-# that makes that true. It rides the same per-endpoint Redis quota as the
-# existing abuse ceiling, just under its own key and a much lower rpd_limit.
-LEXI_CHAT_FREE_DAILY_LIMIT = int(os.getenv("LEXI_CHAT_FREE_DAILY_LIMIT", "30"))
-
-
-async def _enforce_free_tier_chat_cap(user_id: str) -> None:
-    if await is_premium(user_id):
-        return
-    await enforce_user_quota(
-        user_id,
-        svc.FREE_CHAT_QUOTA_KEY,
-        fail_closed=True,
-        rpd_limit=LEXI_CHAT_FREE_DAILY_LIMIT,
-    )
-
-
-async def _enforce_chat_quota(user_id: str, message: str) -> QuotaDecision:
-    """The abuse ceiling and the premium/free-tier cap are independent of
-    each other, so run them concurrently rather than adding their latencies
-    in series on every chat turn."""
-    quota, _ = await asyncio.gather(
-        enforce_user_quota(
-            user_id,
-            "lexi.chat",
-            token_cost=default_token_cost_for_endpoint("lexi.chat", text=message),
-            fail_closed=True,
-        ),
-        _enforce_free_tier_chat_cap(user_id),
-    )
-    return quota
 
 
 def _serialize_lexi_message(doc: Dict[str, Any]) -> Dict[str, Any]:
@@ -195,7 +161,7 @@ async def _run_lexi_chat(
     current_user: AuthenticatedUser,
 ) -> LexiChatResponse:
     session_id = request.session_id or ""
-    quota = await _enforce_chat_quota(current_user.user_id, request.message)
+    quota = await enforce_llm_quota(current_user.user_id, "lexi.chat", text=request.message)
 
     if not request.session_id:
         session_id = str(uuid.uuid4())
@@ -342,7 +308,7 @@ async def lexi_stream_chat(
     quota_timeout_s = svc.env_float("LEXI_STREAM_QUOTA_TIMEOUT_SECONDS", 5.0, minimum=0.5)
     try:
         quota = await asyncio.wait_for(
-            _enforce_chat_quota(current_user.user_id, request.message),
+            enforce_llm_quota(current_user.user_id, "lexi.chat", text=request.message),
             timeout=quota_timeout_s,
         )
     except BaseException as exc:
@@ -685,7 +651,7 @@ async def suggest_lexi_replies(
 
     if not ends_with_question(body.text):
         return {"options": []}
-    await enforce_user_quota(current_user.user_id, "lexi.suggest_replies")
+    await enforce_llm_aux_quota(current_user.user_id, "lexi.suggest_replies")
     return {"options": await suggest_replies(body.text)}
 
 
@@ -703,7 +669,7 @@ async def visualize_lexi_message(
     """A visual card for one of Lexi's messages; stores nothing in the chat."""
     from api.services.lexi_visual_card import build_visual_card
 
-    await enforce_user_quota(current_user.user_id, "lexi.visualize")
+    await enforce_llm_aux_quota(current_user.user_id, "lexi.visualize")
     return {"card": await build_visual_card(body.text, body.level, body.focus)}
 
 

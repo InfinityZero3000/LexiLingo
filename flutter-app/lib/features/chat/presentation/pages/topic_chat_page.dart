@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/chat_limit_notice.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/core/utils/chat_input_limit.dart';
@@ -271,7 +272,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
         provider.messages.length == countBefore) {
       _controller.text = message;
     }
-    if (provider.sessionError != null) {
+    if (provider.sessionError != null && provider.sendLimitText == null) {
       AppNotifier.error(provider.sessionError!);
     }
   }
@@ -436,6 +437,20 @@ class _TopicChatPageState extends State<TopicChatPage> {
                       child: _taskBannerVisible
                           ? _buildTaskBanner(isDark)
                           : const SizedBox.shrink(),
+                    ),
+                  if (provider.sendLimitText != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        0,
+                        AppSpacing.lg,
+                        AppSpacing.sm,
+                      ),
+                      child: ChatLimitNotice(
+                        text: provider.sendLimitText!,
+                        offersPremium: provider.sendLimitOffersPremium,
+                        onDismiss: provider.dismissSendLimit,
+                      ),
                     ),
                   _buildInputField(
                     isEnabled: provider.hasActiveSession,

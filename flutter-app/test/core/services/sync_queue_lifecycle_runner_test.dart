@@ -38,6 +38,7 @@ class _FakeQueue implements BackgroundSyncQueueService {
   bool suspended = false;
   bool dropped = false;
   bool retried = false;
+  String? rejected;
 
   @override
   Future<void> processPending({
@@ -52,6 +53,8 @@ class _FakeQueue implements BackgroundSyncQueueService {
       dropped = true;
     } on UnauthorizedException {
       suspended = true;
+    } on SyncItemRejectedException catch (e) {
+      rejected = e.reason;
     } catch (_) {
       retried = true;
     }
@@ -241,5 +244,21 @@ void main() {
     final queue = await _run(400, '{"detail":"bad"}');
     expect(queue.retried, isTrue);
     expect(queue.dropped, isFalse);
+  });
+
+  test('a lexi message over the Free cap leaves the queue as rejected', () async {
+    final queue = await _run(
+      429,
+      '{"detail":{"reason":"free_daily_limit","retry_after":3600}}',
+    );
+    expect(queue.rejected, 'free_daily_limit');
+    expect(queue.retried, isFalse);
+    expect(queue.dropped, isFalse);
+  });
+
+  test('another 429 on a lexi message is retried later', () async {
+    final queue = await _run(429, '{"detail":"slow down"}');
+    expect(queue.retried, isTrue);
+    expect(queue.rejected, isNull);
   });
 }

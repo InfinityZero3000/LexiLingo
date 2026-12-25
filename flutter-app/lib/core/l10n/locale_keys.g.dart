@@ -1785,4 +1785,6 @@ abstract class LocaleKeys {
   static const levelExam_sectionHidden = 'levelExam.sectionHidden';
   static const assessment_studyLevelNote = 'assessment.studyLevelNote';
   static const assessment_takeLevelExam = 'assessment.takeLevelExam';
+  static const errors_freeChatLimit = 'errors.freeChatLimit';
+  static const errors_freeChatLimitInHours = 'errors.freeChatLimitInHours';
 }

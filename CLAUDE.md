@@ -361,6 +361,14 @@ Reasons and incident numbers: `docs/TRACE_CAG_PIPELINE.md` §31.
   back off, `dead` after `MAX_DELIVERY_ATTEMPTS`. Only `delivered_at` and `dead_at` carry a TTL.
 - Learner state needs `LEARNER_STATE_MODE` (ai) and `LEARNER_STATE_ENABLED` (backend) agreeing, plus a byte-identical
   `LEARNER_STATE_INTERNAL_TOKEN` and audience.
+- Every chat turn (Lexi chat/stream, `/chat/messages`, topic messages/stream, each duplex voice turn in `stt.py`)
+  charges `enforce_llm_quota` (`api/core/quota_guard.py`): the endpoint's abuse ceiling first, then the Free cap, one
+  shared counter `llm.free_tier` (premium skips it; a Free-cap 429 carries `detail.reason = "free_daily_limit"` and
+  `retry_after`, seconds to the UTC reset). `/voice/ticket` only checks the cap (`ensure_free_cap_available`); suggest
+  replies and visualize have their own small Free limit (`enforce_llm_aux_quota`). Charge after ownership and validation.
+  **A chat turn is never resent**: no `ApiClient` retry for those POSTs (`isNonRepeatablePost`), no queue on a 429, and
+  the stream's non-stream fallback only when no response arrived (`LexiStreamAccepted` marks the 200). A route reaching
+  an LLM without the guard needs an `LLM_QUOTA_EXEMPT` reason (`test_every_route_reaching_an_llm_is_classified`).
 - Run the ai-service suite in slices: `tests/` minus big dirs, then `tests/stt`, `tests/trace_cag`, `tests/benchmark`,
   `tests/load`, `tests/content_etl`. Pin any setting a startup branch keys off (`Settings` reads `ai-service/.env`).
 

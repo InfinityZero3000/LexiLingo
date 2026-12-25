@@ -132,6 +132,19 @@ class SyncQueueLifecycleRunner {
                   },
                   headers: {'X-Idempotency-Key': item.idempotencyKey},
                 );
+              } on RateLimitedException catch (e) {
+                // The Free chat is used up: resending hours later would answer
+                // a conversation the learner has left. Other 429s retry later.
+                if (!e.isFreeChatLimit) rethrow;
+                logWarn(_tag, 'Dropping queued Lexi message: free chat limit');
+                await _setLexiMessageSyncStatus(
+                  userScope: userScope,
+                  sessionId: item.payload['session_id']?.toString() ?? '',
+                  idempotencyKey: item.idempotencyKey,
+                  status: 'failed',
+                  error: kFreeChatLimitReason,
+                );
+                throw const SyncItemRejectedException(kFreeChatLimitReason);
               } on ServerException catch (e) {
                 // The session is gone on the server; a retry can never succeed.
                 if (!e.message.contains('status 404')) rethrow;
@@ -142,10 +155,11 @@ class SyncQueueLifecycleRunner {
                 );
                 return;
               }
-              await _markLexiMessageSynced(
+              await _setLexiMessageSyncStatus(
                 userScope: userScope,
                 sessionId: item.payload['session_id']?.toString() ?? '',
                 idempotencyKey: item.idempotencyKey,
+                status: 'synced',
               );
               return;
             default:
@@ -170,10 +184,12 @@ class SyncQueueLifecycleRunner {
   String _chatFirstPageCacheKey(String sessionId) =>
       'chat:session:$sessionId:page:first';
 
-  Future<void> _markLexiMessageSynced({
+  Future<void> _setLexiMessageSyncStatus({
     required String userScope,
     required String sessionId,
     required String idempotencyKey,
+    required String status,
+    String? error,
   }) async {
     if (sessionId.isEmpty || idempotencyKey.isEmpty) return;
 
@@ -195,7 +211,8 @@ class SyncQueueLifecycleRunner {
       if (msg['client_request_id']?.toString() == idempotencyKey &&
           msg['sync_status']?.toString() == 'pending_sync') {
         changed = true;
-        msg['sync_status'] = 'synced';
+        msg['sync_status'] = status;
+        if (error != null) msg['sync_error'] = error;
       }
       return msg;
     }).toList();

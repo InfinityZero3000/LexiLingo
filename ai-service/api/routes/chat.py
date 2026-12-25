@@ -24,7 +24,7 @@ from api.utils.cursor import (
 
 from api.core.database import get_database
 from api.core.auth import AuthenticatedUser, assert_session_owner, enforce_user_scope, get_current_user
-from api.core.quota_guard import default_token_cost_for_endpoint, enforce_user_quota
+from api.core.quota_guard import enforce_llm_quota
 from api.models.schemas import (
     CreateSessionRequest,
     CreateSessionResponse,
@@ -181,14 +181,8 @@ async def _send_message_impl(
 
         auth_user_id = enforce_user_scope(current_user, msg_req.user_id)
         msg_req = msg_req.model_copy(update={"user_id": auth_user_id})
-        await enforce_user_quota(
-            current_user.user_id,
-            "chat.messages",
-            token_cost=default_token_cost_for_endpoint("chat.messages", text=msg_req.message),
-            fail_closed=True,
-        )
-
         await _ensure_chat_session_owner(msg_req.session_id, current_user, db)
+        await enforce_llm_quota(current_user.user_id, "chat.messages", text=msg_req.message)
 
         async def _fetch_history_docs() -> List[Dict[str, Any]]:
             try:
