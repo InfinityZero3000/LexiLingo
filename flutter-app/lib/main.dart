@@ -49,7 +49,11 @@ import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider
 import 'package:lexilingo_app/features/auth/presentation/user_session_sync.dart';
 import 'package:lexilingo_app/features/auth/presentation/pages/reset_password_page.dart';
 import 'package:lexilingo_app/features/auth/presentation/pages/verify_email_page.dart';
+import 'package:lexilingo_app/core/navigation/link_routes.dart';
 import 'package:lexilingo_app/core/navigation/token_routes.dart';
+import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
+import 'package:lexilingo_app/features/gamification/presentation/screens/leaderboard_screen.dart';
+import 'package:lexilingo_app/features/learning/presentation/screens/learning_session_screen.dart';
 import 'package:lexilingo_app/features/auth/presentation/widgets/auth_wrapper.dart';
 import 'package:lexilingo_app/features/chat/presentation/providers/chat_provider.dart';
 import 'package:lexilingo_app/features/chat/presentation/providers/story_provider.dart';
@@ -515,6 +519,9 @@ class _LexiLingoAppState extends State<LexiLingoApp>
             '/settings': LearnerRoute.builder(
               (context) => const SettingsPage(),
             ),
+            '/leaderboard': LearnerRoute.builder(
+              (context) => const LeaderboardScreen(),
+            ),
             '/achievements': LearnerRoute.builder(
               (context) => const AchievementsScreen(),
             ),
@@ -654,12 +661,32 @@ class _LexiLingoAppState extends State<LexiLingoApp>
             home: const AuthWrapper(),
             initialRoute: kIsWeb ? emailLinkInitialRoute(Uri.base) : null,
             routes: routes,
-            onGenerateRoute: (settings) => queryRoute(settings, routes),
+            onGenerateRoute: (settings) =>
+                queryRoute(settings, routes) ?? _contentLinkRoute(settings),
           );
         },
       ),
     );
   }
+}
+
+/// `/course/<id>` and `/lesson/<id>?course=<id>` from app links
+/// (`DeepLinkService.routeFor`); the ids are checked by [parseContentLink].
+Route<dynamic>? _contentLinkRoute(RouteSettings settings) {
+  final link = parseContentLink(settings.name);
+  if (link == null) return null;
+  return MaterialPageRoute<void>(
+    settings: settings,
+    builder: LearnerRoute.builder(
+      (context) => switch (link) {
+        CourseLink(:final courseId) => CourseDetailScreen(courseId: courseId),
+        LessonLink(:final lessonId, :final courseId) => LearningSessionScreen(
+          lessonId: lessonId,
+          courseId: courseId,
+        ),
+      },
+    ),
+  );
 }
 
 /// Shown when a named route is pushed without the arguments its screen

@@ -30425,6 +30425,18 @@
       "status": "inventoried"
     },
     {
+      "id": "lib/main.dart::_LexiLingoAppState::namedRoute::29",
+      "path": "lib/main.dart",
+      "entryPoint": "namedRoute",
+      "symbol": "_LexiLingoAppState",
+      "callKind": "namedRoute",
+      "ordinal": 29,
+      "line": 595,
+      "category": "eligible",
+      "group": 1,
+      "status": "inventoried"
+    },
+    {
       "id": "lib/features/course/presentation/screens/category_detail_screen.dart::_CategoryHero::BoxDecoration::0",
       "path": "lib/features/course/presentation/screens/category_detail_screen.dart",
       "entryPoint": "surface",

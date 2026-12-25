@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/exceptions.dart';
+import 'package:lexilingo_app/core/navigation/link_routes.dart';
 import 'package:lexilingo_app/core/network/response_models.dart';
 import 'package:lexilingo_app/core/services/deep_link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -179,7 +180,7 @@ void main() {
     });
   });
 
-  test('every path the AASA claims has a case in DeepLinkService', () {
+  test('every path the AASA claims opens a route the app resolves', () {
     final aasa =
         jsonDecode(
               File(
@@ -190,16 +191,82 @@ void main() {
     final details =
         ((aasa['applinks'] as Map<String, dynamic>)['details'] as List).first
             as Map<String, dynamic>;
-    final source = File(
-      'lib/core/services/deep_link_service.dart',
-    ).readAsStringSync();
+    final routeKeys = RegExp(r"^\s*'(/[^']*)':", multiLine: true)
+        .allMatches(File('lib/main.dart').readAsStringSync())
+        .map((m) => m.group(1)!)
+        .toSet();
+    bool resolves(String route) =>
+        routeKeys.contains(Uri.parse(route).path) ||
+        parseContentLink(route) != null;
+
     for (final path in (details['paths'] as List).cast<String>()) {
-      final first = path.split('/')[1];
-      expect(source, contains("case '$first':"), reason: path);
+      final segments = path
+          .replaceAll('*', 'abc-123')
+          .split('/')
+          .where((s) => s.isNotEmpty)
+          .toList();
+      if (segments.first == 'referral') {
+        expect(DeepLinkService.routeFor(segments, const {}), isNull);
+        continue;
+      }
+      for (final query in [
+        const <String, String>{},
+        const {'course': 'course-9'},
+      ]) {
+        final route = DeepLinkService.routeFor(segments, query);
+        expect(route, isNotNull, reason: path);
+        expect(resolves(route!), isTrue, reason: '$path -> $route');
+      }
     }
-    expect(
-      File('lib/main.dart').readAsStringSync(),
-      contains("'/settings': LearnerRoute.builder"),
-    );
+    expect(resolves(coursesListRoute), isTrue);
+  });
+
+  group('course and lesson links', () {
+    test('a course link opens the course page', () {
+      final route = DeepLinkService.routeFor(['course', 'c-1'], const {});
+      expect(route, '/course/c-1');
+      expect(
+        parseContentLink(route),
+        isA<CourseLink>().having((l) => l.courseId, 'courseId', 'c-1'),
+      );
+    });
+
+    test('a lesson link with its course starts the lesson', () {
+      final route = DeepLinkService.routeFor(
+        ['lesson', 'l-2'],
+        const {'course': 'c-1'},
+      );
+      expect(
+        parseContentLink(route),
+        isA<LessonLink>()
+            .having((l) => l.lessonId, 'lessonId', 'l-2')
+            .having((l) => l.courseId, 'courseId', 'c-1'),
+      );
+    });
+
+    test('a lesson link without a course opens the course list', () {
+      expect(
+        DeepLinkService.routeFor(['lesson', 'l-2'], const {}),
+        coursesListRoute,
+      );
+    });
+
+    test('malformed or missing ids open the course list', () {
+      for (final segments in [
+        ['course'],
+        ['course', 'a b'],
+        ['course', '../admin'],
+        ['lesson', 'x' * 81],
+      ]) {
+        expect(
+          DeepLinkService.routeFor(segments, const {'course': 'c-1'}),
+          coursesListRoute,
+          reason: '$segments',
+        );
+      }
+      expect(parseContentLink('/course/a%20b'), isNull);
+      expect(parseContentLink('/lesson/l-2'), isNull);
+      expect(parseContentLink('/course/c-1/extra'), isNull);
+    });
   });
 }

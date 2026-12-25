@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:lexilingo_app/core/navigation/link_routes.dart';
 import 'package:lexilingo_app/core/navigation/word_link.dart';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
@@ -13,8 +14,8 @@ import 'package:lexilingo_app/core/storage/fresh_preferences.dart';
 /// backend; the apex https://lexilingo.me/ is declared too, see [appLinkHosts])
 ///
 /// Supported paths:
-///   /course/{id}          → navigate to course roadmap
-///   /lesson/{id}          → start a lesson
+///   /course/{id}          → course page (malformed id → course list)
+///   /lesson/{id}?course={id} → start a lesson (no course id → course list)
 ///   /vocabulary/review    → open flashcard review
 ///   /leaderboard          → open leaderboard tab
 ///   /achievement/{id}     → open achievements screen
@@ -149,6 +150,33 @@ class DeepLinkService {
     ];
   }
 
+  /// The screen a link opens, or null for links that open none (referral,
+  /// account actions) or that the app does not know.
+  @visibleForTesting
+  static String? routeFor(List<String> segments, Map<String, String> query) {
+    if (segments.isEmpty) return null;
+    final second = segments.length > 1 ? segments[1] : null;
+    switch (segments[0]) {
+      case 'course':
+        return courseLinkRoute(second);
+      case 'lesson':
+        return lessonLinkRoute(second, query['course']);
+      case 'vocabulary':
+        if (second == 'review') return '/vocabulary/review';
+        if (second == 'word-of-day') {
+          return dailyWordRoute(query['vocabulary_id']);
+        }
+        return null;
+      case 'leaderboard':
+        return '/leaderboard';
+      case 'achievement':
+        return '/achievements';
+      case 'settings':
+        return '/settings';
+    }
+    return null;
+  }
+
   @visibleForTesting
   void handleLink(Uri uri, {bool isWeb = kIsWeb}) => _route(uri, isWeb: isWeb);
 
@@ -162,29 +190,13 @@ class DeepLinkService {
 
     if (segments.isEmpty) return;
 
+    final route = routeFor(segments, uri.queryParameters);
+    if (route != null) {
+      AppNavigationService.openRoute(route);
+      return;
+    }
+
     switch (segments[0]) {
-      case 'course':
-        if (segments.length > 1) {
-          AppNavigationService.openRoute('/course/${segments[1]}');
-        }
-      case 'lesson':
-        if (segments.length > 1) {
-          AppNavigationService.openRoute('/lesson/${segments[1]}');
-        }
-      case 'vocabulary':
-        if (segments.length > 1 && segments[1] == 'review') {
-          AppNavigationService.openRoute('/vocabulary/review');
-        } else if (segments.length > 1 && segments[1] == 'word-of-day') {
-          AppNavigationService.openRoute(
-            dailyWordRoute(uri.queryParameters['vocabulary_id']),
-          );
-        }
-      case 'leaderboard':
-        AppNavigationService.openRoute('/leaderboard');
-      case 'achievement':
-        AppNavigationService.openRoute('/achievements');
-      case 'settings':
-        AppNavigationService.openRoute('/settings');
       case 'referral':
         // Device data: a link tapped while signed in is kept on purpose and
         // claimed at the next sign-in (the current account may be too old).
