@@ -18,9 +18,9 @@ BASE = "/api/v1/referral"
 _HASH = "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYzS6NzE3Fu"
 
 
-async def _user(db, name, *, code=None, created_at=None, referred_by=None):
+async def _user(db, name, *, code=None, created_at=None, referred_by=None, email=None):
     user = User(
-        email=f"{name}@example.com",
+        email=email or f"{name}@example.com",
         username=name,
         hashed_password=_HASH,
         display_name=name,
@@ -151,3 +151,63 @@ async def test_two_claims_at_once_cannot_both_take_the_last_paid_slot(
 
     await asyncio.gather(*(claim(alt) for alt in alts))
     assert await _gems(db_session, referrer.id) == 50
+
+
+@pytest.mark.asyncio
+async def test_link_is_built_on_the_public_app_url(async_client, db_session, monkeypatch):
+    monkeypatch.setattr("app.routes.referral.settings.APP_PUBLIC_URL", "https://example.test/")
+    user = await _user(db_session, "linker", code="LINK1234")
+
+    resp = await async_client.get(f"{BASE}/my-code", headers=_auth(user))
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["referral_link"] == "https://example.test/referral/LINK1234"
+
+
+@pytest.mark.asyncio
+async def test_default_link_points_at_lexilingo_me(async_client, db_session):
+    user = await _user(db_session, "linker2", code="LINK5678")
+
+    resp = await async_client.get(f"{BASE}/my-code", headers=_auth(user))
+
+    assert resp.json()["referral_link"] == "https://lexilingo.me/referral/LINK5678"
+
+
+@pytest.mark.asyncio
+async def test_another_address_of_the_referrers_own_inbox_cannot_claim(
+    async_client, db_session
+):
+    referrer = await _user(db_session, "main", code="MAIN1234", email="ab@googlemail.com")
+    alt = await _user(db_session, "mainalt", email="A.b+x@gmail.com")
+
+    resp = await async_client.post(f"{BASE}/claim/MAIN1234", headers=_auth(alt))
+
+    assert resp.status_code == 400
+    assert await _gems(db_session, referrer.id) is None
+    assert await _gems(db_session, alt.id) is None
+
+
+@pytest.mark.asyncio
+async def test_one_inbox_pays_its_referrer_once(async_client, db_session):
+    referrer = await _user(db_session, "host", code="HOST1234")
+    first = await _user(db_session, "twin1", email="a.b+x@gmail.com")
+    second = await _user(db_session, "twin2", email="ab@googlemail.com")
+
+    for alt in (first, second):
+        resp = await async_client.post(f"{BASE}/claim/HOST1234", headers=_auth(alt))
+        assert resp.status_code == 200, resp.text
+
+    assert await _gems(db_session, referrer.id) == 50
+
+
+@pytest.mark.asyncio
+async def test_dots_still_tell_apart_non_gmail_inboxes(async_client, db_session):
+    referrer = await _user(db_session, "host2", code="HOST5678", email="ab@example.org")
+    first = await _user(db_session, "dot1", email="a.b@example.org")
+    second = await _user(db_session, "dot2", email="a.b.c@example.org")
+
+    for alt in (first, second):
+        resp = await async_client.post(f"{BASE}/claim/HOST5678", headers=_auth(alt))
+        assert resp.status_code == 200, resp.text
+
+    assert await _gems(db_session, referrer.id) == 100
