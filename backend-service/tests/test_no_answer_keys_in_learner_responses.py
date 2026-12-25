@@ -114,3 +114,30 @@ async def test_productive_feedback_route_is_clean_with_a_filled_grade(
     _assert_clean(resp.json())
     for needle in ("secret-model", "lesson-grader", "75.0", "subscores", "reference_variants", "woke up early"):
         assert needle not in resp.text, f"grading material leaked to the learner: {needle}"
+
+
+@pytest.mark.asyncio
+async def test_level_exam_start_resume_and_open_result_are_clean(
+    async_client: AsyncClient, auth_headers, db_session: AsyncSession, test_user
+):
+    from app.models.content import QuestionItem
+    from app.services import level_exam_service as exam
+
+    test_user.level = test_user.certified_level = "A1"
+    for i in range(exam.MIN_SECTION_POOL):
+        db_session.add(QuestionItem(
+            prompt=f"A2 question {i}", question_type="mcq", options=["right", "wrong one", "wrong two"],
+            answer={"correct": "right"}, explanation=f"why {i}", difficulty_level="A2", is_active=True,
+        ))
+    await db_session.commit()
+
+    start = await async_client.post("/api/v1/proficiency/level-exam/start", headers=auth_headers)
+    assert start.status_code == 200, start.text
+    resume = await async_client.post("/api/v1/proficiency/level-exam/start", headers=auth_headers)
+    assert resume.json()["attempt_id"] == start.json()["attempt_id"]
+    result = await async_client.get(
+        f"/api/v1/proficiency/level-exam/{start.json()['attempt_id']}/result", headers=auth_headers)
+    assert result.status_code == 409
+    for resp in (start, resume, result):
+        _assert_clean(resp.json())
+        assert "why " not in resp.text

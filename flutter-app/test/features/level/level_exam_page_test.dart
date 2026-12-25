@@ -59,6 +59,40 @@ class _Source extends ProficiencyDataSource {
   }
 }
 
+class _ExcusedSource extends _Source {
+  _ExcusedSource(super.eligibility);
+
+  @override
+  Future<Map<String, dynamic>> submitLevelExam(
+    String id,
+    Map<String, String> answers,
+  ) async => {
+    'passed': false,
+    'status': 'excused',
+    'retry_at': null,
+    'sections': [
+      {'level': 'A2', 'hidden': true, 'passed': false, 'graded': true},
+    ],
+  };
+}
+
+class _VoidSource extends _Source {
+  _VoidSource(super.eligibility);
+
+  @override
+  Future<Map<String, dynamic>> submitLevelExam(
+    String id,
+    Map<String, String> answers,
+  ) async => {
+    'passed': false,
+    'void': true,
+    'retry_at': null,
+    'sections': [
+      {'level': 'A2', 'hidden': true, 'passed': false, 'graded': false},
+    ],
+  };
+}
+
 Future<void> _pump(WidgetTester tester, _Source source) async {
   tester.view.physicalSize = const Size(600, 1000);
   tester.view.devicePixelRatio = 1;
@@ -83,6 +117,21 @@ void main() {
       }),
     );
     expect(find.text('levelExam.gateCooldown'), findsOneWidget);
+  });
+
+  testWidgets('a bank the learner has seen recently is its own message', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _Source({
+        'available': false,
+        'reason': 'pool_exhausted',
+        'retry_at': '2027-01-10T10:00:00Z',
+      }),
+    );
+    expect(find.text('levelExam.gatePoolExhausted'), findsOneWidget);
+    expect(find.text('levelExam.gateError'), findsNothing);
   });
 
   testWidgets('sitting the exam: answer every question, then submit', (
@@ -121,19 +170,22 @@ void main() {
     expect(find.text('levelExam.retryAt'), findsOneWidget);
   });
 
-  testWidgets('sections above the first failed one are shown as hidden', (
+  testWidgets('the failed section and those above it show no score', (
     tester,
   ) async {
-    final source = _Source({
-      'available': true,
-      'reason': 'ready',
-      'target_level': 'A2',
-    })
-      ..sections = [
-        {'level': 'A2', 'correct': 2, 'total': 2, 'passed': true, 'hidden': false},
-        {'level': 'B1', 'correct': 0, 'total': 2, 'passed': false, 'hidden': false},
-        {'level': 'B2', 'correct': 2, 'total': 2, 'passed': true, 'hidden': true},
-      ];
+    final source =
+        _Source({'available': true, 'reason': 'ready', 'target_level': 'A2'})
+          ..sections = [
+            {
+              'level': 'A2',
+              'correct': 2,
+              'total': 2,
+              'passed': true,
+              'hidden': false,
+            },
+            {'level': 'B1', 'hidden': true, 'passed': false, 'graded': true},
+            {'level': 'B2', 'hidden': true},
+          ];
     await _pump(tester, source);
     await tester.tap(find.text('levelExam.start'));
     await tester.pumpAndSettle();
@@ -146,8 +198,63 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'levelExam.submit'));
     await tester.pumpAndSettle();
 
-    expect(find.text('levelExam.sectionRow'), findsNWidgets(2));
+    expect(find.text('levelExam.sectionRow'), findsOneWidget);
+    expect(find.text('levelExam.sectionFailedHidden'), findsOneWidget);
     expect(find.text('levelExam.sectionHidden'), findsOneWidget);
     expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.cancel_rounded), findsOneWidget);
+  });
+
+  testWidgets('a void sitting says it did not count, not that it failed', (
+    tester,
+  ) async {
+    final source = _VoidSource({
+      'available': true,
+      'reason': 'ready',
+      'target_level': 'A2',
+    });
+    await _pump(tester, source);
+    await tester.tap(find.text('levelExam.start'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('right'));
+    await tester.pump();
+    await tester.tap(find.text('levelExam.next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('right'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'levelExam.submit'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('levelExam.voidTitle'), findsOneWidget);
+    expect(find.text('levelExam.voidBody'), findsOneWidget);
+    expect(find.text('levelExam.sectionUngraded'), findsOneWidget);
+    expect(find.text('levelExam.sectionFailedHidden'), findsNothing);
+    expect(find.text('levelExam.failedTitle'), findsNothing);
+    expect(find.text('levelExam.retryAt'), findsNothing);
+  });
+
+  testWidgets('an excused sitting says it does not count toward the wait', (
+    tester,
+  ) async {
+    final source = _ExcusedSource({
+      'available': true,
+      'reason': 'ready',
+      'target_level': 'A2',
+    });
+    await _pump(tester, source);
+    await tester.tap(find.text('levelExam.start'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('right'));
+    await tester.pump();
+    await tester.tap(find.text('levelExam.next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('right'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'levelExam.submit'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('levelExam.voidTitle'), findsOneWidget);
+    expect(find.text('levelExam.excusedBody'), findsOneWidget);
+    expect(find.text('levelExam.retryAt'), findsNothing);
   });
 }

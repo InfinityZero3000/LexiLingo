@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.learner_view_cache import bump_learner_views
 from app.core.database import get_db
+from app.core.db_locks import lock_users
 from app.schemas.response import ApiResponse
 from app.core.dependencies import get_current_super_admin, require_permission
 from app.core.firebase_auth import revoke_all_refresh_tokens
@@ -25,7 +26,7 @@ from app.models.user import User
 from app.models.rbac import Role
 from app.models.progress import DailyActivity, LessonCompletion, UserCourseProgress, Streak
 from app.services.admin_audit import record_admin_action
-from app.services.admin_receipts import IdempotencyKey, lock_users, queue_receipt, replayed_response
+from app.services.admin_receipts import IdempotencyKey, queue_receipt, replayed_response
 from app.services.gem_limits import get_gem_limits, reserve_gems
 from app.services.role_guard import ensure_may_change_privileged_account
 from app.services.user_deletion_service import permanently_delete_user
