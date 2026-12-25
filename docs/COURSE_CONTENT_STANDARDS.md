@@ -397,6 +397,13 @@ là bước tuyển chọn); thiếu quy tắc này thì câu A2–B2 mới duy�
 **Hai loại hàng, một cổng.** Câu người viết (bulk import CSV, admin tạo tay, seed) có `review_state = NULL` và chạy như cũ.
 Câu do AI soạn (`scripts/generate_question_bank.py`) mang `provenance.origin = "ai"` và `review_state`:
 
+Trước khi ghi, generator còn loại (lý do `cue`) ba lỗi mà lint và hai lần trả lời mù không thấy, tìm ra khi duyệt lô đầu
+trên prod (2026-12-25): đáp án lặp lại chữ ngay cạnh chỗ trống ("___ the committee reviewed", key "Had the committee");
+đáp án mang đại từ trong khi sau chỗ trống đã có danh từ ("managed to ___ her landlord", key "get him to"); và cả ba phương
+án nhiễu đều chứa đáp án ("Notwithstanding" giữa "Notwithstanding of/to/from"), nên đoán được mà không cần biết ngữ pháp.
+Đây là heuristic theo token: đôi khi loại oan một câu đúng (ví dụ "as ___ the shareholders" với key "did"), và mất một bản nháp
+rẻ hơn một câu hỏng lọt vào đề.
+
 | `review_state` | Nghĩa | Được rút vào đề? |
 |---|---|---|
 | `needs_review` | vừa soạn, đã qua mọi kiểm tra tự động, `is_active=false` | không |

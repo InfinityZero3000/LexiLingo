@@ -138,6 +138,8 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*, glossary §4 and §
   checked on every draw). `review_state`/`provenance` are server-owned: never on `QuestionCreate`/`QuestionUpdate`.
   `scripts/generate_question_bank.py` (dry-run default) writes `is_active=False, review_state="needs_review"` only after
   item-rules lint, two blind answers (stored and shuffled order) and an editor check; lint unavailable ⇒ writes nothing.
+  `cue_problems` drops what those miss (drop `cue`): a key that repeats the words beside the gap, a pronoun in the key
+  for the noun after the gap, every distractor containing the key (`test_question_bank_builder.py::test_cue_checks`).
   Approve via `POST /admin/questions/{id}/review` with `expected_hash` (409 `content_changed`); any edit withdraws it.
   Reference export/import keeps both columns, and a file without them never blanks them (`test_question_review.py`).
 - Raise exam refusals through `refusal` (`app/core/refusal.py`) so they carry `error.details.reason`; never a dict `detail`.
