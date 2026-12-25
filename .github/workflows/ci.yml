@@ -596,6 +596,8 @@ jobs:
         run: bash scripts/tests/test_capacity_watch.sh
       - name: verify-backup readiness wait and failure marker
         run: bash scripts/tests/test_verify_backup.sh
+      - name: backup retention keeps the right sets
+        run: bash scripts/tests/test_backup_retention.sh
       - name: production campaign collection regressions
         run: |
           python3 -m pip install pytest

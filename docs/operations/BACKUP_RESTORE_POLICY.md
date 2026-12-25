@@ -11,9 +11,9 @@ This policy standardizes backup/restore for PostgreSQL and MongoDB in production
 
 ## Backup schedule
 
-- Frequency: every 6 hours (00:30, 06:30, 12:30, 18:30 UTC) with a short random delay
+- Frequency: hourly at :30 UTC with a short random delay, plus one before every deploy that has a migration
 - Status: each run writes `/var/lib/lexilingo/backup-last.json`; the weekly restore test (postgres and mongo, each into a disposable container) writes `verify-last.json`. Both feed the Operations Center page in the admin dashboard.
-- Retention: 14 days (default, configurable)
+- Retention: every set for 48 hours, then the first set of each 6-hour slot until 14 days; the newest 28 always stay (`sets_to_prune`, `scripts/tests/test_backup_retention.sh`)
 - Location: `/opt/lexilingo/backups`
 
 Systemd assets:
@@ -42,15 +42,15 @@ The server keeps its dumps on the same disk as the databases, so a lost VPS woul
 `scripts/pull-backups-to-mac.sh` copies them to `~/Backups/lexilingo` on the Mac:
 
 - `db/`: every `postgres_*`, `mongodb_*` and `manifest_*` set, each checked against its sha256 manifest
-  (verified sets are listed in `db/.verified`). Kept 60 days locally, never fewer than 20 sets.
+  (verified sets are listed in `db/.verified`). Kept 60 days locally by the same rule as the server.
 - `files/media/`: uploaded media from `backend-service/data/media`. **Not in the server dumps at all.**
 - `files/ai-service-data/`: `ai-service/data`, minus live lock/WAL files.
 - Never `--delete`: whatever the server loses or prunes stays on the Mac.
 
 Install once with `scripts/pull-backups-to-mac.sh --install` (LaunchAgent `me.lexilingo.backup-pull`,
-runs 20 minutes after each server backup and on login; macOS runs a missed slot on wake).
+runs four times a day and on login; macOS runs a missed slot on wake).
 Status in `~/Backups/lexilingo/LAST_RUN`, log in `~/Library/Logs/lexilingo-backup-pull.log`;
-a failure or a server backup older than 8 hours raises a macOS notification.
+a failure or a server backup older than 3 hours raises a macOS notification.
 
 Restore from the Mac copy by pushing a set back first, then using the normal restore procedure:
 
@@ -95,7 +95,10 @@ bash ./scripts/restore-prod.sh \
 
 - Backup files may contain sensitive data.
 - Restrict file permissions and transfer over secure channels only.
-- Consider offsite encrypted copy (S3 + SSE or equivalent).
+- Off-site copy, encrypted with `age` to public keys before it leaves the server: `scripts/setup-offsite-backup.sh`
+  (Backblaze B2). Create the bucket with Object Lock, a key limited to that bucket, and two `age` key pairs on your own
+  machine; type the values on the server yourself. Copies in the bucket expire by the bucket's lifecycle rule, not by
+  `backup-prod.sh`.
 
 ## Khi chạy trong container LXD
 
@@ -116,7 +119,7 @@ re-downloadable.
 
 | Unit | Schedule | Does |
 |---|---|---|
-| `lexilingo-backup.timer` | daily 02:30 | dump both stores + sha256 manifest, prune > 14d |
+| `lexilingo-backup.timer` | hourly at :30 | dump both stores + sha256 manifest, prune by the retention rule above |
 | `lexilingo-backup-verify.timer` | Sun 04:00 | restore newest postgres **and** mongo dump into disposable containers, assert user data |
 | `lexilingo-backup-alert@.service` | `OnFailure` | marker in `/var/lib/lexilingo/`, crit log, optional webhook |
 

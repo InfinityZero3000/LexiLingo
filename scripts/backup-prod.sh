@@ -11,9 +11,10 @@ source "${PROJECT_ROOT}/scripts/lib-backup-common.sh"
 DOCKER_COMPOSE_CMD="sudo docker compose --env-file .env.production --env-file .env.production.secrets -f docker-compose.yml"
 BACKUP_DIR="${BACKUP_DIR:-${PROJECT_ROOT}/backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
-# Never prune below this many complete backup sets, however old they are — a
+KEEP_ALL_HOURS="${KEEP_ALL_HOURS:-48}"
+# The newest this many sets are never pruned, however old they are — a
 # long outage must not silently age out the last good copy.
-MIN_KEEP_SETS="${MIN_KEEP_SETS:-7}"
+MIN_KEEP_SETS="${MIN_KEEP_SETS:-28}"
 # Optional off-site push, e.g. OFFSITE_RCLONE_REMOTE=b2:lexilingo-backups
 OFFSITE_RCLONE_REMOTE="${OFFSITE_RCLONE_REMOTE:-}"
 
@@ -117,16 +118,8 @@ else
 fi
 
 # ── Retention ───────────────────────────────────────────────────────────────
-# Count complete sets before pruning; if we are at or below the floor, keep
-# everything regardless of age.
-set_count="$(find "${BACKUP_DIR}" -maxdepth 1 -name 'manifest_*.txt' | wc -l | tr -d '[:space:]')"
-if (( set_count > MIN_KEEP_SETS )); then
-  find "${BACKUP_DIR}" -maxdepth 1 -type f -mtime +"${RETENTION_DAYS}" \
-    \( -name 'postgres_*.sql.gz' -o -name 'mongodb_*.archive.gz' -o -name 'manifest_*.txt' \) -delete
-  log "Pruned backups older than ${RETENTION_DAYS} days (kept >= ${MIN_KEEP_SETS} sets)"
-else
-  log "Only ${set_count} backup set(s) present — retention skipped to protect the floor of ${MIN_KEEP_SETS}"
-fi
+pruned="$(prune_backup_sets "${BACKUP_DIR}" "${KEEP_ALL_HOURS}" "${RETENTION_DAYS}" "${MIN_KEEP_SETS}" | wc -l | tr -d '[:space:]')"
+log "Pruned ${pruned} set(s): all kept for ${KEEP_ALL_HOURS}h, then 4 a day for ${RETENTION_DAYS} days, never fewer than ${MIN_KEEP_SETS}"
 
 log "Done"
 
