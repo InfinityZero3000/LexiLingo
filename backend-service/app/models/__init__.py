@@ -94,6 +94,7 @@ from app.models.rbac import (
 
 # KG prerequisite review
 from app.models.kg_prerequisite import KgPrerequisiteEdge
+from app.models.productive_label import ProductiveLabel, ProductiveLabelItem
 
 # Notification model
 from app.models.notification import Notification
@@ -175,6 +176,8 @@ __all__ = [
     "CoursePublishRecord",
     "LessonGenerationDraft",
     "KgPrerequisiteEdge",
+    "ProductiveLabel",
+    "ProductiveLabelItem",
     # Vocabulary (Phase 3)
     "VocabularyItem",
     "VocabularyDailyWord",

@@ -20,6 +20,7 @@ PERMISSION_CATALOG: dict[str, list[str]] = {
     "ranking": CRUD,
     "content_agent": CRUD,
     "knowledge_graph": ["read", "create", "update"],
+    "productive_labels": ["rate", "read"],
     "users": ["read", "update", "delete", "manage"],
     "gifts": ["read", "grant"],
     "analytics": ["read"],
