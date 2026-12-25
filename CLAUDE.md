@@ -192,6 +192,7 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   `content` quest a day, and quests on one source differ by `source_detail` (`test_challenges_routes.py`).
 - `GET /xp/content-activity` lists every content source even at zero; `tracks_minutes` follows what clients send.
 - Level milestone gems (`services/level_rewards.py`): one `UserRewardGrant` `level_reward:<n>` under the user lock; GET never pays.
+- Referral farm checks compare `canonical_email` (`app/core/email_identity.py`); storage and login match the address as typed. Links use `APP_PUBLIC_URL`.
 - Admin gifts and wallet adjustments apply once per `X-Idempotency-Key` (`services/admin_receipts.py`): lock item →
   learner → admin (`lock_users`) → `replayed_response`; one commit. New hand-out routes follow the same order.
 - Flutter refreshes built providers after a progress mutation through `ProgressRefreshCoordinator` (`docs/xp-progress-sync.md`).
