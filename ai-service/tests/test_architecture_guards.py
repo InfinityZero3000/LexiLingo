@@ -279,9 +279,14 @@ def calls(dependant):
         found |= calls(dep)
     return found
 
-warmups = [r for r in app.routes if isinstance(r, APIRoute) and "warmup" in r.path]
-print("PATHS", sorted({r.path for r in warmups}))
-print("OPEN", sorted(f"{sorted(r.methods)} {r.path}" for r in warmups if verify_admin_api_key not in calls(r.dependant)))
+from api.routes import ai
+
+# FastAPI >= 0.16x keeps an included router as one nested entry in app.routes, so read the ai router itself.
+routes = [(r.path, r) for r in app.routes if isinstance(r, APIRoute)]
+routes += [("/api/v1/ai" + r.path, r) for r in ai.router.routes if isinstance(r, APIRoute)]
+warmups = [(path, r) for path, r in routes if "warmup" in path]
+print("PATHS", sorted({path for path, _ in warmups}))
+print("OPEN", sorted(f"{sorted(r.methods)} {path}" for path, r in warmups if verify_admin_api_key not in calls(r.dependant)))
 """
 
 
