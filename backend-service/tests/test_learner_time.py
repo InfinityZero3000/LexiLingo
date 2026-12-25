@@ -6,7 +6,7 @@ import random
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
-from zoneinfo import available_timezones
+import zoneinfo
 
 import pytest
 
@@ -66,6 +66,22 @@ def test_an_alias_is_the_same_zone_and_a_neighbour_is_not():
     assert same_zone("US/Eastern", NY)
     assert not same_zone("Asia/Bangkok", VN)
     assert not same_zone(None, VN)
+
+
+def test_zones_do_not_depend_on_the_host_zoneinfo():
+    # Ubuntu 24.04 keeps aliases in tzdata-legacy and slim images may have no zoneinfo at all.
+    learner_time._zone.cache_clear()
+    learner_time._zone_file.cache_clear()
+    zoneinfo.reset_tzpath([])
+    try:
+        assert validate_zone("Asia/Saigon") == "Asia/Saigon"
+        assert same_zone("Asia/Saigon", VN) and same_zone("US/Eastern", NY)
+        assert first_instant_of(date(2026, 12, 29), "Asia/Saigon") == CUTOVER
+        assert "Etc/GMT+12" in learner_time._known_zones() and "localtime" not in learner_time._known_zones()
+    finally:
+        zoneinfo.reset_tzpath()
+        learner_time._zone.cache_clear()
+        learner_time._zone_file.cache_clear()
 
 
 def test_a_bad_stored_zone_falls_back_to_the_default(vn_default):
@@ -206,7 +222,7 @@ def _assert_contiguous(clock: LearnerClock, first: date, last: date, *, step: in
 
 
 def test_every_zone_has_contiguous_days_through_the_cutover_and_dst_2026_2028():
-    for zone in sorted(available_timezones()):
+    for zone in sorted(learner_time._known_zones()):
         clock = LearnerClock(previous="UTC", current=zone, switch_at=CUTOVER, now=CUTOVER)
         _assert_contiguous(clock, date(2026, 1, 1), date(2028, 12, 31), step=3)
         _assert_contiguous(clock, date(2026, 12, 20), date(2027, 1, 5))
@@ -214,7 +230,7 @@ def test_every_zone_has_contiguous_days_through_the_cutover_and_dst_2026_2028():
 
 
 def test_first_instant_matches_the_zone_calendar_in_every_zone():
-    for zone in sorted(available_timezones()):
+    for zone in sorted(learner_time._known_zones()):
         for day in (date(2026, 3, 8), date(2026, 3, 29), date(2027, 10, 31), date(2027, 11, 7), date(2028, 9, 3)):
             first = first_instant_of(day, zone)
             assert learner_time.date_in(zone, first) == day, (zone, day)
@@ -279,7 +295,7 @@ async def test_moving_24_hours_west_waits_until_the_day_in_force_has_begun():
 
 async def test_random_zone_changes_never_move_the_day_backwards():
     rng = random.Random(42)
-    zones = sorted(available_timezones())
+    zones = sorted(learner_time._known_zones())
     refused = 0
     for i in range(2000):
         # A quarter of the draws pair the extremes of the offset range (+14 / -12, odd offsets).

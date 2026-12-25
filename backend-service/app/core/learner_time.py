@@ -21,7 +21,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from functools import lru_cache
-from zoneinfo import TZPATH, ZoneInfo, ZoneInfoNotFoundError, available_timezones
+from importlib.resources import files
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,9 +46,15 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+# Zones come from the pip `tzdata` package (requirements.txt), never the host's zoneinfo:
+# Ubuntu 24.04 moved aliases such as Asia/Saigon to tzdata-legacy and slim images may have
+# none, so the host would decide which names exist and what their rules are.
 @lru_cache(maxsize=1)
 def _known_zones() -> frozenset[str]:
-    return frozenset(available_timezones())
+    try:
+        return frozenset(files("tzdata").joinpath("zones").read_text().split())
+    except (ImportError, OSError):
+        return frozenset(available_timezones())
 
 
 def validate_zone(name: object) -> str:
@@ -57,32 +64,29 @@ def validate_zone(name: object) -> str:
     if name not in _known_zones() or name == "localtime":
         raise ValueError("timezone must be an IANA name such as Asia/Ho_Chi_Minh")
     try:
-        ZoneInfo(name)
+        _zone(name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise ValueError("timezone must be an IANA name such as Asia/Ho_Chi_Minh") from exc
     return name
 
 
 @lru_cache(maxsize=512)
-def _zone(name: str) -> ZoneInfo:
-    return ZoneInfo(name)
-
-
-@lru_cache(maxsize=512)
 def _zone_file(name: str) -> bytes | None:
-    """The compiled tz rules of `name`; links (Asia/Saigon) carry the same bytes as their target."""
-    for root in TZPATH:
-        try:
-            with open(f"{root}/{name}", "rb") as handle:
-                return handle.read()
-        except OSError:
-            continue
+    """The compiled tz rules of `name` in tzdata; a link (Asia/Saigon) has its target's bytes."""
     try:
-        from importlib.resources import files
-
         return files("tzdata.zoneinfo").joinpath(*name.split("/")).read_bytes()
     except (ImportError, OSError, ValueError):
         return None
+
+
+@lru_cache(maxsize=512)
+def _zone(name: str) -> ZoneInfo:
+    rules = _zone_file(name)
+    if rules is None:
+        return ZoneInfo(name)
+    from io import BytesIO
+
+    return ZoneInfo.from_file(BytesIO(rules), key=name)
 
 
 def same_zone(first: str | None, second: str | None) -> bool:
