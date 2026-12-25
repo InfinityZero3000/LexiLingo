@@ -29,6 +29,7 @@ class _FakeSession:
     bind = None
 
     def __init__(self, staged=()):
+        self.info = {}
         self.new = list(staged)
 
     def add(self, obj):
