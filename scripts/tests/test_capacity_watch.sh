@@ -25,7 +25,7 @@ case "$1" in
   stats)   cat "${FIX}/stats" ;;
   ps)      echo "id1 id2" ;;
   inspect) cat "${FIX}/inspect" ;;
-  exec)    case "$*" in *python*) cat > "${OUT}/ops_body"; echo 200 ;; esac ;;
+  exec)    case "$*" in *redis-cli*) printf 'expired_keys:9\r\nevicted_keys:%s\r\n' "$(cat "${FIX}/evicted")" ;; *python*) cat > "${OUT}/ops_body"; echo 200 ;; esac ;;
 esac
 E
 cat > "${WORK}/bin/df" <<'E'
@@ -56,6 +56,7 @@ healthy() {
   printf 'lexilingo-backend-service 23.2%%\nlexilingo-postgres 33.5%%\n' > "${FIX}/stats"
   printf '/lexilingo-backend-service 0 false\n/lexilingo-postgres 0 false\n' > "${FIX}/inspect"
   echo "38 100" > "${FIX}/pg"
+  echo 0 > "${FIX}/evicted"
   printf 'pswpin 1000\npswpout 5\n' > "${FIX}/vmstat"
   : > "${OUT}/logger"; : > "${OUT}/curl"; : > "${OUT}/ops_body"
 }
@@ -108,6 +109,23 @@ reset; echo "35651584 26000000" > "${FIX}/df"            # 27% free by df, 19.4%
 DISK_QUOTA_GIB=30 run bash "${SCRIPT}" >/dev/null
 expect_contains "disk quota override is applied" "$(cat "${OUT}/logger")" "BREACH [warn] disk"
 expect_contains "disk detail shows the quota total" "$(cat "${OUT}/logger")" "total 30 GiB"
+
+# ---- 2b. VPS disk, written into the container by a timer on the VPS
+reset; echo "$((NOW - 60)) 75076664 60909972" > "${STATE}/host-disk"   # 18.9% free
+run bash "${SCRIPT}" >/dev/null; [[ ! -s "${OUT}/logger" ]] && ok "VPS disk at 18.9% free is ok" || bad "VPS disk at 18.9% free is ok"
+reset; echo "$((NOW - 60)) 75076664 66000000" > "${STATE}/host-disk"   # 12.1% free
+run bash "${SCRIPT}" >/dev/null
+expect_contains "VPS disk warn alerts" "$(cat "${OUT}/logger")" "BREACH [warn] hostdisk"
+reset; echo "$((NOW - 7200)) 75076664 60909972" > "${STATE}/host-disk"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "a VPS disk reading that stopped alerts" "$(cat "${OUT}/logger")" "120 minutes old"
+reset; expect_contains "no VPS disk reading is a skip" "$(run bash "${SCRIPT}" --report)" "SKIP  hostdisk"
+
+# ---- 2c. redis evictions: a rising counter, not its total
+reset; echo 500 > "${FIX}/evicted"; run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "old evictions are the baseline" || bad "old evictions are the baseline"
+echo 512 > "${FIX}/evicted"; run bash "${SCRIPT}" >/dev/null
+expect_contains "new evictions alert" "$(cat "${OUT}/logger")" "evicted 12 keys"
 
 # ---- 3. swap: needs two consecutive runs over the limit
 reset; run bash "${SCRIPT}" >/dev/null                    # baseline pswpin=1000 at NOW
@@ -211,7 +229,7 @@ echo "/dev/loop3 $(cut -d' ' -f1 "${FIX}/df") $(cut -d' ' -f2 "${FIX}/df") 0 0% 
 E
 rm -rf "${STATE}"; mkdir -p "${STATE}"
 out="$(run bash "${SCRIPT}" --report)"
-for name in disk swap mem.lexilingo-backend-service restarts.lexilingo-postgres postgres http5xx; do
+for name in disk hostdisk redis swap mem.lexilingo-backend-service restarts.lexilingo-postgres postgres http5xx; do
   expect_contains "report lists ${name}" "${out}" "${name}"
 done
 expect_contains "report shows the breach level" "${out}" "CRIT"

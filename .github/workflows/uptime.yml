@@ -1,0 +1,41 @@
+name: Uptime
+
+# The only check that does not run on the VPS: capacity-watch, the error mail and the backup alert all
+# die with it. GitHub mails a failed scheduled run to whoever last edited the cron line below.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: API and web answer from outside
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Probe
+        run: |
+          failed=0
+          probe() {
+            local url="$1" want="$2" body
+            # Three tries over about a minute, so a deploy or one lost packet is not an outage.
+            for _ in 1 2 3; do
+              if body="$(curl -fsSL -m 20 "${url}")" && grep -qF -- "${want}" <<<"${body}"; then
+                echo "ok   ${url}"
+                return
+              fi
+              sleep 30
+            done
+            echo "::error::${url} did not answer with '${want}'"
+            failed=1
+          }
+          probe https://api.lexilingo.me/health/ready '"status":"ready"'
+          probe https://www.lexilingo.me/ 'flutter_bootstrap.js'
+          probe https://admin.lexilingo.me/ 'id="root"'
+          exit "${failed}"

@@ -42,6 +42,13 @@ DISK_PATH="${DISK_PATH:-/}"
 DISK_QUOTA_GIB="${DISK_QUOTA_GIB:-}"
 DISK_WARN_FREE_PCT="${DISK_WARN_FREE_PCT:-20}"
 DISK_CRIT_FREE_PCT="${DISK_CRIT_FREE_PCT:-10}"
+# The LXD disk is a sparse file on the VPS disk, so the VPS can fill up while `df` in here looks fine.
+# lexilingo-host-disk.timer on the VPS writes this file; without it the check is skipped.
+HOST_DISK_FILE="${HOST_DISK_FILE:-${STATE_DIR}/host-disk}"
+HOST_DISK_STALE_SECONDS="${HOST_DISK_STALE_SECONDS:-3600}"
+HOST_DISK_WARN_FREE_PCT="${HOST_DISK_WARN_FREE_PCT:-15}"
+HOST_DISK_CRIT_FREE_PCT="${HOST_DISK_CRIT_FREE_PCT:-8}"
+REDIS_CONTAINER="${REDIS_CONTAINER:-lexilingo-redis}"
 SWAPIN_PAGES_PER_SEC="${SWAPIN_PAGES_PER_SEC:-100}"
 SWAPIN_CONSECUTIVE="${SWAPIN_CONSECUTIVE:-2}"
 SWAPIN_DEPLOY_GRACE_SECONDS="${SWAPIN_DEPLOY_GRACE_SECONDS:-900}"
@@ -98,6 +105,38 @@ check_disk() {
   pct="$(awk -v t="${total}" -v u="${used}" 'BEGIN{ printf "%.1f", (t-u)*100/t }')"
   record disk "$(level_low "${pct}" "${DISK_WARN_FREE_PCT}" "${DISK_CRIT_FREE_PCT}")" \
     "root fs ${pct}% free (warn < ${DISK_WARN_FREE_PCT}%, crit < ${DISK_CRIT_FREE_PCT}%; total $((total / 1048576)) GiB)"
+}
+
+# "<epoch> <total KiB> <used KiB>"
+check_host_disk() {
+  local at total used pct
+  if [[ ! -r "${HOST_DISK_FILE}" ]]; then record hostdisk skip "no ${HOST_DISK_FILE}; is lexilingo-host-disk.timer installed on the VPS?"; return; fi
+  read -r at total used < "${HOST_DISK_FILE}"
+  if ! [[ "${at}" =~ ^[0-9]+$ && "${total}" =~ ^[1-9][0-9]*$ && "${used}" =~ ^[0-9]+$ ]]; then
+    record hostdisk skip "unreadable ${HOST_DISK_FILE}"; return
+  fi
+  if (( NOW - at > HOST_DISK_STALE_SECONDS )); then
+    record hostdisk warn "last VPS disk reading is $(( (NOW - at) / 60 )) minutes old; lexilingo-host-disk.timer stopped"
+    return
+  fi
+  pct="$(awk -v t="${total}" -v u="${used}" 'BEGIN{ printf "%.1f", (t-u)*100/t }')"
+  record hostdisk "$(level_low "${pct}" "${HOST_DISK_WARN_FREE_PCT}" "${HOST_DISK_CRIT_FREE_PCT}")" \
+    "VPS disk ${pct}% free (warn < ${HOST_DISK_WARN_FREE_PCT}%, crit < ${HOST_DISK_CRIT_FREE_PCT}%; total $((total / 1048576)) GiB)"
+}
+
+# Redis also carries the Celery queues, so a key evicted for memory can be a lost job.
+check_redis() {
+  local cur prev
+  # shellcheck disable=SC2016
+  cur="$($DOCKER exec "${REDIS_CONTAINER}" sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli info stats' 2>/dev/null \
+    | tr -d '\r' | awk -F: '$1=="evicted_keys"{print $2}')"
+  if ! [[ "${cur}" =~ ^[0-9]+$ ]]; then record redis skip "redis gave no evicted_keys"; return; fi
+  prev="$(state_get redis.evicted)"; state_put redis.evicted "${cur}"
+  if [[ -n "${prev}" ]] && (( cur > prev )); then
+    record redis warn "redis evicted $((cur - prev)) keys since the last run (maxmemory reached)"
+  else
+    record redis ok "redis evicted_keys=${cur}"
+  fi
 }
 
 # /proc/vmstat inside the LXD container is the HOST's counter (lxcfs does not
@@ -254,7 +293,7 @@ notify() {
 }
 
 run_checks() {
-  check_disk; check_swap; check_memory; check_restarts; check_pg; check_5xx
+  check_disk; check_host_disk; check_redis; check_swap; check_memory; check_restarts; check_pg; check_5xx
 }
 
 if [[ "${MODE}" == "test" ]]; then
