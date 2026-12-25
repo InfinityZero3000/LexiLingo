@@ -631,3 +631,55 @@ def test_the_duration_detector_sees_each_form() -> None:
     assert params("*, time_spent_ms: Annotated[int, Body()]") == {"route(time_spent_ms)"}
     assert params("duration_seconds: int = Query(0, le=3600)") == set()
     assert params("duration_seconds: int = 0") == set()
+# Stateful sittings: a read-check-write (open a sitting, grade it, excuse it) must hold a
+# per-learner row lock, or two requests both pass the check (two sittings, two grades).
+# function -> lock helpers that satisfy it. Lock order: the user row first, then the child row.
+SITTING_LOCKS: dict[tuple[str, str], frozenset[str]] = {
+    ("services/level_exam_service.py", "open_sitting"): frozenset({"lock_users"}),
+    ("services/level_exam_service.py", "lock_sitting"): frozenset({"lock_users"}),
+    ("services/level_exam_service.py", "excuse_sitting"): frozenset({"lock_users"}),
+    # The study serialises one learner on their enrollment row; it never also locks the user.
+    ("services/learning_eval_service.py", "start"): frozenset({"lock_enrollment"}),
+    ("services/learning_eval_service.py", "submit"): frozenset({"lock_enrollment"}),
+}
+# Routes that open or close a level exam sitting must go through the locked entry point.
+SITTING_ROUTES: dict[tuple[str, str], str] = {
+    ("routes/level_exam.py", "start_exam"): "open_sitting",
+    ("routes/level_exam.py", "submit_exam"): "lock_sitting",
+}
+
+
+def _function(path: str, name: str) -> ast.AsyncFunctionDef | ast.FunctionDef:
+    tree = ast.parse((APP / path).read_text())
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            return node
+    raise AssertionError(f"{path}:{name} is gone; update SITTING_LOCKS / SITTING_ROUTES")
+
+
+def _calls(node: ast.AST) -> list[tuple[int, str]]:
+    found = []
+    for call in ast.walk(node):
+        if isinstance(call, ast.Call):
+            func = call.func
+            name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+            if name:
+                found.append((call.lineno, name))
+    return sorted(found)
+
+
+def test_stateful_sittings_take_a_per_learner_lock_user_row_first():
+    for (path, name), helpers in SITTING_LOCKS.items():
+        calls = _calls(_function(path, name))
+        names = [call for _, call in calls]
+        assert helpers & set(names), f"{path}:{name} must call one of {sorted(helpers)}"
+        if "lock_users" in names and "lock_row" in names:
+            assert names.index("lock_users") < names.index("lock_row"), (
+                f"{path}:{name} locks the child row before the user row"
+            )
+
+
+def test_sitting_routes_use_the_locked_entry_points():
+    for (path, name), entry in SITTING_ROUTES.items():
+        names = {call for _, call in _calls(_function(path, name))}
+        assert entry in names, f"{path}:{name} must open/close the sitting through {entry}"

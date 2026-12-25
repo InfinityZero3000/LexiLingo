@@ -1785,4 +1785,10 @@ abstract class LocaleKeys {
   static const levelExam_sectionHidden = 'levelExam.sectionHidden';
   static const assessment_studyLevelNote = 'assessment.studyLevelNote';
   static const assessment_takeLevelExam = 'assessment.takeLevelExam';
+  static const levelExam_sectionFailedHidden = 'levelExam.sectionFailedHidden';
+  static const levelExam_gatePoolExhausted = 'levelExam.gatePoolExhausted';
+  static const levelExam_sectionUngraded = 'levelExam.sectionUngraded';
+  static const levelExam_voidTitle = 'levelExam.voidTitle';
+  static const levelExam_voidBody = 'levelExam.voidBody';
+  static const levelExam_excusedBody = 'levelExam.excusedBody';
 }

@@ -25,7 +25,10 @@ def _get_kg_service_with_process_lock():
     """Own the shared Kuzu snapshot lock for this process lifetime."""
     global _kuzu_process_lock_file
     from api.core.config import settings
-    from api.services.kg_service_v3 import get_kg_service
+    from api.services.kg_service_v3 import get_kg_service, memory_engine_enabled
+
+    if memory_engine_enabled():
+        return get_kg_service()  # nothing to own: the graph is read-only and private to the process
 
     lock_path = f"{os.path.abspath(settings.KUZU_DB_PATH)}.init.lock"
     os.makedirs(os.path.dirname(lock_path), exist_ok=True)

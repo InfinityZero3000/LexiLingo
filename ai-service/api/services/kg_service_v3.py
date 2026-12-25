@@ -14,7 +14,7 @@ import asyncio
 import hashlib
 import logging
 import math
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Tuple
 import os
 import time
 import re
@@ -28,6 +28,7 @@ from api.services.kg_data_loader import (
     merge_knowledge_payload,
     sync_knowledge_files,
 )
+from api.services.kg_store import MemoryGraph
 from api.services.trace_cag.dependencies import KG_VERSION_TOKEN
 
 from api.services.trace_cag.env_helpers import kg_context_v2
@@ -102,6 +103,15 @@ _MASTERY_BETA = 0.5
 def _env_enabled(name: str) -> bool:
     return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
+
+def memory_engine_enabled() -> bool:
+    """`TRACECAG_KG_ENGINE=memory` serves the graph from RAM; benchmark snapshots stay on Kuzu."""
+    return (
+        os.getenv("TRACECAG_KG_ENGINE", "kuzu").strip().lower() == "memory"
+        and not _env_enabled("TRACECAG_KG_STRICT_SNAPSHOT")
+    )
+
+
 # ── Singleton instance ────────────────────────────────────────────────────────
 _kg_instance: Optional["KnowledgeGraphServiceV3"] = None
 
@@ -120,6 +130,7 @@ class KnowledgeGraphServiceV3:
     # Replaced, never mutated, so sharing the class-level empty default is safe.
     _approved_prerequisites: Dict[str, List[str]] = {}
     _approved_version: str = ""
+    _memory: Optional[MemoryGraph] = None
 
     def __init__(self) -> None:
         db_path = getattr(settings, "KUZU_DB_PATH", None) or os.path.join(
@@ -164,7 +175,20 @@ class KnowledgeGraphServiceV3:
         # Create parent directory if doesn't exist
         parent_dir = os.path.dirname(self._db_path)
         os.makedirs(parent_dir, exist_ok=True)
-        
+
+        if memory_engine_enabled():
+            started = time.monotonic()
+            self._memory = MemoryGraph()
+            self._seed_default_graph()
+            if not _env_enabled("TRACECAG_KG_SKIP_SYNC"):
+                self._sync_external_knowledge()
+            self._assert_runtime_namespace()
+            self._build_concept_cache()
+            logger.info(
+                "[KG] In-memory graph ready: %d concepts in %.1fs", self.get_concept_count(), time.monotonic() - started
+            )
+            return
+
         # Only destroy and recreate if the DB is corrupted or missing.
         # Check if schema already exists to avoid unnecessary re-seed.
         needs_seed = not os.path.exists(self._db_path)
@@ -308,6 +332,9 @@ class KnowledgeGraphServiceV3:
             logger.error("[KG] Cannot load seed_graph.json (%s): %s", seed_path, exc)
             return
 
+        if self._memory is not None:
+            self._memory.merge(payload)
+            return
         stats = merge_knowledge_payload(self._conn, payload)
         logger.info(
             "[KG] Seeded from seed_graph.json: concepts=%d edges=%d",
@@ -331,13 +358,18 @@ class KnowledgeGraphServiceV3:
             os.path.join(os.path.dirname(__file__), "..", "..", "data", "kg")
         )
 
-    def _assert_runtime_namespace(self) -> None:
-        if self._allow_benchmark:
-            return
+    def _count_benchmark_concepts(self) -> int:
+        if self._memory is not None:
+            return sum(row[0].startswith("concept:benchmark.") for row in self._memory.concept_rows())
         result = self._conn.execute(
             "MATCH (c:Concept) WHERE c.id STARTS WITH 'concept:benchmark.' RETURN count(c)"
         )
-        count = int(result.get_next()[0]) if result is not None and result.has_next() else 0
+        return int(result.get_next()[0]) if result is not None and result.has_next() else 0
+
+    def _assert_runtime_namespace(self) -> None:
+        if self._allow_benchmark:
+            return
+        count = self._count_benchmark_concepts()
         if count:
             raise RuntimeError(
                 f"Production KG contains {count} forbidden benchmark concepts; rebuild required"
@@ -347,14 +379,8 @@ class KnowledgeGraphServiceV3:
         """Validate the runtime namespace through the serialized Kuzu executor."""
         if self._allow_benchmark:
             return
-        def _count_forbidden() -> int:
-            result = self._conn.execute(
-                "MATCH (c:Concept) WHERE c.id STARTS WITH 'concept:benchmark.' RETURN count(c)"
-            )
-            return int(result.get_next()[0]) if result is not None and result.has_next() else 0
-
         async with self._lock:
-            count = await asyncio.to_thread(_count_forbidden)
+            count = await asyncio.to_thread(self._count_benchmark_concepts)
         if count:
             raise RuntimeError(
                 f"Production KG contains {count} forbidden benchmark concepts; rebuild required"
@@ -385,12 +411,15 @@ class KnowledgeGraphServiceV3:
                 if os.path.isfile(path):
                     paths.append(path)
 
-        sync_knowledge_files(
-            self._conn,
-            paths,
-            cache_path,
-            forbidden_concept_prefixes=() if self._allow_benchmark else ("concept:benchmark.",),
-        )
+        if self._memory is not None:
+            self._memory.load_files(paths, cache_path, forbid_benchmark=not self._allow_benchmark)
+        else:
+            sync_knowledge_files(
+                self._conn,
+                paths,
+                cache_path,
+                forbidden_concept_prefixes=() if self._allow_benchmark else ("concept:benchmark.",),
+            )
         # getattr, not attribute access: a partially constructed instance (as in
         # test_production_kg_isolation) reaches this sync path before __init__
         # sets the field. A falsy previous version also means "first load",
@@ -435,6 +464,53 @@ class KnowledgeGraphServiceV3:
         """Current KG content token for dependency/certificate tracking."""
         return self._kg_content_version
 
+    # ── What the two engines answer ───────────────────────────────────────────
+
+    def _kuzu_rows(self, stmt: str) -> Iterator[list]:
+        result = self._conn.execute(stmt)
+        while result.has_next():  # type: ignore[union-attr]
+            yield result.get_next()  # type: ignore[union-attr]
+
+    def _concept_rows(self) -> Iterable[Any]:
+        if self._memory is not None:
+            return self._memory.concept_rows()
+        return self._kuzu_rows("MATCH (c:Concept) RETURN c.id, c.title, c.keywords, c.level")
+
+    def edge_rows(self) -> Iterable[Any]:
+        """Every edge as (source id, target id, relation)."""
+        if self._memory is not None:
+            return self._memory.edge_rows()
+        return self._kuzu_rows("MATCH (a:Concept)-[e:Edge]->(b:Concept) RETURN a.id, b.id, e.relation")
+
+    def _topic_edges(self) -> Iterable[Any]:
+        if self._memory is not None:
+            return ((a, b) for a, b, _ in self._memory.edge_rows() if a.startswith("topic:"))
+        return self._kuzu_rows(
+            "MATCH (a:Concept)-[e:Edge]->(b:Concept) WHERE a.id STARTS WITH 'topic:' RETURN a.id, b.id"
+        )
+
+    def _prerequisite_edges(self) -> Iterable[Any]:
+        if self._memory is not None:
+            return ((b, a) for a, b, relation in self._memory.edge_rows() if relation == "prerequisite_of")
+        return self._kuzu_rows(
+            "MATCH (a:Concept)-[e:Edge]->(b:Concept) WHERE e.relation = 'prerequisite_of' RETURN b.id, a.id"
+        )
+
+    async def _neighbors(self, concept_id: str) -> List[Any]:
+        """(id, relation, level, title, keywords) of up to 50 out-edges; the cap bounds hubs with hundreds."""
+        if self._memory is not None:
+            return self._memory.neighbors(concept_id, 50, _LOW_VALUE_RELATIONS)
+        result = await self._execute(
+            "MATCH (a:Concept)-[e:Edge]->(b:Concept) "
+            "WHERE a.id = $cid RETURN b.id, e.relation, b.level, b.title, b.keywords "
+            "LIMIT 50",
+            {"cid": concept_id},
+        )
+        rows: List[Any] = []
+        while result.has_next():  # type: ignore[union-attr]
+            rows.append(result.get_next())  # type: ignore[union-attr]
+        return rows
+
     def get_concepts(self) -> Dict[str, Dict[str, str]]:
         # Return warm in-memory cache if available (Phase 1 optimisation).
         if self._concepts_cache is not None:
@@ -442,9 +518,7 @@ class KnowledgeGraphServiceV3:
 
         concepts: Dict[str, Dict[str, str]] = {}
         try:
-            result = self._conn.execute("MATCH (c:Concept) RETURN c.id, c.title, c.keywords, c.level")
-            while result.has_next():  # type: ignore[union-attr]
-                row: list = result.get_next()  # type: ignore[union-attr]
+            for row in self._concept_rows():
                 concepts[row[0]] = {
                     "title": row[1],
                     "keywords": row[2] or "",
@@ -465,11 +539,7 @@ class KnowledgeGraphServiceV3:
         title_tokens: Dict[str, frozenset] = {}
         title_phrase: Dict[str, str] = {}
         try:
-            result = self._conn.execute(
-                "MATCH (c:Concept) RETURN c.id, c.title, c.keywords, c.level"
-            )
-            while result.has_next():  # type: ignore[union-attr]
-                row: list = result.get_next()  # type: ignore[union-attr]
+            for row in self._concept_rows():
                 cid: str = row[0]
                 title: str = row[1] or ""
                 keywords: str = row[2] or ""
@@ -526,12 +596,7 @@ class KnowledgeGraphServiceV3:
         """
         members: Dict[str, List[str]] = {}
         try:
-            result = self._conn.execute(
-                "MATCH (a:Concept)-[e:Edge]->(b:Concept) "
-                "WHERE a.id STARTS WITH 'topic:' RETURN a.id, b.id"
-            )
-            while result.has_next():  # type: ignore[union-attr]
-                topic_id, member_id = result.get_next()  # type: ignore[union-attr]
+            for topic_id, member_id in self._topic_edges():
                 members.setdefault(topic_id, []).append(member_id)
         except Exception as exc:
             logger.warning("[KG] _build_topic_members failed: %s", exc)
@@ -542,12 +607,7 @@ class KnowledgeGraphServiceV3:
     def _build_prerequisites(self) -> None:
         prerequisites: Dict[str, List[str]] = {}
         try:
-            result = self._conn.execute(
-                "MATCH (a:Concept)-[e:Edge]->(b:Concept) "
-                "WHERE e.relation = 'prerequisite_of' RETURN b.id, a.id"
-            )
-            while result.has_next():  # type: ignore[union-attr]
-                target, source = result.get_next()  # type: ignore[union-attr]
+            for target, source in self._prerequisite_edges():
                 prerequisites.setdefault(target, []).append(source)
         except Exception as exc:
             logger.warning("[KG] _build_prerequisites failed: %s", exc)
@@ -762,14 +822,7 @@ class KnowledgeGraphServiceV3:
 
         try:
             for seed in seed_nodes:
-                result = await self._execute(
-                    "MATCH (a:Concept)-[e:Edge]->(b:Concept) "
-                    "WHERE a.id = $seed RETURN b.id, e.relation, b.level "
-                    "LIMIT 50",
-                    {"seed": seed},
-                )
-                while result.has_next():  # type: ignore[union-attr]
-                    row: list = result.get_next()  # type: ignore[union-attr]
+                for row in await self._neighbors(seed):
                     expanded_nodes.append(KGExpandedNode(
                         id=row[0], type=row[1],
                         properties={"relation": row[1], "level": row[2] or "B1"},
@@ -884,18 +937,7 @@ class KnowledgeGraphServiceV3:
                 if depth >= max_hops:
                     continue
 
-                # Expand neighbors (LIMIT bounds hub-node fan-out — e.g. common
-                # vocab like "person"/"run" has 200-500+ out-edges but max_nodes
-                # caps the whole traversal at ~10, so anything beyond a small
-                # multiple of that is fetched from Kuzu and thrown away)
-                result = await self._execute(
-                    "MATCH (a:Concept)-[e:Edge]->(b:Concept) "
-                    "WHERE a.id = $cid RETURN b.id, e.relation, b.level, b.title, b.keywords "
-                    "LIMIT 50",
-                    {"cid": cid},
-                )
-                while result.has_next():  # type: ignore[union-attr]
-                    row = result.get_next()  # type: ignore[union-attr]
+                for row in await self._neighbors(cid):
                     neighbor_id, edge_rel, neighbor_level = row[0], row[1], row[2] or "B1"
                     if neighbor_id not in visited:
                         visited.add(neighbor_id)
@@ -954,7 +996,9 @@ class KnowledgeGraphServiceV3:
             List of concept IDs that build on this concept
         """
         next_concepts: List[str] = []
-        
+        if self._memory is not None:
+            return [b for b, a in self._prerequisite_edges() if a == concept_id]
+
         try:
             result = await self._execute(
                 "MATCH (a:Concept)-[e:Edge]->(b:Concept) "
@@ -973,6 +1017,8 @@ class KnowledgeGraphServiceV3:
 
     def get_concept_count(self) -> int:
         """Get total number of concepts in the graph."""
+        if self._memory is not None:
+            return self._memory.concept_count()
         try:
             result = self._conn.execute("MATCH (c:Concept) RETURN count(c)")
             if result.has_next():  # type: ignore[union-attr]

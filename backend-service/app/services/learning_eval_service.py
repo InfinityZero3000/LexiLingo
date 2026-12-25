@@ -309,7 +309,8 @@ async def start(db: AsyncSession, user: User, form: str, now: datetime) -> Learn
     user_id = user.id
     if not is_real_account(user):
         raise StudyRefusal(403, "ineligible", "This account is not eligible for the study")
-    enrollment = await get_enrollment(db, user_id)
+    # Locked like submit: two starts at once must not both create a sitting.
+    enrollment = await lock_enrollment(db, user_id)
     attempts = await get_attempts(db, user_id)
     existing = attempts.get(form)
     if existing is not None and existing.status == "in_progress":

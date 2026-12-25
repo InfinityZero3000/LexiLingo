@@ -28,6 +28,7 @@ import { assignRole } from '../../lib/roleGrant';
 import { UserWalletPanel } from './UserWalletPanel';
 import { UserProductiveGradingPanel } from './UserProductiveGradingPanel';
 import { UserPremiumPanel } from './UserPremiumPanel';
+import { UserLevelExamPanel } from './UserLevelExamPanel';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../AuthProvider';
 import { RangeField } from '../RangeField';
@@ -48,7 +49,7 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
   const { role } = useAuth();
   const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
-  const [activeTab, setActiveTab] = useState<'info' | 'activity' | 'gift' | 'wallet' | 'premium' | 'grading'>('info');
+  const [activeTab, setActiveTab] = useState<'info' | 'activity' | 'gift' | 'wallet' | 'premium' | 'grading' | 'levelExam'>('info');
   
   // Form state
   const [formData, setFormData] = useState<UserUpdateData>({});
@@ -283,6 +284,7 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
     { id: 'wallet', label: t.support.tabWallet },
     { id: 'premium', label: t.support.tabPremium },
     { id: 'grading', label: t.grading.user.tab },
+    { id: 'levelExam', label: t.levelExamSupport.tab },
   ] as const;
 
   const roleStatusTone = user.role_level === 2 ? 'danger' : user.role_level === 1 ? 'warning' : 'info';
@@ -494,6 +496,7 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
         {activeTab === 'wallet' && <UserWalletPanel userId={userId} />}
         {activeTab === 'premium' && <UserPremiumPanel userId={userId} />}
         {activeTab === 'grading' && <UserProductiveGradingPanel userId={userId} />}
+        {activeTab === 'levelExam' && <UserLevelExamPanel userId={userId} canExcuse={can('users:update')} />}
 
         {activeTab === 'activity' && (
           <div className="stack stack--flush">

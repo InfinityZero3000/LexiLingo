@@ -15,18 +15,22 @@ type ReasonDialogProps = {
   children?: React.ReactNode;
   /** Extra gate on top of the reason (e.g. a number must be valid). */
   canSubmit?: boolean;
+  /** Shortest reason accepted; the server enforces the same floor. */
+  minLength?: number;
+  hint?: string;
   onSubmit: (reason: string) => void;
   onClose: () => void;
 };
 
 /** A money- or access-changing action must say why; the reason is written to the audit log. */
 export const ReasonDialog = ({
-  title, description, confirmLabel, danger, busy, error, children, canSubmit = true, onSubmit, onClose,
+  title, description, confirmLabel, danger, busy, error, children, canSubmit = true,
+  minLength = MIN_REASON_LENGTH, hint, onSubmit, onClose,
 }: ReasonDialogProps) => {
   const { t } = useI18n();
   const [reason, setReason] = useState("");
   const hintId = useId();
-  const valid = reason.trim().length >= MIN_REASON_LENGTH && canSubmit;
+  const valid = reason.trim().length >= minLength && canSubmit;
 
   return (
     <Dialog onClose={onClose} maxWidth={560}>
@@ -52,7 +56,7 @@ export const ReasonDialog = ({
             required
           />
         </label>
-        <span id={hintId} className="form-hint">{t.support.reasonHint}</span>
+        <span id={hintId} className="form-hint">{hint ?? t.support.reasonHint}</span>
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="table-actions">
           <button type="button" className="ghost-button" style={{ borderRadius: "9999px" }} onClick={onClose}>
