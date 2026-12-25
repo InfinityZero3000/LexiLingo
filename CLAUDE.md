@@ -406,6 +406,12 @@ Reasons and incident numbers: `docs/TRACE_CAG_PIPELINE.md` §31.
   **A chat turn is never resent**: no `ApiClient` retry for those POSTs (`isNonRepeatablePost`), no queue on a 429, and
   the stream's non-stream fallback only when no response arrived (`LexiStreamAccepted` marks the 200). A route reaching
   an LLM without the guard needs an `LLM_QUOTA_EXEMPT` reason (`test_every_route_reaching_an_llm_is_classified`).
+- Ollama is a fallback only with `OLLAMA_ENABLED` (default off, prod off): `generate_node` and `/ai/translate` go Groq →
+  Gemini / empty, never dial an Ollama URL (`test_ollama_is_never_dialled_when_disabled`). `llama-cpp-python` lives in
+  `requirements-local-llm.txt`, never the lockfile, and is imported only inside functions (`test_llama_cpp_is_only_imported_lazily`).
+- Warm-up triggers (`/warmup`, `/api/v1/warmup`, `/api/v1/ai/warmup`) need `verify_admin_api_key`
+  (`test_warmup_routes_require_the_admin_key`); health routes give anonymous callers status only, details with `X-Admin-Key`.
+  `/ai/trace-cag/analyze` takes the profile from the backend learner card; a supplied one only with `use_supplied_profile`, run with no user id, uncached.
 - Run the ai-service suite in slices: `tests/` minus big dirs, then `tests/stt`, `tests/trace_cag`, `tests/benchmark`,
   `tests/load`, `tests/content_etl`. Pin any setting a startup branch keys off (`Settings` reads `ai-service/.env`).
 

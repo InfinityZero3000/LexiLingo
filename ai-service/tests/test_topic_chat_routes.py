@@ -8,7 +8,8 @@ get_topic_messages_metadata, check_llm_health, and helper functions.
 import pytest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from httpx import ASGITransport, AsyncClient
 
 from api.routes import topic_chat as topic_route
 from api.services.topic_chat_service import TracecagResult
@@ -297,7 +298,7 @@ async def test_check_llm_health_ok_when_orchestrator_healthy():
 
     # get_orchestrator is imported inline inside check_llm_health, so patch the source module
     with patch("api.services.orchestrator.get_orchestrator", AsyncMock(return_value=orchestrator)):
-        result = await topic_route.check_llm_health()
+        result = await topic_route.check_llm_health(is_admin=False)
 
     assert result["status"] == "ok"
     assert result["trace-cag_ready"] is True
@@ -306,10 +307,48 @@ async def test_check_llm_health_ok_when_orchestrator_healthy():
 @pytest.mark.asyncio
 async def test_check_llm_health_degraded_when_orchestrator_fails():
     with patch("api.services.orchestrator.get_orchestrator", AsyncMock(side_effect=RuntimeError("no model"))):
-        result = await topic_route.check_llm_health()
+        result = await topic_route.check_llm_health(is_admin=False)
 
     assert result["status"] == "degraded"
     assert result["trace-cag_ready"] is False
+
+
+@pytest.mark.asyncio
+async def test_check_llm_health_shows_status_only_to_an_anonymous_caller(monkeypatch):
+    monkeypatch.setenv("AI_ADMIN_API_KEY", "admin-secret")
+    health_app = FastAPI()
+    health_app.include_router(topic_route.router, prefix="/api/v1/topics")
+    failing = AsyncMock(side_effect=RuntimeError("connect to http://10.0.0.5:11434 refused"))
+
+    with patch("api.services.orchestrator.get_orchestrator", failing):
+        async with AsyncClient(transport=ASGITransport(app=health_app), base_url="http://test") as client:
+            anonymous = await client.get("/api/v1/topics/llm/health")
+            admin = await client.get("/api/v1/topics/llm/health", headers={"X-Admin-Key": "admin-secret"})
+
+    assert anonymous.status_code == 200
+    assert anonymous.json() == {"status": "degraded", "trace-cag_ready": False}
+    assert "11434" not in anonymous.text
+    assert "refused" in admin.json()["trace-cag_error"]
+    assert "ollama_url" not in admin.json()
+
+
+@pytest.mark.asyncio
+async def test_check_llm_health_treats_a_non_ascii_admin_key_as_anonymous(monkeypatch):
+    monkeypatch.setenv("AI_ADMIN_API_KEY", "admin-secret")
+    health_app = FastAPI()
+    health_app.include_router(topic_route.router, prefix="/api/v1/topics")
+    orchestrator = MagicMock()
+    orchestrator.is_healthy.return_value = True
+    orchestrator.get_stats.return_value = {"secret": 1}
+
+    with patch("api.services.orchestrator.get_orchestrator", AsyncMock(return_value=orchestrator)):
+        async with AsyncClient(transport=ASGITransport(app=health_app), base_url="http://test") as client:
+            response = await client.get(
+                "/api/v1/topics/llm/health", headers={"X-Admin-Key": "clé".encode("latin-1")}
+            )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "trace-cag_ready": True}
 
 
 @pytest.mark.asyncio

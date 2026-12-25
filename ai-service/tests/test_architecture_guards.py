@@ -230,3 +230,87 @@ def test_mongo_collection_detector() -> None:
     assert _calls_mongo_collection("self.db.sessions.find_one({})")
     assert not _calls_mongo_collection('text.find("db")')
     assert not _calls_mongo_collection('feedback.find("x")')
+
+
+def _module_level_imports(source: str, module: str) -> list[int]:
+    """Line numbers where `module` is imported outside any function body."""
+    found: list[int] = []
+
+    def visit(node: ast.AST) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                continue
+            if isinstance(child, ast.Import) and any(a.name.split(".")[0] == module for a in child.names):
+                found.append(child.lineno)
+            elif isinstance(child, ast.ImportFrom) and (child.module or "").split(".")[0] == module:
+                found.append(child.lineno)
+            visit(child)
+
+    visit(ast.parse(source))
+    return found
+
+
+def test_llama_cpp_is_only_imported_lazily() -> None:
+    """llama-cpp-python is an optional extra: a module-level import would stop the app booting without it."""
+    offenders = [
+        f"{path.relative_to(ROOT).as_posix()}:{line}"
+        for path in (ROOT / "api").rglob("*.py")
+        for line in _module_level_imports(path.read_text(encoding="utf-8"), "llama_cpp")
+    ]
+    assert not offenders, "Import llama_cpp inside the function that uses it: " + ", ".join(offenders)
+
+
+def test_module_level_import_detector() -> None:
+    assert _module_level_imports("import llama_cpp", "llama_cpp") == [1]
+    assert _module_level_imports("try:\n    from llama_cpp import Llama\nexcept ImportError:\n    pass", "llama_cpp") == [2]
+    assert _module_level_imports("def f():\n    from llama_cpp import Llama", "llama_cpp") == []
+    assert _module_level_imports("class C:\n    async def f(self):\n        import llama_cpp", "llama_cpp") == []
+
+
+_WARMUP_ROUTE_CHECK = """
+from fastapi.routing import APIRoute
+from api.main import app
+from api.routes.admin import verify_admin_api_key
+
+def calls(dependant):
+    found = set()
+    for dep in dependant.dependencies:
+        found.add(dep.call)
+        found |= calls(dep)
+    return found
+
+from api.routes import ai
+
+# FastAPI >= 0.16x keeps an included router as one nested entry in app.routes, so read the ai router itself.
+routes = [(r.path, r) for r in app.routes if isinstance(r, APIRoute)]
+routes += [("/api/v1/ai" + r.path, r) for r in ai.router.routes if isinstance(r, APIRoute)]
+warmups = [(path, r) for path, r in routes if "warmup" in path]
+print("PATHS", sorted({path for path, _ in warmups}))
+print("OPEN", sorted(f"{sorted(r.methods)} {path}" for path, r in warmups if verify_admin_api_key not in calls(r.dependant)))
+"""
+
+
+def test_warmup_routes_require_the_admin_key() -> None:
+    """Startup already warms the models; an open trigger let anyone make the service reload them."""
+    import ast as _ast
+    import os
+    import subprocess
+    import sys
+
+    # A fresh interpreter: other tests replace route modules in sys.modules, which hides real routes from app.routes.
+    env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR") if key in os.environ}
+    env["SECRET_KEY"] = "test-import-check-not-a-runtime-secret"
+    result = subprocess.run(
+        [sys.executable, "-c", _WARMUP_ROUTE_CHECK],
+        cwd=Path(__file__).resolve().parents[1],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    lines = {line.split(" ", 1)[0]: line.split(" ", 1)[1] for line in result.stdout.splitlines() if line.startswith(("PATHS ", "OPEN "))}
+    paths = set(_ast.literal_eval(lines["PATHS"]))
+    open_routes = _ast.literal_eval(lines["OPEN"])
+    assert paths >= {"/warmup", "/api/v1/warmup", "/api/v1/ai/warmup"}
+    assert not open_routes, "Warm-up routes without verify_admin_api_key: " + ", ".join(open_routes)

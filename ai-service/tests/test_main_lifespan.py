@@ -303,3 +303,38 @@ async def test_a_failing_kg_prerequisite_refresh_does_not_stop_startup(
         pass
 
     http_client.aclose.assert_awaited_once()
+
+
+def test_the_app_imports_without_llama_cpp():
+    """llama-cpp-python is an optional extra (requirements-local-llm.txt), not in the production image."""
+    import os
+    import subprocess
+
+    code = (
+        "import sys; sys.modules['llama_cpp'] = None\n"
+        "import api.main\n"
+        "from api.services.llama_kv_service import get_local_llama_kv_service\n"
+        "assert 'llama_cpp' not in {m for m in sys.modules if sys.modules[m] is not None}\n"
+        "print('ok')\n"
+    )
+    # A clean environment: other tests leave production-only settings behind, and Settings validates them.
+    env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR") if key in os.environ}
+    env["SECRET_KEY"] = "test-import-check-not-a-runtime-secret"
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).resolve().parents[1],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert result.stdout.strip().endswith("ok")
+
+
+def test_llama_cpp_is_not_in_the_production_lockfile():
+    root = Path(__file__).resolve().parents[1]
+    for name in ("requirements.txt", "requirements.lock"):
+        pins = (root / name).read_text(encoding="utf-8").lower()
+        assert not re.search(r"^llama-cpp-python", pins, re.M), f"{name} pulls llama-cpp-python into the image"
+    assert "llama-cpp-python" in (root / "requirements-local-llm.txt").read_text(encoding="utf-8")

@@ -527,8 +527,8 @@ well-known không có tiền tố này.
 | --- | --- |
 | `GET` | `/` |
 | `GET` | `/health` |
-| `GET`, `POST` | `/warmup` |
-| `GET`, `POST` | `/api/v1/warmup` |
+| `GET`, `POST` | `/warmup` (admin only: `X-Admin-Key`) |
+| `GET`, `POST` | `/api/v1/warmup` (admin only: `X-Admin-Key`) |
 | `POST` | `/api/v1/chat/sessions` |
 | `POST` | `/api/v1/chat/messages` |
 | `GET` | `/api/v1/chat/sessions/{session_id}/messages` |
@@ -560,7 +560,7 @@ well-known không có tiền tố này.
 | `GET` | `/api/v1/topics/topic-sessions/{session_id}/messages` |
 | `GET` | `/api/v1/topics/topic-sessions/{session_id}/messages/paged` |
 | `GET` | `/api/v1/topics/topic-sessions/{session_id}/messages/metadata` |
-| `GET` | `/api/v1/topics/llm/health` |
+| `GET` | `/api/v1/topics/llm/health` (status only; details with `X-Admin-Key`) |
 
 ### Speech và Voice
 
@@ -579,7 +579,7 @@ well-known không có tiền tố này.
 | --- | --- |
 | `POST` | `/api/v1/ai/trace-cag/analyze` (admin only: `X-Admin-Key`) |
 | `GET` | `/api/v1/ai/trace-cag/health` |
-| `GET`, `POST` | `/api/v1/ai/warmup` |
+| `GET`, `POST` | `/api/v1/ai/warmup` (admin only: `X-Admin-Key`) |
 | `GET` | `/api/v1/ai/monitoring/dashboard` |
 | `GET` | `/api/v1/ai/monitoring/metrics/{metric_name}` |
 | `GET` | `/api/v1/ai/monitoring/system` |

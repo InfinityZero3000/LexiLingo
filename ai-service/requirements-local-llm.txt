@@ -1,0 +1,4 @@
+# Optional local GGUF inference (TRACECAG_ENABLE_LOCAL_LLAMA_KV, scripts/jit_graph_cag_cpu.py).
+# Not in requirements.txt or the lockfile, so the production image never builds it (15-30 min on 2 vCPU).
+# pip install -r requirements-local-llm.txt
+llama-cpp-python>=0.3.36

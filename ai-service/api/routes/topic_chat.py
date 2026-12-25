@@ -25,6 +25,7 @@ from api.utils.cursor import (
 
 from api.core.database import get_database
 from api.core.auth import AuthenticatedUser, assert_session_owner, enforce_user_scope, get_current_user
+from api.routes.admin import optional_admin_api_key
 from api.repositories.topic_chat_repository import TopicChatRepository
 from api.core.audit_emitter import emit_ai_audit_event
 from api.core.config import settings
@@ -790,25 +791,26 @@ async def get_topic_messages_metadata(
     "/llm/health",
     summary="Check LLM service health"
 )
-async def check_llm_health():
-    """Check TraceCAG and route orchestration health."""
-    health = {
-        "status": "ok",
+async def check_llm_health(is_admin: bool = Depends(optional_admin_api_key)):
+    """Status only for anyone; provider config, stats and the error string only with the admin key."""
+    health: Dict[str, Any] = {"status": "ok"}
+    details: Dict[str, Any] = {
         "trace-cag_mode": "enforced",
         "gemini_configured": bool(settings.GEMINI_API_KEY),
-        "ollama_url": getattr(settings, 'OLLAMA_BASE_URL', None),
+        "ollama_enabled": bool(settings.OLLAMA_ENABLED),
     }
-    
-    # Check TraceCAG orchestrator
     try:
         from api.services.orchestrator import get_orchestrator
 
         orchestrator = await get_orchestrator()
         health["trace-cag_ready"] = orchestrator.is_healthy()
-        health["orchestrator_stats"] = orchestrator.get_stats()
+        details["orchestrator_stats"] = orchestrator.get_stats()
     except Exception as e:
+        logger.warning("LLM health check failed: %s", e)
         health["status"] = "degraded"
         health["trace-cag_ready"] = False
-        health["trace-cag_error"] = str(e)
-    
+        details["trace-cag_error"] = str(e)
+
+    if is_admin:
+        health.update(details)
     return health
