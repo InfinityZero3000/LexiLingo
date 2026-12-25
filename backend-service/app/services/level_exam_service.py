@@ -32,12 +32,12 @@ from uuid import UUID
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cefr import CEFR_LEVELS
 from app.core.db_locks import lock_row, lock_users
 from app.models.content import QuestionItem, TestExam
 from app.models.proficiency import LevelAssessmentTest, LevelExamAttempt
 from app.models.user import User
 from app.services.cefr_level_service import (
-    CEFR_LEVELS,
     LevelChange,
     apply_level_change,
     get_or_create_profile,

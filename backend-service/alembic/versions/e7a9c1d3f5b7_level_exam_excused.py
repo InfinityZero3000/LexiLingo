@@ -9,7 +9,7 @@ sittings count toward the cooldown and the failure run again. The `level_exam_ex
 audit_logs rows keep the distinction.
 
 Revision ID: e7a9c1d3f5b7
-Revises: d6f8a0b2c4e5
+Revises: e7a9b1c3d5f6
 Create Date: 2026-12-25
 """
 
@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "e7a9c1d3f5b7"
-down_revision: str | None = "d6f8a0b2c4e5"
+down_revision: str | None = "e7a9b1c3d5f6"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
