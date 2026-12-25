@@ -46,7 +46,7 @@ async def verify_admin_api_key(
             status_code=503,
             detail="Admin API key not configured on server",
         )
-    if not api_key or not hmac.compare_digest(api_key, expected):
+    if not api_key or not hmac.compare_digest(api_key.encode(), expected.encode()):
         raise HTTPException(status_code=403, detail="Invalid admin API key")
     return api_key
 
@@ -56,7 +56,7 @@ async def optional_admin_api_key(
 ) -> bool:
     """True when X-Admin-Key is valid; never refuses, for routes that only add detail for admins."""
     expected = os.getenv("AI_ADMIN_API_KEY", "")
-    return bool(expected and api_key and hmac.compare_digest(api_key, expected))
+    return bool(expected and api_key and hmac.compare_digest(api_key.encode(), expected.encode()))
 
 
 def _slugify(value: str) -> str:

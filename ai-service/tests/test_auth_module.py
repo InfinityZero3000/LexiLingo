@@ -190,6 +190,41 @@ async def test_trace_cag_analyze_runs_a_supplied_profile_anonymously_and_uncache
     assert kwargs["learner_profile"] == {"level": "C2"}
     assert kwargs["user_id"] is None
     assert kwargs["cache_policy"] == "off"
+    assert kwargs["conversation_history"] == []
+    assert kwargs["defer_turn_metrics"] is True
+
+
+@pytest.mark.asyncio
+async def test_trace_cag_analyze_test_mode_without_a_profile_never_reads_the_learner(monkeypatch):
+    app, pipeline = _analyze_app(monkeypatch)
+    backend = AsyncMock(return_value={"level": "A2"})
+    monkeypatch.setattr(ai_route, "backend_profile", backend)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/ai/trace-cag/analyze",
+            json={"text": "hi", "session_id": "s1", "user_id": "u1", "use_supplied_profile": True},
+            headers={"X-Admin-Key": "admin-secret"},
+        )
+
+    assert response.status_code == 200
+    backend.assert_not_awaited()
+    kwargs = pipeline.analyze.await_args.kwargs
+    assert kwargs["learner_profile"] is None
+    assert kwargs["user_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_non_ascii_admin_key_is_refused_not_a_500(monkeypatch):
+    """compare_digest raises TypeError on non-ASCII str; comparing bytes keeps it a plain 403."""
+    monkeypatch.setenv("AI_ADMIN_API_KEY", "admin-secret")
+    app = FastAPI()
+    app.include_router(ai_route.router, prefix="/api/v1/ai")
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/v1/ai/warmup", headers={"X-Admin-Key": "clé-secrète".encode("latin-1")})
+
+    assert response.status_code == 403
 
 
 def _jose_hs256(claims: dict, secret: str) -> str:

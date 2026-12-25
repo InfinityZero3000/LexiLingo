@@ -22,6 +22,7 @@ import json
 import logging
 import re
 import unicodedata
+from urllib.parse import quote
 from typing import Any
 
 import httpx
@@ -151,7 +152,7 @@ async def get_learner_card(user_id: str, *, refresh: bool = False) -> dict[str, 
     try:
         async with httpx.AsyncClient(timeout=_FETCH_TIMEOUT_SECONDS) as client:
             response = await client.get(
-                f"{base_url}/learner-card/{user_id}",
+                f"{base_url}/learner-card/{quote(str(user_id), safe='')}",
                 headers={
                     "X-LexiLingo-Service-Token": settings.LEARNER_STATE_INTERNAL_TOKEN,
                     "X-LexiLingo-Audience": settings.LEARNER_STATE_INTERNAL_AUDIENCE,

@@ -46,7 +46,7 @@ class AnalyzeRequest(BaseModel):
         None, description="Ignored unless use_supplied_profile; the profile comes from the backend learner card"
     )
     use_supplied_profile: bool = Field(
-        False, description="Test only: run on learner_profile, anonymously and uncached (user_id is dropped)"
+        False, description="Test only: run on learner_profile with no user id, history, cache or turn metrics"
     )
 
 
@@ -82,19 +82,21 @@ async def analyze_with_trace_cag(
     the chat pipeline without the Free-tier cap (`enforce_llm_quota`).
 
     The profile is the backend learner card for `user_id`. A supplied profile is used only with
-    `use_supplied_profile`, and then the turn runs with no user id and no cache, so a made-up
-    profile never lands in a real learner's caches or dependency versions.
+    `use_supplied_profile`, and then the turn runs with no user id, no session history, no cache
+    and no turn metrics, so a made-up profile never touches a real learner's data or the RQ metrics.
     """
     try:
         pipeline = await get_trace_cag()
-        if request.use_supplied_profile and request.learner_profile:
+        if request.use_supplied_profile:
             return await pipeline.analyze(
                 user_input=request.text,
                 session_id=request.session_id,
                 user_id=None,
                 input_type=request.input_type,
-                learner_profile=dict(request.learner_profile),
+                learner_profile=dict(request.learner_profile or {}) or None,
+                conversation_history=[],
                 cache_policy="off",
+                defer_turn_metrics=True,
             )
         return await pipeline.analyze(
             user_input=request.text,

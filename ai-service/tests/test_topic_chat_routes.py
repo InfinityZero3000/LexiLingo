@@ -333,6 +333,25 @@ async def test_check_llm_health_shows_status_only_to_an_anonymous_caller(monkeyp
 
 
 @pytest.mark.asyncio
+async def test_check_llm_health_treats_a_non_ascii_admin_key_as_anonymous(monkeypatch):
+    monkeypatch.setenv("AI_ADMIN_API_KEY", "admin-secret")
+    health_app = FastAPI()
+    health_app.include_router(topic_route.router, prefix="/api/v1/topics")
+    orchestrator = MagicMock()
+    orchestrator.is_healthy.return_value = True
+    orchestrator.get_stats.return_value = {"secret": 1}
+
+    with patch("api.services.orchestrator.get_orchestrator", AsyncMock(return_value=orchestrator)):
+        async with AsyncClient(transport=ASGITransport(app=health_app), base_url="http://test") as client:
+            response = await client.get(
+                "/api/v1/topics/llm/health", headers={"X-Admin-Key": "clé".encode("latin-1")}
+            )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "trace-cag_ready": True}
+
+
+@pytest.mark.asyncio
 async def test_send_topic_message_passes_session_prompt_to_tracecag(monkeypatch):
     session_doc = {
         "session_id": "sess-1",
