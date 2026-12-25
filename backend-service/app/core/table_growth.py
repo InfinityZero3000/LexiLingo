@@ -76,6 +76,7 @@ TABLE_GROWTH: dict[str, str] = {
     "test_exams": "catalog",
     "units": "catalog",
     "user_achievements": "bounded_per_user",  # UNIQUE (user, achievement)
+    "user_auth_identities": "bounded_per_user",  # UNIQUE (provider, subject); one per linked provider
     "user_course_progress": "bounded_per_user",  # UNIQUE (user, course)
     "user_devices": "bounded_per_user",  # UNIQUE device_id, upserted
     "user_entitlements": "bounded_per_user",

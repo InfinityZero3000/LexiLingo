@@ -103,6 +103,37 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<Either<Failure, UserEntity>> loginWithApple({
+    required String identityToken,
+    required String rawNonce,
+    String? givenName,
+    String? familyName,
+  }) async {
+    try {
+      final loginResponse = await backendDataSource.loginWithApple(
+        identityToken: identityToken,
+        rawNonce: rawNonce,
+        givenName: givenName,
+        familyName: familyName,
+      );
+      UserEntity user;
+      try {
+        user = await backendDataSource.getCurrentUser();
+      } on ServerException {
+        user = _buildFallbackUser(loginResponse, provider: 'apple');
+      }
+      return Right(user);
+    } on ApiErrorException catch (e) {
+      return Left(_appleRefusal(e) ?? _mapApiErrorToFailure(e));
+    } on AuthException catch (_) {
+      return Left(AuthFailure('auth.appleLoginFailed'.tr()));
+    } catch (e) {
+      debugPrint('Apple login failed: $e');
+      return const Left(AuthFailure());
+    }
+  }
+
+  @override
   Future<Either<Failure, UserEntity>> loginWithFacebook(
     String firebaseIdToken,
   ) async {
@@ -140,6 +171,21 @@ class AuthRepositoryImpl implements AuthRepository {
       debugPrint('Linking Facebook failed: $e');
       return const Left(ServerFailure());
     }
+  }
+
+  Failure? _appleRefusal(ApiErrorException e) {
+    switch (e.details?['reason']) {
+      case 'account_exists':
+        return ConflictFailure('auth.appleAccountExists'.tr());
+      case 'apple_email_missing':
+        return AuthFailure('auth.appleEmailMissing'.tr());
+      case 'apple_not_configured':
+      case 'apple_keys_unavailable':
+        return ServerFailure('auth.appleUnavailable'.tr());
+      case 'invalid_apple_token':
+        return AuthFailure('auth.appleLoginFailed'.tr());
+    }
+    return null;
   }
 
   AccountLinkRequiredFailure? _linkRequired(ApiErrorException e) {

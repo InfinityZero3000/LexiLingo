@@ -56,7 +56,7 @@ from app.services.auth_service import (
 )
 from app.schemas.auth import (
     RegisterRequest, LoginRequest, LoginResponse, RefreshTokenRequest, TokenResponse,
-    ChangePasswordRequest, GoogleLoginRequest, FacebookLoginRequest, FacebookLinkRequest, ForgotPasswordRequest,
+    ChangePasswordRequest, GoogleLoginRequest, AppleLoginRequest, FacebookLoginRequest, FacebookLinkRequest, ForgotPasswordRequest,
     ResetPasswordRequest, VerifyEmailRequest, RegisterResponse, VerifyEmailResponse, LogoutRequest,
     ChangeUnverifiedEmailRequest,
 )
@@ -727,6 +727,71 @@ async def google_login(
         username=user.username,
         email=user.email,
         role=user.role_slug if hasattr(user, 'role_slug') else "user",
+    )
+
+
+@router.post("/apple", response_model=LoginResponse)
+async def apple_login(
+    request: AppleLoginRequest,
+    db: AsyncSession = Depends(get_db),
+) -> LoginResponse:
+    """Sign in or register with Apple (app only; admin sign-in stays Google)."""
+    from app.core.apple_auth import AppleKeysUnavailable, AppleTokenError, verify_apple_identity_token
+    from app.services.apple_sign_in import AppleSignInRefused, user_for_apple_claims
+
+    client_ids = settings.apple_client_ids
+    if not client_ids:
+        raise refusal(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Sign in with Apple is not available.",
+            {"reason": "apple_not_configured"},
+        )
+    try:
+        claims = await verify_apple_identity_token(
+            request.identity_token, raw_nonce=request.raw_nonce, client_ids=client_ids
+        )
+    except AppleKeysUnavailable:
+        raise refusal(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Sign in with Apple is temporarily unavailable.",
+            {"reason": "apple_keys_unavailable"},
+        )
+    except AppleTokenError as exc:
+        logger.info("Apple identity token refused: %s", exc.reason)
+        raise refusal(
+            status.HTTP_401_UNAUTHORIZED, "Invalid Apple identity token", {"reason": "invalid_apple_token"}
+        )
+
+    name = " ".join(part.strip() for part in (request.given_name, request.family_name) if part and part.strip())
+    try:
+        user = await user_for_apple_claims(db, claims, display_name=name or None)
+    except AppleSignInRefused as exc:
+        if exc.reason == "apple_email_missing":
+            raise refusal(
+                status.HTTP_400_BAD_REQUEST,
+                "Apple did not share an email address. Remove LexiLingo from your Apple ID's apps and try again.",
+                {"reason": exc.reason},
+            )
+        raise refusal(
+            status.HTTP_409_CONFLICT,
+            "An account with this email already exists. Sign in with your existing method.",
+            {"reason": exc.reason},
+        )
+
+    if not user.is_active:
+        raise refusal(status.HTTP_403_FORBIDDEN, "User account is inactive", {"reason": "account_inactive"})
+
+    user.last_login = datetime.now(timezone.utc)
+    await db.commit()
+    access_token, refresh_token = await issue_token_pair(db, user.id, user.hashed_password, method="apple")
+    return LoginResponse(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        token_type="bearer",
+        user_id=str(user.id),
+        username=user.username,
+        email=user.email,
+        role=user.role_slug if hasattr(user, "role_slug") else "user",
     )
 
 
