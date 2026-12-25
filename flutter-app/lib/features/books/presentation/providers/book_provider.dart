@@ -179,6 +179,10 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   Timer? _searchDebounce;
   final Set<String> _awardedMilestones = {};
+  // A milestone the server is not ready to pay (too little reading time yet,
+  // or the content budget is full) is asked again after this long.
+  static const milestoneRetryAfter = Duration(minutes: 5);
+  final Map<String, DateTime> _milestoneRetryAt = {};
 
   // ── Getters ────────────────────────────────────────────────
 
@@ -687,11 +691,22 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   void _tryAwardMilestone(String key, int xp, String detail) {
     if (_awardedMilestones.contains(key)) return;
+    final retryAt = _milestoneRetryAt[key];
+    if (retryAt != null && DateTime.now().isBefore(retryAt)) return;
     _awardedMilestones.add(key);
-    _repository.awardXP(
-      baseXp: xp,
-      sourceId: 'book_milestone_$key',
-      sourceDetail: detail,
+    final epoch = resetEpoch;
+    unawaited(
+      _repository
+          .awardMilestone(
+            baseXp: xp,
+            sourceId: 'book_milestone_$key',
+            sourceDetail: detail,
+          )
+          .then((settled) {
+            if (settled || isStale(epoch)) return;
+            _awardedMilestones.remove(key);
+            _milestoneRetryAt[key] = DateTime.now().add(milestoneRetryAfter);
+          }),
     );
   }
 
@@ -1122,6 +1137,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     _continueReading = [];
     _snapshotted.clear();
     _awardedMilestones.clear();
+    _milestoneRetryAt.clear();
     notifyListeners();
   }
 
