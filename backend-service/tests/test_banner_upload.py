@@ -8,6 +8,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.routes import admin_courses
+from app.services import media_storage
 
 BANNER = "/api/v1/admin/upload/banner"
 BADGE = "/api/v1/admin/upload/badge"
@@ -28,7 +29,7 @@ def _make_client(tmp_path, monkeypatch, has_permission: bool):
     from app.core.dependencies import get_current_user
     from app.main import app
 
-    monkeypatch.setattr(admin_courses, "_MEDIA_DIR", tmp_path)
+    monkeypatch.setattr(media_storage, "MEDIA_DIR", tmp_path)
     monkeypatch.setattr(admin_courses.settings, "MEDIA_PUBLIC_BASE_URL", "https://api.example.test")
     result = MagicMock(first=MagicMock(return_value=("banners:create",) if has_permission else None))
     session = MagicMock(execute=AsyncMock(return_value=result))

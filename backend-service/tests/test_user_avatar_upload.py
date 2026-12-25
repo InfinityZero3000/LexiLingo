@@ -8,6 +8,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.routes import users as users_routes
+from app.services import media_storage
 
 URL = "/api/v1/users/me/avatar"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
@@ -35,7 +36,7 @@ async def client(tmp_path, monkeypatch):
     from app.core.dependencies import get_current_user
     from app.main import app
 
-    monkeypatch.setattr(users_routes, "_AVATAR_MEDIA_DIR", tmp_path)
+    monkeypatch.setattr(media_storage, "MEDIA_DIR", tmp_path)
     monkeypatch.setattr(users_routes.settings, "MEDIA_PUBLIC_BASE_URL", "https://api.example.test")
     session = MagicMock(
         commit=AsyncMock(),

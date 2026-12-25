@@ -2,7 +2,6 @@
 User Routes
 """
 
-import uuid as uuid_lib
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,7 +25,6 @@ from app.services.cefr_level_service import (
     normalise_level,
     publish_level_change,
 )
-from app.core.media_paths import MEDIA_DIR as _AVATAR_MEDIA_DIR
 from app.schemas.user import UserResponse, UserUpdate, lexi_reply_language_of
 from app.schemas.start_learning import StartLearningRequest, StartLearningResponse
 from app.crud.course import CourseCRUD
@@ -50,6 +48,7 @@ from app.services.user_stats_service import (
     get_user_stats,
     get_weekly_activity,
 )
+from app.services.media_storage import delete_avatars, save_avatar
 from app.services.user_deletion_service import permanently_delete_user
 
 router = APIRouter()
@@ -221,16 +220,9 @@ async def upload_current_user_avatar(
     if extension is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Avatar must be a JPEG, PNG or WebP image.")
 
-    target_dir = _AVATAR_MEDIA_DIR / "avatars"
-    target_dir.mkdir(parents=True, exist_ok=True)
-    name = f"{current_user.id}-{uuid_lib.uuid4().hex[:12]}{extension}"
-    (target_dir / name).write_bytes(contents)
-    for old in target_dir.glob(f"{current_user.id}-*"):
-        if old.name != name:
-            old.unlink(missing_ok=True)
-
+    path = await save_avatar(current_user.id, extension, contents)
     origin = settings.MEDIA_PUBLIC_BASE_URL.rstrip("/") or str(request.base_url).rstrip("/")
-    current_user.avatar_url = f"{origin}/media/avatars/{name}"
+    current_user.avatar_url = f"{origin}{path}"
     await db.commit()
     await db.refresh(current_user)
     return _serialize_user_response(
@@ -275,6 +267,7 @@ async def permanently_delete_current_user(
     user_id = current_user.id
     await permanently_delete_user(db, current_user)
     await db.commit()
+    await delete_avatars(user_id)
     await InactiveUserFlag.sync(user_id, False)
     return MessageResponse(
         message="Account permanently deleted",
