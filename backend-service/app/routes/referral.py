@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 from pydantic import BaseModel
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -54,16 +54,27 @@ async def _inbox_already_referred(db: AsyncSession, user: User) -> bool:
     SQL narrows by domain and first letter, canonical_email decides.
     """
     inbox = canonical_email(user.email)
+    if db.get_bind().dialect.name == "postgresql":
+        # Two accounts on one inbox claiming different referrers lock different
+        # rows; this serialises them so the second sees the first.
+        await db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+            {"key": f"referral_inbox:{inbox}"},
+        )
     local, _, domain = inbox.rpartition("@")
-    domains = ["gmail.com", "googlemail.com"] if domain == "gmail.com" else [domain]
     lowered = func.lower(User.email)
+    if local:
+        domains = ["gmail.com", "googlemail.com"] if domain == "gmail.com" else [domain]
+        narrow = and_(
+            lowered.startswith(local[:1], autoescape=True),
+            or_(*(lowered.endswith(f"@{d}", autoescape=True) for d in domains)),
+        )
+    else:
+        narrow = lowered == inbox
     emails = (
         await db.execute(
             select(User.email).where(
-                User.referred_by.is_not(None),
-                User.id != user.id,
-                lowered.startswith(local[:1], autoescape=True),
-                or_(*(lowered.endswith(f"@{d}", autoescape=True) for d in domains)),
+                User.referred_by.is_not(None), User.id != user.id, narrow
             )
         )
     ).scalars().all()

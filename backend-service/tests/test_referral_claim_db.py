@@ -238,3 +238,50 @@ async def test_dots_still_tell_apart_non_gmail_inboxes(async_client, db_session)
         assert resp.status_code == 200, resp.text
 
     assert await _gems(db_session, referrer.id) == 100
+
+
+@pytest.mark.asyncio
+async def test_an_address_with_no_inbox_name_is_compared_as_typed(async_client, db_session):
+    host = await _user(db_session, "plushost", code="PLUS1234", email="+host@gmail.com")
+    first = await _user(db_session, "plus1", email="+one@gmail.com")
+    second = await _user(db_session, "plus2", email="+two@gmail.com")
+    # Not folded into "@gmail.com" with the others, nor into "host@gmail.com".
+    third = await _user(db_session, "plus3", email="host@gmail.com")
+
+    for alt in (first, second, third):
+        resp = await async_client.post(f"{BASE}/claim/PLUS1234", headers=_auth(alt))
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["gems_awarded"] == 50
+
+    assert await _gems(db_session, host.id) == 150
+
+
+@pytest.mark.asyncio
+async def test_one_inbox_claiming_two_referrers_at_once_is_paid_once(db_session, db_engine):
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    from app.routes.referral import claim_referral_code
+
+    hosts = [
+        await _user(db_session, "racehostA", code="RACEA123"),
+        await _user(db_session, "racehostB", code="RACEB123"),
+    ]
+    twins = [
+        await _user(db_session, "racetwin1", email="race.twin+1@gmail.com"),
+        await _user(db_session, "racetwin2", email="racetwin+2@googlemail.com"),
+    ]
+    sessions = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+
+    async def claim(code, twin):
+        async with sessions() as db:
+            return await claim_referral_code(code=code, current_user=twin, db=db)
+
+    results = await asyncio.gather(
+        claim("RACEA123", twins[0]), claim("RACEB123", twins[1])
+    )
+
+    assert sorted(r.gems_awarded for r in results) == [0, 50]
+    paid_hosts = [await _gems(db_session, h.id) for h in hosts]
+    assert sorted(g or 0 for g in paid_hosts) == [0, 50]

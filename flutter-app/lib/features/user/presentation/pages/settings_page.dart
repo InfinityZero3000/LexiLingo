@@ -1228,8 +1228,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                         onPressed: () {
                           Share.share(
-                            '${'settings.invite_message'.tr()}\n\n'
-                            '${link.isNotEmpty ? link : code}',
+                            '${'settings.invite_message'.tr()}\n\n${link.isNotEmpty ? link : code}',
                           );
                         },
                       ),
