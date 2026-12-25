@@ -3199,6 +3199,7 @@
     "sectionUngraded": "{level}：无法评分",
     "voidTitle": "本次考试不计入",
     "voidBody": "你作答期间部分题目被移除，因此无法评分。你现在可以重新开始。",
+    "excusedBody": "客服已免除本次考试，因此不计入等待时间。你现在可以重新开始。",
     "certifiedNow": "你的认证等级现在是 {level}。",
     "retryAt": "你可以从 {time} 起重考。",
     "done": "完成",

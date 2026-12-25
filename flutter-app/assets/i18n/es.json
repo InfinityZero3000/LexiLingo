@@ -3199,6 +3199,7 @@
     "sectionUngraded": "{level}: no se pudo calificar",
     "voidTitle": "Este intento no cuenta",
     "voidBody": "Se retiraron algunas preguntas mientras lo hacías, así que no se pudo calificar. Puedes empezar de nuevo ahora.",
+    "excusedBody": "Soporte anuló este intento, así que no cuenta para tu espera. Puedes empezar de nuevo ahora.",
     "certifiedNow": "Tu nivel certificado ahora es {level}.",
     "retryAt": "Podrás intentarlo de nuevo desde {time}.",
     "done": "Hecho",

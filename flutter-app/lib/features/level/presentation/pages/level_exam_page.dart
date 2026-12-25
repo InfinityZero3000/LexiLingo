@@ -289,6 +289,8 @@ class _Result extends StatelessWidget {
     // Void: the first section could not be graded (questions removed mid-sitting), so
     // the sitting counts for nothing and starts no cooldown.
     final isVoid = result['void'] == true;
+    // Excused by support: like void, it does not count toward the wait.
+    final excused = result['status'] == 'excused';
     final sections = (result['sections'] as List? ?? const []).cast<Map>();
     return ListView(
       children: [
@@ -303,7 +305,10 @@ class _Result extends StatelessWidget {
               ? 'levelExam.passedTitle'.tr(
                   namedArgs: {'level': '${result['result_level']}'},
                 )
-              : (isVoid ? 'levelExam.voidTitle' : 'levelExam.failedTitle').tr(),
+              : (isVoid || excused
+                        ? 'levelExam.voidTitle'
+                        : 'levelExam.failedTitle')
+                    .tr(),
           style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.bold,
           ),
@@ -373,6 +378,8 @@ class _Result extends StatelessWidget {
               ? 'levelExam.certifiedNow'.tr(
                   namedArgs: {'level': '${result['certified_level']}'},
                 )
+              : excused
+              ? 'levelExam.excusedBody'.tr()
               : isVoid
               ? 'levelExam.voidBody'.tr()
               : 'levelExam.retryAt'.tr(

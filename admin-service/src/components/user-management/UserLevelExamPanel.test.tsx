@@ -64,6 +64,13 @@ describe("UserLevelExamPanel", () => {
     expect(screen.queryByRole("button", { name: "Excuse" })).toBeNull();
   });
 
+  it("labels an open sitting past its deadline as lapsed", async () => {
+    api.getUserLevelExam.mockResolvedValue({ retry_at: null, sittings: [sitting({ status: "in_progress" })] });
+    mount();
+    expect(await screen.findByText("Lapsed")).toBeTruthy();
+    expect(screen.queryByText("Open")).toBeNull();
+  });
+
   it("says so when there is no sitting", async () => {
     api.getUserLevelExam.mockResolvedValue({ retry_at: null, sittings: [] });
     mount();

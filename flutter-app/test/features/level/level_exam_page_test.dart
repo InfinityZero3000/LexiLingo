@@ -59,6 +59,23 @@ class _Source extends ProficiencyDataSource {
   }
 }
 
+class _ExcusedSource extends _Source {
+  _ExcusedSource(super.eligibility);
+
+  @override
+  Future<Map<String, dynamic>> submitLevelExam(
+    String id,
+    Map<String, String> answers,
+  ) async => {
+    'passed': false,
+    'status': 'excused',
+    'retry_at': null,
+    'sections': [
+      {'level': 'A2', 'hidden': true, 'passed': false, 'graded': true},
+    ],
+  };
+}
+
 class _VoidSource extends _Source {
   _VoidSource(super.eligibility);
 
@@ -213,6 +230,31 @@ void main() {
     expect(find.text('levelExam.sectionUngraded'), findsOneWidget);
     expect(find.text('levelExam.sectionFailedHidden'), findsNothing);
     expect(find.text('levelExam.failedTitle'), findsNothing);
+    expect(find.text('levelExam.retryAt'), findsNothing);
+  });
+
+  testWidgets('an excused sitting says it does not count toward the wait', (
+    tester,
+  ) async {
+    final source = _ExcusedSource({
+      'available': true,
+      'reason': 'ready',
+      'target_level': 'A2',
+    });
+    await _pump(tester, source);
+    await tester.tap(find.text('levelExam.start'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('right'));
+    await tester.pump();
+    await tester.tap(find.text('levelExam.next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('right'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'levelExam.submit'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('levelExam.voidTitle'), findsOneWidget);
+    expect(find.text('levelExam.excusedBody'), findsOneWidget);
     expect(find.text('levelExam.retryAt'), findsNothing);
   });
 }

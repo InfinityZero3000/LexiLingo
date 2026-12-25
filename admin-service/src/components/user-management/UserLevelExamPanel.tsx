@@ -14,6 +14,10 @@ import { useI18n } from "../../lib/i18n";
 
 const failure = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
+// An open sitting past its deadline is a lapse: the server already counts it as one.
+const shownStatus = (s: LevelExamSitting) => (s.status === "in_progress" && s.excusable ? "expired" : s.status);
+const tone = (s: LevelExamSitting) => (s.excusable ? "warning" : s.result_level ? "success" : "neutral");
+
 /** Promotion-exam sittings for support, with a way to excuse a failed one (audited, reason required). */
 export const UserLevelExamPanel = ({ userId, canExcuse }: { userId: string; canExcuse: boolean }) => {
   const { t, locale } = useI18n();
@@ -41,7 +45,7 @@ export const UserLevelExamPanel = ({ userId, canExcuse }: { userId: string; canE
     {
       header: x.status,
       render: (s) => (
-        <StatusPill tone={s.status === "excused" ? "neutral" : s.excusable ? "warning" : "success"} label={x[`status_${s.status}`]} />
+        <StatusPill tone={tone(s)} label={x[`status_${shownStatus(s)}`]} />
       ),
     },
     { header: x.result, render: (s) => (s.result_level ? x.passed.replace("{level}", s.result_level) : s.excusable ? x.failed : "—") },

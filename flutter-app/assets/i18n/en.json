@@ -3199,6 +3199,7 @@
     "sectionUngraded": "{level}: could not be graded",
     "voidTitle": "This sitting did not count",
     "voidBody": "Some questions were removed while you were taking it, so it could not be graded. You can start again now.",
+    "excusedBody": "Support excused this sitting, so it does not count toward your wait. You can start again now.",
     "certifiedNow": "Your certified level is now {level}.",
     "retryAt": "You can try again from {time}.",
     "done": "Done",

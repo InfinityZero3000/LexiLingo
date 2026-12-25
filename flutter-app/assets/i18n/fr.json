@@ -3199,6 +3199,7 @@
     "sectionUngraded": "{level} : n'a pas pu être noté",
     "voidTitle": "Cette session ne compte pas",
     "voidBody": "Des questions ont été retirées pendant que vous la passiez, elle n'a donc pas pu être notée. Vous pouvez recommencer dès maintenant.",
+    "excusedBody": "Le support a annulé cette session : elle ne compte pas dans votre délai d'attente. Vous pouvez recommencer dès maintenant.",
     "certifiedNow": "Votre niveau certifié est maintenant {level}.",
     "retryAt": "Vous pourrez réessayer à partir de {time}.",
     "done": "Terminé",

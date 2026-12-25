@@ -291,3 +291,41 @@ def test_an_excuse_needs_a_twenty_character_reason():
     for bad in ("too short", " " * 25, "x" * 19):
         with pytest.raises(ValidationError):
             support.ExcuseSittingRequest(reason=bad)
+
+
+@pytest.mark.asyncio
+async def test_an_admin_cannot_excuse_their_own_sitting(db):
+    me = User(id=ADMIN.id, email="boss@x.io", username="boss", hashed_password="x", is_active=True)
+    db.add(me)
+    await db.commit()
+    sitting = await _sitting(db, me, status="expired", hours_ago=2)
+    with pytest.raises(HTTPException) as raised:
+        await support.excuse_level_exam_sitting(
+            me.id, sitting.id, support.ExcuseSittingRequest(reason=REASON), _request(), ADMIN, db
+        )
+    assert raised.value.status_code == 403 and raised.value.details["reason"] == "self"
+    assert sitting.status == "expired" and await _audits(db) == []
+
+
+@pytest.mark.asyncio
+async def test_a_sitting_of_another_learner_is_not_found_under_this_one(db, learner):
+    other = User(id=uuid4(), email="o@x.io", username="other", hashed_password="x", is_active=True)
+    db.add(other)
+    await db.commit()
+    theirs = await _sitting(db, other, status="expired", hours_ago=2)
+    with pytest.raises(HTTPException) as raised:
+        await support.excuse_level_exam_sitting(
+            learner.id, theirs.id, support.ExcuseSittingRequest(reason=REASON), _request(), ADMIN, db
+        )
+    assert raised.value.status_code == 404
+    assert theirs.status == "expired" and await _audits(db) == []
+
+
+@pytest.mark.asyncio
+async def test_excusing_a_lapsed_open_sitting_leaves_it_unsubmitted(db, learner):
+    lapsed = await _sitting(db, learner, status="in_progress", hours_ago=2)
+    resp = await support.excuse_level_exam_sitting(
+        learner.id, lapsed.id, support.ExcuseSittingRequest(reason=REASON), _request(), ADMIN, db
+    )
+    assert resp.data["sittings"][0]["status"] == "excused"
+    assert lapsed.submitted_at is None

@@ -23,10 +23,10 @@ from app.models.games import XPTransaction
 from app.models.gamification import UserWallet, WalletTransaction
 from app.models.user import User
 from app.schemas.response import ApiResponse
+from app.services import level_exam_service as level_exam
 from app.services.admin_audit import record_admin_action
 from app.services.admin_receipts import IdempotencyKey, queue_receipt, replayed_response
 from app.services.entitlement_service import EntitlementService
-from app.services import level_exam_service as level_exam
 from app.services.gem_limits import reserve_gems
 from app.services.productive_grade_stats import user_grading_summary
 
@@ -395,6 +395,8 @@ async def excuse_level_exam_sitting(
 ):
     """Void a failed or lapsed sitting (the app crashed, a network cut): it no longer counts
     toward the cooldown. Its questions stay seen. The reason goes to the audit log."""
+    if admin.id == user_id:
+        raise refusal(status.HTTP_403_FORBIDDEN, "You cannot excuse your own sitting", {"reason": "self"})
     await _user_or_404(db, user_id)
     now = datetime.now(UTC)
     try:

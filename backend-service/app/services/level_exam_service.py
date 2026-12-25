@@ -551,7 +551,9 @@ async def open_sitting(db: AsyncSession, user: User, now: datetime) -> LevelExam
     gate = await eligibility(db, user, now=now)
     if gate["reason"] == "in_progress":
         attempt = await db.get(LevelExamAttempt, UUID(gate["attempt_id"]))
-        assert attempt is not None
+        if attempt is None:
+            # The open sitting was deleted between the gate and this read (account cleanup).
+            raise SittingRefused(409, "Level exam sitting changed, try again", {"reason": "retry"})
         return attempt
     if not gate["available"]:
         raise SittingRefused(403, f"Level exam unavailable: {gate['reason']}", gate)
@@ -736,8 +738,9 @@ async def excuse_sitting(
     db: AsyncSession, user_id: UUID, attempt_id: UUID, now: datetime
 ) -> LevelExamAttempt:
     """Mark a failed or lapsed sitting `excused` (e.g. the app crashed mid-exam): it no
-    longer counts toward the cooldown. Its questions stay seen. Never commits; the route
-    writes the audit row with the reason."""
+    longer counts toward the cooldown. Its questions stay seen; a lapsed sitting keeps
+    `submitted_at` empty (it was never submitted). Never commits; the route writes the
+    audit row with the reason."""
     await lock_users(db, user_id)
     attempt = await lock_row(db, LevelExamAttempt, attempt_id)
     if attempt is None or attempt.user_id != user_id:
@@ -745,7 +748,6 @@ async def excuse_sitting(
     if not is_failure(attempt, now):
         raise SittingRefused(409, "Only a failed or lapsed sitting can be excused", {"reason": "not_a_failure"})
     attempt.status = "excused"
-    attempt.submitted_at = attempt.submitted_at or now
     return attempt
 
 
