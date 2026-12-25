@@ -21,7 +21,6 @@ from app.services.achievement_checker_service import unlock_after_activity
 from app.services.content_quiz import QUIZ_ONLY_DETAILS
 from app.core.refusal import refusal
 from app.schemas.common import ErrorCodes
-from app.services.book_catalog import book_exists
 from app.services.content_xp_policy import (
     UnknownContentAward,
     content_budget_exhausted,
@@ -149,15 +148,6 @@ async def award_xp(
             {"reason": "unknown_content_award"},
             code=ErrorCodes.VALIDATION_ERROR,
         ) from None
-    # Asked before the user lock: it may call the book catalog upstream. An
-    # unreachable catalog is not proof of a fake id; the chunk check still holds.
-    if award.book_id is not None and await book_exists(award.book_id) is False:
-        raise refusal(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "This book is not in the library.",
-            {"reason": "unknown_book"},
-            code=ErrorCodes.VALIDATION_ERROR,
-        )
     user = await lock_reward_user(db, current_user)
     if not await milestone_reached(db, user.id, award):
         raise refusal(

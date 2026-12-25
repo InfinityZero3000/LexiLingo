@@ -20,13 +20,6 @@ def _streak_credit_is_tested_in_test_streak_from_xp():
         yield
 
 
-@pytest.fixture
-def catalog():
-    """The book catalog upstream, answering "this book exists" unless told otherwise."""
-    with patch("app.routes.xp.book_exists", autospec=True, return_value=True) as fake:
-        yield fake
-
-
 async def _read_chunks(db_session, user, book_id, n, minutes_ago=120, first=0):
     """Reading chunks already paid on `book_id`, outside the budget windows."""
     from datetime import datetime, timedelta, timezone
@@ -187,8 +180,8 @@ class TestAwardXP:
     """Tests for POST /xp/award endpoint."""
 
     @pytest.mark.asyncio
-    async def test_awards_xp_successfully(self, async_client, auth_headers, db_session, test_user, catalog):
-        await _read_chunks(db_session, test_user, "gutenberg-1342", 6)
+    async def test_awards_xp_successfully(self, async_client, auth_headers, db_session, test_user):
+        await _read_chunks(db_session, test_user, "gutenberg-1342", 2)
         response = await async_client.post(
             f"{BASE}/award", headers=auth_headers,
             json={"source": "book", "source_id": "book_milestone_gutenberg-1342_50pct", "base_xp": 20, "duration_seconds": 30},
@@ -294,16 +287,16 @@ class TestAwardXP:
 
     @pytest.mark.asyncio
     async def test_fast_awards_stop_at_the_15_minute_budget(self, async_client, auth_headers):
-        # 60 base XP per 15 minutes: twelve chunks, then nothing.
+        # Four awards per 15 minutes: a steady reader sends three.
         statuses = []
-        for i in range(16):
+        for i in range(8):
             response = await async_client.post(
                 f"{BASE}/award", headers=auth_headers,
                 json={"source": "news", "source_id": f"read:farm:{i}", "base_xp": 15},
             )
             statuses.append(response.status_code)
-        assert statuses[:12] == [200] * 12
-        assert set(statuses[12:]) == {429}
+        assert statuses[:4] == [200] * 4
+        assert set(statuses[4:]) == {429}
         assert response.json()["error"]["details"]["reason"] == "content_budget"
 
     @pytest.mark.asyncio
@@ -311,11 +304,10 @@ class TestAwardXP:
         from datetime import datetime, timedelta, timezone
         from app.models.games import XPTransaction
         now = datetime.now(timezone.utc)
-        # 240 base XP in the last hour, none of it in the last 15 minutes.
-        for i in range(24):
+        for i in range(16):
             db_session.add(XPTransaction(
-                user_id=test_user.id, source="book", source_id=f"read:b:{i}", amount=10,
-                base_amount=10, created_at=now - timedelta(minutes=20 + i),
+                user_id=test_user.id, source="book", source_id=f"read:b:{i}", amount=5,
+                base_amount=5, created_at=now - timedelta(minutes=20 + 2 * i),
             ))
         await db_session.commit()
         response = await async_client.post(
@@ -325,10 +317,44 @@ class TestAwardXP:
         assert response.status_code == 429, response.text
 
     @pytest.mark.asyncio
-    async def test_budget_counts_xp_not_awards(self, async_client, auth_headers, db_session, test_user, catalog):
-        # A steady reader's five chunks and a milestone fit in one window.
+    async def test_hourly_budget_sums_xp(self, async_client, auth_headers, db_session, test_user):
+        from datetime import datetime, timedelta, timezone
+        from app.models.games import XPTransaction
+        now = datetime.now(timezone.utc)
+        # 6 awards, 120 base XP in the hour, none in the last 15 minutes.
+        for i in range(6):
+            db_session.add(XPTransaction(
+                user_id=test_user.id, source="book", source_id=f"read:b:{i}", amount=20,
+                base_amount=20, created_at=now - timedelta(minutes=20 + 5 * i),
+            ))
+        await db_session.commit()
+        response = await async_client.post(
+            f"{BASE}/award", headers=auth_headers,
+            json={"source": "book", "source_id": "read:b:99", "base_xp": 5},
+        )
+        assert response.status_code == 429, response.text
+        assert response.json()["error"]["details"]["reason"] == "content_budget"
+
+    @pytest.mark.asyncio
+    async def test_15_minute_budget_sums_xp(self, async_client, auth_headers, db_session, test_user):
+        from datetime import datetime, timezone
+        from app.models.games import XPTransaction
+        for i in range(2):
+            db_session.add(XPTransaction(
+                user_id=test_user.id, source="book", source_id=f"quiz:{i}", amount=25,
+                base_amount=25, created_at=datetime.now(timezone.utc),
+            ))
+        await db_session.commit()
+        response = await async_client.post(
+            f"{BASE}/award", headers=auth_headers,
+            json={"source": "book", "source_id": "read:b:99", "base_xp": 5},
+        )
+        assert response.status_code == 429, response.text
+
+    @pytest.mark.asyncio
+    async def test_steady_reading_and_a_milestone_fit_the_budget(self, async_client, auth_headers, db_session, test_user):
         await _read_chunks(db_session, test_user, "gutenberg-1342", 1)
-        await _read_chunks(db_session, test_user, "gutenberg-1342", 5, minutes_ago=5, first=1)
+        await _read_chunks(db_session, test_user, "gutenberg-1342", 3, minutes_ago=5, first=1)
         response = await async_client.post(
             f"{BASE}/award", headers=auth_headers,
             json={"source": "book", "source_id": "book_milestone_gutenberg-1342_50pct", "base_xp": 10},
@@ -337,36 +363,24 @@ class TestAwardXP:
         assert response.json()["xp_awarded"] == 10
 
     @pytest.mark.asyncio
-    async def test_unknown_book_milestone_pays_nothing(self, async_client, auth_headers, db_session, test_user, catalog):
+    async def test_made_up_book_id_pays_nothing(self, async_client, auth_headers, db_session, test_user):
         from sqlalchemy import func, select
         from app.models.games import XPTransaction
-        catalog.return_value = False
-        await _read_chunks(db_session, test_user, "gutenberg-9999999", 12)
+        await _read_chunks(db_session, test_user, "farm-123abc", 12)
         response = await async_client.post(
             f"{BASE}/award", headers=auth_headers,
-            json={"source": "book", "source_id": "book_milestone_gutenberg-9999999_50pct", "base_xp": 10},
+            json={"source": "book", "source_id": "book_milestone_farm-123abc_50pct", "base_xp": 10},
         )
         assert response.status_code == 422, response.text
-        assert response.json()["error"]["details"]["reason"] == "unknown_book"
+        assert response.json()["error"]["details"]["reason"] == "unknown_content_award"
         paid = await db_session.scalar(select(func.count(XPTransaction.id)).where(
             XPTransaction.source_id.like("book_milestone_%")))
         assert paid == 0
 
     @pytest.mark.asyncio
-    async def test_made_up_book_id_is_refused_without_asking_the_catalog(self, async_client, auth_headers):
-        with patch("app.services.book_catalog.fetch_catalog_status", autospec=True) as fetch:
-            response = await async_client.post(
-                f"{BASE}/award", headers=auth_headers,
-                json={"source": "book", "source_id": "book_milestone_farm-123abc_50pct", "base_xp": 10},
-            )
-        assert response.status_code == 422, response.text
-        assert response.json()["error"]["details"]["reason"] == "unknown_book"
-        fetch.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_milestone_needs_reading_time_on_that_book(self, async_client, auth_headers, db_session, test_user, catalog):
-        await _read_chunks(db_session, test_user, "gutenberg-11", 5)
-        await _read_chunks(db_session, test_user, "gutenberg-12", 6)
+    async def test_milestone_needs_reading_time_on_that_book(self, async_client, auth_headers, db_session, test_user):
+        await _read_chunks(db_session, test_user, "gutenberg-11", 1)
+        await _read_chunks(db_session, test_user, "gutenberg-12", 2)
         response = await async_client.post(
             f"{BASE}/award", headers=auth_headers,
             json={"source": "book", "source_id": "book_milestone_gutenberg-11_50pct", "base_xp": 10},
@@ -375,8 +389,8 @@ class TestAwardXP:
         assert response.json()["error"]["details"]["reason"] == "milestone_not_reached"
 
     @pytest.mark.asyncio
-    async def test_milestone_pays_once(self, async_client, auth_headers, db_session, test_user, catalog):
-        await _read_chunks(db_session, test_user, "gutenberg-11", 6)
+    async def test_milestone_pays_once(self, async_client, auth_headers, db_session, test_user):
+        await _read_chunks(db_session, test_user, "gutenberg-11", 2)
         body = {"source": "book", "source_id": "book_milestone_gutenberg-11_50pct", "base_xp": 10}
         first = await async_client.post(f"{BASE}/award", headers=auth_headers, json=body)
         second = await async_client.post(f"{BASE}/award", headers=auth_headers, json=body)
@@ -384,8 +398,8 @@ class TestAwardXP:
         assert second.status_code == 409, second.text
 
     @pytest.mark.asyncio
-    async def test_completion_needs_the_half_way_milestone(self, async_client, auth_headers, db_session, test_user, catalog):
-        await _read_chunks(db_session, test_user, "gutenberg-11", 12)
+    async def test_completion_needs_the_half_way_milestone(self, async_client, auth_headers, db_session, test_user):
+        await _read_chunks(db_session, test_user, "gutenberg-11", 3)
         done = {"source": "book", "source_id": "book_milestone_gutenberg-11_100pct", "base_xp": 20}
         early = await async_client.post(f"{BASE}/award", headers=auth_headers, json=done)
         assert early.status_code == 422, early.text
@@ -393,6 +407,9 @@ class TestAwardXP:
         half = await async_client.post(f"{BASE}/award", headers=auth_headers, json={
             "source": "book", "source_id": "book_milestone_gutenberg-11_50pct", "base_xp": 10})
         assert half.status_code == 200, half.text
+        short = await async_client.post(f"{BASE}/award", headers=auth_headers, json=done)
+        assert short.json()["error"]["details"]["reason"] == "milestone_not_reached"
+        await _read_chunks(db_session, test_user, "gutenberg-11", 1, first=3)
         late = await async_client.post(f"{BASE}/award", headers=auth_headers, json=done)
         assert late.status_code == 200, late.text
         assert late.json()["xp_awarded"] == 20

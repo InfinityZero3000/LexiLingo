@@ -76,4 +76,31 @@ void main() {
 
     expect(repo.claims, ['book_milestone_gutenberg-11_50pct']);
   });
+
+  test('on the last page 100% is claimed only once 50% is paid', () async {
+    final repo = _Repo([true, true]);
+    final provider = BookProvider(repository: repo);
+    await provider.openBook(_book);
+    await provider.loadBookText(charsPerPage: 1000);
+
+    await provider.goToPage(provider.totalPages - 1);
+    await pumpEventQueue();
+
+    expect(repo.claims, [
+      'book_milestone_gutenberg-11_50pct',
+      'book_milestone_gutenberg-11_100pct',
+    ]);
+  });
+
+  test('100% is not claimed while 50% is not paid', () async {
+    final repo = _Repo([false]);
+    final provider = BookProvider(repository: repo);
+    await provider.openBook(_book);
+    await provider.loadBookText(charsPerPage: 1000);
+
+    await provider.goToPage(provider.totalPages - 1);
+    await pumpEventQueue();
+
+    expect(repo.claims, ['book_milestone_gutenberg-11_50pct']);
+  });
 }

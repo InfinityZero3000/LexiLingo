@@ -26,7 +26,7 @@ def test_time_chunks_are_priced_by_the_server(source, source_id, detail):
 
 @pytest.mark.parametrize(("pct", "xp", "detail"), [("50", 10, "reading_50pct"), ("100", 20, "reading_complete")])
 def test_book_milestones(pct, xp, detail):
-    award = price_content_award("book", f"book_milestone_1342_{pct}pct")
+    award = price_content_award("book", f"book_milestone_gutenberg-1342_{pct}pct")
     assert (award.base_xp, award.source_detail, award.duration_seconds) == (xp, detail, None)
 
 
@@ -68,21 +68,15 @@ def test_a_milestone_names_its_book_and_half():
         ("gutenberg-1342%", False),
         ("gutenberg-", False),
         ("ol-OL1W_x", False),
+        ("gutenberg-1_", False),
     ],
 )
-def test_book_ids_take_the_shapes_the_library_mints(book_id, ok):
-    from app.services.book_catalog import BOOK_ID
-    assert bool(BOOK_ID.match(book_id)) is ok
-
-
-@pytest.mark.asyncio
-async def test_book_exists_caches_the_catalog_answer_and_fails_open():
-    from unittest.mock import patch
-    from app.services import book_catalog
-    with patch.object(book_catalog, "fetch_catalog_status", autospec=True, return_value=None) as fetch:
-        assert await book_catalog.book_exists("gutenberg-424242") is None
-    with patch.object(book_catalog, "fetch_catalog_status", autospec=True, return_value=404) as fetch:
-        assert await book_catalog.book_exists("gutenberg-424243") is False
-    with patch.object(book_catalog, "fetch_catalog_status", autospec=True, return_value=200) as fetch:
-        assert await book_catalog.book_exists("gutenberg-424244") is True
-        fetch.assert_called_once_with("https://gutendex.com/books/424244")
+def test_only_library_book_ids_have_milestones(book_id, ok):
+    source_id = f"book_milestone_{book_id}_50pct"
+    if ok:
+        assert price_content_award("book", source_id).book_id == book_id
+    else:
+        with pytest.raises(UnknownContentAward):
+            price_content_award("book", source_id)
+        with pytest.raises(UnknownContentAward):
+            price_content_award("podcast", source_id)

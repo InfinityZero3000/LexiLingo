@@ -28,19 +28,25 @@ MILESTONE_XP = {"50": 10, "100": 20}
 # paid like one chunk, whatever duration it claims.
 LEGACY_PODCAST_XP = 5
 
-# One budget of base XP across every content award, quizzes included. It counts
-# XP, not awards: counting awards let a script pick the dearest one (a 20 XP
-# milestone) sixteen times an hour. A steady reader earns 15 XP per 15 min and
-# 60 per hour from chunks; the rest is slack for latency plus one quiz (up to 25)
-# or milestone (up to 20) in the same window.
-CONTENT_BUDGET: tuple[tuple[timedelta, int], ...] = (
-    (timedelta(minutes=15), 60),
-    (timedelta(minutes=60), 240),
+# One budget across every content award, quizzes included, in awards *and* base XP.
+# A steady reader earns a chunk every 5 minutes (3 awards / 15 XP per 15 min, 12 /
+# 60 per hour); the slack is latency plus one quiz (up to 25) and one milestone (up
+# to 20). The count stops a stream of unverifiable chunks; the XP sum stops the
+# dearest award (a 20 XP milestone) being sent in every slot the count leaves.
+CONTENT_BUDGET: tuple[tuple[timedelta, int, int], ...] = (
+    # (window, max awards, max base XP)
+    (timedelta(minutes=15), 4, 45),
+    (timedelta(minutes=60), 16, 120),
 )
 
-# A milestone pays only after this much reading time on the same book was paid.
-# No book length is known server-side, so these are 30 and 60 minutes of chunks.
-MILESTONE_MIN_CHUNKS = {"50": 6, "100": 12}
+# A milestone pays only after reading time on the same book was paid: 10 minutes
+# for 50%, 20 (and the 50% milestone) for 100%. Low on purpose, so a short graded
+# reader still earns it; the budget bounds the rate.
+MILESTONE_MIN_CHUNKS = {"50": 2, "100": 4}
+
+# The book ids the library mints: Gutendex and Open Library. Nothing else is a book,
+# and neither shape can carry a LIKE wildcard.
+BOOK_ID = r"gutenberg-\d{1,7}|ol-OL\d{1,10}W"
 
 _CHUNK_DETAIL = {
     "news": "reading_time",
@@ -49,7 +55,7 @@ _CHUNK_DETAIL = {
     "podcast": "listening_time",
 }
 _CHUNK = re.compile(r"^(?P<content>\S{1,90}):(?P<index>\d{1,5})$")
-_MILESTONE = re.compile(r"^book_milestone_(?P<book>\S{1,70})_(?P<pct>50|100)pct$")
+_MILESTONE = re.compile(rf"^book_milestone_(?P<book>{BOOK_ID})_(?P<pct>50|100)pct$")
 _GUID = re.compile(r"^\S{1,100}$")
 
 
@@ -71,6 +77,8 @@ def price_content_award(source: str, source_id: str | None) -> ContentAward:
     if source not in CONTENT_SOURCES or not source_id:
         raise UnknownContentAward("A content award needs a source and its source_id.")
     milestone = _MILESTONE.match(source_id)
+    if source_id.startswith("book_milestone_") and not milestone:
+        raise UnknownContentAward("This is not a book in the library.")
     if milestone:
         if source != "book":
             raise UnknownContentAward("Only books have reading milestones.")
@@ -87,23 +95,32 @@ def price_content_award(source: str, source_id: str | None) -> ContentAward:
 async def content_budget_exhausted(
     db: AsyncSession, user_id: uuid.UUID, xp: int, now: datetime | None = None
 ) -> bool:
-    """Whether paying `xp` more base content XP now would exceed a budget window.
+    """Whether one more content award worth `xp` base XP would exceed a budget window.
 
     Call while holding the user lock (`lock_reward_user`), or two concurrent
     requests could both see room for one more.
     """
     now = now or datetime.now(timezone.utc)
-    for window, limit in CONTENT_BUDGET:
-        used = await db.scalar(
-            select(func.coalesce(func.sum(XPTransaction.base_amount), 0)).where(
-                XPTransaction.user_id == user_id,
-                XPTransaction.source.in_(CONTENT_SOURCES),
-                XPTransaction.created_at >= now - window,
+    for window, max_awards, max_xp in CONTENT_BUDGET:
+        awards, used = (
+            await db.execute(
+                select(
+                    func.count(XPTransaction.id),
+                    func.coalesce(func.sum(XPTransaction.base_amount), 0),
+                ).where(
+                    XPTransaction.user_id == user_id,
+                    XPTransaction.source.in_(CONTENT_SOURCES),
+                    XPTransaction.created_at >= now - window,
+                )
             )
-        )
-        if int(used or 0) + xp > limit:
+        ).one()
+        if (awards or 0) >= max_awards or int(used or 0) + xp > max_xp:
             return True
     return False
+
+
+def _like_literal(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def milestone_source_id(book_id: str, pct: str) -> str:
@@ -114,12 +131,11 @@ async def milestone_reached(db: AsyncSession, user_id: uuid.UUID, award: Content
     """A milestone needs paid reading chunks on that book; 100% also needs 50% paid."""
     if award.book_id is None or award.milestone_pct is None:
         return True
-    # BOOK_ID admits only [A-Za-z0-9-], so the id carries no LIKE wildcard.
     chunks = await db.scalar(
         select(func.count(XPTransaction.id)).where(
             XPTransaction.user_id == user_id,
             XPTransaction.source == "book",
-            XPTransaction.source_id.like(f"read:{award.book_id}:%"),
+            XPTransaction.source_id.like(f"read:{_like_literal(award.book_id)}:%", escape="\\"),
             XPTransaction.base_amount > 0,
         )
     )
