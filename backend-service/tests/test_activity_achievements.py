@@ -93,9 +93,9 @@ async def test_unlocked_badges_are_not_measured_again(db_session, monkeypatch):
     asked: set[str] = set()
     measure = AchievementCheckerService._get_user_stats
 
-    async def spy(self, user_id, condition_types=None):
+    async def spy(self, user_id, condition_types=None, pending=None):
         asked.update(condition_types)
-        return await measure(self, user_id, condition_types)
+        return await measure(self, user_id, condition_types, pending)
 
     monkeypatch.setattr(AchievementCheckerService, "_get_user_stats", spy)
     await _slugs(db_session, user)

@@ -124,7 +124,7 @@ class TestAchievementEvaluation:
         """User with 10 lessons completed meets lesson_complete=10."""
         ach = self._make_achievement("lesson_complete", 10)
         stats = {"lessons_completed": 10}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -132,7 +132,7 @@ class TestAchievementEvaluation:
         """User with 5 lessons does NOT meet lesson_complete=10."""
         ach = self._make_achievement("lesson_complete", 10)
         stats = {"lessons_completed": 5}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is False
 
     @pytest.mark.asyncio
@@ -140,7 +140,7 @@ class TestAchievementEvaluation:
         """User at level 500 meets numeric_level=500 (Immortal badge)."""
         ach = self._make_achievement("numeric_level", 500, slug="level_500")
         stats = {"numeric_level": 500}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -148,7 +148,7 @@ class TestAchievementEvaluation:
         """User at level 450 does NOT meet numeric_level=500."""
         ach = self._make_achievement("numeric_level", 500, slug="level_500")
         stats = {"numeric_level": 450}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is False
 
     @pytest.mark.asyncio
@@ -156,7 +156,7 @@ class TestAchievementEvaluation:
         """User at level 30 meets numeric_level=25 (Rising Star)."""
         ach = self._make_achievement("numeric_level", 25, slug="level_25")
         stats = {"numeric_level": 30}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -164,7 +164,7 @@ class TestAchievementEvaluation:
         """Streak=30 meets reach_streak=30 (Month Master)."""
         ach = self._make_achievement("reach_streak", 30)
         stats = {"current_streak": 30, "longest_streak": 30}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -172,7 +172,7 @@ class TestAchievementEvaluation:
         """Longest streak counts even if current streak is lower."""
         ach = self._make_achievement("reach_streak", 30)
         stats = {"current_streak": 5, "longest_streak": 35}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -180,7 +180,7 @@ class TestAchievementEvaluation:
         """100 mastered words meets vocab_mastered=100."""
         ach = self._make_achievement("vocab_mastered", 100)
         stats = {"vocab_mastered": 100}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -188,7 +188,7 @@ class TestAchievementEvaluation:
         """5000 XP meets xp_earned=5000."""
         ach = self._make_achievement("xp_earned", 5000)
         stats = {"total_xp": 5000}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -196,7 +196,7 @@ class TestAchievementEvaluation:
         """10 perfect scores meets perfect_score=10."""
         ach = self._make_achievement("perfect_score", 10)
         stats = {"perfect_scores": 10}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -204,7 +204,7 @@ class TestAchievementEvaluation:
         """first_perfect unlocks when user has >=1 perfect score and condition_value is 1."""
         ach = self._make_achievement("first_perfect", 1)
         stats = {"perfect_scores": 1}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -212,7 +212,7 @@ class TestAchievementEvaluation:
         """first_perfect does NOT unlock when perfect_scores=0."""
         ach = self._make_achievement("first_perfect", 1)
         stats = {"perfect_scores": 0}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is False
 
     @pytest.mark.asyncio
@@ -220,7 +220,7 @@ class TestAchievementEvaluation:
         """5 courses completed meets course_complete=5."""
         ach = self._make_achievement("course_complete", 5, slug="course_champion")
         stats = {"courses_completed": 5}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -228,7 +228,7 @@ class TestAchievementEvaluation:
         """30 daily challenges meets daily_challenge_complete=30."""
         ach = self._make_achievement("daily_challenge_complete", 30, slug="challenge_crusher")
         stats = {"daily_challenges_completed": 30}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -236,7 +236,7 @@ class TestAchievementEvaluation:
         """10 voice practices meets voice_practice=10."""
         ach = self._make_achievement("voice_practice", 10)
         stats = {"voice_practices": 10}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -244,7 +244,7 @@ class TestAchievementEvaluation:
         """Unknown condition types should return False, not crash."""
         ach = self._make_achievement("unknown_future_type", 1)
         stats = {}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is False
 
     @pytest.mark.asyncio
@@ -252,7 +252,7 @@ class TestAchievementEvaluation:
         """'comeback' condition returns False (needs special contextual check)."""
         ach = self._make_achievement("comeback", 1, slug="comeback_king")
         stats = {}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is False
 
 
@@ -438,7 +438,7 @@ class TestLevel500Scenario:
         ach.condition_value = 500
         ach.condition_data = {}
         stats = {"numeric_level": 500}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -449,7 +449,7 @@ class TestLevel500Scenario:
         ach.condition_value = 500
         ach.condition_data = {}
         stats = {"numeric_level": 501}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -460,7 +460,7 @@ class TestLevel500Scenario:
         ach.condition_value = 500
         ach.condition_data = {}
         stats = {"numeric_level": 499}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is False
 
     def test_level_500_slug_maps_to_badge(self):
@@ -492,7 +492,7 @@ class TestCourseCompletionScenario:
         ach.condition_value = 1
         ach.condition_data = {}
         stats = {"courses_completed": 1}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -503,7 +503,7 @@ class TestCourseCompletionScenario:
         ach.condition_value = 5
         ach.condition_data = {}
         stats = {"courses_completed": 5}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -514,7 +514,7 @@ class TestCourseCompletionScenario:
         ach.condition_value = 5
         ach.condition_data = {}
         stats = {"courses_completed": 4}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is False
 
 
@@ -539,7 +539,7 @@ class TestDailyChallengeScenario:
         ach.condition_value = 30
         ach.condition_data = {}
         stats = {"daily_challenges_completed": 30}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -550,7 +550,7 @@ class TestDailyChallengeScenario:
         ach.condition_value = 30
         ach.condition_data = {}
         stats = {"daily_challenges_completed": 29}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is False
 
 
@@ -573,7 +573,7 @@ class TestStreakScenario:
         ach.condition_value = 365
         ach.condition_data = {}
         stats = {"current_streak": 365, "longest_streak": 365}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
     @pytest.mark.asyncio
@@ -584,7 +584,7 @@ class TestStreakScenario:
         ach.condition_value = 365
         ach.condition_data = {}
         stats = {"current_streak": 2, "longest_streak": 400}
-        result = await checker._evaluate_condition(uuid4(), ach, stats)
+        result = checker._evaluate_condition(ach, stats)
         assert result is True
 
 

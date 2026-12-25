@@ -1515,21 +1515,8 @@ async def complete_lesson(
     try:
         if attempt.passed:
             async with db.begin_nested():
-                unlocked_achievements = await check_achievements_for_user(
-                    db, current_user.id, "lesson_complete"
-                )
-                # Also check XP-based achievements
-                xp_achievements = await check_achievements_for_user(
-                    db, current_user.id, "xp_earned"
-                )
-                unlocked_achievements.extend(xp_achievements)
-
-                # Check for perfect score achievements
-                if attempt.score == 100:
-                    perfect_achievements = await check_achievements_for_user(
-                        db, current_user.id, "quiz_complete"
-                    )
-                    unlocked_achievements.extend(perfect_achievements)
+                triggers = ["lesson_complete"] + (["quiz_complete"] if attempt.score == 100 else [])
+                unlocked_achievements = await check_achievements_for_user(db, current_user.id, *triggers)
     except Exception as e:
         # Don't fail the lesson completion if achievement check fails
         logger.warning("Achievement check error: %s", e)
