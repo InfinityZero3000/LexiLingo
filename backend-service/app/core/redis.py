@@ -145,14 +145,17 @@ async def redis_for_task_run() -> AsyncIterator[None]:
     """Give one Celery task run (one asyncio.run, one event loop) its own Redis client.
 
     The worker never runs the API lifespan, so RedisClient is not connected there, and a client
-    made on an earlier run's loop cannot be reused on this one. Without this, QuotaManager in the
+    made on an earlier run's loop cannot be reused on this one. Celery tasks only: it closes the
+    singleton on the way out. Without this, QuotaManager in the
     prefetch tasks logged "Redis unavailable" and newsapi/podcastindex usage went uncounted.
     """
-    opened = not RedisClient.is_connected()
-    if opened:
-        await RedisClient.connect()
+    if RedisClient.is_connected():
+        # Left by an earlier run: bound to a loop asyncio.run has already closed.
+        await RedisClient.close()
+    await RedisClient.connect()
     try:
         yield
     finally:
-        if opened:
-            await RedisClient.close()
+        # asyncio.run closes this loop on return; a client kept in the singleton would make the
+        # next task run fail with "Event loop is closed" (same rule as event_worker._run).
+        await RedisClient.close()

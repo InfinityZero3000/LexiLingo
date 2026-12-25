@@ -464,11 +464,9 @@ async def lifespan(app: FastAPI):
         await _http_client.aclose()
     if settings.MINILM_VECTOR_CACHE_PATH:
         try:
-            from api.services.handlers.minilm_handler import gateway_model_id, save_vector_cache
+            from api.services.handlers.minilm_handler import persist_vector_cache
 
-            saved = await asyncio.to_thread(
-                save_vector_cache, settings.MINILM_VECTOR_CACHE_PATH, gateway_model_id()
-            )
+            saved = await persist_vector_cache(settings.MINILM_VECTOR_CACHE_PATH)
             logger.info("MiniLM candidate vectors saved: %d", saved)
         except Exception as e:
             logger.warning(f"Failed to save MiniLM candidate vectors: {e}")

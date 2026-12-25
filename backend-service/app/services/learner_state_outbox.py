@@ -233,24 +233,32 @@ class LearnerStateOutboxWorker:
 # observations and retries reach it (graded evidence is applied inline by
 # record_concept_observation), so one poller per deployment is enough: the API worker that
 # holds this session-level advisory lock runs it, the others only retry for the lock.
-OUTBOX_LEADER_LOCK_KEY = 0x4C58_4F42  # "LXOB"
+# Two-int form: the xact locks elsewhere (streak, referral, league) take one bigint from
+# hashtext(), which lives in the one-key space (objsubid 1), so the two can never collide.
+OUTBOX_LEADER_LOCK = (0x4C58_4F42, 1)  # ("LXOB", outbox poller)
 LEADER_RETRY_SECONDS = 30.0
 
 
 class OutboxLeader:
-    """Run the outbox worker only in the process that holds a Postgres advisory lock."""
+    """Run the outbox worker only in the process that holds a Postgres advisory lock.
+
+    The leader checks its connection every `retry_seconds` (30 s). If that connection dies the
+    server has already released the lock, so for up to one window this process may still poll
+    while another takes over; claims use SKIP LOCKED and leases, so two pollers are safe, only
+    wasteful. Followers retry for the lock on the same period.
+    """
 
     def __init__(
         self,
         *,
         engine: Any,
         worker_factory: Callable[[], LearnerStateOutboxWorker],
-        lock_key: int = OUTBOX_LEADER_LOCK_KEY,
+        lock: tuple[int, int] = OUTBOX_LEADER_LOCK,
         retry_seconds: float = LEADER_RETRY_SECONDS,
     ) -> None:
         self._engine = engine
         self._worker_factory = worker_factory
-        self._lock_key = lock_key
+        self._lock = {"classid": lock[0], "objid": lock[1]}
         self._retry_seconds = max(0.01, retry_seconds)
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -281,24 +289,27 @@ class OutboxLeader:
 
     async def _attempt(self) -> None:
         async with self._engine.connect() as conn:
-            got = await conn.scalar(
-                text("SELECT pg_try_advisory_lock(:key)"), {"key": self._lock_key}
-            )
-            await conn.commit()
-            if not got:
-                return
+            got = False
             try:
-                await self._lead(conn)
-            finally:
-                # A pooled connection must never go back still holding the lock.
-                try:
+                got = bool(
+                    await conn.scalar(
+                        text("SELECT pg_try_advisory_lock(:classid, :objid)"), self._lock
+                    )
+                )
+                await conn.commit()
+                if got:
+                    await self._lead(conn)
                     await conn.execute(
-                        text("SELECT pg_advisory_unlock(:key)"), {"key": self._lock_key}
+                        text("SELECT pg_advisory_unlock(:classid, :objid)"), self._lock
                     )
                     await conn.commit()
-                except Exception:
-                    with suppress(Exception):
-                        await conn.invalidate()
+            except BaseException:
+                # Cancelled or failed somewhere after (maybe) taking the lock: a pooled
+                # connection must never go back holding it. Dropping the connection ends the
+                # server session, which releases the lock.
+                with suppress(Exception):
+                    await conn.invalidate()
+                raise
 
     async def _run(self) -> None:
         while not self._stop.is_set():

@@ -229,7 +229,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         try:
             args = (len(keys), *keys, self.requests_per_minute, self.requests_per_hour)
             evalsha = getattr(redis_client, "evalsha", None)
-            if evalsha is None:
+            if evalsha is None:  # minimal clients (the test doubles) speak EVAL only
                 result = await redis_client.eval(_COUNT_SCRIPT, *args)
             else:
                 try:

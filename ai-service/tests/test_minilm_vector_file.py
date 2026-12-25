@@ -56,13 +56,39 @@ def test_vectors_of_another_model_are_ignored(tmp_path, monkeypatch):
     assert not minilm._vector_cache
 
 
-def test_missing_or_pickled_files_load_nothing(tmp_path):
+def test_missing_pickled_or_corrupt_files_load_nothing(tmp_path):
     assert minilm.load_vector_cache(str(tmp_path / "absent.npz"), MODEL) == 0
 
-    path = tmp_path / "pickled.npz"
-    np.savez(path, vectors=np.zeros((1, DIM), dtype=np.float32), meta=np.array([{"x": 1}], dtype=object))
-    with pytest.raises(ValueError):
-        minilm.load_vector_cache(str(path), MODEL)  # allow_pickle=False refuses it
+    pickled = tmp_path / "pickled.npz"
+    np.savez(pickled, vectors=np.zeros((1, DIM), dtype=np.float32), meta=np.array([{"x": 1}], dtype=object))
+    assert minilm.load_vector_cache(str(pickled), MODEL) == 0  # allow_pickle=False refuses it
+
+    minilm._vector_cache[((MODEL, False), "a")] = _vec(0.1)
+    good = tmp_path / "good.npz"
+    minilm.save_vector_cache(str(good), MODEL)
+    minilm._vector_cache.clear()
+    truncated = tmp_path / "truncated.npz"
+    truncated.write_bytes(good.read_bytes()[:200])
+    garbage = tmp_path / "garbage.npz"
+    garbage.write_bytes(b"not a zip at all")
+    no_meta = tmp_path / "no_meta.npz"
+    np.savez(no_meta, vectors=np.zeros((1, DIM), dtype=np.float32))
+
+    for path in (truncated, garbage, no_meta):
+        assert minilm.load_vector_cache(str(path), MODEL) == 0, path.name
+    assert not minilm._vector_cache
+
+
+@pytest.mark.asyncio
+async def test_warmup_merges_on_the_loop(tmp_path, monkeypatch):
+    path = str(tmp_path / "v.npz")
+    minilm._vector_cache[((MODEL, False), "a")] = _vec(0.1)
+    minilm.save_vector_cache(path, MODEL)
+    minilm._vector_cache.clear()
+    monkeypatch.setenv("MINILM_MODEL_ID", MODEL)
+
+    assert await minilm.warm_vector_cache(path) == 1
+    assert ((MODEL, False), "a") in minilm._vector_cache
 
 
 def test_a_vector_computed_in_this_process_wins_over_the_file(tmp_path):

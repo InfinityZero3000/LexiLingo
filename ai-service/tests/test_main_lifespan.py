@@ -352,7 +352,7 @@ async def test_a_failing_vector_warmup_does_not_stop_startup(
     import api.services.handlers.minilm_handler as minilm
 
     monkeypatch.setattr(minilm, "warm_vector_cache", MagicMock(side_effect=RuntimeError("boom")))
-    monkeypatch.setattr(minilm, "save_vector_cache", MagicMock(side_effect=OSError("disk full")))
+    monkeypatch.setattr(minilm, "write_vector_file", MagicMock(side_effect=OSError("disk full")))
 
     async with ai_main.lifespan(FastAPI()):
         pass

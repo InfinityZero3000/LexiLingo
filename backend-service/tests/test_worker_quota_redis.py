@@ -79,3 +79,14 @@ def test_quota_is_counted_on_each_task_run(redis_url, worker_process, caplog):
     assert int(redis_url.get(QuotaManager._redis_key("newsapi"))) == 2
     assert int(redis_url.get(QuotaManager._redis_key("podcastindex"))) == 1
     assert not RedisClient.is_connected()  # nothing bound to a finished loop is left behind
+
+
+def test_a_client_left_from_an_earlier_loop_is_replaced(redis_url, worker_process, caplog):
+    asyncio.run(RedisClient.connect())  # connected, then that loop closed: a stale client
+    assert RedisClient.is_connected()
+    caplog.set_level(logging.WARNING, logger="app.services.quota_manager")
+
+    _task_run("newsapi")
+
+    assert int(redis_url.get(QuotaManager._redis_key("newsapi"))) == 1
+    assert not RedisClient.is_connected()
