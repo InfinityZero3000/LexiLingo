@@ -48,6 +48,11 @@ if Celery is not None:
     celery_app.conf.enable_utc = True
     celery_app.conf.task_acks_late = True
     celery_app.conf.worker_prefetch_multiplier = 1
+    # Nothing reads a task's return value (routes keep only `.id`, for revoke), yet every run stored
+    # a celery-task-meta key for a day: ~11k keys, 95% of prod Redis. A task that needs its result
+    # must say so with @celery_app.task(ignore_result=False); results that are stored live an hour.
+    celery_app.conf.task_ignore_result = True
+    celery_app.conf.result_expires = 3600
     # In memory, not the default SQLite file: `worker --beat` forks and closes inherited
     # descriptors, then a leftover object closes one again. When that number had gone to the
     # schedule file, beat died at start with "locking protocol". The file was lost on every deploy anyway.

@@ -8,7 +8,9 @@ Manages sentence-transformers/all-MiniLM-L6-v2 for:
 """
 
 import asyncio
+import json
 import logging
+import os
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Union
@@ -25,6 +27,84 @@ _VECTOR_CACHE_MAX = 4096
 # 100 KB description x 4096 slots would. Such texts are encoded each time and never stored.
 _VECTOR_KEY_MAX_CHARS = 2000
 _vector_cache: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
+
+
+_VECTOR_FILE_VERSION = 1
+
+
+def gateway_model_id() -> str:
+    """The model id the gateway's `minilm` registers with (see gateway_setup._register_minilm)."""
+    return os.getenv("MINILM_MODEL_ID", "sentence-transformers/all-MiniLM-L6-v2")
+
+
+def _model_tag(model_id: str) -> str:
+    # A local MINILM_MODEL_PATH loads other weights under the same id, so it is part of the tag.
+    return f"{model_id}@{os.getenv('MINILM_MODEL_PATH') or ''}"
+
+
+def save_vector_cache(path: str, model_id: str) -> int:
+    """Write the real-model candidate vectors to `path` (atomic); returns how many were written.
+
+    After a restart every catalog text missed and the first /recommendations paid ~1.5 s of
+    encoding. The file lets the next process start with the vectors this one already made.
+    An empty cache never overwrites a file: a process that served nothing has nothing better.
+    """
+    space = (model_id, False)
+    items = [(k[1], v) for k, v in list(_vector_cache.items()) if k[0] == space]
+    if not items:
+        return 0
+    texts = [t for t, _ in items]
+    vectors = np.stack([v for _, v in items]).astype(np.float32)
+    meta = json.dumps(
+        {"version": _VECTOR_FILE_VERSION, "model": _model_tag(model_id), "texts": texts}
+    ).encode("utf-8")
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = f"{path}.tmp-{os.getpid()}"
+    with open(tmp, "wb") as fh:
+        np.savez(fh, vectors=vectors, meta=np.frombuffer(meta, dtype=np.uint8))
+    os.replace(tmp, path)
+    return len(texts)
+
+
+def load_vector_cache(path: str, model_id: str) -> int:
+    """Fill the candidate-vector cache from `path`; returns how many vectors were loaded.
+
+    A missing, foreign (other model) or malformed file loads nothing: the cache simply fills
+    from requests as before. Never unpickles.
+    """
+    if not os.path.exists(path):
+        return 0
+    with np.load(path, allow_pickle=False) as data:
+        meta = json.loads(bytes(data["meta"]).decode("utf-8"))
+        vectors = np.asarray(data["vectors"], dtype=np.float32)
+    texts = meta.get("texts") or []
+    if (
+        meta.get("version") != _VECTOR_FILE_VERSION
+        or meta.get("model") != _model_tag(model_id)
+        or vectors.ndim != 2
+        or vectors.shape != (len(texts), MiniLMHandler.EMBEDDING_DIM)
+        or not np.isfinite(vectors).all()
+    ):
+        logger.warning("MiniLM vector file %s does not match this model; ignored", path)
+        return 0
+    space = (model_id, False)
+    loaded = 0
+    for text, vec in zip(texts[-_VECTOR_CACHE_MAX:], vectors[-_VECTOR_CACHE_MAX:]):
+        if not isinstance(text, str) or len(text) > _VECTOR_KEY_MAX_CHARS:
+            continue
+        # setdefault: a vector a request already computed in this process wins over the file
+        _vector_cache.setdefault((space, text), np.array(vec, dtype=np.float32))
+        loaded += 1
+    while len(_vector_cache) > _VECTOR_CACHE_MAX:
+        _vector_cache.popitem(last=False)
+    return loaded
+
+
+async def warm_vector_cache(path: str) -> int:
+    """Startup warm-up: read the saved candidate vectors off the event loop."""
+    loaded = await asyncio.to_thread(load_vector_cache, path, gateway_model_id())
+    logger.info("MiniLM candidate vectors warmed from %s: %d", path, loaded)
+    return loaded
 
 
 @dataclass

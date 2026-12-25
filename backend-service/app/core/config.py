@@ -322,7 +322,9 @@ class Settings(BaseSettings):
     LEARNER_STATE_MAX_BODY_BYTES: int = 512 * 1024
     LEARNER_STATE_OUTBOX_BATCH_SIZE: int = 100
     LEARNER_STATE_OUTBOX_POLL_MS: int = 100
-    LEARNER_STATE_OUTBOX_IDLE_MAX_MS: int = 1000
+    # Only chat observations and retries reach the outbox (graded evidence applies inline), and one
+    # process polls it (OutboxLeader), so a 5 s idle ceiling costs nothing a learner can see.
+    LEARNER_STATE_OUTBOX_IDLE_MAX_MS: int = 5000
     LEARNER_STATE_OUTBOX_LEASE_SECONDS: int = 30
     LEARNER_STATE_OUTBOX_MAX_ATTEMPTS: int = 10
     LEARNER_STATE_STATEMENT_TIMEOUT_MS: int = 100

@@ -65,3 +65,22 @@ def test_beat_keeps_its_schedule_out_of_a_file():
     assert not issubclass(scheduler, PersistentScheduler)
     entries = scheduler(app=celery_app, schedule_filename="/nonexistent/schedule").schedule
     assert set(celery_app.conf.beat_schedule) <= set(entries)
+
+
+def test_task_results_are_not_stored_by_default():
+    """Results nobody read filled Redis with celery-task-meta keys (~11k, 95% of keys)."""
+    assert celery_app.conf.task_ignore_result is True
+    assert celery_app.conf.result_expires == 3600
+
+
+def test_no_code_waits_on_a_task_result():
+    """With results off, `.get()` / `.ready()` on an AsyncResult would wait forever."""
+    app_dir = TASKS_DIR.parent
+    offenders = [
+        str(path.relative_to(app_dir))
+        for path in app_dir.rglob("*.py")
+        if re.search(r"\bAsyncResult\b|\.ready\(\)|\.get\(\s*timeout\s*=", path.read_text())
+    ]
+    assert not offenders, (
+        f"{offenders} read a task result; give that task ignore_result=False and update this test"
+    )

@@ -243,6 +243,10 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   Never prune `xp_transactions` with a plain DELETE: it is the dedup guard and the balance ledger.
 - `ExerciseAttempt` is write-only, pruned after 90 days (`prune_exercise_attempts`); read history from `SkillDailyStat`
   (one UPSERT row per user, day, skill).
+- Celery stores no task results (`task_ignore_result=True`, `result_expires=3600`): unread `celery-task-meta-*` keys were
+  95% of prod Redis. A task whose result is read needs `ignore_result=False` (`test_celery_task_registration.py`).
+- One backend process polls the learner-state outbox: the API worker holding a Postgres advisory lock (`OutboxLeader`,
+  `learner_state_outbox.py`); only chat observations and retries reach it (graded evidence applies inline), idle ceiling 5 s.
 - `UserSkillScore.trend` reads `score_7d_ago`/`score_30d_ago`, written weekly by `snapshot_skill_scores`.
 - `WalletTransaction` is history, pruned after 365 days (`wallet_retention_service`); balances live on `UserWallet`.
   Before a feature dedups on old wallet rows, move that dedup to its own table.
@@ -402,6 +406,8 @@ Reasons and incident numbers: `docs/TRACE_CAG_PIPELINE.md` §31.
   (`test_main_lifespan.py::test_every_optional_subsystem_catches_its_own_failure`, `test_mongo_remains_the_one_fatal_dependency`).
 - `MAX_MEMORY_MB` is the model budget (sum of `estimated_memory_mb`), `process_limit_mb` the process guard; one MiniLM per
   process (`get_shared_sentence_transformer`); cache candidate vectors, never queries; texts over 2000 chars are not kept.
+  Those vectors are saved at shutdown and loaded at startup (`MINILM_VECTOR_CACHE_PATH`, `data/cache/`, empty = off;
+  refused for another model id/path, never unpickled), so the first `/recommendations` after a deploy does not re-encode.
 - Spool delivery (`SpoolForwarder`): 401/403/404 park and hand the attempt back; 400/422 `dead` at once; 5xx/429/timeout
   back off, `dead` after `MAX_DELIVERY_ATTEMPTS`. Only `delivered_at` and `dead_at` carry a TTL.
 - Learner state needs `LEARNER_STATE_MODE` (ai) and `LEARNER_STATE_ENABLED` (backend) agreeing, plus a byte-identical
