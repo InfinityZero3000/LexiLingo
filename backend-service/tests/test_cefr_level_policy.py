@@ -184,8 +184,7 @@ async def test_first_placement_never_lowers_an_existing_certified_level(db_sessi
     assert result["level_verified"] is True
 
 
-async def test_a_second_first_sitting_cannot_certify(db_session, user):
-    # Two submits that both saw "no sitting yet" used to count as first sittings.
+async def test_a_second_sitting_is_a_retake(db_session, user):
     await submit_placement_test(_submission(True), db_session, user)
     second = await submit_placement_test(_submission(True), db_session, user)
 
@@ -297,12 +296,61 @@ async def test_only_the_level_exam_moves_the_certified_level(db_session, user):
 
     profile = await get_or_create_profile(db_session, user)
     for source in ("placement", "self"):
-        await apply_level_change(
-            db_session, user, profile, source=source, certified="C2", initial=True
-        )
+        with pytest.raises(ValueError, match="only the level exam certifies"):
+            await apply_level_change(
+                db_session, user, profile, source=source, certified="C2", initial=True
+            )
         assert user.certified_level is None
 
     await apply_level_change(db_session, user, profile, source="exam", certified="B1")
     assert user.certified_level == "B1"
+    assert profile.placement_level is None
     await apply_level_change(db_session, user, profile, source="exam", certified="A2")
     assert user.certified_level == "B1"
+
+
+async def test_report_lists_learners_certified_by_placement_only(db_session, user):
+    from datetime import datetime, timezone
+
+    from scripts.report_placement_certifications import find_placement_certified
+
+    now = datetime.now(timezone.utc)
+
+    async def learner(name: str, certified: str, placed: str, exam: bool) -> User:
+        row = User(
+            email=f"{name}@example.com",
+            username=name,
+            hashed_password="x",
+            level=certified,
+            certified_level=certified,
+        )
+        db_session.add(row)
+        await db_session.flush()
+        sittings = [("initial", placed, False)] + ([("promotion", certified, True)] if exam else [])
+        for test_type, level, changed in sittings:
+            db_session.add(
+                LevelAssessmentTest(
+                    user_id=row.id,
+                    test_type=test_type,
+                    assessed_level=level,
+                    overall_score=90.0,
+                    skill_scores={},
+                    questions_count=20,
+                    correct_count=18,
+                    started_at=now,
+                    completed_at=now,
+                    level_changed=changed,
+                )
+            )
+        return row
+
+    placed_only = await learner("placed", "C2", "C2", exam=False)
+    await learner("examined", "B1", "B1", exam=True)
+    await learner("elsewhere", "B2", "A2", exam=False)
+    await db_session.commit()
+
+    rows = await find_placement_certified(db_session)
+
+    assert rows == [
+        {"user_id": str(placed_only.id), "certified_level": "C2", "working_level": "C2"}
+    ]

@@ -86,6 +86,15 @@ async def test_simultaneous_first_sittings_serialise_and_never_certify(
                 )
             )
         ).scalars().all()
-        history = (await session.execute(select(UserLevelHistory.change_type))).scalars().all()
+        history = (
+            await session.execute(
+                select(UserLevelHistory.change_type)
+                .join(
+                    UserProficiencyProfile,
+                    UserProficiencyProfile.id == UserLevelHistory.profile_id,
+                )
+                .where(UserProficiencyProfile.user_id == test_user.id)
+            )
+        ).scalars().all()
     assert sorted(types) == ["initial", "level_up"]
     assert history == ["initial"]

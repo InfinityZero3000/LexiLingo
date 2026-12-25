@@ -601,8 +601,9 @@ async def submit_placement_test(
             .execution_options(populate_existing=True)
         )
     ).scalar_one()
-    # The sitting record is what counts, not placement_level: the level exam
-    # writes that too.
+    # The sitting record is what counts: a first sitting that matched a
+    # backfilled level once left placement_level NULL, so every retake looked
+    # like a first one.
     sat_before = await db.scalar(
         select(LevelAssessmentTest.id)
         .where(
@@ -611,7 +612,7 @@ async def submit_placement_test(
         )
         .limit(1)
     )
-    first_test = profile.placement_level is None and sat_before is None
+    first_test = sat_before is None
     now = datetime.now(timezone.utc)
     old_level = profile.assessed_level or "A1"
     profile.last_assessment_at = now

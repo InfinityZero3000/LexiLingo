@@ -121,6 +121,8 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*, glossary §4 and §
 - Placement sets only the working level, first sitting included (its 20-question key is public, so certifying from it
   put C2 and the Master cap one try away); its result says `level_verified: false` above the certified level and
   links to `/level-exam`. A retake may only raise the working level. Submits lock user then profile.
+  `apply_level_change` raises if anything but `source="exam"` passes `certified`. Levels certified by a first
+  placement before this rule are kept (never lowered); `scripts/report_placement_certifications.py` lists them (D-012).
 - The level exam (`level_exam_service`, `/proficiency/level-exam/*`): one 5-question section per level above the
   certified one; the result is the highest unbroken run of passed sections; no readiness gate; 24 h cooldown after
   a failed **or lapsed** sitting; questions it cannot grade for certain are left out of the paper. A published
