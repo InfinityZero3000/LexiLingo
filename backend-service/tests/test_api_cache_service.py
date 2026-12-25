@@ -83,3 +83,25 @@ async def test_failed_cache_write_does_not_poison_session(monkeypatch):
         )
 
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("translation", ["", "chạy"])
+async def test_a_value_not_worth_caching_is_returned_but_not_stored(monkeypatch, translation):
+    service = APICacheService(db=object())
+    monkeypatch.setattr(api_cache_service.RedisClient, "get_instance", AsyncMock(return_value=None))
+    monkeypatch.setattr(service, "_get_db_entry", AsyncMock(return_value=None))
+    warm, upsert = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(service, "_warm_redis", warm)
+    monkeypatch.setattr(service, "_upsert_db_entry", upsert)
+
+    result = await service.get_or_fetch(
+        cache_key="youtube:translate:run:vi",
+        api_name="youtube",
+        fetch_fn=AsyncMock(return_value={"translation": translation}),
+        cost=0,
+        worth_caching=lambda data: bool(data["translation"]),
+    )
+
+    assert result.data == {"translation": translation}
+    assert upsert.await_count == warm.await_count == (1 if translation else 0)

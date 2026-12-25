@@ -7,14 +7,14 @@ import pytest
 from fastapi import HTTPException
 
 from app.core.config import settings
-from app.services import audio_rate_limit
+from app.core import window_counter
 from app.services.audio_rate_limit import enforce_tts_rate_limit
 
 
 @pytest.fixture(autouse=True)
 def _no_redis():
-    audio_rate_limit._memory.clear()
-    with patch("app.services.audio_rate_limit.RedisClient.get_instance",
+    window_counter._memory.clear()
+    with patch("app.core.window_counter.RedisClient.get_instance",
                new=AsyncMock(return_value=None)):
         yield
 

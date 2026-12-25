@@ -99,6 +99,7 @@ class APICacheService:
         db_ttl: int = 86400,
         before_fetch: Optional[Callable] = None,
         max_stale_age: Optional[int] = None,
+        worth_caching: Optional[Callable[[Any], bool]] = None,
     ) -> CacheResult:
         """
         Attempt to retrieve data from cache layers, falling through to API.
@@ -113,6 +114,7 @@ class APICacheService:
             db_ttl: PostgreSQL "freshness" TTL in seconds
             before_fetch: Optional async availability guard run before a billable call
             max_stale_age: Optional maximum age of a persistent fallback in seconds
+            worth_caching: Optional check of a fetched value; one that fails it is returned but not stored
             
         Returns:
             CacheResult with data and provenance info
@@ -254,6 +256,11 @@ class APICacheService:
             # Record quota usage only for calls that consume upstream quota.
             if cost > 0 and api_name not in ("youtube", "youtube_search"):
                 await QuotaManager.record_request(api_name, cost=cost)
+
+            if worth_caching is not None and not worth_caching(result):
+                if db_entry is not None:
+                    return CacheResult(data=json.loads(db_entry.data), source="db_stale", is_stale=True)
+                return CacheResult(data=result, source="api", is_stale=False)
 
             # ──── Store in both cache layers ────
             data_json = json.dumps(result, ensure_ascii=False, default=str)
