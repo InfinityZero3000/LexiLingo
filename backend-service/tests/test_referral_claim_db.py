@@ -165,12 +165,12 @@ async def test_link_is_built_on_the_public_app_url(async_client, db_session, mon
 
 
 @pytest.mark.asyncio
-async def test_default_link_points_at_lexilingo_me(async_client, db_session):
+async def test_default_link_points_at_www_lexilingo_me(async_client, db_session):
     user = await _user(db_session, "linker2", code="LINK5678")
 
     resp = await async_client.get(f"{BASE}/my-code", headers=_auth(user))
 
-    assert resp.json()["referral_link"] == "https://lexilingo.me/referral/LINK5678"
+    assert resp.json()["referral_link"] == "https://www.lexilingo.me/referral/LINK5678"
 
 
 @pytest.mark.asyncio

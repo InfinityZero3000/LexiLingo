@@ -93,4 +93,86 @@ void main() {
     await service.claimPendingReferral((_) async => calls++);
     expect(calls, 0);
   });
+
+  group('links on www and on the apex', () {
+    for (final host in [
+      'www.lexilingo.me',
+      'lexilingo.me',
+      'WWW.lexilingo.me',
+    ]) {
+      test('a referral link on $host stores its code', () async {
+        service.handleLink(
+          Uri.parse('https://$host/referral/HOST1234'),
+          isWeb: false,
+        );
+        await pumpEventQueue();
+        expect(await service.pendingReferralCode(), 'HOST1234');
+      });
+    }
+
+    test('a link on a host the app does not declare is ignored', () async {
+      service.handleLink(
+        Uri.parse('https://evil.example/referral/EVIL1234'),
+        isWeb: false,
+      );
+      await pumpEventQueue();
+      expect(await service.pendingReferralCode(), isNull);
+      expect(
+        DeepLinkService.linkSegments(
+          Uri.parse('https://lexilingo.me.evil.example/course/1'),
+          isWeb: false,
+        ),
+        isNull,
+      );
+    });
+
+    test('the custom scheme keeps its host as the first segment', () {
+      expect(
+        DeepLinkService.linkSegments(
+          Uri.parse('lexilingo://referral/ABC'),
+          isWeb: false,
+        ),
+        ['referral', 'ABC'],
+      );
+    });
+  });
+
+  group('web: the page URL is the link', () {
+    test('/referral/<code> opened on any host keeps the code', () async {
+      service.handleLink(
+        Uri.parse('https://preview.vercel.app/referral/WEB12345#/'),
+        isWeb: true,
+      );
+      await pumpEventQueue();
+      expect(await service.pendingReferralCode(), 'WEB12345');
+    });
+
+    test('a hash referral link keeps the code', () async {
+      service.handleLink(
+        Uri.parse('https://www.lexilingo.me/#/referral/HASH1234'),
+        isWeb: true,
+      );
+      await pumpEventQueue();
+      expect(await service.pendingReferralCode(), 'HASH1234');
+    });
+
+    test('other hash routes are left to the router', () {
+      expect(
+        DeepLinkService.linkSegments(
+          Uri.parse('https://www.lexilingo.me/#/course/42'),
+          isWeb: true,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a bare referral path stores nothing', () async {
+      service.handleLink(
+        Uri.parse('https://www.lexilingo.me/referral/'),
+        isWeb: true,
+      );
+      await pumpEventQueue();
+      expect(await service.pendingReferralCode(), isNull);
+    });
+  });
 }

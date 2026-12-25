@@ -5,7 +5,7 @@
   "outputDirectory": "build/web",
   "rewrites": [
     {
-      "source": "/((?!\\.well-known/)(?!.*\\.(?:js|css|png|jpg|jpeg|gif|svg|ico|wasm|json|ttf|woff|woff2|eot|map)$).*)",
+      "source": "/((?!\\.well-known/)(?!.*\\.(?:js|css|png|jpg|jpeg|gif|svg|ico|wasm|json|xml|txt|ttf|woff|woff2|eot|map|html)$).*)",
       "destination": "/index.html"
     }
   ],

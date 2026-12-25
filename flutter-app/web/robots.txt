@@ -1,0 +1,5 @@
+# Cloudflare's managed robots.txt adds its own rules above these.
+User-agent: *
+Allow: /
+
+Sitemap: https://www.lexilingo.me/sitemap.xml

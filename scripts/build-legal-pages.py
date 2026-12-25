@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 I18N = ROOT / "flutter-app" / "assets" / "i18n"
 OUT = ROOT / "flutter-app" / "web"
-SITE = "https://lexilingo.me"
+SITE = "https://www.lexilingo.me"
 
 # Language code -> name shown in the switcher. English first: it is what a reviewer reads.
 LANGS = {

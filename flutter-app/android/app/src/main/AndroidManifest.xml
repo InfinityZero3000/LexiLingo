@@ -43,12 +43,23 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="lexilingo-app"/>
             </intent-filter>
-            <!-- Android App Links: https://lexilingo.me/path → opens app directly -->
+            <!-- Android App Links: https://www.lexilingo.me/path (and the apex) → opens app directly.
+                 Each host verifies on its own /.well-known/assetlinks.json; a redirect fails it.
+                 Only the paths of the iOS AASA list: the rest of the site, account actions
+                 (/#/reset-password, /#/verify-email) included, stays in the browser. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https" android:host="lexilingo.me"/>
+                <data android:scheme="https" android:host="www.lexilingo.me"/>
+                <data android:path="/vocabulary/review"/>
+                <data android:pathPrefix="/course/"/>
+                <data android:pathPrefix="/lesson/"/>
+                <data android:path="/leaderboard"/>
+                <data android:pathPrefix="/achievement/"/>
+                <data android:pathPrefix="/referral/"/>
+                <data android:path="/settings"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
