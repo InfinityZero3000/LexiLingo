@@ -20,6 +20,7 @@ class PlacementTestPage extends StatefulWidget {
   /// caller opens it, so back from the exam never lands on a stale result and
   /// onboarding can finish first.
   static const levelExamResult = 'level-exam';
+  static const _levelExamRoute = '/level-exam';
 
   /// Whether the page was left with a submitted test.
   static bool finished(Object? result) =>
@@ -28,7 +29,7 @@ class PlacementTestPage extends StatefulWidget {
   /// The route the caller opens next, after its own follow-up (onboarding
   /// finishes first); null when the learner pressed Done or left.
   static String? nextRoute(Object? result) =>
-      result == levelExamResult ? '/level-exam' : null;
+      result == levelExamResult ? _levelExamRoute : null;
 
   @override
   State<PlacementTestPage> createState() => _PlacementTestPageState();
