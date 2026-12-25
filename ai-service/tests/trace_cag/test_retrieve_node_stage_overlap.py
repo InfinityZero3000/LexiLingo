@@ -37,6 +37,9 @@ async def test_kg_and_vector_stages_run_concurrently_not_sequentially(monkeypatc
     """Both stages take STAGE_DELAY_S on their own — if retrieve_node still
     ran them sequentially, this would take >= 2 * STAGE_DELAY_S. Overlapped,
     it should take roughly max(STAGE_DELAY_S, STAGE_DELAY_S) plus overhead."""
+    # The default 80 ms budget is shorter than the fake stage: whether its result was kept came
+    # down to which of two 200 ms sleeps woke first. The elapsed time is what this test is about.
+    monkeypatch.setenv("TRACECAG_RETRIEVE_BUDGET_VECTOR_MS", "5000")
     monkeypatch.setattr(
         "api.services.kg_service_v3.get_kg_service", lambda: _SlowKGService()
     )
