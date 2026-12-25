@@ -28,6 +28,7 @@ def upgrade() -> None:
         sa.Column("event_id", sa.String(length=128), nullable=False),
         sa.Column("event_type", sa.String(length=64), nullable=False),
         sa.Column("app_user_id", sa.String(length=200), nullable=True),
+        sa.Column("environment", sa.String(length=16), nullable=True),
         sa.Column("outcome", sa.String(length=32), nullable=False),
         sa.Column("event_at", TZDateTime(), nullable=True),
         sa.Column("received_at", TZDateTime(), nullable=False),

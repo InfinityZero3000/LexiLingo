@@ -291,6 +291,8 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
 - **`POST /entitlements/revenuecat/webhook`** keeps it current: Authorization header == `REVENUECAT_WEBHOOK_SECRET`
   (unset: 503 `revenuecat_not_configured`), one `revenuecat_webhook_events` row per event id (replay = no-op, pruned 90 d),
   an older event never undoes a newer one (`last_event_at`), refund revokes now, cancellation runs to expiry.
+  An ending event touches only the product it names (a lifetime outlives a monthly expiry); a transient failure
+  (RevenueCat REST down on TRANSFER, failed commit) writes nothing and answers 503 so RevenueCat redelivers.
 - `require_premium` refuses 403 `premium_required`. No route uses it yet; the book text proxy stays open (free reading uses it).
 
 ## Schema drift

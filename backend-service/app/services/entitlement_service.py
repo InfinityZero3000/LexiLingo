@@ -16,6 +16,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.db_locks import lock_users
 from app.models.entitlement import RevenueCatWebhookEvent, UserEntitlement
 from app.services.revenuecat_client import RevenueCatClient, RevenueCatUnavailableError
 
@@ -26,6 +27,8 @@ REVOKED = "revoked"
 SOURCE_REVENUECAT = "revenuecat"
 SOURCE_ADMIN = "admin"
 WEBHOOK_EVENT_RETENTION_DAYS = 90
+# A store event that carries no expiry leaves the stored one as it is.
+EXPIRY_UNCHANGED = object()
 
 
 class PaidSubscriptionActive(Exception):
@@ -86,38 +89,31 @@ class EntitlementService:
         return EntitlementService.row_is_active(row, now)
 
     @staticmethod
-    async def sync(
+    async def fetch_grant(
+        user_id: UUID, entitlement_id: str = PREMIUM, *, client: RevenueCatClient | None = None
+    ) -> dict | None:
+        """RevenueCat's current grant for one subscriber; no DB access.
+        Raises `RevenueCatUnavailableError` (timeout, 5xx, key unset)."""
+        entitlements = await (client or RevenueCatClient()).get_subscriber_entitlements(str(user_id))
+        return entitlements.get(entitlement_id)
+
+    @staticmethod
+    async def write_grant(
         db: AsyncSession,
         user_id: UUID,
-        entitlement_id: str = PREMIUM,
+        entitlement_id: str,
+        grant: dict | None,
         *,
-        client: RevenueCatClient | None = None,
-    ) -> tuple[UserEntitlement | None, bool]:
-        """Fetch the subscriber's current entitlements from RevenueCat and
-        upsert the local row. Returns `(row, degraded)` — `row` is the
-        existing row (possibly stale) when `degraded` is True."""
-        rc = client or RevenueCatClient()
-        try:
-            entitlements = await rc.get_subscriber_entitlements(str(user_id))
-        except RevenueCatUnavailableError:
-            existing = await EntitlementService.get(db, user_id, entitlement_id)
-            return existing, True
-
-        grant = entitlements.get(entitlement_id)
+        now: datetime | None = None,
+    ) -> UserEntitlement:
+        """Store what `fetch_grant` returned. The caller holds the user lock; no commit."""
+        now = _now(now)
         row = await EntitlementService.get(db, user_id, entitlement_id)
-        now = datetime.now(UTC)
-
         if grant is None:
-            status = "none"
-            product_id = None
-            expires_at = None
+            status, product_id, expires_at = "none", None, None
         else:
             expires_raw = grant.get("expires_date")
-            expires_at = (
-                datetime.fromisoformat(expires_raw.replace("Z", "+00:00"))
-                if expires_raw
-                else None
-            )
+            expires_at = datetime.fromisoformat(expires_raw.replace("Z", "+00:00")) if expires_raw else None
             status = ACTIVE if expires_at is None or expires_at > now else EXPIRED
             product_id = grant.get("product_identifier")
 
@@ -129,7 +125,7 @@ class EntitlementService:
             and status != ACTIVE
             and EntitlementService.row_is_active(row, now)
         ):
-            return row, False
+            return row
 
         if row is None:
             row = UserEntitlement(user_id=user_id, entitlement_id=entitlement_id, source=SOURCE_REVENUECAT)
@@ -138,7 +134,28 @@ class EntitlementService:
         row.status = status
         row.expires_at = expires_at
         row.source = SOURCE_REVENUECAT
+        # A REST read is newer than any webhook event already sent: a late one is stale.
+        row.last_event_at = now
+        row.synced_at = now
+        return row
 
+    @staticmethod
+    async def sync(
+        db: AsyncSession,
+        user_id: UUID,
+        entitlement_id: str = PREMIUM,
+        *,
+        client: RevenueCatClient | None = None,
+    ) -> tuple[UserEntitlement | None, bool]:
+        """Fetch the subscriber's current entitlements from RevenueCat and
+        upsert the local row. Returns `(row, degraded)` — `row` is the
+        existing row (possibly stale) when `degraded` is True."""
+        try:
+            grant = await EntitlementService.fetch_grant(user_id, entitlement_id, client=client)
+        except RevenueCatUnavailableError:
+            return await EntitlementService.get(db, user_id, entitlement_id), True
+        await lock_users(db, user_id)
+        row = await EntitlementService.write_grant(db, user_id, entitlement_id, grant)
         await db.commit()
         await db.refresh(row)
         return row, False
@@ -150,14 +167,17 @@ class EntitlementService:
         entitlement_id: str,
         *,
         status: str,
-        expires_at: datetime | None,
+        expires_at: datetime | None | object,
         product_id: str | None,
         event_at: datetime | None,
+        product_bound: bool,
         now: datetime | None = None,
     ) -> str:
-        """Write what a RevenueCat webhook event says. Does not commit; the caller holds the
-        user lock. Returns `applied`, `stale` (older than the event already applied) or
-        `kept_admin` (an inactive store state must not end a running admin grant)."""
+        """Write what a RevenueCat webhook event says. The caller holds the user lock; no
+        commit. `expires_at` may be `EXPIRY_UNCHANGED`. A `product_bound` event (expiry,
+        refund, cancellation, billing issue) only touches the product it names, and a grant
+        for another product never shortens a running one, so a lifetime purchase outlives a
+        monthly plan's expiry. Returns `applied` or why nothing was written."""
         now = _now(now)
         row = await EntitlementService.get(db, user_id, entitlement_id)
         if (
@@ -174,6 +194,27 @@ class EntitlementService:
             and EntitlementService.row_is_active(row, now)
         ):
             return "kept_admin"
+        if expires_at is EXPIRY_UNCHANGED:
+            if row is None:
+                return "ignored_no_expiry"
+            expires_at = row.expires_at
+        other_product = (
+            row is not None
+            and row.product_id is not None
+            and product_id is not None
+            and row.product_id != product_id
+        )
+        if product_bound and other_product and row.source != SOURCE_ADMIN:
+            return "ignored_other_product"
+        if (
+            not product_bound
+            and other_product
+            and row.source != SOURCE_ADMIN
+            and EntitlementService.row_is_active(row, now)
+            and expires_at is not None
+            and (row.expires_at is None or expires_at < _aware(row.expires_at))
+        ):
+            return "kept_longer"
         if row is None:
             row = UserEntitlement(user_id=user_id, entitlement_id=entitlement_id, source=SOURCE_REVENUECAT)
             db.add(row)
@@ -182,7 +223,8 @@ class EntitlementService:
         if product_id is not None:
             row.product_id = product_id
         row.source = SOURCE_REVENUECAT
-        row.last_event_at = event_at or now
+        if event_at is not None:
+            row.last_event_at = event_at
         row.synced_at = now
         return "applied"
 
@@ -192,6 +234,7 @@ class EntitlementService:
     ) -> UserEntitlement:
         """Premium for `days`, never over a paid subscription that is still running. No commit."""
         now = _now(now)
+        await lock_users(db, user_id)
         row = await EntitlementService.get(db, user_id, PREMIUM)
         if row is not None and row.source != SOURCE_ADMIN and EntitlementService.row_is_active(row, now):
             raise PaidSubscriptionActive()
@@ -211,6 +254,7 @@ class EntitlementService:
     ) -> UserEntitlement | None:
         """End an admin grant now. None when the row is not an admin grant. No commit."""
         now = _now(now)
+        await lock_users(db, user_id)
         row = await EntitlementService.get(db, user_id, PREMIUM)
         if row is None or row.source != SOURCE_ADMIN:
             return None

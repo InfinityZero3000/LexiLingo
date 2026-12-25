@@ -5,13 +5,19 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.models.entitlement import RevenueCatWebhookEvent, UserEntitlement
+from app.models.user import User
 from app.services.entitlement_service import EntitlementService
+from app.services.revenuecat_client import RevenueCatUnavailableError
+from app.services.revenuecat_webhook import handle_revenuecat_event
 
 WEBHOOK = "/api/v1/entitlements/revenuecat/webhook"
 SECRET = "rc-webhook-secret-for-tests"
@@ -349,3 +355,198 @@ async def test_prune_drops_old_event_ids_only(db_session):
     await db_session.commit()
     assert await EntitlementService.prune_webhook_events(db_session, now=now) == 1
     assert await db_session.get(RevenueCatWebhookEvent, "new") is not None
+
+
+# ── review follow-ups: transfer, other products, missing expiry, retries ──
+
+async def _second_user(db) -> uuid.UUID:
+    user = User(email="second@example.com", username="second_user", hashed_password="x", is_active=True)
+    db.add(user)
+    await db.commit()
+    return user.id
+
+
+async def _event_rows(db, event_id: str) -> int:
+    return await db.scalar(
+        select(func.count()).select_from(RevenueCatWebhookEvent).where(RevenueCatWebhookEvent.event_id == event_id)
+    )
+
+
+def _transfer(from_id, to_id) -> dict:
+    payload = _event(to_id, "TRANSFER")
+    payload["event"].update(transferred_from=[str(from_id)], transferred_to=[str(to_id)])
+    return payload
+
+
+@pytest.mark.asyncio
+async def test_transfer_with_revenuecat_down_answers_503_and_records_nothing(
+    async_client, db_session, test_user, webhook_secret
+):
+    other = await _second_user(db_session)
+    payload = _transfer(test_user.id, other)
+    with patch.object(
+        EntitlementService, "fetch_grant", autospec=True, side_effect=RevenueCatUnavailableError("down")
+    ):
+        response = await async_client.post(WEBHOOK, json=payload, headers=webhook_secret)
+    assert response.status_code == 503
+    assert response.json()["error"]["details"]["reason"] == "revenuecat_unavailable"
+    assert await _event_rows(db_session, payload["event"]["id"]) == 0
+
+
+@pytest.mark.asyncio
+async def test_transfer_that_fails_halfway_commits_nothing(db_session, test_user):
+    other = await _second_user(db_session)
+    uid = test_user.id
+    payload = _transfer(uid, other)
+    future = (datetime.now(UTC) + timedelta(days=9)).isoformat()
+    with patch.object(
+        EntitlementService, "fetch_grant", autospec=True,
+        side_effect=[{"product_identifier": "m", "expires_date": future}, RuntimeError("boom")],
+    ):
+        with pytest.raises(RuntimeError):
+            await handle_revenuecat_event(db_session, payload)
+    assert await _event_rows(db_session, payload["event"]["id"]) == 0
+    assert await _row(db_session, uid) is None
+
+
+@pytest.mark.asyncio
+async def test_transfer_moves_premium_to_the_new_account(async_client, db_session, test_user, webhook_secret):
+    other = await _second_user(db_session)
+    uid = test_user.id
+    await _store(db_session, uid, expires_at=datetime.now(UTC) + timedelta(days=9))
+    future = (datetime.now(UTC) + timedelta(days=9)).isoformat().replace("+00:00", "Z")
+
+    async def fake_fetch(user_id, entitlement_id="premium", *, client=None):
+        return {"product_identifier": "m", "expires_date": future} if user_id == other else None
+
+    with patch.object(EntitlementService, "fetch_grant", autospec=True, side_effect=fake_fetch):
+        body = await _post(async_client, webhook_secret, _transfer(uid, other))
+    assert body["status"] == "synced"
+    assert not await EntitlementService.is_active(db_session, uid)
+    assert await EntitlementService.is_active(db_session, other)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ending", ["EXPIRATION", "REFUND"])
+async def test_a_monthly_plan_ending_does_not_end_a_lifetime_purchase(
+    async_client, db_session, test_user, webhook_secret, ending
+):
+    now = datetime.now(UTC)
+    await _post(
+        async_client, webhook_secret,
+        _event(test_user.id, "NON_RENEWING_PURCHASE", at=now - timedelta(days=2), product_id="lifetime"),
+    )
+    body = await _post(
+        async_client, webhook_secret,
+        _event(test_user.id, ending, expires=now, at=now, product_id="lexilingo_premium_monthly"),
+    )
+    assert body["status"] == "ignored_other_product"
+    assert await EntitlementService.is_active(db_session, test_user.id, now=now + timedelta(days=400))
+
+
+@pytest.mark.asyncio
+async def test_a_monthly_renewal_does_not_shorten_a_lifetime_purchase(
+    async_client, db_session, test_user, webhook_secret
+):
+    now = datetime.now(UTC)
+    await _post(
+        async_client, webhook_secret,
+        _event(test_user.id, "NON_RENEWING_PURCHASE", at=now - timedelta(days=2), product_id="lifetime"),
+    )
+    body = await _post(
+        async_client, webhook_secret,
+        _event(test_user.id, "RENEWAL", expires=now + timedelta(days=30), at=now),
+    )
+    assert body["status"] == "kept_longer"
+    assert (await _row(db_session, test_user.id)).expires_at is None
+
+
+@pytest.mark.asyncio
+async def test_crossgrade_ignores_the_old_products_expiry(async_client, db_session, test_user, webhook_secret):
+    now = datetime.now(UTC)
+    await _post(
+        async_client, webhook_secret,
+        _event(
+            test_user.id, "PRODUCT_CHANGE", expires=now + timedelta(days=365), at=now - timedelta(hours=1),
+            new_product_id="lexilingo_premium_yearly",
+        ),
+    )
+    body = await _post(
+        async_client, webhook_secret,
+        _event(test_user.id, "EXPIRATION", expires=now, at=now, product_id="lexilingo_premium_monthly"),
+    )
+    assert body["status"] == "ignored_other_product"
+    assert await EntitlementService.is_active(db_session, test_user.id)
+
+
+@pytest.mark.asyncio
+async def test_grant_without_expiry_keeps_the_stored_one(async_client, db_session, test_user, webhook_secret):
+    now = datetime.now(UTC)
+    expires = now + timedelta(days=5)
+    await _post(
+        async_client, webhook_secret,
+        _event(test_user.id, "INITIAL_PURCHASE", expires=expires, at=now - timedelta(minutes=1)),
+    )
+    assert (await _post(async_client, webhook_secret, _event(test_user.id, "RENEWAL", at=now)))["status"] == "applied"
+    row = await _row(db_session, test_user.id)
+    assert abs((row.expires_at - expires).total_seconds()) < 1
+
+
+@pytest.mark.asyncio
+async def test_subscription_grant_without_expiry_and_no_row_is_not_lifetime(
+    async_client, db_session, test_user, webhook_secret
+):
+    body = await _post(async_client, webhook_secret, _event(test_user.id, "INITIAL_PURCHASE"))
+    assert body["status"] == "ignored_no_expiry"
+    assert await _row(db_session, test_user.id) is None
+
+
+@pytest.mark.asyncio
+async def test_a_failed_final_commit_is_retried_not_reported_duplicate(db_session, test_user, monkeypatch):
+    payload = _event(test_user.id, "INITIAL_PURCHASE", expires=datetime.now(UTC) + timedelta(days=3))
+
+    async def failing_commit():
+        raise IntegrityError("insert", {}, Exception("conflict"))
+
+    monkeypatch.setattr(db_session, "commit", failing_commit)
+    with pytest.raises(HTTPException) as exc:
+        await handle_revenuecat_event(db_session, payload)
+    assert exc.value.status_code == 503
+    assert exc.value.details == {"reason": "revenuecat_retry"}
+
+
+@pytest.mark.asyncio
+async def test_sandbox_events_can_be_refused(async_client, db_session, test_user, webhook_secret, monkeypatch):
+    monkeypatch.setattr(settings, "REVENUECAT_ACCEPT_SANDBOX", False)
+    payload = _event(
+        test_user.id, "INITIAL_PURCHASE", expires=datetime.now(UTC) + timedelta(days=3), environment="SANDBOX"
+    )
+    assert (await _post(async_client, webhook_secret, payload))["status"] == "ignored_sandbox"
+    stored = await db_session.get(RevenueCatWebhookEvent, payload["event"]["id"])
+    assert stored.environment == "SANDBOX"
+    assert not await EntitlementService.is_active(db_session, test_user.id)
+
+
+@pytest.mark.asyncio
+async def test_two_of_our_users_in_aliases_is_ambiguous(async_client, db_session, test_user, webhook_secret):
+    other = await _second_user(db_session)
+    payload = _event(
+        "$RCAnonymousID:q", "INITIAL_PURCHASE", expires=datetime.now(UTC) + timedelta(days=3),
+        original_app_user_id="$RCAnonymousID:q", aliases=[str(test_user.id), str(other)],
+    )
+    assert (await _post(async_client, webhook_secret, payload))["status"] == "ambiguous_user"
+
+
+@pytest.mark.asyncio
+async def test_malformed_alias_list_is_tolerated(async_client, test_user, webhook_secret):
+    payload = _event("$RCAnonymousID:q", "RENEWAL", original_app_user_id=None, aliases="not-a-list")
+    assert (await _post(async_client, webhook_secret, payload))["status"] == "unknown_user"
+
+
+@pytest.mark.asyncio
+async def test_secret_of_whitespace_counts_as_unset(async_client, test_user, monkeypatch):
+    monkeypatch.setattr(settings, "REVENUECAT_WEBHOOK_SECRET", "   ")
+    response = await async_client.post(
+        WEBHOOK, json=_event(test_user.id, "RENEWAL"), headers={"Authorization": "   "}
+    )
+    assert response.status_code == 503

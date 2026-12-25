@@ -62,6 +62,7 @@ class RevenueCatWebhookEvent(Base):
     event_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     event_type: Mapped[str] = mapped_column(String(64), nullable=False)
     app_user_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    environment: Mapped[str | None] = mapped_column(String(16), nullable=True)
     outcome: Mapped[str] = mapped_column(String(32), nullable=False)
     event_at: Mapped[datetime | None] = mapped_column(TZDateTime, nullable=True)
     received_at: Mapped[datetime] = mapped_column(

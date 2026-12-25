@@ -90,13 +90,13 @@ async def revenuecat_webhook(
     Authenticated by the Authorization header value configured on the RevenueCat
     webhook; with no `REVENUECAT_WEBHOOK_SECRET` set every call is refused.
     """
-    secret = settings.REVENUECAT_WEBHOOK_SECRET
+    secret = (settings.REVENUECAT_WEBHOOK_SECRET or "").strip()
     if not secret:
         raise refusal(503, "RevenueCat webhook is not configured", {"reason": "revenuecat_not_configured"})
     if not _webhook_authorized(authorization, secret):
         raise refusal(401, "Invalid webhook authorization", {"reason": "invalid_webhook_authorization"})
     try:
         payload = await request.json()
-    except ValueError:
+    except (ValueError, RecursionError):
         raise refusal(400, "Body is not JSON", {"reason": "invalid_revenuecat_event"})
     return await handle_revenuecat_event(db, payload)
