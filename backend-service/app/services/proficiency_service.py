@@ -83,8 +83,17 @@ UNMEASURED_SKILLS = frozenset({SkillType.SPEAKING, SkillType.WRITING})
 
 # Self-graded flashcards, LLM-scored chat turns and on-device pronunciation
 # scores are claims, not server-graded answers: activity, never skill evidence.
+# News and book quizzes are graded on the server but come from templates, not
+# calibrated items, so they are activity too until a calibrated generator exists.
 UNVERIFIED_EXERCISE_TYPES = frozenset(
-    {"vocab_review", "conversation_turn", "pronunciation", "pronunciation_word"}
+    {
+        "vocab_review",
+        "conversation_turn",
+        "pronunciation",
+        "pronunciation_word",
+        "news_quiz",
+        "book_quiz",
+    }
 )
 
 

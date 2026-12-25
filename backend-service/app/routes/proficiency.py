@@ -379,8 +379,9 @@ async def get_proficiency_profile(
     }
 
 
-# Everything this route receives is a client claim (news/book quizzes and
-# pronunciation are graded on the device), so it records activity only: no skill
+# Everything this route receives is a client claim (voice and pronunciation are
+# graded on the device; news/book quiz results arrive through /content-quiz and
+# are dropped here), so it records activity only: no skill
 # score, no concept schedule, no XP (POST /xp/award caps per source and dedups).
 MAX_CLIENT_REPORTED_RESULTS = 50
 SERVER_GRADED_EXERCISE_TYPES = frozenset({"news_quiz", "book_quiz"})

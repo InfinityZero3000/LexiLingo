@@ -96,7 +96,7 @@ A flashcard self-grade schedules its concept through `crud/vocabulary.py`, using
 | Start point | floor of the learner's current level when a skill has no score | `:305-308` |
 | Update | one EMA step per exercise; target = `score/100 * evidence_ceiling`; `is_correct` is a label for accuracy stats only | `calculate_skill_score` `:259` |
 | `UNCOUNTED_EXERCISE_TYPES` | `{"conversation_turn"}`: counts toward neither volume, accuracy nor confidence | `:83` |
-| `UNMEASURED_SKILLS` / `UNVERIFIED_EXERCISE_TYPES` | `{speaking, writing}` / `{vocab_review, conversation_turn, pronunciation, pronunciation_word}`: never evidence | `is_objective_evidence` |
+| `UNMEASURED_SKILLS` / `UNVERIFIED_EXERCISE_TYPES` | `{speaking, writing}` / `{vocab_review, conversation_turn, pronunciation, pronunciation_word, news_quiz, book_quiz}`: never evidence (content quizzes until a calibrated generator) | `is_objective_evidence` |
 
 ### Feedback mode: formative, never evidence
 
@@ -454,8 +454,9 @@ the version that last wrote them, so mixed versions in one table are expected.
   on an outcome nothing verified. `dictation`, `translation_choice` and the
   choice types keep exact matching — those have one right answer.
 - Passive consumption (podcast, YouTube, plain reading) deliberately records
-  **nothing** — finishing an episode is not evidence of comprehension. Wire
-  those up when they gain dictation or a quiz.
+  **nothing** — finishing an episode is not evidence of comprehension. News and
+  book quizzes exist but are activity only until their items come from a
+  verified generator.
 - Client-side graded surfaces go through `SkillEventRecorder`
   (`flutter-app/lib/core/services/skill_event_recorder.dart`), fire-and-forget. Its results
   are activity only now (`/record-exercises`); the concept id it sends is ignored.
