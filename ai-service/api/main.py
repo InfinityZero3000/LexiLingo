@@ -551,6 +551,7 @@ from api.routes import (  # noqa: E402
     cefr_level_profile,
     kg_internal,
     learner_card_cache,
+    learner_data,
     ielts_grading,
     lesson_grading,
     integration_trace_cag,
@@ -587,6 +588,7 @@ app.include_router(cefr_level_profile.router, tags=["Internal CEFR Profile"])
 app.include_router(kg_internal.router, tags=["Internal KG"])
 app.include_router(content_lint.router, tags=["Internal Content Lint"])
 app.include_router(learner_card_cache.router, tags=["Internal Learner Card Cache"])
+app.include_router(learner_data.router, tags=["Internal Learner Data"])
 app.include_router(ielts_grading.router, tags=["Internal IELTS Grading"])
 app.include_router(lesson_grading.router, tags=["Internal Lesson Grading"])
 app.include_router(recommendations_router.router, tags=["Internal Recommendations"])

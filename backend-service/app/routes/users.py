@@ -50,6 +50,7 @@ from app.services.user_stats_service import (
     get_user_stats,
     get_weekly_activity,
 )
+from app.services.ai_data_purge import queue_ai_data_purge
 from app.services.user_deletion_service import permanently_delete_user
 
 router = APIRouter()
@@ -277,6 +278,7 @@ async def permanently_delete_current_user(
     await permanently_delete_user(db, current_user)
     await db.commit()
     await InactiveUserFlag.sync(user_id, False)
+    queue_ai_data_purge(user_id)
     return MessageResponse(
         message="Account permanently deleted",
         detail="All user data has been permanently removed.",

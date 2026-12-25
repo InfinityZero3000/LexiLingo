@@ -190,6 +190,7 @@ class UserDevice(Base):
     
     user_id: Mapped[uuid.UUID] = mapped_column(
         GUID(),
+        ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
         index=True
     )
@@ -219,6 +220,7 @@ class RefreshToken(Base):
     
     user_id: Mapped[uuid.UUID] = mapped_column(
         GUID(),
+        ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
         index=True
     )

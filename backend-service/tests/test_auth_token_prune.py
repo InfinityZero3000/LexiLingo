@@ -13,7 +13,6 @@ from app.tasks.auth_tokens import SPENT_TOKEN_GRACE, prune_refresh_tokens
 def _token(**overrides) -> RefreshToken:
     now = datetime.now(UTC)
     defaults = dict(
-        user_id=uuid.uuid4(),
         token=f"token-{uuid.uuid4()}",
         is_revoked=False,
         is_used=False,
@@ -24,15 +23,15 @@ def _token(**overrides) -> RefreshToken:
 
 
 @pytest.mark.asyncio
-async def test_prune_removes_only_unusable_tokens(db_session):
+async def test_prune_removes_only_unusable_tokens(db_session, test_user):
     now = datetime.now(UTC)
 
-    live = _token()
-    just_spent = _token(is_used=True, created_at=now)
-    expired = _token(expires_at=now - timedelta(minutes=1))
-    long_spent = _token(is_used=True, created_at=now - SPENT_TOKEN_GRACE - timedelta(hours=1))
+    live = _token(user_id=test_user.id)
+    just_spent = _token(user_id=test_user.id, is_used=True, created_at=now)
+    expired = _token(user_id=test_user.id, expires_at=now - timedelta(minutes=1))
+    long_spent = _token(user_id=test_user.id, is_used=True, created_at=now - SPENT_TOKEN_GRACE - timedelta(hours=1))
     long_revoked = _token(
-        is_revoked=True, created_at=now - SPENT_TOKEN_GRACE - timedelta(hours=1)
+        user_id=test_user.id, is_revoked=True, created_at=now - SPENT_TOKEN_GRACE - timedelta(hours=1)
     )
 
     db_session.add_all([live, just_spent, expired, long_spent, long_revoked])
