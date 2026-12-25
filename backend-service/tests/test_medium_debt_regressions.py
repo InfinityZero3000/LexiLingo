@@ -112,10 +112,11 @@ async def test_pdf_import_offloads_extraction(monkeypatch):
 @pytest.mark.asyncio
 async def test_badge_upload_uses_mounted_media_directory(monkeypatch, tmp_path):
     from app.routes import admin_courses
+    from app.services import media_storage
 
     media_dir = tmp_path / "media"
     media_dir.mkdir()
-    monkeypatch.setattr(admin_courses, "_MEDIA_DIR", media_dir)
+    monkeypatch.setattr(media_storage, "MEDIA_DIR", media_dir)
     png = b"\x89PNG\r\n\x1a\n" + b"image"
     file = UploadFile(
         io.BytesIO(png),

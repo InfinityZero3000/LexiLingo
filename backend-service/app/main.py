@@ -500,7 +500,8 @@ app.mount(
 # Serve uploaded/imported media files
 import os
 import re as _re
-_media_dir = "/app/data/media"
+from app.core.media_paths import MEDIA_DIR as _media_dir
+
 _CONTENT_ADDRESSED_NAME = _re.compile(
     r"^(?:[0-9a-f]{32}|[0-9a-f-]{36}-[0-9a-f]{12})\.[a-z0-9]+$"
 )

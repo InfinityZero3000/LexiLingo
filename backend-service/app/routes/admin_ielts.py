@@ -10,7 +10,6 @@ before publish, not after.
 from __future__ import annotations
 
 import logging
-import os
 import uuid as uuid_lib
 from pathlib import Path
 from typing import Optional
@@ -22,7 +21,6 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import content_deletion
-from app.core.media_paths import MEDIA_DIR as _MEDIA_DIR
 from app.core.database import get_db
 from app.core.dependencies import require_resource
 from app.core.content_licenses import find_passage_entry, passage_license_problem
@@ -34,6 +32,7 @@ from app.services.ielts_service import (
     iter_questions,
     iter_sections,
 )
+from app.services.media_storage import save_media
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin/ielts", tags=["Admin IELTS"])
@@ -389,20 +388,11 @@ async def admin_upload_listening_audio(
             status.HTTP_400_BAD_REQUEST, "Audio too large. Maximum 20MB allowed."
         )
 
-    if os.path.isdir(_MEDIA_DIR):
-        target_dir = _MEDIA_DIR / "ielts"
-        url_prefix = "/media/ielts"
-    else:
-        target_dir = Path(__file__).resolve().parent.parent.parent / "static" / "ielts"
-        url_prefix = "/static/ielts"
-    target_dir.mkdir(parents=True, exist_ok=True)
-
     if extension not in _AUDIO_EXTENSIONS:
         extension = ".mp3"
-    safe_name = f"{uuid_lib.uuid4().hex}{extension}"
-    (target_dir / safe_name).write_bytes(contents)
+    url = await save_media("ielts", f"{uuid_lib.uuid4().hex}{extension}", contents)
 
     return ApiResponse(
         message="Audio uploaded",
-        data={"url": f"{url_prefix}/{safe_name}", "size_bytes": len(contents)},
+        data={"url": url, "size_bytes": len(contents)},
     )
