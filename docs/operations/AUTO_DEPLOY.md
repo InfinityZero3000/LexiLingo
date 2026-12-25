@@ -52,6 +52,14 @@ out of the checkout (a data move, done separately with a fresh backup), then a s
 - **Only the newest CI run counts.** An older green commit never ships while a newer one is running or red.
 - **Per-service tags.** A backend-only commit keeps ai-service on its old tag, so ai-service is not
   restarted (its cold start rebuilds the embedding index).
+- **Backup before a migration.** Putting the old image back does not undo a schema change, so a diff that touches
+  `backend-service/alembic/versions/` runs `backup-prod.sh` first; if that fails, nothing is deployed.
+- **An older image starts on a newer schema.** `entrypoint.sh` skips `alembic upgrade` when the database is at a
+  revision the image does not know. Before 2026-12-25 it exited 255 there, so every rollback past a migration would
+  have crash-looped; images built before that date still do. This only works because migrations are expand-only
+  (`tests/test_migrations_expand_only.py`): a contracting step must name, in `CONTRACT_AFTER`, the release whose code
+  stopped using what it removes.
+- **Migrations give up a lock after 5 s** (`alembic/env.py`), so a blocked `ALTER` cannot queue the whole app behind it.
 - **Pull before swap.** A failed download leaves the running containers as they were.
 - **Free disk is checked first.** The LXD pool is btrfs; at ~97% even `docker rmi` failed (2026-11-13).
 - **A failed SHA is not retried** (`failed_sha`) until a newer green commit arrives.
