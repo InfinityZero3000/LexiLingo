@@ -304,7 +304,8 @@ class Settings(BaseSettings):
     AI_SERVICE_URL: str = "https://api.lexilingo.me/api/v1"
     AI_AUDIT_INGEST_SECRET: str = ""
     LEARNER_STATE_ENABLED: bool = False
-    # off | shadow. Shadow stores the ai-service rubric grade of written lesson answers; nothing reads it yet.
+    # off | shadow | feedback. Shadow stores the ai-service rubric grade of written lesson answers; feedback also
+    # shows the learner quotes and bands (never a score). Nothing scores from it. An unknown value means off.
     LESSON_PRODUCTIVE_GRADING_MODE: str = "off"
     # Shadow gradings per UTC day; the rest are skipped so shadow cannot starve chat of Groq quota.
     LESSON_PRODUCTIVE_GRADING_DAILY_CAP: int = 300

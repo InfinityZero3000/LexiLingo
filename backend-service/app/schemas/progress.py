@@ -4,7 +4,7 @@ Pydantic schemas for progress tracking endpoints
 Enhanced for roadmap/learning path UI
 """
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 from enum import Enum
@@ -175,6 +175,26 @@ class LessonCompleteResponse(BaseModel):
     hints_used: int
     
     model_config = ConfigDict(from_attributes=True)
+
+
+class FeedbackCriterion(BaseModel):
+    criterion: Literal["task_fulfilment", "coherence", "grammar", "vocabulary"]
+    band: Literal["strong", "partly", "focus"]
+    quote: str
+
+
+class ProductiveFeedbackItem(BaseModel):
+    """Formative notes on one writing or read-aloud answer. No score, pass flag or reference answer by design."""
+    question_id: str
+    kind: Literal["writing", "read_aloud"]
+    status: Literal["ready", "pending", "own_words", "unavailable"]
+    criteria: list[FeedbackCriterion] | None = None
+    heard: str | None = None
+    band: Literal["strong", "partly", "focus"] | None = None
+
+
+class ProductiveFeedbackResponse(BaseModel):
+    items: list[ProductiveFeedbackItem]
 
 
 # ============================================================================
