@@ -16,6 +16,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ITEMS = os.path.join(ROOT, "data", "eval", "kg_grounded_qa.jsonl")
 MANIFEST = os.path.join(ROOT, "data", "eval", "kg_grounded_qa.manifest.json")
 
+_LEXICAL = os.path.join(ROOT, "data", "kg", "12_lexical_relations.json")
+pytestmark = pytest.mark.skipif(
+    not os.path.exists(_LEXICAL), reason="12_lexical_relations.json is not in git"
+)
+
 _spec = importlib.util.spec_from_file_location(
     "build_kg_grounded_eval", os.path.join(ROOT, "scripts", "build_kg_grounded_eval.py"))
 builder = importlib.util.module_from_spec(_spec)

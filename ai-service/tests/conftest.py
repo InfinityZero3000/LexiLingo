@@ -7,7 +7,32 @@ services, and integrations.
 
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+from pathlib import Path
 from typing import Dict, Any
+
+# Tests of the research benchmark. Its code lives in model-development/, which is not in git,
+# so they only run on a machine that has it.
+_RESEARCH_TESTS = [
+    "benchmark/test_cli_config.py",
+    "benchmark/test_datasets.py",
+    "benchmark/test_drift_route_coverage.py",
+    "benchmark/test_metrics.py",
+    "benchmark/test_mode_isolation.py",
+    "benchmark/test_probe_bridge_rerank.py",
+    "benchmark/test_probe_second_hop_expansion.py",
+    "benchmark/test_production_drift_merge.py",
+    "benchmark/test_provider_preflight.py",
+    "benchmark/test_reset_runtime_state.py",
+    "benchmark/test_runtime_protocols.py",
+    "trace_cag/test_benchmark_dashboard_figures.py",
+    "trace_cag/test_benchmark_figure_coordinator.py",
+    "trace_cag/test_benchmark_figures.py",
+    "trace_cag/test_daily_benchmark_runner.py",
+    "trace_cag/test_figure_summary_contract.py",
+]
+collect_ignore = (
+    [] if (Path(__file__).parents[1] / "model-development").is_dir() else _RESEARCH_TESTS
+)
 
 
 # ============================================================

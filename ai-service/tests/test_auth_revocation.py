@@ -150,6 +150,7 @@ async def test_overlong_message_over_http_is_422():
     app.dependency_overrides[lexi_route.get_current_user] = lambda: AuthenticatedUser(
         user_id="u", claims={}
     )
+    app.dependency_overrides[lexi_route.get_database] = lambda: None
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
         resp = await client.post("/api/v1/lexi/chat", json={"message": "x" * (MAX_CHAT_MESSAGE_CHARS + 1)})
     assert resp.status_code == 422
