@@ -50,8 +50,10 @@ question writes another. The heaviest per-action table after `exercise_attempts`
 **Shadow-grade columns (2026-12-21):** `productive_grade` / `productive_graded_at` are cleared to NULL after 180 days by
 `prune_productive_grades` (daily 03:20 UTC, 5,000 rows a batch, partial index `ix_question_attempts_productive_graded_at`);
 the row and its `user_answer` stay under this section's own plan. What survives is `productive_grade_daily_stats`
-(day, skill, CEFR level, outcome; counts and sums only), bounded by days, not by answers. Export rater sheets
-(`scripts/productive_grade_labels.py export`) before a grade ages out.
+(day, skill, CEFR level, outcome; counts and sums only), bounded by days, not by answers. Answers a human rated in the
+label tool are snapshotted into `productive_label_items` at the first rating (`catalog`: they grow with admin labelling,
+not with usage), so nothing needs exporting before a grade ages out; `prune_productive_grades` also clears
+`answer_text` there 180 days after the learner wrote the answer (`answered_at`, not the rating) and keeps the scores, the grade snapshot and the labels.
 
 **Readers (all scoped to one `lesson_attempt_id`, never a time range):**
 - `routes/learning.py` start/resume: distinct answered `question_id`s of the open attempt.

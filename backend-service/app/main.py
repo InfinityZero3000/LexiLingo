@@ -58,6 +58,7 @@ from app.routes.admin_courses import router as admin_courses_router
 from app.routes.admin_course_quality import router as admin_course_quality_router
 from app.routes.admin_content_evidence import router as admin_content_evidence_router
 from app.routes.admin_kg_prerequisites import router as admin_kg_prerequisites_router
+from app.routes.admin_productive_labels import router as admin_productive_labels_router
 from app.routes.internal_kg import router as internal_kg_router
 from app.routes.admin_ielts import MAX_AUDIO_REQUEST_BYTES, router as admin_ielts_router
 from app.routes.ielts import router as ielts_router
@@ -410,6 +411,7 @@ app.include_router(admin_courses_router, prefix=f"{settings.API_V1_PREFIX}", tag
 app.include_router(admin_course_quality_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_content_evidence_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_kg_prerequisites_router, prefix=f"{settings.API_V1_PREFIX}")
+app.include_router(admin_productive_labels_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(internal_kg_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_ielts_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin IELTS"])
 app.include_router(ielts_router, prefix=f"{settings.API_V1_PREFIX}", tags=["IELTS"])
