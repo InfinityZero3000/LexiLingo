@@ -260,21 +260,9 @@ def test_catalogue_embeddings_survive_a_restart(monkeypatch, tmp_path):
 def test_centrality_releases_the_graph_and_keeps_scores():
     from api.services.graph_analytics import GraphAnalyticsService
 
-    class Result:
-        rows = [("a", "b", "related"), ("b", "c", "related")]
-
-        def has_next(self):
-            return bool(self.rows)
-
-        def get_next(self):
-            return self.rows.pop(0)
-
-    class Conn:
-        def execute(self, _query):
-            return Result()
-
     class KG:
-        _conn = Conn()
+        def edge_rows(self):
+            return [("a", "b", "related"), ("b", "c", "related")]
 
         def get_concepts(self):
             return {c: {"title": c, "keywords": c} for c in "abc"}
