@@ -64,6 +64,16 @@ infra_changed() {
   return 1
 }
 
+# stdin: changed paths. True when the new image will change the database schema as it starts.
+adds_migration() {
+  grep -q '^backend-service/alembic/versions/.*\.py$'
+}
+
+# A migration is the one part of a deploy that putting the old image back does not undo.
+backup_before_migration() {
+  MIN_KEEP_SETS="${MIN_KEEP_SETS:-28}" bash scripts/backup-prod.sh
+}
+
 # stdin: the current image-tags.env (empty on the first switch). stdout: the same file with the
 # services being deployed moved to sha-<sha>. Untouched services keep their tag, so a backend-only
 # commit never restarts ai-service (a cold start rebuilds its embedding index).
@@ -204,9 +214,9 @@ prune_images() {
   docker image prune -f >/dev/null 2>&1 || true
 }
 
-# Returns 0 deployed, 1 failed verification (rolled back), 2 could not pull (nothing touched).
+# Returns 0 deployed, 1 failed verification (rolled back), 2 could not pull or back up (nothing touched).
 deploy() {
-  local sha="$1" services="$2" last="$3" tags="${STATE_DIR}/image-tags.env" new="${STATE_DIR}/image-tags.env.next" first=false
+  local sha="$1" services="$2" last="$3" migrates="$4" tags="${STATE_DIR}/image-tags.env" new="${STATE_DIR}/image-tags.env.next" first=false
   [[ -s "${tags}" ]] || first=true
   next_tags "${services}" "${sha}" < <(cat "${tags}" 2>/dev/null || true) > "${new}"
 
@@ -215,6 +225,11 @@ deploy() {
   if ! compose_img "${new}" pull ${services}; then
     rm -f "${new}"
     alert "pull:${sha}" "could not pull images for ${sha} (${services}); nothing was changed"
+    return 2
+  fi
+  if [[ "${migrates}" == true ]] && ! backup_before_migration; then
+    rm -f "${new}"
+    alert "backup:${sha}" "backup before the migration in ${sha} failed; nothing was changed"
     return 2
   fi
   # --no-deps: only these services restart, the databases are never touched. --no-build: never compile here.
@@ -252,7 +267,7 @@ main() {
   flock -n 9 || { log "another run holds the lock"; exit 0; }
   cd "${PROJECT_ROOT}"
 
-  local runs verdict sha last changed services first=false
+  local runs verdict sha last changed services first=false migrates=false
   runs="$(fetch_ci_runs)" || exit 0
   verdict="$(ci_verdict <<<"${runs}")"
   case "${verdict}" in
@@ -282,12 +297,13 @@ main() {
   else
     services="$(services_for_changes <<<"${changed}")"
   fi
+  if adds_migration <<<"${changed}"; then migrates=true; fi
   if infra_changed <<<"${changed}"; then
     log "NOTE: compose/gateway/env files changed; images do not carry them, roll them out with deploy-one-shot.sh"
   fi
 
   if [[ "${DRY_RUN}" == true ]]; then
-    log "dry run: would deploy ${sha} (first switch: ${first}) services: ${services:-none}"
+    log "dry run: would deploy ${sha} (first switch: ${first}) services: ${services:-none}, backup first: ${migrates}"
     next_tags "${services}" "${sha}" < <(cat "${STATE_DIR}/image-tags.env" 2>/dev/null || true) | sed 's/^/[auto-deploy]   /'
     exit 0
   fi
@@ -307,14 +323,14 @@ main() {
 
   log "deploying ${sha}: ${services}"
   local rc=0
-  deploy "${sha}" "${services}" "${last}" || rc=$?
+  deploy "${sha}" "${services}" "${last}" "${migrates}" || rc=$?
   case "${rc}" in
     0)
       printf '%s' "${sha}" > "${STATE_DIR}/last_deployed"
       rm -f "${STATE_DIR}/failed_sha" "${STATE_DIR}/alerted_key"
       log "deployed ${sha}"
       exit 0 ;;
-    2) exit 1 ;;   # pull failed: retry on the next tick, nothing to roll back
+    2) exit 1 ;;   # pull or backup failed: retry on the next tick, nothing to roll back
     *) printf '%s' "${sha}" > "${STATE_DIR}/failed_sha"; exit 1 ;;
   esac
 }

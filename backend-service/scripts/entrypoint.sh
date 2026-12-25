@@ -4,6 +4,7 @@
 # Logic:
 #   First deployment   → create_tables.py (create_all) + alembic stamp head
 #   Re-deployment      → alembic upgrade head (incremental)
+#   DB newer than image → skip migrations, start API (this is a rollback)
 #   DB unreachable     → skip migration step, start API so Render can bind port
 #
 # Usage:
@@ -31,7 +32,16 @@ if not url or url.startswith("sqlite"):
     print("skip")
     sys.exit(0)
 
-async def check() -> bool:
+
+def unknown_to_this_image(revisions: list[str]) -> bool:
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    known = {r.revision for r in ScriptDirectory.from_config(Config("alembic.ini")).walk_revisions()}
+    return any(revision not in known for revision in revisions)
+
+
+async def check() -> str:
     engine = create_async_engine(url, pool_size=1, max_overflow=0)
     try:
         async with engine.connect() as conn:
@@ -39,12 +49,16 @@ async def check() -> bool:
                 "SELECT COUNT(*) FROM information_schema.tables "
                 "WHERE table_schema = 'public' AND table_name = 'alembic_version'"
             ))
-            return "existing" if result.scalar() > 0 else "fresh"
+            if not result.scalar():
+                return "fresh"
+            rows = await conn.execute(text("SELECT version_num FROM alembic_version"))
+            revisions = list(rows.scalars())
     except Exception as e:
         print(f"DB check failed ({type(e).__name__})", file=sys.stderr)
         return "unreachable"
     finally:
         await engine.dispose()
+    return "ahead" if unknown_to_this_image(revisions) else "existing"
 
 print(str(asyncio.run(check())))
 EOF
@@ -61,6 +75,11 @@ case "$DB_STATE" in
         echo ">>> Existing database — applying pending Alembic migrations..."
         alembic upgrade head
         echo ">>> Migrations applied."
+        ;;
+    ahead)
+        # A rolled-back image cannot locate the newer revision, so `alembic upgrade` would exit and the
+        # container would restart forever. Migrations are expand-only: the older code runs on this schema.
+        echo ">>> WARNING: Database schema is newer than this image (rollback). Skipping migrations."
         ;;
     unreachable)
         echo ">>> WARNING: Database unreachable during startup probe. Skipping migrations and continuing to bind API port."
