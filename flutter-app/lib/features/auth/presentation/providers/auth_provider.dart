@@ -11,6 +11,7 @@ import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/services/deep_link_service.dart';
 import 'package:lexilingo_app/core/services/firebase_messaging_service.dart';
+import 'package:lexilingo_app/core/services/apple_sign_in_service.dart';
 import 'package:lexilingo_app/core/services/google_sign_in_service.dart';
 import 'package:lexilingo_app/core/services/purchases_service.dart';
 import 'package:lexilingo_app/core/services/session_expired_service.dart';
@@ -20,6 +21,7 @@ import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/features/auth/domain/entities/user_entity.dart';
 import 'package:lexilingo_app/features/auth/domain/repositories/auth_repository.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/get_current_user_usecase.dart';
+import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_apple_usecase.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_google_usecase.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_email_password_usecase.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/sign_out_usecase.dart';
@@ -57,6 +59,8 @@ class AuthProvider extends ChangeNotifier {
   final AuthRepository authRepository;
   final GoogleSignInService googleSignInService;
   final FacebookSignInService facebookSignInService;
+  final SignInWithAppleUseCase signInWithAppleUseCase;
+  final AppleSignInService appleSignInService;
 
   /// The learner this device last confirmed with the server. With it a cold
   /// start opens the app at once, offline included, and the network only
@@ -116,10 +120,15 @@ class AuthProvider extends ChangeNotifier {
     required this.authRepository,
     required this.googleSignInService,
     required this.facebookSignInService,
+    SignInWithAppleUseCase? signInWithAppleUseCase,
+    AppleSignInService? appleSignInService,
     this.loadCachedUser,
     this.popupClosureWatcher = watchAuthPopupClosure,
     Future<void> Function(String code)? claimReferral,
-  }) : _claimReferral = claimReferral ?? _postReferralClaim {
+  }) : signInWithAppleUseCase =
+           signInWithAppleUseCase ?? SignInWithAppleUseCase(authRepository),
+       appleSignInService = appleSignInService ?? AppleSignInService(),
+       _claimReferral = claimReferral ?? _postReferralClaim {
     _checkCurrentUser();
     _sessionExpiredSub = SessionExpiredService.instance.onSessionExpired.listen(
       (_) => _onSessionExpired(),
@@ -474,6 +483,63 @@ class AuthProvider extends ChangeNotifier {
         unawaited(_applyPendingMerge(user));
       },
     );
+  }
+
+  /// Sign in with Apple (iOS only; see [AppleSignInService.isSupported]).
+  Future<void> signInWithApple() async {
+    // [_pendingMerge] stays: like Google, this sign-in may prove the account.
+    _pendingFacebookLink = null;
+    final operation = _beginAuthOperation();
+    try {
+      _errorMessage = null;
+      notifyListeners();
+
+      final credential = await appleSignInService.signIn();
+      if (!_isCurrentOperation(operation)) return;
+      if (credential == null) {
+        final error = appleSignInService.lastError;
+        if (error != null) _errorMessage = _parseErrorMessage(error);
+        return;
+      }
+
+      final result = await signInWithAppleUseCase(
+        SignInWithAppleParams(
+          identityToken: credential.identityToken,
+          rawNonce: credential.rawNonce,
+          givenName: credential.givenName,
+          familyName: credential.familyName,
+        ),
+      );
+      if (!_isCurrentOperation(operation)) return;
+      result.fold(
+        (failure) {
+          _errorMessage = _getFailureMessage(failure);
+          _user = null;
+          _isJustLoggedIn = false;
+        },
+        (user) {
+          _user = user;
+          _errorMessage = null;
+          _isJustLoggedIn = true;
+          FirebaseMessagingService.instance.registerTokenWithBackend(
+            sl<ApiClient>(),
+          );
+          unawaited(_claimPendingReferral());
+          unawaited(_applyPendingMerge(user));
+        },
+      );
+    } catch (e) {
+      if (!_isCurrentOperation(operation)) return;
+      debugPrint('Apple sign in error: $e');
+      _errorMessage = _parseErrorMessage(e.toString());
+      _user = null;
+      _isJustLoggedIn = false;
+    } finally {
+      if (_isCurrentOperation(operation)) {
+        _isLoading = false;
+        notifyListeners();
+      }
+    }
   }
 
   // Sign in with Facebook

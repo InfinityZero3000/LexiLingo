@@ -123,6 +123,15 @@ class GoogleLoginRequest(BaseModel):
     source: Literal["app", "admin"] = Field(default="app", description="Login source: 'app' for Flutter, 'admin' for web admin")
     session: Literal["token", "cookie"] = "token"
 
+class AppleLoginRequest(BaseModel):
+    """Sign in with Apple from the app."""
+    identity_token: str = Field(..., min_length=1, max_length=8192, description="Apple identity token (JWT)")
+    raw_nonce: str = Field(..., min_length=16, max_length=256, description="Nonce whose sha256 the client sent to Apple")
+    # Apple shares the name only at the first authorization, and only with the client.
+    given_name: str | None = Field(default=None, max_length=64)
+    family_name: str | None = Field(default=None, max_length=64)
+
+
 class FacebookLoginRequest(BaseModel):
     """Facebook login request (via Firebase)."""
     id_token: str = Field(..., description="Firebase ID token from client")

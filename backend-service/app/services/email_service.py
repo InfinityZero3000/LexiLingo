@@ -406,6 +406,19 @@ class EmailService:
         )
 
     @classmethod
+    async def send_sign_in_linked_email(
+        cls, *, to_email: str, display_name: str | None, provider: str, lang: str | None = None
+    ) -> SendOutcome:
+        """Security notice after a sign-in provider was linked to an existing account."""
+        linked_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+        return await cls._send_templated(
+            to_email=to_email,
+            template="sign_in_linked_email",
+            ctx={"display_name": display_name, "linked_at": linked_at, "provider": provider},
+            lang=lang,
+        )
+
+    @classmethod
     async def send_weekly_summary_email(
         cls,
         *,

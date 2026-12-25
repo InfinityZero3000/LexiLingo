@@ -1793,4 +1793,9 @@ abstract class LocaleKeys {
   static const levelExam_excusedBody = 'levelExam.excusedBody';
   static const errors_freeChatLimit = 'errors.freeChatLimit';
   static const errors_freeChatLimitInHours = 'errors.freeChatLimitInHours';
+  static const auth_continueWithApple = 'auth.continueWithApple';
+  static const auth_appleLoginFailed = 'auth.appleLoginFailed';
+  static const auth_appleAccountExists = 'auth.appleAccountExists';
+  static const auth_appleEmailMissing = 'auth.appleEmailMissing';
+  static const auth_appleUnavailable = 'auth.appleUnavailable';
 }

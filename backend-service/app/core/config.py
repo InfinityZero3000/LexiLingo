@@ -350,6 +350,17 @@ class Settings(BaseSettings):
     ADMIN_EMAIL_WHITELIST: str = ""
     SUPER_ADMIN_EMAIL_WHITELIST: str = ""
 
+    # Sign in with Apple: identity tokens are verified against Apple's JWKS. CLIENT_IDS is the
+    # accepted `aud` list (iOS bundle id, web Service ID); unset means Apple sign-in answers 503.
+    # TEAM_ID / KEY_ID are only for the authorization-code exchange, which is not implemented.
+    APPLE_CLIENT_IDS: str = ""
+    APPLE_TEAM_ID: str | None = None
+    APPLE_KEY_ID: str | None = None
+
+    @property
+    def apple_client_ids(self) -> list[str]:
+        return [item.strip() for item in self.APPLE_CLIENT_IDS.split(",") if item.strip()]
+
     # RevenueCat (server-side entitlement verification)
     REVENUECAT_SECRET_API_KEY: str | None = None
     REVENUECAT_TIMEOUT_SECONDS: float = 5.0

@@ -51,6 +51,9 @@ Language learning app (Duolingo-style). Stack:
   on prod also goes into `scripts/vocabulary_exclusions.json`; a deck row fixes a DB sense only through `replaces`; run
   `sync_vocabulary --apply` on prod after each merged sense round, before the next. Details: `docs/vocabulary-live.md`.
 - bcrypt: use `import bcrypt; bcrypt.hashpw(...)` directly — passlib has a 4.x bug
+- **Apple accounts are found by `sub`** (`user_auth_identities`; Apple sends the email once); a first sign-in joins an
+  existing account only for an Apple-verified, non-relay email (`services/apple_sign_in.py`, `tests/test_apple_sign_in.py`).
+  Token checks: `core/apple_auth.py`; unset `APPLE_CLIENT_IDS` = 503 `apple_not_configured`; no revoke on deletion (D-023).
 
 ## Learner evidence — where practice becomes data
 

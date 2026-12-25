@@ -10,6 +10,7 @@ from typing import List
 from datetime import UTC, datetime
 
 from app.core.config import settings
+from app.core.refusal import refusal
 from app.core.database import get_db
 from app.core.single_flight import coalesce_per_user
 from app.core.dependencies import get_current_user, has_google_admin_session
@@ -231,6 +232,7 @@ async def upload_current_user_avatar(
 
 
 _DELETE_NEEDS_SIGN_IN = "For your security, sign in again before deleting your account."
+_UNLINK_NEEDS_SIGN_IN = "For your security, sign in again before removing a sign-in method."
 
 
 @router.delete("/me", response_model=MessageResponse)
@@ -273,6 +275,31 @@ async def permanently_delete_current_user(
         message="Account permanently deleted",
         detail="All user data has been permanently removed.",
     )
+
+
+@router.delete("/me/auth-identities/apple", response_model=MessageResponse)
+async def unlink_apple_sign_in(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    """Remove Sign in with Apple; refused when it is the account's only way in."""
+    from app.services.apple_sign_in import AppleSignInRefused, unlink_apple
+
+    ensure_recent_sign_in(current_user, _UNLINK_NEEDS_SIGN_IN)
+    try:
+        await unlink_apple(db, current_user, request=request)
+    except AppleSignInRefused as exc:
+        if exc.reason == "not_linked":
+            raise refusal(
+                status.HTTP_404_NOT_FOUND, "Sign in with Apple is not linked.", {"reason": exc.reason}
+            )
+        raise refusal(
+            status.HTTP_409_CONFLICT,
+            "Apple is this account's only way to sign in. Set a password or link Google first.",
+            {"reason": exc.reason},
+        )
+    return MessageResponse(message="Sign in with Apple was removed from this account.")
 
 
 @router.get("/search", response_model=List[dict])
