@@ -499,7 +499,7 @@ class KnowledgeGraphServiceV3:
     async def _neighbors(self, concept_id: str) -> List[Any]:
         """(id, relation, level, title, keywords) of up to 50 out-edges; the cap bounds hubs with hundreds."""
         if self._memory is not None:
-            return self._memory.neighbors(concept_id, 50)
+            return self._memory.neighbors(concept_id, 50, _LOW_VALUE_RELATIONS)
         result = await self._execute(
             "MATCH (a:Concept)-[e:Edge]->(b:Concept) "
             "WHERE a.id = $cid RETURN b.id, e.relation, b.level, b.title, b.keywords "

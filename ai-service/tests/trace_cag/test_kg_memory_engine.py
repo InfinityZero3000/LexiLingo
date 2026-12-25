@@ -102,13 +102,15 @@ def test_edges_may_point_forward_and_dangling_ones_are_dropped():
     assert list(graph.edge_rows()) == [("a", "b", "related_to")]
 
 
-def test_a_hub_is_cut_at_the_limit_in_file_order():
+def test_a_hub_is_cut_the_same_way_every_time_and_keeps_its_meaningful_edges():
     graph = MemoryGraph()
     graph.merge({
         "concepts": [{"id": f"c{i}"} for i in range(60)],
-        "edges": [{"from": "c0", "to": f"c{i}"} for i in range(1, 60)],
+        "edges": [{"from": "c0", "to": f"c{i}"} for i in range(1, 60)]
+        + [{"from": "c0", "to": "c59", "relation": "is_a"}],
     })
-    rows = graph.neighbors("c0", 50)
-    assert [row[0] for row in rows] == [f"c{i}" for i in range(1, 51)]
-    assert rows[0][1:3] == ("related_to", "B1")
+    rows = graph.neighbors("c0", 50, frozenset({"related_to"}))
+    assert len(rows) == 50
+    assert rows[0][:3] == ("c59", "is_a", "B1")
+    assert [row[0] for row in rows[1:]] == sorted(f"c{i}" for i in range(1, 60))[:49]
     assert graph.neighbors("nowhere", 50) == []

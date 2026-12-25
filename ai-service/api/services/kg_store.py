@@ -62,12 +62,17 @@ class MemoryGraph:
             for target, relation in targets:
                 yield source, target, relation
 
-    def neighbors(self, concept_id: str, limit: int) -> list[tuple[str, str, str, str, str]]:
-        """(target, relation, level, title, keywords) of the first `limit` out-edges, in file order."""
+    def neighbors(
+        self, concept_id: str, limit: int, last: frozenset[str] = frozenset()
+    ) -> list[tuple[str, str, str, str, str]]:
+        """(target, relation, level, title, keywords) of up to `limit` out-edges, relations in `last` at the end.
+
+        The order is fixed because it matters: a walk keeps the first relation it sees between two concepts, and
+        2,478 pairs have several. Kuzu returned them, and cut hubs at the limit, in whatever order it stored them.
+        """
+        edges = sorted(self._out.get(concept_id, ()), key=lambda edge: (edge[1] in last, edge))
         rows = []
-        for target, relation in self._out.get(concept_id, ()):
-            if len(rows) >= limit:
-                break
+        for target, relation in edges[:limit]:
             title, keywords, level = self._concepts[target]
             rows.append((target, relation, level, title, keywords))
         return rows
