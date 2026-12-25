@@ -98,6 +98,7 @@ async def test_a_slow_upstream_does_not_hold_a_connection(db_session, test_user,
 async def test_an_abandoned_transaction_is_ended_by_postgres(db_session):
     if engine.dialect.name != "postgresql":
         pytest.skip("PostgreSQL setting")
+    await engine.dispose(close=False)  # connections another test opened belong to its event loop
     async with engine.connect() as conn:
         assert (await conn.execute(text("show idle_in_transaction_session_timeout"))).scalar() == "5min"
     await engine.dispose()
