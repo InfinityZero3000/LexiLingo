@@ -40,7 +40,7 @@ async def get_my_bootstrap(
     db: AsyncSession = Depends(get_db),
 ):
     """Each section is the body its own endpoint returns, with that endpoint's path, so a client can serve those reads from it."""
-    sections = await run_sections(db, build_sections(current_user))
+    sections = await run_sections(db, build_sections(current_user), shared=(current_user,))
     return ApiResponse(
         success=True,
         message="Bootstrap retrieved successfully",

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/core/services/locale_service.dart';
 import 'package:lexilingo_app/core/state/reset_epoch.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
@@ -123,8 +124,14 @@ class NotificationProvider with ChangeNotifier, ResetEpoch {
     await loadNotifications();
   }
 
-  /// Load all notifications
-  Future<void> loadNotifications({bool syncReviewReminder = false}) async {
+  final Freshness _freshness = Freshness();
+
+  /// Load all notifications; [maxAge] lets sign-in skip a list the provider read as it was created.
+  Future<void> loadNotifications({
+    bool syncReviewReminder = false,
+    Duration? maxAge,
+  }) async {
+    if (_freshness.isFresh(maxAge)) return;
     final epoch = resetEpoch;
     _isLoading = true;
     _errorMessage = null;
@@ -142,6 +149,7 @@ class NotificationProvider with ChangeNotifier, ResetEpoch {
       _notifications = all;
       _unreadCount = unread;
       _errorMessage = null;
+      _freshness.mark();
     } catch (e) {
       if (isStale(epoch)) return;
       _errorMessage = UiText.key('notifications.failedToLoad');
@@ -312,6 +320,7 @@ class NotificationProvider with ChangeNotifier, ResetEpoch {
   /// sign-in reloads from that user's own store.
   void reset() {
     bumpResetEpoch();
+    _freshness.invalidate();
     _groupedNotifications = [];
     _notifications = [];
     _unreadCount = 0;
