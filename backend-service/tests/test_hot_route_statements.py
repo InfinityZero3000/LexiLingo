@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import event
+from sqlalchemy import event, update
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -363,6 +363,15 @@ async def _measure_routes(engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) 
                 ]
                 is True
             )
+            # The fast bonus needs a server gap under 30 s; the cold routes
+            # above can take longer than that, so the attempt starts now.
+            async with sessions() as db:
+                await db.execute(
+                    update(LessonAttempt)
+                    .where(LessonAttempt.id == attempt_id)
+                    .values(started_at=datetime.now(UTC))
+                )
+                await db.commit()
             with capture_statements(engine) as statements:
                 response = await client.post(
                     f"/api/v1/learning/attempts/{attempt_id}/answer",
