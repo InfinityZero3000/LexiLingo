@@ -5,11 +5,11 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cefr import CEFR_LEVELS
 from app.models.course import Course, Lesson, Unit
 from app.models.progress import LessonCompletion, UserCourseProgress
 from app.models.user import User
 
-CEFR_ORDER = ("A1", "A2", "B1", "B2", "C1", "C2")
 
 
 @dataclass(frozen=True)
@@ -20,7 +20,7 @@ class StartTarget:
 
 def _level_rank(level: str | None) -> int:
     text = (level or "").strip().upper()
-    return CEFR_ORDER.index(text) if text in CEFR_ORDER else 0
+    return CEFR_LEVELS.index(text) if text in CEFR_LEVELS else 0
 
 
 async def _first_open_lesson(

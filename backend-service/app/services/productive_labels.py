@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cefr import CEFR_LEVEL_SET
 from app.core.real_users import analytics_user_clause
 from app.core.refusal import refusal
 from app.models.productive_label import LABEL_CRITERIA, ProductiveLabel, ProductiveLabelItem
@@ -38,7 +39,6 @@ from app.services.productive_grade_eval import (
 )
 from app.services.productive_grade_stats import (
     OUTCOME_GRADED,
-    VALID_CEFR,
     outcome_of,
     skill_of_grade,
 )
@@ -76,7 +76,7 @@ def _servable(grade: Any) -> bool:
 async def _load_attempt(db: AsyncSession, qa_id: uuid.UUID) -> dict[str, Any] | None:
     row = (await db.execute(graded_attempt_select().where(QuestionAttempt.id == qa_id))).first()
     context = attempt_context(*row) if row else None
-    if context is None or context["skill"] != "writing" or context["cefr"] not in VALID_CEFR:
+    if context is None or context["skill"] != "writing" or context["cefr"] not in CEFR_LEVEL_SET:
         return None
     return context
 

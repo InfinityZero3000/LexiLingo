@@ -35,7 +35,6 @@ OUTCOME_GRADED = "graded"
 OUTCOME_SKIPPED = "skipped_cap"
 OUTCOME_SKIPPED_LEVEL = "skipped_level"
 SKIPPED_OUTCOMES = frozenset({OUTCOME_SKIPPED, OUTCOME_SKIPPED_LEVEL})
-VALID_CEFR = frozenset({"A1", "A2", "B1", "B2", "C1", "C2"})
 OUTCOME_OTHER = "other"
 UNREACHABLE = "grader_unreachable"
 ABSTAIN_REASONS = frozenset(

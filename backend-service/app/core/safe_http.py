@@ -31,7 +31,7 @@ from fastapi import HTTPException, Response, status
 
 from app.core.logging_config import get_request_id
 
-_PRIVATE_HOST_PREFIXES = (
+PRIVATE_HOST_PREFIXES = (
     "localhost", "127.", "0.0.0.0", "10.", "192.168.", "172.16.",
     "172.17.", "172.18.", "172.19.", "172.20.", "172.21.",
     "172.22.", "172.23.", "172.24.", "172.25.", "172.26.",
@@ -81,7 +81,7 @@ def validate_public_url(
     host = parsed.hostname.lower()
     if allowed_hosts is not None and host not in allowed_hosts:
         raise _REJECTED
-    if any(host == prefix or host.startswith(prefix) for prefix in _PRIVATE_HOST_PREFIXES):
+    if any(host == prefix or host.startswith(prefix) for prefix in PRIVATE_HOST_PREFIXES):
         raise _REJECTED
 
 
