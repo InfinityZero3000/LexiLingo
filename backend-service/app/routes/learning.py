@@ -1523,7 +1523,7 @@ async def complete_lesson(
     unit_gems = 0
     if attempt.passed:
         unit_gems = await unit_milestones.reward_passed_unit(db, current_user.id, lesson)
-        await update_user_streak(db, current_user.id)
+        await update_user_streak(db, current_user.id, learner_clock(current_user))
     
     # Check achievements after a passed lesson; a failed one is practice only.
     unlocked_achievements = []

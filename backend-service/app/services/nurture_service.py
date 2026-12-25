@@ -25,7 +25,6 @@ from app.models.user import User, UserDevice
 from app.services.email_service import EmailService, is_undeliverable
 from app.services.push_copy import nudge_copy
 from app.services.push_notification_service import PushNotificationService
-from app.services.streak_state import effective_streak_days
 
 logger = logging.getLogger(__name__)
 
@@ -234,6 +233,9 @@ async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
                 .where(Streak.user_id == User.id)
                 .scalar_subquery()
                 .label("streak_last_day"),
+                User.timezone,
+                User.previous_timezone,
+                User.timezone_effective_at,
             )
             .where(
                 *_eligible_user(),
@@ -253,7 +255,9 @@ async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
             r.email,
             r.display_name,
             period,
-            streak_days=effective_streak_days(r.streak, r.streak_last_day, today=today),
+            streak_days=clock_from_columns(
+                r.timezone, r.previous_timezone, r.timezone_effective_at, now
+            ).streak_days(r.streak, r.streak_last_day),
             xp=r.xp,
             words=r.words,
             lang=r.native_language,

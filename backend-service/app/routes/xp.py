@@ -171,7 +171,6 @@ async def award_xp(
         source_id=body.source_id,
         source_detail=award.source_detail,
         duration_seconds=award.duration_seconds,
-        streak_loader=_get_streak_days,
     )
     await unlock_after_activity(db, current_user.id)
     return XPAwardResponse(**result.to_dict())

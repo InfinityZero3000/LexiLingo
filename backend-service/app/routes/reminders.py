@@ -46,11 +46,17 @@ async def _get_or_create_preferences(
     if preference:
         return preference
 
+    from app.core.learner_time import learner_clock
+
+    # A new preference starts in the learner's own zone, the one their day follows.
+    zone = learner_clock(user).current
     preference = UserReminderPreference(
         user_id=user.id,
         enabled=True,
         push_enabled=True,
-        next_check_at=compute_next_check_at("09:00", settings.REMINDER_DEFAULT_TIMEZONE),
+        reminder_time_local="09:00",
+        timezone=zone,
+        next_check_at=compute_next_check_at("09:00", zone),
     )
     try:
         async with db.begin_nested():

@@ -17,7 +17,9 @@ from app.core.learner_time import (
     LearnerClock,
     clock_from_columns,
     first_instant_of,
+    same_zone,
     set_learner_timezone,
+    timezone_fields,
     validate_zone,
 )
 
@@ -26,6 +28,9 @@ LA = "America/Los_Angeles"
 NY = "America/New_York"
 SG = "Asia/Singapore"
 KIRITIMATI = "Pacific/Kiritimati"  # UTC+14
+GMT_MINUS_12 = "Etc/GMT+12"  # UTC-12, 26 h behind Kiritimati
+EXTREMES = [KIRITIMATI, "Pacific/Tongatapu", "Pacific/Chatham", "Asia/Kathmandu", GMT_MINUS_12,
+            "Pacific/Pago_Pago", "Pacific/Marquesas", "America/St_Johns", "Australia/Lord_Howe", "UTC"]
 TICK = timedelta(microseconds=1)
 
 
@@ -56,12 +61,30 @@ def test_anything_else_is_refused(name):
         validate_zone(name)
 
 
+def test_an_alias_is_the_same_zone_and_a_neighbour_is_not():
+    assert same_zone("Asia/Saigon", VN)
+    assert same_zone("US/Eastern", NY)
+    assert not same_zone("Asia/Bangkok", VN)
+    assert not same_zone(None, VN)
+
+
 def test_a_bad_stored_zone_falls_back_to_the_default(vn_default):
     clock = clock_from_columns("Not/AZone", None, None, CUTOVER + timedelta(hours=1))
     assert clock.current == VN
 
 
 # --- the cutover ---------------------------------------------------------------------
+
+
+def test_the_cutover_is_midnight_in_vietnam():
+    assert (CUTOVER.hour, CUTOVER.minute, CUTOVER.utcoffset()) == (17, 0, timedelta(0))
+    assert first_instant_of(date(2026, 12, 29), VN) == CUTOVER
+
+
+def test_a_learner_with_no_zone_has_nothing_pending(vn_default):
+    fields = timezone_fields(_user(), CUTOVER - timedelta(days=1))
+    assert fields["timezone_pending"] is False
+    assert fields["timezone_change_available_at"] is None
 
 
 def test_no_zone_reads_utc_before_the_cutover_and_vietnam_after(vn_default):
@@ -219,22 +242,59 @@ class _Db:
         self.added.append(row)
 
 
+def _assert_never_backwards(after, now, day_before):
+    assert after.today >= day_before
+    # Every instant on either side of the switch, and around it, reads a non-decreasing day.
+    probes = [now, after.switch_at - TICK, after.switch_at, after.switch_at + TICK]
+    probes += [now + timedelta(hours=h) for h in range(0, 60)]
+    days = [after.day_of(t) for t in sorted(t for t in probes if t >= now)]
+    assert days == sorted(days), (after, now)
+
+
+async def test_moving_25_hours_west_is_refused_rather_than_living_a_day_twice():
+    # 11:00Z: 01:00 tomorrow on Kiritimati, 23:00 yesterday at UTC-12. Every UTC-12 midnight
+    # is already the next day on Kiritimati, so no switch keeps the day from going back.
+    for far_west in (GMT_MINUS_12, "Pacific/Pago_Pago"):
+        user = _user(KIRITIMATI, previous="UTC", effective_at=at("2026-01-01T00:00"))
+        now = at("2027-02-10T11:00")
+        db = _Db()
+        change = await set_learner_timezone(db, user, far_west, now)
+        assert change.status == "unsupported"
+        assert (user.timezone, user.timezone_effective_at) == (KIRITIMATI, at("2026-01-01T00:00"))
+        assert db.added == []
+
+
+async def test_moving_24_hours_west_waits_until_the_day_in_force_has_begun():
+    # Tongatapu (+13) to Honolulu (-10) is 23 h; Kiritimati (+14) to Honolulu is 24 h.
+    for east in ("Pacific/Tongatapu", KIRITIMATI):
+        user = _user(east, previous="UTC", effective_at=at("2026-01-01T00:00"))
+        now = at("2027-02-10T11:00")
+        day_before = learner_time.learner_clock(user, now).today
+        change = await set_learner_timezone(_Db(), user, "Pacific/Honolulu", now)
+        assert change.status == "pending"
+        after = learner_time.learner_clock(user, now)
+        assert after.day_of(after.switch_at - TICK) <= after.day_of(after.switch_at)
+        _assert_never_backwards(after, now, day_before)
+
+
 async def test_random_zone_changes_never_move_the_day_backwards():
     rng = random.Random(42)
     zones = sorted(available_timezones())
-    for _ in range(1500):
-        user = _user(rng.choice(zones), effective_at=at("2026-01-01T00:00"), previous="UTC")
+    refused = 0
+    for i in range(2000):
+        # A quarter of the draws pair the extremes of the offset range (+14 / -12, odd offsets).
+        pick = (lambda: rng.choice(EXTREMES)) if i % 4 == 0 else (lambda: rng.choice(zones))
+        user = _user(pick(), effective_at=at("2026-01-01T00:00"), previous="UTC")
         now = at("2027-01-01T00:00") + timedelta(minutes=rng.randrange(0, 60 * 24 * 365))
         before = learner_time.learner_clock(user, now)
         day_before = before.today
-        await set_learner_timezone(_Db(), user, rng.choice(zones), now, bypass_cooldown=True)
+        change = await set_learner_timezone(_Db(), user, pick(), now, bypass_cooldown=True)
         after = learner_time.learner_clock(user, now)
-        assert after.today >= day_before, (user, now)
-        probes = sorted(now + timedelta(minutes=rng.randrange(-3000, 3000)) for _ in range(6))
-        days = [after.day_of(t) for t in probes if t >= now]
-        assert days == sorted(days)
+        _assert_never_backwards(after, now, day_before)
+        refused += change.status == "unsupported"
         # A last-day pointer written before the change is never read as later than today.
         assert after.as_day(day_before) <= max(after.today, day_before)
+    assert 0 < refused < 100  # only the pairs more than 24 h apart
 
 
 # --- zone changes ----------------------------------------------------------------------
@@ -292,6 +352,13 @@ async def test_a_pending_change_is_replaced_from_the_same_previous_zone():
     assert user.timezone == NY
     assert change.status == "pending"
     assert user.timezone_effective_at == at("2027-02-02T05:00")  # 00:00 Feb 2 NY
+
+
+async def test_an_alias_of_the_configured_zone_is_no_change():
+    user = _user(VN, previous="UTC", effective_at=at("2026-01-01T00:00"))
+    change = await set_learner_timezone(_Db(), user, "Asia/Saigon", at("2027-02-01T00:00"))
+    assert change.status == "unchanged"
+    assert user.timezone == VN
 
 
 async def test_the_configured_zone_is_unchanged_and_keeps_the_cutover(vn_default):

@@ -325,3 +325,59 @@ async def test_the_production_default_is_vietnam_after_the_cutover(db_session, t
     await _award(db_session, test_user, "first")
     daily = (await db_session.scalars(select(DailyActivity).where(DailyActivity.user_id == test_user.id))).one()
     assert daily.activity_date == date(2026, 12, 29)
+
+
+async def test_reconciliation_finds_a_quest_payment_after_two_zone_changes(db_session, test_user, clock):
+    # Claimed in Hanoi; the learner then moved to Los Angeles and on to Tokyo. A key rebuilt
+    # from today's clock (previous LA) would read the claim as Jan 9 and propose a second payment.
+    await _zone(db_session, test_user, VN)
+    claimed_at = at("2027-01-10T02:00")  # 09:00 Jan 10 Hanoi
+    db_session.add_all([
+        ChallengeRewardClaim(
+            user_id=test_user.id, challenge_id="earn_xp", claim_date=at("2027-01-09T17:00"),
+            claimed_at=claimed_at, xp_reward=10,
+        ),
+        XPTransaction(
+            user_id=test_user.id, source="daily_challenge", source_id="daily:earn_xp:2027-01-10",
+            source_detail="earn_xp", amount=10, base_amount=10, multiplier=1.0,
+            created_at=claimed_at + timedelta(seconds=2), learner_day=date(2027, 1, 10),
+        ),
+    ])
+    test_user.total_xp = 10
+    test_user.previous_timezone, test_user.timezone = LA, "Asia/Tokyo"
+    test_user.timezone_effective_at = at("2027-01-20T00:00")
+    await db_session.commit()
+    clock("2027-01-25T00:00")
+    report = await reconcile_rewards(db_session, test_user.id)
+    assert report["ledger_backfills"] == []
+    assert report["residual_xp"] == 0
+
+
+async def test_a_claim_with_no_payment_before_the_cutover_is_keyed_by_its_utc_date(db_session, test_user, clock):
+    await _zone(db_session, test_user, VN, since=CUTOVER, previous="UTC")
+    db_session.add(
+        ChallengeRewardClaim(
+            user_id=test_user.id, challenge_id="earn_xp", claim_date=at("2026-12-20T00:00"),
+            claimed_at=at("2026-12-20T20:00"), xp_reward=10,
+        )
+    )
+    test_user.total_xp = 10
+    await db_session.commit()
+    clock("2027-01-05T00:00")
+    report = await reconcile_rewards(db_session, test_user.id)
+    [backfill] = report["ledger_backfills"]
+    assert (backfill["source_id"], backfill["learner_day"]) == ("daily:earn_xp:2026-12-20", "2026-12-20")
+
+
+async def test_a_new_reminder_preference_starts_in_the_learner_zone(async_client, auth_headers, db_session, test_user, clock):
+    await _zone(db_session, test_user, "Asia/Tokyo")
+    clock("2027-02-01T15:00")  # 00:00 Feb 2 in Tokyo
+    response = await async_client.get("/api/v1/users/me/reminder-preferences", headers=auth_headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["timezone"] == "Asia/Tokyo"
+    preference = await db_session.get(UserReminderPreference, test_user.id)
+    await db_session.refresh(preference)
+    assert preference.timezone == "Asia/Tokyo"
+    # 09:00 Tokyo is 00:00Z; computed from the real clock, so only the local time is checked.
+    local = preference.next_check_at.replace(tzinfo=UTC).astimezone(learner_time._zone("Asia/Tokyo"))
+    assert (local.hour, local.minute) == (9, 0)

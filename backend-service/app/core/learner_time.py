@@ -16,19 +16,24 @@ Compute the clock once per request or award and pass `day` down.
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from functools import lru_cache
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
+from zoneinfo import TZPATH, ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 
+logger = logging.getLogger(__name__)
+
 # Midnight in Asia/Ho_Chi_Minh: everyone without a zone of their own leaves UTC days here.
 # Must be after the release that ships this module; move it to the next 17:00Z if it slips.
+# After it, never roll back to an image without this module: the old code reads a "last
+# active" date later than its UTC today as a broken streak.
 CUTOVER = datetime(2026, 12, 28, 17, 0, tzinfo=UTC)
 TIMEZONE_CHANGE_COOLDOWN = timedelta(hours=72)
 MAX_ZONE_NAME = 64
@@ -61,6 +66,33 @@ def validate_zone(name: object) -> str:
 @lru_cache(maxsize=512)
 def _zone(name: str) -> ZoneInfo:
     return ZoneInfo(name)
+
+
+@lru_cache(maxsize=512)
+def _zone_file(name: str) -> bytes | None:
+    """The compiled tz rules of `name`; links (Asia/Saigon) carry the same bytes as their target."""
+    for root in TZPATH:
+        try:
+            with open(f"{root}/{name}", "rb") as handle:
+                return handle.read()
+        except OSError:
+            continue
+    try:
+        from importlib.resources import files
+
+        return files("tzdata.zoneinfo").joinpath(*name.split("/")).read_bytes()
+    except (ImportError, OSError, ValueError):
+        return None
+
+
+def same_zone(first: str | None, second: str | None) -> bool:
+    """Whether two names are one zone (an alias such as Asia/Saigon is not a change)."""
+    if first is None or second is None:
+        return first == second
+    if first == second:
+        return True
+    rules = _zone_file(first)
+    return rules is not None and rules == _zone_file(second)
 
 
 def _safe_zone_name(name: str | None, fallback: str) -> str:
@@ -141,10 +173,11 @@ class LearnerClock:
         """A stored "last day" pointer read on this clock's calendar.
 
         A date written under the previous zone may stand for a later local day in the
-        current one (VN learner at 06:30 local, written as yesterday's UTC date). Read it as
-        the latest current-zone day it could be: never earlier than the true local day, so
-        no streak breaks; at most one day later and never past the first day of the new
-        zone, so nothing is credited twice.
+        current one (VN learner at 06:30 local, written as yesterday's UTC date). It is read
+        as the latest current-zone day any instant of that previous-zone day (before the
+        switch) falls on. That is never earlier than the stored date, so no streak breaks,
+        and never later than the current-zone date at the switch, so a day cannot be
+        credited twice. Before the switch the stored date is returned unchanged.
         """
         if stored is None or self.now < self.switch_at:
             return stored
@@ -222,15 +255,32 @@ def timezone_fields(user: object, now: datetime | None = None) -> dict:
     effective_at = _column(user, "timezone_effective_at", datetime)
     return {
         "timezone": clock.current,
-        "timezone_pending": clock.now < clock.switch_at,
+        # A learner with no zone of their own has not asked for anything: the cutover is not theirs.
+        "timezone_pending": effective_at is not None and clock.now < clock.switch_at,
         "timezone_effective_at": clock.switch_at,
         "timezone_change_available_at": change_available_at(clock, effective_at),
     }
 
 
+def _west_switch(in_force: str, new: str, target: date) -> datetime | None:
+    """The first new-zone midnight at which the day does not go backwards, if there is one.
+
+    Switching at the start of day Y in the new zone is safe when the zone in force has not
+    yet passed Y just before it. Zones up to 24 h apart always have such a midnight (found
+    within a step or two around DST); more than 24 h apart (+14 to -11 or -12) never do:
+    every new-zone midnight is already the next day in the zone in force.
+    """
+    for _ in range(3):
+        effective = first_instant_of(target, new)
+        if date_in(in_force, effective - _TICK) <= target:
+            return effective
+        target += timedelta(days=1)
+    return None
+
+
 @dataclass(frozen=True)
 class TimezoneChange:
-    status: str  # unchanged | applied | pending | cooldown
+    status: str  # unchanged | applied | pending | cooldown | unsupported (> 24 h west)
     effective_at: datetime | None
     available_at: datetime | None
 
@@ -247,7 +297,8 @@ async def set_learner_timezone(
     """Change the learner's zone so that their day never goes backwards. Never commits.
 
     East (the new zone's date is not behind): effective now, today ends early. West: effective
-    at the next midnight of the new zone, so today runs long. A change still pending is
+    at a midnight of the new zone no earlier than today in force, so today runs long. A move
+    more than 24 h west has no such midnight and is refused (`unsupported`). A change still pending is
     replaced, measured from the same previous zone. Within 72 h of the last change nothing
     changes (`cooldown`): flipping zones must not buy a day.
     """
@@ -256,7 +307,7 @@ async def set_learner_timezone(
     clock = learner_clock(user, now)
     effective_before = _column(user, "timezone_effective_at", datetime)
     configured = _column(user, "timezone", str) or default_zone_name()
-    if new == configured:
+    if same_zone(new, configured):
         await _mirror_reminder_zone(db, user.id, new, now)
         return TimezoneChange("unchanged", clock.switch_at, change_available_at(clock, effective_before))
     available = None if bypass_cooldown else change_available_at(clock, effective_before)
@@ -265,7 +316,12 @@ async def set_learner_timezone(
 
     in_force = clock.zone_now
     new_day, day_now = date_in(new, now), date_in(in_force, now)
-    effective = now if new_day >= day_now else first_instant_of(new_day + timedelta(days=1), new)
+    if new_day >= day_now:
+        effective = now
+    else:
+        effective = _west_switch(in_force, new, max(new_day + timedelta(days=1), day_now))
+        if effective is None:
+            return TimezoneChange("unsupported", clock.switch_at, None)
 
     user.previous_timezone = in_force
     user.timezone = new
@@ -292,6 +348,17 @@ async def set_learner_timezone(
         )
     )
     return TimezoneChange("applied" if effective <= now else "pending", effective, None)
+
+
+def log_cutover() -> None:
+    """Startup note of the cutover, so a log shows which side of it a process booted on."""
+    now = utcnow()
+    logger.info(
+        "learner day: CUTOVER %s (%s), default zone %s",
+        CUTOVER.isoformat(),
+        "passed" if now >= CUTOVER else "ahead",
+        default_zone_name(),
+    )
 
 
 async def _mirror_reminder_zone(db: AsyncSession, user_id: uuid.UUID, zone: str, now: datetime) -> None:

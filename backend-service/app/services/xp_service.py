@@ -133,12 +133,14 @@ def split_multiplier(stored: float, streak_days: int) -> tuple[float, float]:
     return streak, round(stored / streak, 2) if streak > 0 else 1.0
 
 
-async def get_streak_days(user_id: uuid.UUID, db: AsyncSession) -> int:
+async def get_streak_days(
+    user_id: uuid.UUID, db: AsyncSession, clock: LearnerClock | None = None
+) -> int:
     result = await db.execute(select(Streak).where(Streak.user_id == user_id))
     streak = result.scalar_one_or_none()
     if streak is None:
         return 0
-    clock = await load_learner_clock(db, user_id)
+    clock = clock or await load_learner_clock(db, user_id)
     return clock.streak_days(streak.current_streak, streak.last_activity_date)
 
 
@@ -341,7 +343,11 @@ async def award_xp_transaction(
                 detail="XP already awarded for this activity.",
             )
 
-    streak_days = await streak_loader(user.id, db)
+    streak_days = await (
+        get_streak_days(user.id, db, clock)
+        if streak_loader is get_streak_days
+        else streak_loader(user.id, db)
+    )
     streak_multiplier = 1.0
     item_boost = 1.0
     if uncapped:
@@ -482,7 +488,7 @@ async def get_existing_xp_award(
     total_xp = current_user.total_xp or 0
     progress = get_numeric_level_progress(total_xp)
     daily_xp_today = await get_daily_xp(user.id, db)
-    streak_days = await get_streak_days(user.id, db)
+    streak_days = await get_streak_days(user.id, db, learner_clock(current_user))
     stored = transaction.multiplier or 1.0
     streak_multiplier, item_boost = split_multiplier(stored, streak_days)
 

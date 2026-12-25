@@ -196,6 +196,8 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
 - **The learner's day is their own zone** (`users.timezone`, default `LEARNER_DEFAULT_TIMEZONE` Asia/Ho_Chi_Minh, UTC before
   `CUTOVER`): streak, quests, daily reward and `DailyActivity` read `app/core/learner_time.py` (`LearnerClock`), never a UTC
   date; the league week stays UTC. Zone changes go through `set_learner_timezone` (72 h cooldown); `test_learner_day_guard.py`.
+  After `CUTOVER`: never roll back past the image that shipped it (older code reads a later "last day" as a broken
+  streak), and never change `LEARNER_DEFAULT_TIMEZONE` (move learners with `set_learner_timezone`; UTC is a kill switch before it only).
 - Content XP is priced by the server (`services/content_xp_policy.py`): `source_id` must be a chunk, a book milestone or
   a legacy podcast guid; the server sets amount, `source_detail` and duration; all content awards (quizzes too) share
   `CONTENT_BUDGET` under the user lock, limited in awards **and** base XP: 4 awards / 45 XP per 15 min, 16 / 120 per
