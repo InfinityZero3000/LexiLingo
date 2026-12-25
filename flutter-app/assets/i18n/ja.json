@@ -3182,7 +3182,7 @@
   "levelExam": {
     "title": "レベル試験",
     "introTitle": "{level}からのレベル試験",
-    "introBody": "認定レベルより上の各レベルに短いセクションがあります。続けて合格すると上のレベルに進み、一度の受験で複数レベルを認定できます。合格できなかった場合は24時間後に再挑戦できます。時間は開始した時点から計測されます。",
+    "introBody": "認定レベルより上の各レベルに短いセクションがあります。続けて合格すると上のレベルに進み、一度の受験で複数レベルを認定できます。合格できなかった場合、次の受験までの待ち時間は1日、3日、1週間と長くなります。時間は開始した時点から計測されます。",
     "start": "試験を始める",
     "resume": "試験を再開",
     "questionOf": "{current}/{total}",
@@ -3195,12 +3195,14 @@
     "failedTitle": "今回は不合格です",
     "sectionRow": "{level}: {correct}/{total} 正解",
     "sectionHidden": "{level}: 前のレベルに合格するまで非表示です",
+    "sectionFailedHidden": "{level}: 不合格。次回の受験が公平になるよう、答えは非表示です",
     "certifiedNow": "認定レベルは{level}になりました。",
     "retryAt": "{time}から再挑戦できます。",
     "done": "完了",
     "gateCooldown": "{time}から再受験できます。",
     "gateExpired": "時間切れです。{time}から再挑戦できます。",
     "gateNoQuestions": "次のレベルの試験はまだ利用できません。",
+    "gatePoolExhausted": "次のレベルの問題を最近すべて解きました。新しい問題は{time}から出題されます。",
     "gateMaxLevel": "最高レベルに認定されています。",
     "gateError": "試験を読み込めませんでした。もう一度お試しください。"
   },

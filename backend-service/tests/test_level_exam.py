@@ -12,7 +12,6 @@ from sqlalchemy.orm import sessionmaker
 from app.core.database import Base
 from app.models.content import GrammarItem, QuestionItem, TestExam
 from app.models.learner_state import LearnerStateProfile
-from app.models.progress import Streak
 from app.models.proficiency import (
     LevelAssessmentTest,
     LevelExamAttempt,
@@ -20,6 +19,7 @@ from app.models.proficiency import (
     UserProficiencyProfile,
     UserSkillScore,
 )
+from app.models.progress import Streak
 from app.models.user import User
 from app.routes import level_exam as routes
 from app.services import level_exam_service as exam
@@ -432,7 +432,6 @@ async def test_learning_eval_items_never_reach_a_promotion_paper(db, user):
 
 
 async def test_a_new_sitting_leaves_out_questions_already_seen(db, user):
-    # The result page shows the key, so a repeat would be a memorised answer.
     await _bank(db, {"A2": POOL})
     first = await exam.build_paper(db, "A1")
     seen = set(first[0]["question_ids"])
@@ -440,21 +439,132 @@ async def test_a_new_sitting_leaves_out_questions_already_seen(db, user):
     assert not seen & set(second[0]["question_ids"])
 
 
-async def test_a_small_bank_still_sets_a_paper_from_seen_questions(db, user):
-    await _bank(db, {"A2": exam.MIN_SECTION_POOL})
-    every = {str(q.id) for q in (await db.execute(select(QuestionItem))).scalars()}
-    again = await exam.build_paper(db, "A1", seen=every)
-    assert len(again[0]["question_ids"]) == exam.SECTION_SIZE
-    assert set(again[0]["question_ids"]) <= every
+async def test_a_seen_question_is_never_drawn_again(db, user):
+    await _bank(db, {"A2": POOL, "B1": POOL})
+    ids = {
+        level: sorted(str(q.id) for q in (await db.execute(select(QuestionItem))).scalars() if q.difficulty_level == level)
+        for level in ("A2", "B1")
+    }
+    # 4 fresh A2 questions cannot fill a section, and no repeat makes up the fifth.
+    assert await exam.build_paper(db, "A1", seen=set(ids["A2"][:-4])) == []
+    # A level that runs dry ends the paper there, like an unfillable bank.
+    paper = await exam.build_paper(db, "A1", seen=set(ids["B1"][:-4]))
+    assert [s["level"] for s in paper] == ["A2"]
+    exactly = await exam.build_paper(db, "A1", seen=set(ids["A2"][:-5]))
+    assert set(exactly[0]["question_ids"]) == set(ids["A2"][-5:])
 
 
-async def test_every_unseen_question_is_used_before_a_repeat(db, user):
+async def _past_sitting(db, user, question_ids, *, days_ago: float, status="expired", result=None, scores=None):
+    started = datetime.now(UTC) - timedelta(days=days_ago)
+    row = LevelExamAttempt(
+        user_id=user.id,
+        from_level="A1",
+        sections=[{"level": "A2", "question_ids": list(question_ids), "pass_percent": 70}],
+        answers={},
+        status=status,
+        started_at=started,
+        expires_at=started + timedelta(minutes=10),
+        submitted_at=started + timedelta(minutes=5) if status == "submitted" else None,
+        result_level=result,
+        section_scores=scores,
+    )
+    db.add(row)
+    await db.commit()
+    return row
+
+
+async def test_a_pool_the_learner_has_met_refuses_with_pool_exhausted(db, user):
     await _bank(db, {"A2": POOL})
     ids = sorted(str(q.id) for q in (await db.execute(select(QuestionItem))).scalars())
-    seen = set(ids[:-3])
-    again = set((await exam.build_paper(db, "A1", seen=seen))[0]["question_ids"])
-    # 3 unseen remain: all three are used, and only 2 repeats fill the section.
-    assert len(again - seen) == 3 and len(again & seen) == 2
+    oldest = await _past_sitting(db, user, ids[0:5], days_ago=20)
+    await _past_sitting(db, user, ids[5:10], days_ago=15)
+    await _past_sitting(db, user, ids[10:12], days_ago=10)  # 3 fresh left
+
+    gate = await routes.get_eligibility(db, user)
+    assert gate["reason"] == "pool_exhausted" and gate["available"] is False
+    # Two more are needed: the second-oldest seen question leaves the window first.
+    assert datetime.fromisoformat(gate["retry_at"]) == exam.as_utc(oldest.started_at) + exam.REUSE_WINDOW
+    with pytest.raises(HTTPException) as raised:
+        await routes.start_exam(db, user)
+    assert raised.value.status_code == 403
+    assert raised.value.details["reason"] == "pool_exhausted"
+
+    later = exam.as_utc(oldest.started_at) + exam.REUSE_WINDOW + timedelta(minutes=1)
+    assert (await exam.eligibility(db, user, now=later))["reason"] == "ready"
+
+
+async def test_questions_seen_over_30_days_ago_are_fresh_again(db, user):
+    await _bank(db, {"A2": POOL})
+    ids = sorted(str(q.id) for q in (await db.execute(select(QuestionItem))).scalars())
+    await _past_sitting(db, user, ids, days_ago=31)
+    assert (await routes.get_eligibility(db, user))["reason"] == "ready"
+    assert await exam.seen_question_ids(db, user.id) == set()
+
+
+# --- the cooldown grows with failures in a row ------------------------------------
+
+
+async def test_the_cooldown_grows_24h_72h_then_7_days(db, user):
+    await _bank(db, {"A2": POOL * 3})
+    expected = [timedelta(hours=24), timedelta(hours=72), timedelta(days=7), timedelta(days=7)]
+    for failures, cooldown in enumerate(expected, start=1):
+        row = await _past_sitting(db, user, [], days_ago=60 - failures, status="submitted",
+                                  scores=[{"level": "A2", "correct": 0, "total": 5, "passed": False, "graded": True}])
+        assert await exam.consecutive_failures(db, row, datetime.now(UTC)) == failures
+        assert await exam.retry_at(db, row) == exam.as_utc(row.submitted_at) + cooldown
+
+
+async def test_a_pass_resets_the_cooldown_and_a_void_sitting_does_not_count(db, user):
+    failed = [{"level": "A2", "correct": 0, "total": 5, "passed": False, "graded": True}]
+    for days in (50, 49):
+        await _past_sitting(db, user, [], days_ago=days, status="submitted", scores=failed)
+    await _past_sitting(db, user, [], days_ago=48, status="submitted", result="A2",
+                        scores=[{"level": "A2", "correct": 5, "total": 5, "passed": True, "graded": True}])
+    lapsed = await _past_sitting(db, user, [], days_ago=47, status="expired")
+    assert await exam.retry_at(db, lapsed) == exam.as_utc(lapsed.expires_at) + timedelta(hours=24)
+    await _past_sitting(db, user, [], days_ago=46, status="submitted",
+                        scores=[{"level": "A2", "correct": 0, "total": 1, "passed": False, "graded": False}])
+    again = await _past_sitting(db, user, [], days_ago=45, status="submitted", scores=failed)
+    assert await exam.retry_at(db, again) == exam.as_utc(again.submitted_at) + timedelta(hours=72)
+
+
+async def test_a_second_failure_in_a_row_waits_72_hours_through_the_routes(db, user):
+    await _bank(db, {"A2": POOL})
+    await _past_sitting(db, user, [], days_ago=10, status="expired")
+    paper = await routes.start_exam(db, user)
+    result = await _submit(db, user, paper, set())
+    submitted = (await db.get(LevelExamAttempt, uuid_of(paper))).submitted_at
+    assert datetime.fromisoformat(result["retry_at"]) == exam.as_utc(submitted) + timedelta(hours=72)
+    gate = await routes.get_eligibility(db, user)
+    assert (gate["reason"], gate["retry_at"]) == ("cooldown", result["retry_at"])
+
+
+# --- races: one grade per sitting, one open sitting per learner --------------------
+
+
+async def test_a_submit_that_read_a_stale_open_sitting_is_refused(db, user):
+    from sqlalchemy.orm.attributes import set_committed_value
+
+    await _bank(db, {"A2": POOL})
+    paper = await routes.start_exam(db, user)
+    await _submit(db, user, paper, {"A2"})
+    # What a second request that read the row before the first committed holds.
+    attempt = await db.get(LevelExamAttempt, uuid_of(paper))
+    set_committed_value(attempt, "status", "in_progress")
+
+    with pytest.raises(HTTPException) as raised:
+        await _submit(db, user, paper, set())
+    assert raised.value.status_code == 409
+    assert (attempt.status, attempt.result_level) == ("submitted", "A2")
+    assert len((await db.execute(select(LevelAssessmentTest))).scalars().all()) == 1
+
+
+async def test_two_starts_open_one_sitting(db, user):
+    await _bank(db, {"A2": POOL})
+    first = await routes.start_exam(db, user)
+    second = await routes.start_exam(db, user)
+    assert first["attempt_id"] == second["attempt_id"]
+    assert len((await db.execute(select(LevelExamAttempt))).scalars().all()) == 1
 
 
 # --- AI-drafted questions and the size of a section's pool ----------------------
@@ -523,7 +633,7 @@ async def test_a_full_pool_of_approved_c2_questions_lets_a_c1_learner_reach_c2(d
     assert (result["result_level"], result["certified_level"]) == ("C2", "C2")
 
 
-# --- the key is shown only up to the first section not passed -------------------
+# --- the key is shown for passed sections only ------------------------------------
 
 
 async def _result(db, user, right: set[str], bank=None):
@@ -540,24 +650,23 @@ def _by_level(review: dict) -> dict[str, list[dict]]:
     return grouped
 
 
-async def test_nothing_above_the_first_failed_section_shows_its_key(db, user):
+async def test_neither_the_failed_section_nor_anything_above_shows_its_key(db, user):
     submitted, review = await _result(db, user, {"A2", "B2"})  # B1 fails, B2 is perfect but behind it
 
     levels = _by_level(review)
-    assert all(q["correct_answer"] == "right" and q["hidden"] is False for q in levels["A2"] + levels["B1"])
-    assert all(q["explanation"] for q in levels["B1"])
-    for question in levels["B2"]:
+    assert all(q["correct_answer"] == "right" and q["hidden"] is False for q in levels["A2"])
+    assert all(q["explanation"] for q in levels["A2"])
+    for question in levels["B1"] + levels["B2"]:
         assert question["hidden"] is True
         assert not {"correct_answer", "is_correct", "explanation"} & set(question)
-    assert [(s["level"], s["hidden"]) for s in review["sections"]] == [("A2", False), ("B1", False), ("B2", True)]
-    assert [s["hidden"] for s in submitted["sections"]] == [False, False, True]
+    assert [(s["level"], s["hidden"]) for s in review["sections"]] == [("A2", False), ("B1", True), ("B2", True)]
+    assert [s["hidden"] for s in submitted["sections"]] == [False, True, True]
 
 
-async def test_a_failed_first_section_hides_every_other_one(db, user):
+async def test_a_failed_first_section_shows_no_key_at_all(db, user):
     _, review = await _result(db, user, set())
-    levels = _by_level(review)
-    assert all("correct_answer" in q for q in levels["A2"])
-    assert all(q["hidden"] and "correct_answer" not in q for q in levels["B1"] + levels["B2"])
+    assert all(q["hidden"] and "correct_answer" not in q for q in review["questions"])
+    assert review["score"] == 0.0
 
 
 async def test_a_passed_sitting_shows_every_key(db, user):
@@ -566,7 +675,7 @@ async def test_a_passed_sitting_shows_every_key(db, user):
     assert not any(s["hidden"] for s in review["sections"])
 
 
-async def test_a_lapsed_sitting_shows_only_its_first_section(db, user):
+async def test_a_lapsed_sitting_shows_no_key(db, user):
     await _bank(db, {"A2": POOL, "B1": POOL})
     paper = await routes.start_exam(db, user)
     attempt = await db.get(LevelExamAttempt, uuid_of(paper))
@@ -574,20 +683,22 @@ async def test_a_lapsed_sitting_shows_only_its_first_section(db, user):
     attempt.submitted_at = datetime.now(UTC)
     await db.commit()
     review = await routes.get_exam_result(uuid_of(paper), db, user)
-    levels = _by_level(review)
-    assert all("correct_answer" in q for q in levels["A2"])
-    assert all(q["hidden"] and "correct_answer" not in q for q in levels["B1"])
+    assert all(q["hidden"] and "correct_answer" not in q for q in review["questions"])
+    assert review["retry_at"]
 
 
 async def test_a_hidden_section_carries_no_scores_and_the_score_counts_what_is_shown(db, user):
     submitted, review = await _result(db, user, {"A2", "B2"})  # A2 5/5, B1 0/5, B2 5/5 behind the failure
 
     for sections in (submitted["sections"], review["sections"]):
-        hidden = next(s for s in sections if s["level"] == "B2")
-        assert hidden == {"level": "B2", "hidden": True}
-        assert {"correct", "total", "passed", "graded"} <= set(next(s for s in sections if s["level"] == "B1"))
-    # 5 of the 10 questions whose key is shown; counting B2 as well would read 66.7
-    assert submitted["score"] == review["score"] == 50.0
+        # Where the run stopped says so, without a count; above it, the level only.
+        assert next(s for s in sections if s["level"] == "B1") == {
+            "level": "B1", "hidden": True, "passed": False, "graded": True,
+        }
+        assert next(s for s in sections if s["level"] == "B2") == {"level": "B2", "hidden": True}
+        assert {"correct", "total", "passed", "graded"} <= set(next(s for s in sections if s["level"] == "A2"))
+    # Only A2 is shown; counting B1 and B2 as well would read 66.7
+    assert submitted["score"] == review["score"] == 100.0
 
 
 async def test_a_curated_exam_still_lets_approved_ai_questions_into_the_draw(db, user):

@@ -4,7 +4,12 @@ The paper has one section per level above the learner's certified level, as far
 as the question bank reaches. A section passes at its exam's `passing_score`;
 the result is the highest level reached through an unbroken run of passed
 sections, so one sitting can certify several levels at once. Failing the first
-section changes nothing and starts a cooldown.
+section changes nothing and starts a cooldown that grows with each failure in a row
+(24 h, 72 h, then 7 days) until a sitting passes.
+
+Only a passed section's key is shown afterwards, and no question a learner met in
+the last 30 days is drawn again: a level without five fresh questions is left off
+the paper, so a guesser cannot learn the bank by failing.
 
 Questions come from `question_bank`; a row an AI drafted is drawn only once a
 person approved it (`question_review.is_servable`). A published `test_exams` row for a level
@@ -32,14 +37,19 @@ from app.services.question_review import is_ai, is_servable
 from app.services.rank_service import rank_proficiency_level
 
 SECTION_SIZE = 5
-# A level exists on the paper only with three sections' worth of questions: the
-# failed section's key is shown, so a smaller pool is memorised in two cooldowns.
+# A level exists on the paper only with three sections' worth of questions, so a
+# learner meets it fresh at least three times inside REUSE_WINDOW.
 # 15 is also the smallest servable pool on prod (C1, 2026-12-24), so no level drops out.
 MIN_SECTION_POOL = 15
 MIN_GRADED_QUESTIONS = 3
 SECONDS_PER_QUESTION = 90
 SUBMIT_GRACE = timedelta(seconds=60)
-COOLDOWN = timedelta(hours=24)
+# Indexed by failed-or-lapsed sittings in a row since the last pass, capped at the last.
+# A flat 24 h let a guesser sit 30 times a month (~38% to pass a 4-of-5 section).
+COOLDOWNS = (timedelta(hours=24), timedelta(hours=72), timedelta(days=7))
+COOLDOWN = COOLDOWNS[0]
+# A question shown to a learner is not drawn for them again within this window.
+REUSE_WINDOW = timedelta(days=30)
 DEFAULT_PASS_PERCENT = 70
 _CHOICE_TYPES = {"mcq", "multiple_choice", "single_choice"}
 
@@ -145,17 +155,33 @@ def levels_above(level: str) -> list[str]:
     return list(CEFR_LEVELS[level_index(level) + 1 :])
 
 
-async def seen_question_ids(db: AsyncSession, user_id: Any) -> set[str]:
-    """Every question this learner was shown in an earlier sitting."""
+async def seen_question_times(
+    db: AsyncSession, user_id: Any, now: datetime | None = None
+) -> dict[str, datetime]:
+    """Question id -> when this learner last met it, over the last REUSE_WINDOW."""
+    now = now or datetime.now(UTC)
     rows = await db.execute(
-        select(LevelExamAttempt.sections).where(LevelExamAttempt.user_id == user_id)
+        select(LevelExamAttempt.sections, LevelExamAttempt.started_at).where(
+            LevelExamAttempt.user_id == user_id,
+            LevelExamAttempt.started_at >= now - REUSE_WINDOW,
+        )
     )
-    return {
-        str(question_id)
-        for sections in rows.scalars()
-        for section in sections or []
-        for question_id in (section or {}).get("question_ids", [])
-    }
+    seen: dict[str, datetime] = {}
+    for sections, started_at in rows.all():
+        started = as_utc(started_at)
+        for section in sections or []:
+            for question_id in (section or {}).get("question_ids", []):
+                key = str(question_id)
+                if key not in seen or seen[key] < started:
+                    seen[key] = started
+    return seen
+
+
+async def seen_question_ids(
+    db: AsyncSession, user_id: Any, now: datetime | None = None
+) -> set[str]:
+    """Every question this learner was shown in a sitting within REUSE_WINDOW."""
+    return set(await seen_question_times(db, user_id, now))
 
 
 async def build_paper(
@@ -164,9 +190,9 @@ async def build_paper(
     rng: random.Random | None = None,
     seen: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Sections from the next level up, stopping at the first level the bank cannot fill."""
-    # The result page shows the key, so a question in `seen` is a memorised
-    # answer: unseen ones go first.
+    """Sections from the next level up, stopping at the first level the bank cannot
+    fill with questions outside `seen`. A repeat is never drawn: a learner who met a
+    question recently may have memorised it."""
     rng = rng or random.SystemRandom()
     seen = seen or set()
     sections: list[dict[str, Any]] = []
@@ -175,10 +201,9 @@ async def build_paper(
         if len(pool) < MIN_SECTION_POOL:
             break
         fresh = [question for question in pool if str(question.id) not in seen]
-        repeats = [question for question in pool if str(question.id) in seen]
-        # Every unseen question first; repeats only fill what a small bank lacks.
-        picked = rng.sample(fresh, min(len(fresh), SECTION_SIZE))
-        picked += rng.sample(repeats, SECTION_SIZE - len(picked))
+        if len(fresh) < SECTION_SIZE:
+            break
+        picked = rng.sample(fresh, SECTION_SIZE)
         sections.append(
             {
                 "level": level,
@@ -255,16 +280,15 @@ def grade(
 def revealed_levels(
     sections: list[dict[str, Any]], section_scores: list[dict[str, Any]] | None
 ) -> set[str]:
-    """Levels whose answer key the learner may see: every section up to and including
-    the first one not passed. A learner who fails B2 learns nothing about the C1 and C2
-    papers, which the next sitting may draw from. A sitting never graded (expired)
-    shows its first section only."""
+    """Levels whose answer key the learner may see: the passed sections only. The key
+    of a failed section is the study guide for retaking that level, so neither it nor
+    anything above it is shown. A sitting never graded (expired) shows nothing."""
     levels: set[str] = set()
     scores = {score["level"]: score for score in section_scores or []}
     for section in sections:
-        levels.add(section["level"])
         if not (scores.get(section["level"]) or {}).get("passed"):
             break
+        levels.add(section["level"])
     return levels
 
 
@@ -272,12 +296,27 @@ def mark_hidden(
     sections: list[dict[str, Any]], section_scores: list[dict[str, Any]] | None
 ) -> list[dict[str, Any]]:
     """Per-section scores for the learner. A hidden section shows its level only: even a
-    count of right answers would tell the learner something about a paper they will sit."""
+    count of right answers would tell the learner something about a paper they will sit.
+    The first hidden one is where the run stopped, so it also says it was not passed."""
     shown = revealed_levels(sections, section_scores)
-    return [
-        {**score, "hidden": False} if score["level"] in shown else {"level": score["level"], "hidden": True}
-        for score in section_scores or []
-    ]
+    marked: list[dict[str, Any]] = []
+    stopped = False
+    for score in section_scores or []:
+        if score["level"] in shown:
+            marked.append({**score, "hidden": False})
+        elif not stopped:
+            stopped = True
+            marked.append(
+                {
+                    "level": score["level"],
+                    "hidden": True,
+                    "passed": False,
+                    "graded": score.get("graded", True),
+                }
+            )
+        else:
+            marked.append({"level": score["level"], "hidden": True})
+    return marked
 
 
 def visible_percent(
@@ -320,17 +359,64 @@ def is_past_deadline(attempt: LevelExamAttempt, now: datetime) -> bool:
     return now > as_utc(attempt.expires_at) + SUBMIT_GRACE
 
 
-def retry_at(attempt: LevelExamAttempt) -> datetime | None:
-    """When a failed or lapsed sitting allows the next one; None if it did not fail."""
-    failed = attempt.status == "expired" or (
+def is_failure(attempt: LevelExamAttempt, now: datetime) -> bool:
+    """Failed, expired, or open past its deadline (never submitted). A void sitting is not."""
+    if attempt.status == "expired":
+        return True
+    if attempt.status == "in_progress":
+        return is_past_deadline(attempt, now)
+    return (
         attempt.status == "submitted"
         and attempt.result_level is None
         and not is_void(attempt.section_scores)
     )
-    if not failed:
+
+
+def cooldown_after(failures: int) -> timedelta:
+    return COOLDOWNS[min(max(failures, 1), len(COOLDOWNS)) - 1]
+
+
+async def consecutive_failures(
+    db: AsyncSession, attempt: LevelExamAttempt, now: datetime
+) -> int:
+    """Failed or lapsed sittings in a row up to and including `attempt`, back to the last
+    one that certified a level. Void sittings neither count nor break the run."""
+    rows = (
+        await db.execute(
+            select(LevelExamAttempt)
+            .where(
+                LevelExamAttempt.user_id == attempt.user_id,
+                LevelExamAttempt.started_at <= attempt.started_at,
+            )
+            .order_by(desc(LevelExamAttempt.started_at))
+            .limit(50)
+        )
+    ).scalars()
+    failures = 0
+    for row in rows:
+        if row.status == "submitted" and row.result_level is not None:
+            break
+        if is_failure(row, now):
+            failures += 1
+    return failures
+
+
+async def retry_at(
+    db: AsyncSession, attempt: LevelExamAttempt, now: datetime | None = None
+) -> datetime | None:
+    """When a failed or lapsed sitting allows the next one; None if it did not fail."""
+    now = now or datetime.now(UTC)
+    if not is_failure(attempt, now):
         return None
     ended = attempt.submitted_at or attempt.expires_at
-    return as_utc(ended) + COOLDOWN
+    return as_utc(ended) + cooldown_after(await consecutive_failures(db, attempt, now))
+
+
+def _reopens_at(pool_ids: set[str], seen: dict[str, datetime]) -> datetime:
+    """When enough seen questions of the pool leave REUSE_WINDOW to fill a section."""
+    fresh = len(pool_ids - seen.keys())
+    ages = sorted(seen[question_id] for question_id in pool_ids & seen.keys())
+    return ages[SECTION_SIZE - fresh - 1] + REUSE_WINDOW
 
 
 async def eligibility(
@@ -341,7 +427,8 @@ async def eligibility(
     """Whether the learner may start a sitting now, and if not, why.
 
     Checked in this order: nothing above to reach, a sitting already open,
-    the cooldown after a failure, and a bank that can fill the first section.
+    the cooldown after a failure, a bank that can fill the first section, and
+    enough of it the learner has not met within REUSE_WINDOW (`pool_exhausted`).
     There is no readiness gate: skill scores are not exam evidence.
     """
     now = now or datetime.now(UTC)
@@ -361,18 +448,19 @@ async def eligibility(
     last = await latest_attempt(db, user.id)
     if last is not None and last.status == "in_progress" and not is_past_deadline(last, now):
         return {**base, "available": True, "reason": "in_progress", "attempt_id": str(last.id)}
-    if last is not None and last.status == "in_progress":
-        # Lapsed but never submitted: counts as a failure from its deadline.
-        lapsed_until = as_utc(last.expires_at) + COOLDOWN
-        if now < lapsed_until:
-            return {**base, "reason": "cooldown", "retry_at": lapsed_until.isoformat()}
-    elif last is not None:
-        until = retry_at(last)
+    if last is not None:
+        # A sitting lapsed without a submit counts as a failure from its deadline.
+        until = await retry_at(db, last, now)
         if until is not None and now < until:
             return {**base, "reason": "cooldown", "retry_at": until.isoformat()}
 
     pool, _ = await _section_pool(db, above[0])
     if len(pool) < MIN_SECTION_POOL:
         return {**base, "reason": "no_questions"}
+    pool_ids = {str(question.id) for question in pool}
+    seen = await seen_question_times(db, user.id, now)
+    if len(pool_ids - seen.keys()) < SECTION_SIZE:
+        reopens = _reopens_at(pool_ids, seen)
+        return {**base, "reason": "pool_exhausted", "retry_at": reopens.isoformat()}
 
     return {**base, "available": True, "reason": "ready"}

@@ -109,6 +109,9 @@ class _Gate extends StatelessWidget {
         namedArgs: {'time': _localTime(gate['retry_at'])},
       ),
       'no_questions' => 'levelExam.gateNoQuestions'.tr(),
+      'pool_exhausted' => 'levelExam.gatePoolExhausted'.tr(
+        namedArgs: {'time': _localTime(gate['retry_at'])},
+      ),
       'max_level' => 'levelExam.gateMaxLevel'.tr(),
       _ => 'levelExam.gateError'.tr(),
     };
@@ -305,7 +308,19 @@ class _Result extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
         for (final section in sections)
-          if (section['hidden'] == true)
+          if (section['hidden'] == true && section['passed'] == false)
+            ListTile(
+              leading: Icon(
+                Icons.cancel_rounded,
+                color: theme.colorScheme.error,
+              ),
+              title: Text(
+                'levelExam.sectionFailedHidden'.tr(
+                  namedArgs: {'level': '${section['level']}'},
+                ),
+              ),
+            )
+          else if (section['hidden'] == true)
             ListTile(
               leading: Icon(
                 Icons.lock_outline_rounded,

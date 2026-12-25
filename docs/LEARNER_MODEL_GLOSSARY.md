@@ -130,8 +130,9 @@ Five different "level" things. Only the first two are CEFR claims.
 choice) (`:167-173`). `demotion` is never written; old rows remain. After the commit the
 caller runs `publish_level_change` (`:203`) to drop the learner card and `rec:insights:`
 caches. The certified level rises only through the level exam
-(`/proficiency/level-exam/*`), which has no readiness gate: only a 24h cooldown after a
-failed or lapsed sitting.
+(`/proficiency/level-exam/*`), which has no readiness gate: only a cooldown after a failed or
+lapsed sitting that grows with failures in a row (24h, 72h, then 7 days), and no
+question the learner met in the last 30 days is drawn again (`pool_exhausted`).
 
 ## 5. state_epoch
 
@@ -335,8 +336,10 @@ the version that last wrote them, so mixed versions in one table are expected.
   `test_exams` row narrows the pool and sets `passing_score`); the result is the
   highest level reached through an **unbroken** run of passed sections, so one
   sitting can certify several levels. No readiness gate (skill scores are
-  not exam evidence); the only wait is a 24h cooldown after a failed **or lapsed** sitting
-  (counting lapses stops "start, read the paper, let it expire, start again").
+  not exam evidence); the only wait is a cooldown after a failed **or lapsed** sitting
+  (counting lapses stops "start, read the paper, let it expire, start again"), 24h, 72h
+  then 7 days for failures in a row. Only passed sections reveal their key, and a question
+  seen in the last 30 days is never drawn again.
   Graded on the server; a question it cannot grade for certain (not multiple
   choice, answer not exactly one of its options) is left out of the paper.
   Refusals carry `error.details.reason` — raise them through `_refusal`, never

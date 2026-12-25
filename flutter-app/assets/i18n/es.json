@@ -3182,7 +3182,7 @@
   "levelExam": {
     "title": "Examen de nivel",
     "introTitle": "Examen de nivel desde {level}",
-    "introBody": "Una sección corta por cada nivel por encima de tu nivel certificado. Aprueba secciones seguidas para subir: una sola sesión puede certificar varios niveles. Si no apruebas, podrás intentarlo de nuevo en 24 horas. El tiempo empieza cuando comienzas.",
+    "introBody": "Una sección corta por cada nivel por encima de tu nivel certificado. Aprueba secciones seguidas para subir: una sola sesión puede certificar varios niveles. Si no apruebas, la espera antes del siguiente intento aumenta: 1 día, luego 3 días y luego una semana. El tiempo empieza cuando comienzas.",
     "start": "Empezar el examen",
     "resume": "Reanudar el examen",
     "questionOf": "{current}/{total}",
@@ -3195,12 +3195,14 @@
     "failedTitle": "Esta vez no",
     "sectionRow": "{level}: {correct}/{total} correctas",
     "sectionHidden": "{level}: oculto hasta que apruebes el nivel anterior",
+    "sectionFailedHidden": "{level}: no aprobado. Las respuestas siguen ocultas para que tu próximo intento sea justo",
     "certifiedNow": "Tu nivel certificado ahora es {level}.",
     "retryAt": "Podrás intentarlo de nuevo desde {time}.",
     "done": "Hecho",
     "gateCooldown": "Podrás volver a hacer el examen desde {time}.",
     "gateExpired": "Se acabó el tiempo. Podrás intentarlo de nuevo desde {time}.",
     "gateNoQuestions": "El examen del siguiente nivel aún no está disponible.",
+    "gatePoolExhausted": "Has visto hace poco todas nuestras preguntas de tu siguiente nivel. Habrá preguntas nuevas desde {time}.",
     "gateMaxLevel": "Estás certificado en el nivel más alto.",
     "gateError": "No se pudo cargar el examen. Inténtalo de nuevo."
   },

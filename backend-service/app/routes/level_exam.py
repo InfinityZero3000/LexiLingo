@@ -10,9 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.refusal import refusal
 from app.core.database import get_db
+from app.core.db_locks import lock_row
 from app.core.dependencies import get_current_user
+from app.core.refusal import refusal
 from app.models.proficiency import LevelAssessmentTest, LevelExamAttempt
 from app.models.user import User
 from app.services import level_exam_service as exam
@@ -35,8 +36,14 @@ class ExamSubmission(BaseModel):
     answers: dict[str, str | int] = Field(default_factory=dict)
 
 
-async def _own_attempt(db: AsyncSession, attempt_id: UUID, user: User) -> LevelExamAttempt:
-    attempt = await db.get(LevelExamAttempt, attempt_id)
+async def _own_attempt(
+    db: AsyncSession, attempt_id: UUID, user: User, *, lock: bool = False
+) -> LevelExamAttempt:
+    attempt = (
+        await lock_row(db, LevelExamAttempt, attempt_id)
+        if lock
+        else await db.get(LevelExamAttempt, attempt_id)
+    )
     if attempt is None or attempt.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam attempt not found")
     return attempt
@@ -72,7 +79,7 @@ async def get_eligibility(
     current_user: User = Depends(get_current_user),
 ):
     """Whether the learner may sit the exam now: ready, in_progress, cooldown,
-    no_questions or max_level."""
+    no_questions, pool_exhausted or max_level."""
     result = await exam.eligibility(db, current_user)
     await db.commit()
     return result
@@ -84,7 +91,11 @@ async def start_exam(
     current_user: User = Depends(get_current_user),
 ):
     """Open a sitting, or resume the one already open (a reload keeps its paper)."""
-    gate = await exam.eligibility(db, current_user)
+    # Two starts at once must not both see "ready": the second waits here, then
+    # finds the first one's sitting and resumes it.
+    await lock_row(db, User, current_user.id)
+    now = datetime.now(UTC)
+    gate = await exam.eligibility(db, current_user, now=now)
     if gate["reason"] == "in_progress":
         attempt = await _own_attempt(db, UUID(gate["attempt_id"]), current_user)
         await db.commit()
@@ -95,7 +106,7 @@ async def start_exam(
 
     from_level = rank_proficiency_level(current_user)
     sections = await exam.build_paper(
-        db, from_level, seen=await exam.seen_question_ids(db, current_user.id)
+        db, from_level, seen=await exam.seen_question_ids(db, current_user.id, now)
     )
     if not sections:
         await db.commit()
@@ -104,7 +115,6 @@ async def start_exam(
             "Level exam unavailable: no_questions",
             {**gate, "available": False, "reason": "no_questions"},
         )
-    now = datetime.now(UTC)
     question_count = sum(len(section["question_ids"]) for section in sections)
     attempt = LevelExamAttempt(
         user_id=current_user.id,
@@ -131,18 +141,22 @@ async def submit_exam(
     """Grade on the server. Passing certifies the highest level reached through
     an unbroken run of passed sections; failing changes nothing and starts the
     cooldown. A sitting submitted after its deadline is closed as expired."""
-    attempt = await _own_attempt(db, attempt_id, current_user)
+    # Locked so a second submit of the same sitting waits, then sees it closed:
+    # grading twice would be two tries for one sitting.
+    attempt = await _own_attempt(db, attempt_id, current_user, lock=True)
     if attempt.status != "in_progress":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Exam already closed")
     now = datetime.now(UTC)
     if exam.is_past_deadline(attempt, now):
         attempt.status = "expired"
         attempt.submitted_at = now
+        await db.flush()
+        until = await exam.retry_at(db, attempt, now)
         await db.commit()
         raise refusal(
             status.HTTP_410_GONE,
             "Exam time is over",
-            {"reason": "expired", "retry_at": exam.retry_at(attempt).isoformat()},
+            {"reason": "expired", "retry_at": until.isoformat() if until else None},
         )
 
     questions = await exam.load_questions(db, attempt.sections)
@@ -172,6 +186,8 @@ async def submit_exam(
             "retry_at": None,
         }
 
+    await db.flush()
+    until = await exam.retry_at(db, attempt, now) if result_level is None else None
     profile = await get_or_create_profile(db, current_user)
     change = None
     if result_level is not None:
@@ -217,7 +233,7 @@ async def submit_exam(
         "level_verified": level_verified(current_user),
         "score": exam.visible_percent(attempt.sections, section_scores),
         "sections": exam.mark_hidden(attempt.sections, section_scores),
-        "retry_at": exam.retry_at(attempt).isoformat() if result_level is None else None,
+        "retry_at": until.isoformat() if until else None,
     }
 
 
@@ -227,14 +243,15 @@ async def get_exam_result(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """The graded paper, with the right answers and explanations only up to the first
-    section the learner did not pass: the sections above it are the next sitting's paper."""
+    """The graded paper, with the right answers and explanations for the passed sections
+    only: a failed section's key would be the study guide for retaking that level."""
     attempt = await _own_attempt(db, attempt_id, current_user)
     if attempt.status == "in_progress":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Exam still open")
     questions = await exam.load_questions(db, attempt.sections)
     answers = attempt.answers or {}
     shown = exam.revealed_levels(attempt.sections, attempt.section_scores)
+    until = await exam.retry_at(db, attempt)
     review = []
     for section in attempt.sections:
         revealed = section["level"] in shown
@@ -264,6 +281,6 @@ async def get_exam_result(
         "result_level": attempt.result_level,
         "score": exam.visible_percent(attempt.sections, attempt.section_scores),
         "sections": exam.mark_hidden(attempt.sections, attempt.section_scores),
-        "retry_at": exam.retry_at(attempt).isoformat() if exam.retry_at(attempt) else None,
+        "retry_at": until.isoformat() if until else None,
         "questions": review,
     }
