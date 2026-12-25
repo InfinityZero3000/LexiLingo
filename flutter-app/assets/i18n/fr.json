@@ -1879,7 +1879,9 @@
     "rank": "Rang",
     "loadFailed": "Impossible de charger le test",
     "noQuestions": "Aucune question disponible",
-    "noQuestionsSubtitle": "Réessayez dans un instant."
+    "noQuestionsSubtitle": "Réessayez dans un instant.",
+    "studyLevelNote": "C'est votre niveau d'étude. Réussissez l'examen de niveau pour le certifier.",
+    "takeLevelExam": "Passer l'examen de niveau"
   },
   "premium": {
     "title": "Passez à Premium",

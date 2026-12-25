@@ -20,6 +20,7 @@ import '../pages/welcome_page.dart';
 import '../pages/onboarding_page.dart';
 import '../pages/pre_auth_questions_page.dart';
 import 'package:lexilingo_app/features/level/presentation/level_sync.dart';
+import 'package:lexilingo_app/features/level/presentation/pages/placement_test_page.dart';
 import 'session_sync_gate.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_chat_provider.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
@@ -267,12 +268,16 @@ class _AuthWrapperState extends State<AuthWrapper> {
   }
 
   /// The level the placement test set, or null when the learner left before
-  /// finishing it (the result page pops `true` from its Done button).
+  /// finishing it (the result page pops `true` from Done, or
+  /// [PlacementTestPage.levelExamResult] to go on to the level exam).
   Future<String?> _takePlacementTest(AuthProvider authProvider) async {
     final finished = await Navigator.of(
       context,
     ).pushNamed<Object?>('/placement-test');
-    if (!mounted || finished != true) return null;
+    if (!mounted || !PlacementTestPage.finished(finished)) return null;
+    // Opened by the main screen once onboarding is done.
+    final next = PlacementTestPage.nextRoute(finished);
+    if (next != null) PendingRoute.name = next;
     await authProvider.refreshCurrentUser();
     return authProvider.currentUser?.cefrLevel;
   }

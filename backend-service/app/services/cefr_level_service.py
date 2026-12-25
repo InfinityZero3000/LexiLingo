@@ -120,9 +120,11 @@ async def apply_level_change(
 ) -> LevelChange | None:
     """Move the working and/or certified level. Never commits.
 
-    A test may only raise the certified level, except the first placement
-    (`initial=True`), which sets it outright. The learner (`source="self"`)
-    may set the working level anywhere and never touches the certified one.
+    The certified level only ever rises, and only the level exam
+    (`source="exam"`) moves it; `certified` from any other source raises.
+    Placement sets the working level alone (`initial=True` marks the first
+    sitting's history row). The learner (`source="self"`) may set the working
+    level anywhere and never touches the certified one.
     Returns None when nothing changed.
     """
     now = datetime.now(UTC)
@@ -131,11 +133,12 @@ async def apply_level_change(
 
     new_working = normalise_level(working) or previous_level
     new_certified = previous_certified
-    if source != "self":
+    if certified is not None and source != "exam":
+        raise ValueError("only the level exam certifies")
+    if source == "exam":
         target = normalise_level(certified)
         if target and (
-            initial
-            or previous_certified is None
+            previous_certified is None
             or level_index(target) > level_index(previous_certified)
         ):
             new_certified = target
@@ -149,10 +152,6 @@ async def apply_level_change(
     profile.assessed_level = new_working
     user.level = new_working
     user.certified_level = new_certified
-    if source != "self" and new_certified != previous_certified:
-        profile.placement_level = new_certified
-        profile.placement_at = now
-
     if new_working != previous_level:
         profile.last_level_change_at = now
         if profile.id is None:

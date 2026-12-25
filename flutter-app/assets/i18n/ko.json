@@ -1879,7 +1879,9 @@
     "rank": "순위",
     "loadFailed": "시험을 불러오지 못했어요",
     "noQuestions": "문제가 없어요",
-    "noQuestionsSubtitle": "잠시 후 다시 시도해 주세요."
+    "noQuestionsSubtitle": "잠시 후 다시 시도해 주세요.",
+    "studyLevelNote": "학습 레벨입니다. 레벨 시험에 합격하면 인증됩니다.",
+    "takeLevelExam": "레벨 시험 보기"
   },
   "premium": {
     "title": "프리미엄으로 업그레이드",

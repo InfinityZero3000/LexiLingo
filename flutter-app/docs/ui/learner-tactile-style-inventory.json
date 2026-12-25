@@ -13429,7 +13429,19 @@
       "symbol": "ProficiencyCard",
       "callKind": "Navigator.pushNamed",
       "ordinal": 0,
-      "line": 168,
+      "line": 198,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/features/level/presentation/widgets/proficiency_card.dart::ProficiencyCard::Navigator.pushNamed::1",
+      "path": "lib/features/level/presentation/widgets/proficiency_card.dart",
+      "entryPoint": "imperativeRoute",
+      "symbol": "ProficiencyCard",
+      "callKind": "Navigator.pushNamed",
+      "ordinal": 1,
+      "line": 204,
       "category": "eligible",
       "group": 2,
       "status": "inventoried"

@@ -120,7 +120,7 @@ Five different "level" things. Only the first two are CEFR claims.
 | Term | Where | Writer | Reader | Notes |
 |---|---|---|---|---|
 | Working level | `users.level` == `UserProficiencyProfile.assessed_level` | `apply_level_change` (`bs/services/cefr_level_service.py:116`) only; set by a test or by the learner (`PUT /proficiency/level` `bs/routes/proficiency.py:839`, or `level` on `PUT /users/me`, `bs/routes/users.py:175-183`) | Content selection, learner card | What the learner studies at. Practice never moves it; `record_exercise_results_for_user` only copies the profile's value back onto `users.level` when the two disagree (`bs/routes/proficiency.py:692`). |
-| Certified level | `users.certified_level` (`bs/models/user.py:54`) | Only a test, only upward (`apply_level_change`); the placement retake raises the working level only | `rank_proficiency_level` (`bs/services/rank_service.py:221`), badges | Rank reads this so editing the profile cannot climb the rank. |
+| Certified level | `users.certified_level` (`bs/models/user.py:54`) | Only the level exam, only upward (`apply_level_change`); placement, first sitting included, sets the working level only | `rank_proficiency_level` (`bs/services/rank_service.py:221`), badges | Rank reads this so editing the profile cannot climb the rank. |
 | `level_verified` | derived, `bs/services/cefr_level_service.py:53` | n/a | `/auth/me`, learner card | `false` when the working level is above the certified one. |
 | `numeric_level` | `users.numeric_level` (`bs/models/user.py:64`) | `xp_service.py:237`, `ranking_agent/apply.py:457` | Game "Level up" dialog (`flutter-app/lib/features/games/presentation/widgets/level_up_dialog.dart`, takes `int newLevel`) | Gamification level 1, 2, 3...; XP for level n = `floor(100 * n**1.5)` (`bs/services/level_service.py:101`). Not CEFR. |
 | XP tier (`LevelTier`) | Backend `LEVEL_TIERS` (`bs/services/level_service.py:23`); Flutter `LevelTiers` (`flutter-app/lib/features/level/domain/entities/level_entity.dart:114`) | Derived from `total_xp` | `/users/me` `xp_derived_cefr_level` / `_name` (`bs/routes/users.py:377`, schema says "diagnostic only", `bs/schemas/level.py:139`) | Named A1-C2 by XP thresholds (0, 1000, 3000, 7000, 15000, 30000) but **is not a CEFR level**; a learner can be tier C1 and working level A2. Owner decision: keep as is. The two copies use different colors (backend A1 `#4CAF50`, Flutter A1 `#8BC34A`, and so on); the thresholds match. |
@@ -129,7 +129,7 @@ Five different "level" things. Only the first two are CEFR claims.
 (first placement), `placement_retake`, `promotion` (level exam), `self_set` (learner
 choice) (`:167-173`). `demotion` is never written; old rows remain. After the commit the
 caller runs `publish_level_change` (`:203`) to drop the learner card and `rec:insights:`
-caches. The certified level rises after placement only through the level exam
+caches. The certified level rises only through the level exam
 (`/proficiency/level-exam/*`), which has no readiness gate: only a 24h cooldown after a
 failed or lapsed sitting.
 

@@ -115,10 +115,14 @@ Terms: `docs/LEARNER_MODEL_GLOSSARY.md`. Why each rule below exists: its §10–
 Why: `docs/xp-progress-sync.md` → *Why these rules exist*, glossary §4 and §10.
 
 - Two levels, one writer. Working level (`users.level` == `assessed_level`): set by a test or by the learner
-  (`PUT /proficiency/level`, `PUT /users/me`). Certified level (`users.certified_level`): only a test, only upward.
+  (`PUT /proficiency/level`, `PUT /users/me`). Certified level (`users.certified_level`): only the level exam, only upward.
 - Every level change goes through `cefr_level_service.apply_level_change` and, after commit, `publish_level_change`.
   Practice never moves either level. Nothing writes `demotion`. `scripts/report_working_level_drift.py` lists drift.
-- A placement retake raises only the working level; the certified level rises through the level exam alone.
+- Placement sets only the working level, first sitting included (its 20-question key is public, so certifying from it
+  put C2 and the Master cap one try away); its result says `level_verified: false` above the certified level and
+  links to `/level-exam`. A retake may only raise the working level. Submits lock user then profile.
+  `apply_level_change` raises if anything but `source="exam"` passes `certified`. Levels certified by a first
+  placement before this rule are kept (never lowered); `scripts/report_placement_certifications.py` lists them (D-012).
 - The level exam (`level_exam_service`, `/proficiency/level-exam/*`): one 5-question section per level above the
   certified one; the result is the highest unbroken run of passed sections; no readiness gate; 24 h cooldown after
   a failed **or lapsed** sitting; questions it cannot grade for certain are left out of the paper. A published

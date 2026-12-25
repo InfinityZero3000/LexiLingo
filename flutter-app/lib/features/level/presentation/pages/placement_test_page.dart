@@ -16,6 +16,21 @@ import 'package:lexilingo_app/core/ui/app_notifier.dart';
 class PlacementTestPage extends StatefulWidget {
   const PlacementTestPage({super.key});
 
+  /// Popped instead of `true` when the learner chose the level exam: the
+  /// caller opens it, so back from the exam never lands on a stale result and
+  /// onboarding can finish first.
+  static const levelExamResult = 'level-exam';
+  static const _levelExamRoute = '/level-exam';
+
+  /// Whether the page was left with a submitted test.
+  static bool finished(Object? result) =>
+      result == true || result == levelExamResult;
+
+  /// The route the caller opens next, after its own follow-up (onboarding
+  /// finishes first); null when the learner pressed Done or left.
+  static String? nextRoute(Object? result) =>
+      result == levelExamResult ? _levelExamRoute : null;
+
   @override
   State<PlacementTestPage> createState() => _PlacementTestPageState();
 }
@@ -445,6 +460,24 @@ class _ResultState extends StatelessWidget {
                   context,
                 ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
               ),
+              // Placement sets the study level only; the level exam certifies it.
+              if (result['level_verified'] == false) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'assessment.studyLevelNote'.tr(),
+                  key: const Key('placement-study-level-note'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColorRoles.textSecondary(isDark),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(
+                    context,
+                  ).pop(PlacementTestPage.levelExamResult),
+                  child: Text('assessment.takeLevelExam'.tr()),
+                ),
+              ],
               const SizedBox(height: 20),
               Row(
                 children: [
