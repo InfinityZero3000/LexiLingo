@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
+import redis.asyncio as redis_asyncio
 from sqlalchemy import text
 
 from app.core.celery_app import celery_app
@@ -97,12 +99,66 @@ def enrich_incomplete_vocabulary() -> dict:
     )
 
 
-async def _sweep(limit: int, delay: float) -> dict:
-    stats = {"candidates": 0, "enriched": 0, "partial": 0, "stopped": None}
+# "Every row untouched since this instant was complete." Rows only become incomplete by being
+# written, and every ORM write bumps updated_at, so a clean pass lets the next runs look only
+# at rows written since. The TTL forces a full pass every 6 h, which also catches raw SQL writes
+# and a change to what counts as complete. Bump the version when item_gaps changes meaning.
+CLEAN_MARK_KEY = "vocab:enrich:clean_since:v1"
+FULL_PASS_EVERY_S = 6 * 3600
+# Postgres stamps a transaction's start time; one open this long would hide its rows.
+CLEAN_MARK_MARGIN = timedelta(minutes=10)
+
+
+async def _open_redis() -> Any | None:
+    if not (settings.REDIS_URL or "").startswith(("redis://", "rediss://", "unix://")):
+        return None
+    return redis_asyncio.from_url(settings.REDIS_URL, password=settings.REDIS_PASSWORD, decode_responses=True)
+
+
+async def _read_clean_mark(redis: Any | None) -> datetime | None:
+    if redis is None:
+        return None
     try:
+        raw = await redis.get(CLEAN_MARK_KEY)
+        return datetime.fromisoformat(raw) if raw else None
+    except Exception as exc:  # noqa: BLE001 - without the mark the sweep is a full pass
+        logger.warning("Vocabulary sweep mark unreadable: %s", type(exc).__name__)
+        return None
+
+
+async def _write_clean_mark(redis: Any | None, mark: datetime, full_pass: bool) -> None:
+    if redis is None:
+        return
+    try:
+        if full_pass:
+            await redis.set(CLEAN_MARK_KEY, mark.isoformat(), ex=FULL_PASS_EVERY_S)
+        else:
+            # xx: an expired mark means a full pass is due, never an immortal key.
+            await redis.set(CLEAN_MARK_KEY, mark.isoformat(), keepttl=True, xx=True)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Vocabulary sweep mark not saved: %s", type(exc).__name__)
+
+
+async def _sweep(limit: int, delay: float) -> dict:
+    stats: dict[str, Any] = {"candidates": 0, "enriched": 0, "partial": 0, "stopped": None, "scope": "full"}
+    started = datetime.now(UTC)
+    redis = None
+    try:
+        try:
+            redis = await _open_redis()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Vocabulary sweep without Redis: %s", type(exc).__name__)
+        since = await _read_clean_mark(redis)
+        if since is not None:
+            stats["scope"] = "since_clean"
         async with AsyncSessionLocal() as db:
-            ids = await find_incomplete_ids(db, limit)
+            ids = await find_incomplete_ids(db, limit, since=since)
         stats["candidates"] = len(ids)
+        if not ids:
+            mark = started - CLEAN_MARK_MARGIN
+            await _write_clean_mark(redis, max(mark, since) if since else mark, full_pass=since is None)
+            logger.info("Vocabulary enrichment sweep: %s", stats)
+            return stats
         async with httpx.AsyncClient() as client:
             for item_id in ids:
                 try:
@@ -120,6 +176,11 @@ async def _sweep(limit: int, delay: float) -> dict:
         logger.info("Vocabulary enrichment sweep: %s", stats)
         return stats
     finally:
+        if redis is not None:
+            try:
+                await redis.aclose()
+            except Exception:  # noqa: BLE001
+                pass
         await close_db()
 
 

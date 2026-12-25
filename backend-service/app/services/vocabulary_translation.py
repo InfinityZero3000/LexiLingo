@@ -14,7 +14,7 @@ from typing import Any
 
 import httpx
 import redis.asyncio as redis_asyncio
-from sqlalchemy import select, update
+from sqlalchemy import literal, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -357,33 +357,64 @@ async def enrich_item(
     return EnrichOutcome("partial" if gaps else "enriched", gaps)
 
 
-async def find_incomplete_ids(db: AsyncSession, limit: int, chunk: int = 500) -> list[uuid.UUID]:
-    """Oldest-touched incomplete items first; scans in chunks and stops once `limit` are found."""
+_SWEEP_COLUMNS = (
+    VocabularyItem.id,
+    VocabularyItem.updated_at,
+    VocabularyItem.word,
+    VocabularyItem.part_of_speech,
+    VocabularyItem.definition,
+    VocabularyItem.translation,
+)
+
+
+async def find_incomplete_ids(
+    db: AsyncSession, limit: int, chunk: int = 500, since: datetime | None = None
+) -> list[uuid.UUID]:
+    """Oldest-touched incomplete items first, by keyset on (updated_at, id); `since` skips rows untouched since then.
+
+    The gap test stays in Python (`item_gaps`): it compares text with the definition ignoring
+    case and punctuation and rejects Latin-only ja/ko/zh, which SQLite cannot express. Keyset
+    on ix_vocabulary_items_updated_at_id keeps each page an index range scan, never a sort.
+    """
     found: list[uuid.UUID] = []
-    offset = 0
-    while len(found) < limit:
-        rows = (
-            await db.execute(
-                select(
-                    VocabularyItem.id,
-                    VocabularyItem.word,
-                    VocabularyItem.part_of_speech,
-                    VocabularyItem.definition,
-                    VocabularyItem.translation,
-                )
-                .order_by(VocabularyItem.updated_at, VocabularyItem.id)
-                .offset(offset)
-                .limit(chunk)
-            )
-        ).all()
-        if not rows:
-            break
+
+    def take(rows: list) -> bool:
         for r in rows:
             if item_gaps(r):
                 found.append(r.id)
                 if len(found) >= limit:
-                    break
-        offset += chunk
+                    return True
+        return False
+
+    # Rows written by raw SQL may have no updated_at; a row comparison never matches NULL.
+    if since is None:
+        last_id = None
+        while len(found) < limit:
+            query = select(*_SWEEP_COLUMNS).where(VocabularyItem.updated_at.is_(None))
+            if last_id is not None:
+                query = query.where(VocabularyItem.id > last_id)
+            rows = (await db.execute(query.order_by(VocabularyItem.id).limit(chunk))).all()
+            if not rows or take(rows):
+                break
+            last_id = rows[-1].id
+
+    cursor: tuple[datetime, uuid.UUID] | None = None
+    while len(found) < limit:
+        query = select(*_SWEEP_COLUMNS).where(VocabularyItem.updated_at.is_not(None))
+        if cursor is not None:
+            query = query.where(tuple_(VocabularyItem.updated_at, VocabularyItem.id) > tuple_(
+                literal(cursor[0], VocabularyItem.updated_at.type), literal(cursor[1], VocabularyItem.id.type)
+            ))
+        elif since is not None:
+            query = query.where(VocabularyItem.updated_at >= since)
+        rows = (
+            await db.execute(
+                query.order_by(VocabularyItem.updated_at, VocabularyItem.id).limit(chunk)
+            )
+        ).all()
+        if not rows or take(rows):
+            break
+        cursor = (rows[-1].updated_at, rows[-1].id)
     return found
 
 

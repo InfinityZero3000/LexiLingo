@@ -306,6 +306,149 @@ async def test_sweep_enriches_batch_and_stops_when_rate_limited(db_session, monk
     assert "ja" not in await _translation(db_session, uuid.UUID(b_id))
 
 
+@pytest.fixture(autouse=True)
+def _sweep_without_redis(monkeypatch):
+    """The sweep's clean mark must never touch a developer's real Redis."""
+    async def none():
+        return None
+    monkeypatch.setattr(tasks, "_open_redis", none)
+
+
+class MarkRedis:
+    def __init__(self, store=None):
+        self.store: dict[str, str] = dict(store or {})
+        self.ttl: dict[str, int | None] = {}
+
+    async def get(self, key):
+        return self.store.get(key)
+
+    async def set(self, key, value, ex=None, keepttl=False, xx=False):
+        if xx and key not in self.store:
+            return None
+        self.store[key] = value
+        if not keepttl:
+            self.ttl[key] = ex
+        return True
+
+    async def aclose(self):
+        pass
+
+
+@pytest.fixture
+async def nullable_updated_at(db_session):
+    """Prod's column came from a migration without NOT NULL; raw SQL inserts left NULLs there."""
+    from sqlalchemy import text
+    await db_session.execute(text("ALTER TABLE vocabulary_items ALTER COLUMN updated_at DROP NOT NULL"))
+    await db_session.commit()
+    yield
+    await db_session.rollback()
+    await db_session.execute(text("UPDATE vocabulary_items SET updated_at = now() WHERE updated_at IS NULL"))
+    await db_session.execute(text("ALTER TABLE vocabulary_items ALTER COLUMN updated_at SET NOT NULL"))
+    await db_session.commit()
+
+
+async def _set_updated_at(db, item_id, when):
+    from sqlalchemy import update
+    await db.execute(update(VocabularyItem).where(VocabularyItem.id == item_id).values(updated_at=when))
+    await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_keyset_pages_through_ties_and_null_updated_at(db_session, nullable_updated_at):
+    from datetime import datetime, timezone
+    same = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    incomplete = [await _add(db_session, word=f"tie{n}", translation={"vi": "x"}) for n in range(5)]
+    complete = [await _add(db_session, word=f"done{n}", translation=_complete()) for n in range(2)]
+    for item in incomplete + complete:
+        await _set_updated_at(db_session, item.id, same)
+    never = await _add(db_session, word="never", translation={})
+    await _set_updated_at(db_session, never.id, None)
+
+    ids = await vt.find_incomplete_ids(db_session, limit=50, chunk=2)
+    assert ids[0] == never.id
+    assert ids[1:] == sorted((i.id for i in incomplete), key=str)
+    assert len(ids) == len(set(ids)) == 6
+    assert await vt.find_incomplete_ids(db_session, limit=3, chunk=2) == ids[:3]
+
+
+@pytest.mark.asyncio
+async def test_since_skips_rows_untouched_since_the_clean_mark(db_session, nullable_updated_at):
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    stale = await _add(db_session, word="stale", translation={"vi": "x"})
+    await _set_updated_at(db_session, stale.id, now - timedelta(days=2))
+    nulled = await _add(db_session, word="nulled", translation={})
+    await _set_updated_at(db_session, nulled.id, None)
+    fresh = await _add(db_session, word="fresh", translation={"vi": "y"})
+
+    assert await vt.find_incomplete_ids(db_session, limit=10, since=now - timedelta(hours=1)) == [fresh.id]
+    assert set(await vt.find_incomplete_ids(db_session, limit=10)) == {stale.id, nulled.id, fresh.id}
+
+
+@pytest.mark.asyncio
+async def test_clean_sweep_sets_mark_then_only_reads_newer_rows(db_session, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    monkeypatch.setattr(tasks, "AsyncSessionLocal", lambda: _SameSession(db_session))
+    monkeypatch.setattr(tasks, "close_db", AsyncMock())
+    redis = MarkRedis()
+
+    async def open_redis():
+        return redis
+    monkeypatch.setattr(tasks, "_open_redis", open_redis)
+    old = await _add(db_session, word="old", translation=_complete())
+    await _set_updated_at(db_session, old.id, datetime.now(timezone.utc) - timedelta(days=3))
+
+    with patch.object(tasks.httpx, "AsyncClient", autospec=True) as client, \
+         patch.object(tasks, "find_incomplete_ids", autospec=True, side_effect=vt.find_incomplete_ids) as find:
+        first = await tasks._sweep(limit=5, delay=0)
+        second = await tasks._sweep(limit=5, delay=0)
+
+    client.assert_not_called()
+    assert (first["scope"], first["candidates"]) == ("full", 0)
+    assert (second["scope"], second["candidates"]) == ("since_clean", 0)
+    assert find.call_args_list[0].kwargs["since"] is None
+    mark = find.call_args_list[1].kwargs["since"]
+    assert mark is not None and mark > datetime.now(timezone.utc) - timedelta(hours=1)
+    assert redis.ttl[tasks.CLEAN_MARK_KEY] == tasks.FULL_PASS_EVERY_S
+    assert datetime.fromisoformat(redis.store[tasks.CLEAN_MARK_KEY]) >= mark
+
+
+@pytest.mark.asyncio
+async def test_sweep_with_candidates_keeps_the_mark_and_an_expired_mark_stays_gone(db_session, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    monkeypatch.setattr(tasks, "AsyncSessionLocal", lambda: _SameSession(db_session))
+    monkeypatch.setattr(tasks, "close_db", AsyncMock())
+    earlier = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    redis = MarkRedis({tasks.CLEAN_MARK_KEY: earlier})
+
+    async def open_redis():
+        return redis
+    monkeypatch.setattr(tasks, "_open_redis", open_redis)
+    await _add(db_session, word="fresh", translation={"vi": "x"})
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(tasks.httpx, "AsyncClient", lambda: real_client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(429, text="try again in 5s")
+    )))
+    stats = await tasks._sweep(limit=5, delay=0)
+    assert stats["candidates"] == 1 and stats["scope"] == "since_clean"
+    assert redis.store[tasks.CLEAN_MARK_KEY] == earlier
+
+    # The 6 h TTL ran out between read and write: a clean incremental pass must not revive it.
+    await tasks._write_clean_mark(redis, datetime.now(timezone.utc), full_pass=False)
+    redis.store.clear()
+    await tasks._write_clean_mark(redis, datetime.now(timezone.utc), full_pass=False)
+    assert tasks.CLEAN_MARK_KEY not in redis.store
+
+
+@pytest.mark.asyncio
+async def test_unreadable_mark_means_full_pass():
+    class Broken(MarkRedis):
+        async def get(self, key):
+            raise ConnectionError("down")
+    assert await tasks._read_clean_mark(Broken()) is None
+    assert await tasks._read_clean_mark(None) is None
+
+
 # ---- quick-save enqueue ---------------------------------------------------
 
 

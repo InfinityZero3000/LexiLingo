@@ -179,6 +179,8 @@ class VocabularyItem(Base):
         Index("ix_vocab_normalized_word", "normalized_word", "id"),
         Index("ix_vocabulary_items_lower_word", text("lower(word)")),
         Index("ix_vocabulary_items_course_difficulty", "course_id", "difficulty_level"),
+        # Keyset cursor of the enrichment sweep (find_incomplete_ids).
+        Index("ix_vocabulary_items_updated_at_id", "updated_at", "id"),
         UniqueConstraint("word", "part_of_speech", name="uq_vocab_word_pos"),
         # "Apple" and "apple" are one headword.
         Index("uq_vocab_lower_word_pos", text("lower(word)"), "part_of_speech", unique=True),
