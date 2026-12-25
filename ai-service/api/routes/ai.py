@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field
 
 from api.core.database import get_database
 from api.core.auth import AuthenticatedUser, enforce_user_scope, get_current_user
-from api.core.quota_guard import default_token_cost_for_endpoint, enforce_user_quota
 from api.models.schemas import (
     LogInteractionRequest,
     LogInteractionResponse
@@ -71,19 +70,10 @@ class AnalyzeRequest(BaseModel):
 )
 async def analyze_with_trace_cag(
     request: AnalyzeRequest,
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    _key: str = Depends(verify_admin_api_key),
 ):
-    """
-    Main endpoint for TraceCAG-powered text analysis.
-    """
-    user_id = enforce_user_scope(current_user, request.user_id)
-    request = request.model_copy(update={"user_id": user_id})
-    await enforce_user_quota(
-        current_user.user_id,
-        "ai.analyze",
-        token_cost=default_token_cost_for_endpoint("ai.analyze", text=request.text),
-        fail_closed=True,
-    )
+    """Admin-key only: no client calls it, and a learner token here would reach
+    the chat pipeline without the Free-tier cap (`enforce_llm_quota`)."""
     try:
         pipeline = await get_trace_cag()
         return await pipeline.analyze(

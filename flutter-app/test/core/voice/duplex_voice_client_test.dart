@@ -126,4 +126,19 @@ void main() {
     header.setUint32(12, 2, Endian.big);
     expect(() => unpackTtsFrame(frame), throwsFormatException);
   });
+
+  test('a turn refused by the Free cap carries its reason and reset', () {
+    final refusal = voiceRefusalOf({
+      'type': 'voice.error',
+      'code': 'QUOTA_EXCEEDED',
+      'reason': 'free_daily_limit',
+      'retry_after': 3600,
+    });
+    expect(refusal.isFreeChatLimit, isTrue);
+    expect(refusal.retryAfterSeconds, 3600);
+    expect(
+      voiceRefusalOf({'type': 'voice.error', 'code': 'SERVER_BUSY'}).reason,
+      isNull,
+    );
+  });
 }

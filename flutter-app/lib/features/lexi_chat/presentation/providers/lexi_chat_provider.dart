@@ -1,6 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/utils/chat_input_limit.dart';
 import 'dart:async';
+import 'package:lexilingo_app/core/error/exceptions.dart';
+import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -48,6 +50,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
   final BackgroundSyncQueueService _syncQueue =
       BackgroundSyncQueueService.instance;
   StreamSubscription<SyncQueueItem>? _syncQueueSub;
+  StreamSubscription<(SyncQueueItem, String)>? _syncRejectSub;
   bool _isDisposed = false;
   late final Future<void> _savedSessionsLoaded;
 
@@ -59,6 +62,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
        _ttsPlayer = ttsPlayer ?? AudioPlayer() {
     _savedSessionsLoaded = _loadSavedSessions();
     _syncQueueSub = _syncQueue.onItemProcessed.listen(_onQueueItemProcessed);
+    _syncRejectSub = _syncQueue.onItemRejected.listen(_onQueueItemRejected);
   }
 
   Future<String> transcribeAudio(Uint8List bytes) async {
@@ -142,6 +146,8 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
   bool _isLexiTyping = false;
   bool _isRestoringSession = false;
   UiText? _error;
+  RateLimitFailure? _sendLimit;
+  UiText? _streamFailure;
   bool _ttsEnabled = true;
   bool _ttsExplicitlySet = false;
   double _ttsSpeed = 1.0;
@@ -177,6 +183,30 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
   bool get isLexiTyping => _isLexiTyping;
   bool get isLexiResponding => _isLexiThinking || _isLexiTyping;
   String? get error => _error?.resolve();
+
+  /// Why the last send did not get a reply (a 429, or a stream the server
+  /// accepted that then failed); shown above the input.
+  String? get sendNoticeText {
+    final limit = _sendLimit;
+    if (limit != null) return UiText.failure(limit).resolve();
+    return _streamFailure?.resolve();
+  }
+
+  bool get sendNoticeOffersPremium => _sendLimit is FreeChatLimitFailure;
+
+  /// The Free cap refused a voice turn or ticket: same notice as a typed send.
+  void showFreeChatLimit({Duration? retryAfter}) {
+    _sendLimit = FreeChatLimitFailure(retryAfter: retryAfter);
+    notifyListeners();
+  }
+
+  void dismissSendNotice() {
+    if (_sendLimit == null && _streamFailure == null) return;
+    _sendLimit = null;
+    _streamFailure = null;
+    notifyListeners();
+  }
+
   bool get hasSession => _session != null;
   bool get ttsEnabled => _ttsEnabled;
   double get ttsSpeed => _ttsSpeed;
@@ -599,6 +629,8 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     _voiceTurnActive = false;
     _responseStateStartedAt = null;
     _error = null;
+    _sendLimit = null;
+    _streamFailure = null;
     _learnerLevel = 'B1';
     _nativeLanguage = 'vi';
     unawaited(_secureStorage.delete(key: _savedSessionsKey).catchError((_) {}));
@@ -638,6 +670,8 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     _isSending = true;
     _beginLexiResponseState();
     _error = null;
+    _sendLimit = null;
+    _streamFailure = null;
     notifyListeners();
 
     try {
@@ -682,6 +716,10 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       await _endLexiResponseState();
       if (isStale(epoch)) return;
       _isSending = false;
+      if (e is RateLimitFailure) {
+        _rejectRateLimited(requestId, e);
+        return;
+      }
       if (_isUnauthorizedError(e)) {
         _error = UiText.key('errors.sessionExpired');
         logError(_tag, 'Send rejected as unauthorized: $e');
@@ -893,9 +931,12 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     _isLexiThinking = true;
     _isLexiTyping = false;
     _error = null;
+    _sendLimit = null;
+    _streamFailure = null;
     notifyListeners();
 
     var receivedDone = false;
+    var accepted = false;
 
     try {
       await for (final event in repository.sendMessageStream(
@@ -911,6 +952,9 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
         // nothing more is appended and no reply audio is played.
         if (isStale(epoch)) return;
         switch (event) {
+          case LexiStreamAccepted():
+            accepted = true;
+
           case LexiStreamThinking():
             _isLexiThinking = true;
             _isLexiTyping = false;
@@ -992,13 +1036,15 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
             }
           // storyContext is returned by the server for context continuity; no local storage needed.
           case LexiStreamError(:final error):
+            // The server answered 200 and charged the turn: never resend it.
             logError(_tag, 'sendMessageStreaming error event: $error');
-            await _retryNonStreamingSend(
+            await _handleIncompleteStream(
               text: text,
               userId: uid,
+              sessionId: sessionId,
               requestId: requestId,
               placeholderId: placeholderId,
-              reason: error,
+              accepted: true,
             );
             return;
         }
@@ -1012,11 +1058,31 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
           sessionId: sessionId,
           requestId: requestId,
           placeholderId: placeholderId,
+          accepted: accepted,
         );
       }
     } catch (e) {
       if (isStale(epoch)) return;
+      if (e is RateLimitFailure) {
+        _messages.removeWhere((m) => m.id == placeholderId);
+        _isLexiThinking = false;
+        _isLexiTyping = false;
+        _isSending = false;
+        _rejectRateLimited(requestId, e);
+        return;
+      }
       logError(_tag, 'sendMessageStreaming exception: $e');
+      if (accepted) {
+        await _handleIncompleteStream(
+          text: text,
+          userId: uid,
+          sessionId: sessionId,
+          requestId: requestId,
+          placeholderId: placeholderId,
+          accepted: true,
+        );
+        return;
+      }
       await _retryNonStreamingSend(
         text: text,
         userId: uid,
@@ -1033,11 +1099,17 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     required String sessionId,
     required String requestId,
     required String placeholderId,
+    required bool accepted,
   }) async {
     final idx = _messages.indexWhere((m) => m.id == placeholderId);
     final partialContent = idx == -1 ? '' : _messages[idx].content.trim();
 
+    if (partialContent.isEmpty && accepted) {
+      _failAcceptedStream(requestId, placeholderId);
+      return;
+    }
     if (partialContent.isEmpty) {
+      // Nothing reached the server's answer (no 200), so one plain send is safe.
       await _retryNonStreamingSend(
         text: text,
         userId: userId,
@@ -1096,6 +1168,29 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
 
     notifyListeners();
     await sendMessage(text, userId: userId, retryOfRequestId: requestId);
+  }
+
+  // The server accepted (and charged) the turn and then failed: a resend would
+  // be a second charged turn, so the learner decides whether to send again.
+  void _failAcceptedStream(String requestId, String placeholderId) {
+    _messages.removeWhere((m) => m.id == placeholderId || m.id == requestId);
+    _isLexiThinking = false;
+    _isLexiTyping = false;
+    _isSending = false;
+    _streamFailure = UiText.key('errors.genericRetry');
+    _error = _streamFailure;
+    logWarn(_tag, 'Lexi stream failed after the server accepted the turn');
+    notifyListeners();
+  }
+
+  // A 429 is charged per request: a non-stream retry or a queued resend would
+  // be charged again and be refused again, so neither happens.
+  void _rejectRateLimited(String requestId, RateLimitFailure failure) {
+    _messages.removeWhere((m) => m.id == requestId);
+    _sendLimit = failure;
+    _error = UiText.failure(failure);
+    logWarn(_tag, 'Send refused with 429: ${failure.runtimeType}');
+    notifyListeners();
   }
 
   // The server will refuse this text every time, so it is neither queued nor retried.
@@ -1162,7 +1257,10 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       await _endLexiResponseState();
       if (isStale(epoch)) return;
       _isSending = false;
-      _error = _isUnauthorizedError(e)
+      if (e is RateLimitFailure) _sendLimit = e;
+      _error = e is RateLimitFailure
+          ? UiText.failure(e)
+          : _isUnauthorizedError(e)
           ? UiText.key('errors.sessionExpired')
           : UiText.key('lexiChat.voiceProcessingFailed');
       logError(_tag, 'Voice processing failed: $e');
@@ -1279,6 +1377,26 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     notifyListeners();
   }
 
+  /// A queued message the server refused for good (the Free cap): it is
+  /// marked failed, not left pending, and the learner is told why.
+  Future<void> _onQueueItemRejected((SyncQueueItem, String) rejection) async {
+    final (item, reason) = rejection;
+    if (item.queueType != 'lexi.chat.send.v1') return;
+    final sessionId = item.payload['session_id']?.toString();
+    if (sessionId == null || _session?.sessionId != sessionId) return;
+    final idx = _messages.indexWhere(
+      (m) => m.clientRequestId == item.idempotencyKey && m.isPendingSync,
+    );
+    if (idx != -1) {
+      _messages[idx] = _messages[idx].copyWith(syncStatus: 'failed');
+      await _cacheCurrentMessages();
+    }
+    if (reason == kFreeChatLimitReason) {
+      _sendLimit = const FreeChatLimitFailure();
+    }
+    notifyListeners();
+  }
+
   // ── Settings ──────────────────────────────────────────────────────────────
   void toggleTts() {
     _ttsExplicitlySet = true;
@@ -1337,6 +1455,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
   void dispose() {
     _isDisposed = true;
     _syncQueueSub?.cancel();
+    _syncRejectSub?.cancel();
     _typingStageTimer?.cancel();
     _ttsPlayer.dispose();
     super.dispose();

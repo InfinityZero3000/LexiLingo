@@ -1590,6 +1590,8 @@
     "notFoundContent": "お探しのコンテンツが見つかりませんでした。",
     "alreadyExists": "これはすでに存在します。",
     "rateLimited": "リクエストが多すぎます。少し待ってください。",
+    "freeChatLimit": "無料のAIメッセージを使い切りました。数時間後に回復します。Premiumなら無制限にチャットできます。",
+    "freeChatLimitInHours": "無料のAIメッセージを使い切りました。約{hours}時間後に回復します。Premiumなら無制限にチャットできます。",
     "permissionDenied": "この操作を行う権限がありません。",
     "somethingWrong": "問題が発生しました",
     "timeoutRetry": "リクエストに時間がかかりすぎました。もう一度お試しください。",

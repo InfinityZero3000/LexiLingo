@@ -10,6 +10,15 @@ from api.services import lexi_chat_service as svc
 from api.core.auth import AuthenticatedUser
 
 
+def _llm_quota_mock(**kwargs):
+    """enforce_llm_quota mocked with its real signature (autospec)."""
+    from unittest.mock import create_autospec
+
+    from api.core import quota_guard
+
+    return create_autospec(quota_guard.enforce_llm_quota, **kwargs)
+
+
 @pytest.fixture
 def mock_store(monkeypatch):
     store = MagicMock()
@@ -240,8 +249,8 @@ async def test_lexi_stream_starts_before_session_store_finishes(
     mock_store.set_session.side_effect = _slow_set_session
     monkeypatch.setattr(
         lexi_route,
-        "enforce_user_quota",
-        AsyncMock(
+        "enforce_llm_quota",
+        _llm_quota_mock(
             return_value=MagicMock(
                 rpm_used=1,
                 rpm_limit=30,
@@ -629,7 +638,7 @@ async def test_lexi_stream_returns_503_when_quota_check_times_out(
         await asyncio.Event().wait()
 
     monkeypatch.setenv("LEXI_STREAM_QUOTA_TIMEOUT_SECONDS", "0.01")
-    monkeypatch.setattr(lexi_route, "enforce_user_quota", _stalled_quota)
+    monkeypatch.setattr(lexi_route, "enforce_llm_quota", _stalled_quota)
 
     request_context = Request(
         {

@@ -14,6 +14,15 @@ from api.routes import topic_chat as topic_route
 from api.services.topic_chat_service import TracecagResult
 
 
+def _llm_quota_mock(**kwargs):
+    """enforce_llm_quota mocked with its real signature (autospec)."""
+    from unittest.mock import create_autospec
+
+    from api.core import quota_guard
+
+    return create_autospec(quota_guard.enforce_llm_quota, **kwargs)
+
+
 # ─── Shared helpers ────────────────────────────────────────────────────────────
 
 def _user(user_id: str = "u1") -> MagicMock:
@@ -327,7 +336,7 @@ async def test_send_topic_message_passes_session_prompt_to_tracecag(monkeypatch)
         )
     )
 
-    monkeypatch.setattr(topic_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(topic_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
     monkeypatch.setattr(topic_route, "emit_ai_audit_event", AsyncMock())
     monkeypatch.setattr(topic_route, "persist_topic_turn", AsyncMock(return_value="ai-1"))
     monkeypatch.setattr(topic_route, "call_tracecag_with_retry", tracecag)
@@ -367,7 +376,7 @@ async def test_send_topic_message_stream_passes_session_context_and_returns_sse(
 
     stream_mock = MagicMock(side_effect=fake_stream)
 
-    monkeypatch.setattr(topic_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(topic_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
     monkeypatch.setattr(topic_route, "stream_tracecag_topic_message", stream_mock)
 
     response = await topic_route.send_topic_message_stream(
@@ -399,7 +408,7 @@ async def test_send_topic_message_stream_rejects_non_topic_session(monkeypatch):
     request_context = MagicMock(headers={})
     request = topic_route.TopicChatRequest(user_id="u1", message="hi")
 
-    monkeypatch.setattr(topic_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(topic_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
 
     with pytest.raises(HTTPException) as exc:
         await topic_route.send_topic_message_stream(

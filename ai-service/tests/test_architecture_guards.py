@@ -35,6 +35,52 @@ MONGO_METHODS = {
 }
 
 
+# Every LLM entry point a route can reach. A route function that references one
+# must charge `enforce_llm_quota` (abuse ceiling + the shared Free cap), or be
+# classified in LLM_QUOTA_EXEMPT with its reason. A new LLM service goes here.
+LLM_ENTRYPOINTS = frozenset({
+    # chat pipelines
+    "run_lexi_pipeline",
+    "stream_lexi_chat",
+    "get_orchestrator",
+    "call_tracecag_with_retry",
+    "stream_tracecag_topic_message",
+    "get_trace_cag",
+    "get_trace_cag_service",
+    "DuplexTurn",
+    "stream_llm_tokens",
+    # single-shot LLM helpers
+    "suggest_replies",
+    "build_visual_card",
+    "diagnose_node",
+    "grade_submission",
+    "_throttled_post_json",
+    "get_ollama_service",
+})
+ADMIN_ONLY = "admin or internal key only, no learner caller"
+ABUSE_CEILING_ONLY = (
+    "decorates a message Lexi already sent, so it takes no Free chat turn; "
+    "enforce_llm_aux_quota gives free learners a small daily limit instead"
+)
+LLM_QUOTA_EXEMPT = MappingProxyType({
+    "api/routes/ai.py::analyze_with_trace_cag": ADMIN_ONLY,
+    "api/routes/ai.py::trace_cag_health": "builds the pipeline, calls no model",
+    "api/routes/integration_trace_cag.py::analyze": ADMIN_ONLY,
+    "api/routes/ai.py::get_monitoring_dashboard": ADMIN_ONLY,
+    "api/routes/topic_chat.py::check_llm_health": "health: reads orchestrator stats, calls no model",
+    "api/routes/lexi_chat.py::suggest_lexi_replies": ABUSE_CEILING_ONLY,
+    "api/routes/lexi_chat.py::visualize_lexi_message": ABUSE_CEILING_ONLY,
+    "api/routes/error_diagnosis.py::diagnose_error": ADMIN_ONLY,
+    "api/routes/ielts_grading.py::grade": ADMIN_ONLY,
+    "api/routes/translate.py::_translate_via_groq": "helper of the admin-key /translate route",
+    "api/routes/translate.py::_translate_via_ollama": "helper of the admin-key /translate route",
+    "api/routes/ollama_router.py::ollama_health": ADMIN_ONLY,
+    "api/routes/ollama_router.py::ollama_chat": ADMIN_ONLY,
+    "api/routes/ollama_router.py::ollama_analyze": ADMIN_ONLY,
+    "api/routes/ollama_router.py::list_ollama_models": ADMIN_ONLY,
+})
+
+
 GROQ_ENDPOINT_MARKERS = ("chat/completions", "api.groq.com", "GROQ_CHAT_URL", "groq_chat_url")
 MONGO_RECEIVER = re.compile(r"collection|(?<![A-Za-z])db(?![A-Za-z])")
 
@@ -59,6 +105,85 @@ def _calls_mongo_collection(source: str) -> bool:
             if MONGO_RECEIVER.search(receiver_source):
                 return True
     return False
+
+
+def _names(node: ast.AST) -> set[str]:
+    found = set()
+    for child in ast.walk(node):
+        if isinstance(child, ast.Name):
+            found.add(child.id)
+        elif isinstance(child, ast.Attribute):
+            found.add(child.attr)
+    return found
+
+
+def _llm_route_functions(source: str) -> dict[str, bool]:
+    """Module-level functions that reference an LLM entry point, mapped to
+    whether they call enforce_llm_quota."""
+    result = {}
+    for node in ast.parse(source).body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        names = _names(node)
+        if names & LLM_ENTRYPOINTS:
+            result[node.name] = _calls_llm_quota(node)
+    return result
+
+
+def _calls_llm_quota(node: ast.AST) -> bool:
+    for child in ast.walk(node):
+        if isinstance(child, ast.Call):
+            func = child.func
+            name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+            if name == "enforce_llm_quota":
+                return True
+    return False
+
+
+def test_every_route_reaching_an_llm_is_classified() -> None:
+    charged = set()
+    unclassified = []
+    exempt_seen = set()
+    for path in sorted((ROOT / "api" / "routes").glob("*.py")):
+        relative_path = path.relative_to(ROOT).as_posix()
+        for function, calls_quota in _llm_route_functions(path.read_text(encoding="utf-8")).items():
+            key = f"{relative_path}::{function}"
+            if calls_quota:
+                charged.add(key)
+            elif key in LLM_QUOTA_EXEMPT:
+                exempt_seen.add(key)
+            else:
+                unclassified.append(key)
+    stale = sorted(LLM_QUOTA_EXEMPT.keys() - exempt_seen)
+    errors = []
+    if unclassified:
+        errors.append(
+            "Charge enforce_llm_quota (api/core/quota_guard.py) before the LLM, or classify "
+            "in LLM_QUOTA_EXEMPT with a reason: " + ", ".join(unclassified)
+        )
+    if stale:
+        errors.append("Remove these entries from LLM_QUOTA_EXEMPT: " + ", ".join(stale))
+    assert charged, "LLM_ENTRYPOINTS matched no charged route: the names drifted from the code"
+    assert not errors, "\n".join(errors)
+
+
+def test_llm_route_classifier_detector() -> None:
+    source = """
+async def chat():
+    await enforce_llm_quota(uid, "x", text=m)
+    return await svc.run_lexi_pipeline(request)
+
+async def chips():
+    from api.services.lexi_reply_suggestions import suggest_replies
+    return await suggest_replies(text)
+
+async def analyze(service=Depends(get_trace_cag_service)):
+    return 1
+
+def plain():
+    return "run_lexi_pipeline"
+"""
+    assert _llm_route_functions(source) == {"chat": True, "chips": False, "analyze": False}
 
 
 def test_groq_endpoint_references_require_reasoning_override() -> None:

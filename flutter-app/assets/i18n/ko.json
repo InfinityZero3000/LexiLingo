@@ -1590,6 +1590,8 @@
     "notFoundContent": "요청한 콘텐츠를 찾을 수 없어요.",
     "alreadyExists": "이미 존재해요.",
     "rateLimited": "요청이 너무 많아요. 잠시 기다려 주세요.",
+    "freeChatLimit": "무료 AI 메시지를 모두 사용했어요. 몇 시간 후에 다시 채워지며, Premium으로 무제한 채팅을 즐길 수 있어요.",
+    "freeChatLimitInHours": "무료 AI 메시지를 모두 사용했어요. 약 {hours}시간 후에 다시 채워지며, Premium으로 무제한 채팅을 즐길 수 있어요.",
     "permissionDenied": "이 작업을 할 권한이 없어요.",
     "somethingWrong": "문제가 발생했어요",
     "timeoutRetry": "요청 시간이 너무 오래 걸렸어요. 다시 시도해 주세요.",

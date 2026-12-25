@@ -40,6 +40,9 @@ void main() {
   for (final path in [
     '/gamification/shop/purchase',
     '/gamification/inventory/use',
+    '/chat/messages',
+    '/lexi/chat',
+    '/topics/topic-sessions/s1/messages',
   ]) {
     test('$path is never resent', () async {
       final calls = <String>[];
@@ -50,4 +53,14 @@ void main() {
       expect(calls.length, 1);
     });
   }
+
+  test('reading topic messages is still retried', () async {
+    final calls = <String>[];
+    expect(
+      ApiClient.isNonRepeatablePost('/topics/topic-sessions/s1/messages/paged'),
+      isFalse,
+    );
+    await _client([502, 200], calls).post('/topics/topic-sessions');
+    expect(calls.length, 2);
+  });
 }

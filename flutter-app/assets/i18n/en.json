@@ -1590,6 +1590,8 @@
     "notFoundContent": "The requested content could not be found.",
     "alreadyExists": "This already exists.",
     "rateLimited": "Too many requests. Please wait a moment.",
+    "freeChatLimit": "You've used your free AI messages for now. They refill in a few hours, or go Premium for unlimited chat.",
+    "freeChatLimitInHours": "You've used your free AI messages for now. More in about {hours} h, or go Premium for unlimited chat.",
     "permissionDenied": "You don't have permission to do that.",
     "somethingWrong": "Something went wrong",
     "timeoutRetry": "The request took too long. Please try again.",

@@ -1590,6 +1590,8 @@
     "notFoundContent": "No se encontró el contenido solicitado.",
     "alreadyExists": "Esto ya existe.",
     "rateLimited": "Demasiadas solicitudes. Espera un momento.",
+    "freeChatLimit": "Has usado tus mensajes de IA gratuitos por ahora. Se recargan en unas horas, o hazte Premium para chatear sin límites.",
+    "freeChatLimitInHours": "Has usado tus mensajes de IA gratuitos por ahora. Habrá más en unas {hours} h, o hazte Premium para chatear sin límites.",
     "permissionDenied": "No tienes permiso para hacer eso.",
     "somethingWrong": "Algo salió mal",
     "timeoutRetry": "La solicitud tardó demasiado. Inténtalo de nuevo.",

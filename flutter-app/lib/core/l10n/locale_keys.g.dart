@@ -1791,4 +1791,6 @@ abstract class LocaleKeys {
   static const levelExam_voidTitle = 'levelExam.voidTitle';
   static const levelExam_voidBody = 'levelExam.voidBody';
   static const levelExam_excusedBody = 'levelExam.excusedBody';
+  static const errors_freeChatLimit = 'errors.freeChatLimit';
+  static const errors_freeChatLimitInHours = 'errors.freeChatLimitInHours';
 }

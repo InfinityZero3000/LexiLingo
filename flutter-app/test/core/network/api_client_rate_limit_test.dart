@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/exceptions.dart';
+import 'package:lexilingo_app/core/error/failure_mapper.dart';
+import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -143,5 +145,67 @@ void main() {
       expect(await client.get('/courses'), {'ok': true});
       client.close();
     }
+  });
+
+  group('ai-service 429 (FastAPI detail body)', () {
+    const freeCap =
+        '{"detail":{"message":"Free daily AI chat limit reached","reason":"free_daily_limit","rpd_limit":30,"retry_after":7000}}';
+    const abuse = '{"detail":{"message":"AI request quota exceeded"}}';
+
+    ApiClient clientAnswering(String body) => ApiClient(
+      baseUrl: 'https://ai.example.test',
+      networkInfo: _Online(),
+      client: MockClient((_) async => http.Response(body, 429)),
+    );
+
+    test('a POST keeps the reason and still reads as status 429', () async {
+      final client = clientAnswering(freeCap);
+      addTearDown(client.close);
+      await expectLater(
+        client.post('/lexi/chat', body: {'message': 'hi'}),
+        throwsA(
+          isA<RateLimitedException>()
+              .having((e) => e.isFreeChatLimit, 'isFreeChatLimit', isTrue)
+              .having((e) => e.retryAfterSeconds, 'retryAfterSeconds', 7000)
+              .having((e) => e.message, 'message', contains('status 429')),
+        ),
+      );
+    });
+
+    test('an SSE POST keeps the reason too', () async {
+      final client = clientAnswering(freeCap);
+      addTearDown(client.close);
+      await expectLater(
+        client.postStream('/lexi/stream', body: {'message': 'hi'}).drain<void>(),
+        throwsA(
+          isA<RateLimitedException>().having(
+            (e) => e.isFreeChatLimit,
+            'isFreeChatLimit',
+            isTrue,
+          ),
+        ),
+      );
+    });
+
+    test('maps to FreeChatLimitFailure only for the Free cap', () async {
+      final client = clientAnswering(abuse);
+      addTearDown(client.close);
+      Object? error;
+      try {
+        await client.post('/chat/messages', body: {'message': 'hi'});
+      } catch (e) {
+        error = e;
+      }
+      expect(error, isA<RateLimitedException>());
+      final failure = mapFailure(error!);
+      expect(failure, isA<RateLimitFailure>());
+      expect(failure, isNot(isA<FreeChatLimitFailure>()));
+      expect(
+        mapFailure(
+          const RateLimitedException('x', reason: kFreeChatLimitReason),
+        ),
+        isA<FreeChatLimitFailure>(),
+      );
+    });
   });
 }

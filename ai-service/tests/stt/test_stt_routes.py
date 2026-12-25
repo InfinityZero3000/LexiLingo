@@ -1,6 +1,6 @@
 import struct
 import sys
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, create_autospec
 
 import pytest
 from fastapi import FastAPI, HTTPException
@@ -15,6 +15,7 @@ try:
     import kuzu  # noqa: F401
 except ImportError:
     sys.modules["kuzu"] = MagicMock()
+from api.core import quota_guard
 from api.routes import stt as stt_route
 from api.services.stt.audio_ingest import HEADER
 from api.services.stt.config import STTConfig
@@ -241,6 +242,9 @@ def test_websocket_start_ack_and_stop(monkeypatch, tmp_path):
         return None
 
     monkeypatch.setattr(stt_route, "enforce_user_quota", allow_quota)
+    monkeypatch.setattr(
+        stt_route, "enforce_llm_quota", create_autospec(quota_guard.enforce_llm_quota)
+    )
     token = _access_token()
     app = FastAPI()
     app.include_router(stt_route.router, prefix="/api/v1/stt")
@@ -286,6 +290,9 @@ def test_websocket_final_event_starts_duplex_turn(monkeypatch, tmp_path):
         return None
 
     monkeypatch.setattr(stt_route, "enforce_user_quota", allow_quota)
+    monkeypatch.setattr(
+        stt_route, "enforce_llm_quota", create_autospec(quota_guard.enforce_llm_quota)
+    )
     import api.services.stt.duplex_turn as duplex_module
 
     class FakeTurn:
@@ -348,10 +355,15 @@ def test_voice_turn_quota_rejection_does_not_start_turn(monkeypatch, tmp_path):
     monkeypatch.setattr(stt_route, "get_stt_config", lambda: config)
     monkeypatch.setattr(stt_route, "get_stt_sessions", lambda: manager)
     monkeypatch.setattr(stt_route, "_ensure_duplex_session_owner", AsyncMock())
-    quota = AsyncMock(
-        side_effect=[None, HTTPException(status_code=429, detail="quota")]
+    monkeypatch.setattr(stt_route, "enforce_user_quota", AsyncMock(return_value=None))
+    quota = create_autospec(
+        quota_guard.enforce_llm_quota,
+        side_effect=HTTPException(
+            status_code=429,
+            detail={"reason": "free_daily_limit", "retry_after": 3600},
+        ),
     )
-    monkeypatch.setattr(stt_route, "enforce_user_quota", quota)
+    monkeypatch.setattr(stt_route, "enforce_llm_quota", quota)
     import api.services.stt.duplex_turn as duplex_module
 
     turn = MagicMock()
@@ -372,12 +384,13 @@ def test_voice_turn_quota_rejection_does_not_start_turn(monkeypatch, tmp_path):
             assert socket.receive_json()["type"] == "stt.final"
             error = socket.receive_json()
             assert (error["type"], error["code"]) == ("voice.error", "QUOTA_EXCEEDED")
+            assert (error["reason"], error["retry_after"]) == ("free_daily_limit", 3600)
             socket.send_json({"type": "stop", "session_id": "s1"})
             while socket.receive_json()["type"] != "session_closed":
                 pass
 
     turn.assert_not_called()
-    assert quota.await_args_list[1].kwargs["fail_closed"] is True
+    quota.assert_awaited_once_with("u1", "voice.turn", text="Hi")
 
 
 def test_websocket_rejects_token_without_access_type(monkeypatch):
@@ -439,6 +452,9 @@ def test_dropped_socket_marks_session_disconnected_for_resume(monkeypatch, tmp_p
         return None
 
     monkeypatch.setattr(stt_route, "enforce_user_quota", allow_quota)
+    monkeypatch.setattr(
+        stt_route, "enforce_llm_quota", create_autospec(quota_guard.enforce_llm_quota)
+    )
     app = FastAPI()
     app.include_router(stt_route.router, prefix="/api/v1/stt")
 
