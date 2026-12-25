@@ -175,6 +175,8 @@ async def process_batch(
         draft = builder.draft_from_raw(entry, batch)
         if draft is None or builder.shape_problems(draft):
             report.drop(level, "shape")
+        elif builder.cue_problems(draft):
+            report.drop(level, "cue")
         elif stems.duplicate_of(draft.prompt):
             report.drop(level, "duplicate")
         else:

@@ -60,6 +60,10 @@ out of the checkout (a data move, done separately with a fresh backup), then a s
   (`tests/test_migrations_expand_only.py`): a contracting step must name, in `CONTRACT_AFTER`, the release whose code
   stopped using what it removes.
 - **Migrations give up a lock after 5 s** (`alembic/env.py`), so a blocked `ALTER` cannot queue the whole app behind it.
+  An index on a live table is built with `create_index_concurrently` / `drop_index_concurrently`
+  (`app/core/migration_ops.py`): for the build only they raise that limit to 15 min (statement 60 min), because
+  CONCURRENTLY waits for every older transaction and 5 s aborted it half-built. Bounded, not 0: an idle-in-transaction
+  session then fails the migration and auto-deploy rolls back instead of hanging. The next run replaces the INVALID leftover.
 - **Pull before swap.** A failed download leaves the running containers as they were.
 - **Free disk is checked first.** The LXD pool is btrfs; at ~97% even `docker rmi` failed (2026-11-13).
 - **A failed SHA is not retried** (`failed_sha`) until a newer green commit arrives.

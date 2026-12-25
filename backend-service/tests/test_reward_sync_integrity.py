@@ -271,7 +271,7 @@ async def test_client_source_detail_cannot_hide_xp_from_the_daily_total(
 
     test_user.total_xp = 490
     db_session.add(XPTransaction(
-        user_id=test_user.id, source='news', source_id='prior-news',
+        user_id=test_user.id, source='lesson', source_id='prior-lesson',
         amount=490, base_amount=490, multiplier=1.0,
     ))
     db_session.add(DailyActivity(

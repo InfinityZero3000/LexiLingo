@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timezone
 from uuid import UUID
 
 from app.core.content_hash import SERVER_KEYS
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
 from app.core.config import settings
 from app.core.dependencies import get_current_user
 from app.core.refusal import refusal
@@ -210,6 +210,7 @@ async def get_exercise_audio(
     text = str((ex or {}).get("correct_answer") or "").strip()
     if not ex or str(ex.get("ui_type") or "") not in _HEARD_ANSWER_UI_TYPES or not text:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No audio for this exercise")
+    await release_read_transaction(db)
     try:
         audio, media_type = await AIServiceClient().synthesize_speech(
             text=text, authorization=request.headers.get("authorization")
@@ -1515,21 +1516,8 @@ async def complete_lesson(
     try:
         if attempt.passed:
             async with db.begin_nested():
-                unlocked_achievements = await check_achievements_for_user(
-                    db, current_user.id, "lesson_complete"
-                )
-                # Also check XP-based achievements
-                xp_achievements = await check_achievements_for_user(
-                    db, current_user.id, "xp_earned"
-                )
-                unlocked_achievements.extend(xp_achievements)
-
-                # Check for perfect score achievements
-                if attempt.score == 100:
-                    perfect_achievements = await check_achievements_for_user(
-                        db, current_user.id, "quiz_complete"
-                    )
-                    unlocked_achievements.extend(perfect_achievements)
+                triggers = ["lesson_complete"] + (["quiz_complete"] if attempt.score == 100 else [])
+                unlocked_achievements = await check_achievements_for_user(db, current_user.id, *triggers)
     except Exception as e:
         # Don't fail the lesson completion if achievement check fails
         logger.warning("Achievement check error: %s", e)

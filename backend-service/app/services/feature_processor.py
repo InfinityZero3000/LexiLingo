@@ -32,6 +32,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cefr import CEFR_INDEX
 from app.models.course import Course
 from app.models.product_event import ProductEvent
 from app.models.vocabulary import VocabularyItem
@@ -76,7 +77,6 @@ EVENT_RETENTION_DAYS = 90
 # 2-vCPU production box. Mirrors prune_exercise_attempts' batching.
 PRUNE_BATCH_SIZE = 5000
 
-_CEFR_ORDER = {"A1": 0, "A2": 1, "B1": 2, "B2": 3, "C1": 4, "C2": 5}
 
 Processor = Callable[
     [AsyncSession, list[ProductEvent], dict[str, Any], datetime], Awaitable[dict[str, Any]]
@@ -167,7 +167,7 @@ async def _process_difficulty_preference(
     CEFR level. Positive = engages with harder content, negative = easier.
     A skip counts too: skipping something harder than the learner's level is
     real evidence against wanting harder content, via ACTION_WEIGHTS' -0.5."""
-    user_idx = _CEFR_ORDER.get(str(context.get("level") or "A1").upper(), 0)
+    user_idx = CEFR_INDEX.get(str(context.get("level") or "A1").upper(), 0)
     levels = await _item_levels(db, rows)
 
     weighted_sum = 0.0
@@ -177,7 +177,7 @@ async def _process_difficulty_preference(
         item_level = levels.get(str(properties.get("item_id") or ""))
         if not item_level:
             continue
-        item_idx = _CEFR_ORDER.get(str(item_level).upper())
+        item_idx = CEFR_INDEX.get(str(item_level).upper())
         if item_idx is None:
             continue
         delta = max(-2, min(2, item_idx - user_idx))

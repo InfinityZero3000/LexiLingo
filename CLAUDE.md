@@ -64,7 +64,7 @@ Terms: `docs/LEARNER_MODEL_GLOSSARY.md`. Why each rule below exists: its §10–
 | Delta-rule + FSRS schedule | `LearnerConceptState` | `record_concept_observation` (`services/learner_state.py`) |
 
 - **Only server-graded objective evidence** moves skill scores, profile totals/accuracy, learner errors and lesson
-  concept evidence. The one filter is `is_objective_evidence`; a new graded surface must be server-graded to pass it.
+  concept evidence. The one filter is `is_objective_evidence`; a new graded surface must be server-graded to pass it (required, not sufficient: content quizzes are server-graded and still activity).
 - Unverified activity (self-graded flashcard credit, chat turn scores, `/proficiency/record-exercises`, on-device
   pronunciation, speaking, writing) writes `SkillDailyStat.attempts` only; correct/score/difficulty stay 0.
 - Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): no score is written, required or shown.
@@ -97,6 +97,9 @@ Terms: `docs/LEARNER_MODEL_GLOSSARY.md`. Why each rule below exists: its §10–
 - The observation payload allowlist exists twice: `app/schemas/learner_state.py` and
   `ai-service/api/services/learner_observation_spool.py`. **Change both**; an unknown key rejects the batch.
 - `POST /proficiency/record-exercises` is a client claim: attempt counts only. A lesson with no answered question is no evidence.
+- Content quizzes (News `news_quiz`, Book `book_quiz`) are server-graded but template-made, not calibrated: activity
+  only (`UNVERIFIED_EXERCISE_TYPES`) until they have a calibrated generator. XP and quests are unchanged; a client
+  `cefr_level` on `/content-quiz/complete` is ignored.
 - An answer we cannot grade is not evidence: `short_writing_answer` is accepted when substantive with its `concept_id`
   withheld; `dictation`, `translation_choice` and choice types keep exact matching.
 - Passive consumption (podcast, YouTube, plain reading) records **nothing**; wire it up only with dictation or a quiz.
@@ -115,10 +118,14 @@ Terms: `docs/LEARNER_MODEL_GLOSSARY.md`. Why each rule below exists: its §10–
 Why: `docs/xp-progress-sync.md` → *Why these rules exist*, glossary §4 and §10.
 
 - Two levels, one writer. Working level (`users.level` == `assessed_level`): set by a test or by the learner
-  (`PUT /proficiency/level`, `PUT /users/me`). Certified level (`users.certified_level`): only a test, only upward.
+  (`PUT /proficiency/level`, `PUT /users/me`). Certified level (`users.certified_level`): only the level exam, only upward.
 - Every level change goes through `cefr_level_service.apply_level_change` and, after commit, `publish_level_change`.
   Practice never moves either level. Nothing writes `demotion`. `scripts/report_working_level_drift.py` lists drift.
-- A placement retake raises only the working level; the certified level rises through the level exam alone.
+- Placement sets only the working level, first sitting included (its 20-question key is public, so certifying from it
+  put C2 and the Master cap one try away); its result says `level_verified: false` above the certified level and
+  links to `/level-exam`. A retake may only raise the working level. Submits lock user then profile.
+  `apply_level_change` raises if anything but `source="exam"` passes `certified`. Levels certified by a first
+  placement before this rule are kept (never lowered); `scripts/report_placement_certifications.py` lists them (D-012).
 - The level exam (`level_exam_service`, `/proficiency/level-exam/*`): one 5-question section per level above the
   certified one; the result is the highest unbroken run of passed sections; no readiness gate; 24 h cooldown after
   a failed **or lapsed** sitting; questions it cannot grade for certain are left out of the paper. A published
@@ -131,6 +138,8 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*, glossary §4 and §
   checked on every draw). `review_state`/`provenance` are server-owned: never on `QuestionCreate`/`QuestionUpdate`.
   `scripts/generate_question_bank.py` (dry-run default) writes `is_active=False, review_state="needs_review"` only after
   item-rules lint, two blind answers (stored and shuffled order) and an editor check; lint unavailable ⇒ writes nothing.
+  `cue_problems` drops what those miss (drop `cue`): a key that repeats the words beside the gap, a pronoun in the key
+  for the noun after the gap, every distractor containing the key (`test_question_bank_builder.py::test_cue_checks`).
   Approve via `POST /admin/questions/{id}/review` with `expected_hash` (409 `content_changed`); any edit withdraws it.
   Reference export/import keeps both columns, and a file without them never blanks them (`test_question_review.py`).
 - Raise exam refusals through `refusal` (`app/core/refusal.py`) so they carry `error.details.reason`; never a dict `detail`.
@@ -166,8 +175,15 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   `POST /progress/streak/update` credits only a day with XP, a passed lesson or a review (`test_streak_update_guard.py`).
   A failed lesson records nothing and runs no achievement checks.
 - Content XP is priced by the server (`services/content_xp_policy.py`): `source_id` must be a chunk, a book milestone or
-  a legacy podcast guid; the server sets amount, `source_detail` and duration; all content awards share `CONTENT_BUDGET`
-  under the user lock; over it `/xp/award` answers 429 `content_budget`.
+  a legacy podcast guid; the server sets amount, `source_detail` and duration; all content awards (quizzes too) share
+  `CONTENT_BUDGET` under the user lock, limited in awards **and** base XP: 4 awards / 45 XP per 15 min, 16 / 120 per
+  60 min (a steady reader: 3 chunks = 15 XP per 15 min, plus room for one quiz and one milestone). The count alone let a
+  script send a 20 XP milestone in every slot; the XP sum alone let it send 12 unverifiable chunks per 15 min. Over it
+  `/xp/award` answers 429 `content_budget`. A book milestone needs a library book id (`gutenberg-<n>` / `ol-OL<n>W`,
+  else 422 `unknown_content_award`; no upstream call on the XP path) and paid `read:<book>:<n>` chunks: 2 for 50%,
+  4 plus the paid 50% row for 100% (low so short graded readers earn them; the budget bounds the rate), else 422
+  `milestone_not_reached`. The reader claims 100% only after 50% settles and retries a "not yet" refusal after 5 min
+  within the app session; a re-claim after that is deduped by the server (409).
 - `XPTransaction.duration_seconds` is a client claim: totals cap each award with `capped_duration_seconds()`
   (a CASE, never `least()`, which SQLite lacks).
 - One client tracker for content time: `ContentTimeTracker` (idempotent 5-minute chunks, part chunks dropped;
@@ -252,6 +268,9 @@ labels, unique constraints an upsert relies on). `GET /admin/ops/schema-drift` (
 panel) and a startup warning use it; it never fails startup or `/health`. A new migration-only
 change that the models do not declare is invisible to it.
 Tests: `tests/test_schema_drift.py`. Declare in the models anything a migration adds.
+A concurrent index build or drop goes through `create_index_concurrently` / `drop_index_concurrently`
+(`app/core/migration_ops.py`), never a hand-written `CONCURRENTLY`: env.py's 5 s `lock_timeout` aborts one half-built,
+so the helper raises it to 15 min (statement 60 min) for the build only; a timeout fails cleanly and the next run replaces the INVALID index.
 
 ## Learning-effectiveness evaluation
 

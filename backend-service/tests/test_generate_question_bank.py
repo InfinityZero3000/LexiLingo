@@ -51,7 +51,12 @@ KG_FAKE = (
     "The CEO's ___ approach to reform alienated several long-serving directors.",
     ["heavy-handed", "heavy-footed", "heavy-headed", "heavy-hearted"], "heavy-handed",
 )
-ORACLE = {p: key for p, _, key in (GOOD, BLIND_WRONG, SHUFFLE_WRONG, TWO_FIT, EXISTING, PLACEMENT, THREE_OPTIONS, KG_REAL, KG_FAKE)}
+CUE = (
+    "___ the committee reviewed the data, the advice would have been sounder.",
+    ["Should the committee", "Had the committee", "Were the committee to", "Could the committee have"],
+    "Had the committee",
+)
+ORACLE = {p: key for p, _, key in (CUE, GOOD, BLIND_WRONG, SHUFFLE_WRONG, TWO_FIT, EXISTING, PLACEMENT, THREE_OPTIONS, KG_REAL, KG_FAKE)}
 
 
 def _raw(item, **extra):
@@ -159,6 +164,7 @@ async def test_every_check_drops_its_own_kind_of_draft(db_session, lint, kg):
         _raw(EXISTING),
         _raw(PLACEMENT),
         _raw(THREE_OPTIONS),
+        _raw(CUE),
         _raw(KG_REAL, concept_id="grammar:real", grammar_point="subjunctive mood"),
         _raw(KG_FAKE, concept_id="grammar:invented", grammar_point="A point nobody wrote"),
     ]
@@ -167,9 +173,9 @@ async def test_every_check_drops_its_own_kind_of_draft(db_session, lint, kg):
 
     assert sorted(r.prompt for r in rows) == sorted([GOOD[0], KG_REAL[0], KG_FAKE[0]])
     assert dict(report.dropped["C2"]) == {
-        "shape": 1, "duplicate": 2, "blind_disagree": 1, "shuffled_disagree": 1, "two_acceptable": 1,
+        "shape": 1, "cue": 1, "duplicate": 2, "blind_disagree": 1, "shuffled_disagree": 1, "two_acceptable": 1,
     }
-    assert report.drafted["C2"] == 9 and report.kept["C2"] == 3
+    assert report.drafted["C2"] == 10 and report.kept["C2"] == 3
 
 
 @pytest.mark.asyncio

@@ -268,9 +268,14 @@ def test_task_is_disabled_by_the_flag(monkeypatch, memory_backend):
     run.assert_not_called()
 
 
+def _close_then_raise(coro):
+    coro.close()
+    raise RuntimeError("boom")
+
+
 def test_task_never_raises_on_unexpected_error(memory_backend):
     with patch.object(tasks, "_enrich_one", autospec=True), \
-         patch.object(tasks.asyncio, "run", side_effect=RuntimeError("boom")):
+         patch.object(tasks.asyncio, "run", side_effect=_close_then_raise):
         assert tasks.enrich_vocabulary_item.apply(args=["x"]).result == {"status": "failed"}
 
 
@@ -279,11 +284,11 @@ async def test_sweep_picks_only_incomplete_oldest_first(db_session, monkeypatch)
     done = await _add(db_session, word="done", translation=_complete())
     older = await _add(db_session, word="older", translation={"vi": "a"})
     newer = await _add(db_session, word="newer", translation={"vi": "b"})
-    ids = await vt.find_incomplete_ids(db_session, limit=10)
+    ids = (await vt.find_incomplete_ids(db_session, limit=10)).ids
     assert done.id not in ids
     assert set(ids) == {older.id, newer.id}
     assert ids == sorted(ids, key=lambda i: {older.id: 0, newer.id: 1}[i])
-    assert await vt.find_incomplete_ids(db_session, limit=1) == [ids[0]]
+    assert (await vt.find_incomplete_ids(db_session, limit=1)).ids == [ids[0]]
 
 
 @pytest.mark.asyncio
@@ -304,6 +309,179 @@ async def test_sweep_enriches_batch_and_stops_when_rate_limited(db_session, monk
     assert stats["stopped"] == "every Groq key is rate limited"
     assert (await _translation(db_session, uuid.UUID(a_id)))["ja"] == "引きずる"
     assert "ja" not in await _translation(db_session, uuid.UUID(b_id))
+
+
+@pytest.fixture(autouse=True)
+def _sweep_without_redis(monkeypatch):
+    """The sweep's clean mark must never touch a developer's real Redis."""
+    monkeypatch.setattr(tasks, "standalone_redis", lambda: None)
+
+
+class MarkRedis:
+    def __init__(self, store=None):
+        self.store: dict[str, str] = dict(store or {})
+        self.ttl: dict[str, int | None] = {}
+
+    async def get(self, key):
+        return self.store.get(key)
+
+    async def set(self, key, value, ex=None, keepttl=False, xx=False):
+        if xx and key not in self.store:
+            return None
+        self.store[key] = value
+        if not keepttl:
+            self.ttl[key] = ex
+        return True
+
+    async def aclose(self):
+        pass
+
+
+@pytest.fixture
+def mark_redis(monkeypatch, db_session):
+    monkeypatch.setattr(tasks, "AsyncSessionLocal", lambda: _SameSession(db_session))
+    monkeypatch.setattr(tasks, "close_db", AsyncMock())
+    redis = MarkRedis()
+    monkeypatch.setattr(tasks, "standalone_redis", lambda: redis)
+    return redis
+
+
+def _rate_limited_groq(monkeypatch):
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(tasks.httpx, "AsyncClient", lambda: real_client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(429, text="try again in 5s")
+    )))
+
+
+@pytest.fixture
+async def nullable_updated_at(db_session):
+    """Prod's column came from a migration without NOT NULL; raw SQL inserts left NULLs there."""
+    from sqlalchemy import text
+    await db_session.execute(text("ALTER TABLE vocabulary_items ALTER COLUMN updated_at DROP NOT NULL"))
+    await db_session.commit()
+    yield
+    await db_session.rollback()
+    await db_session.execute(text("UPDATE vocabulary_items SET updated_at = now() WHERE updated_at IS NULL"))
+    await db_session.execute(text("ALTER TABLE vocabulary_items ALTER COLUMN updated_at SET NOT NULL"))
+    await db_session.commit()
+
+
+async def _set_updated_at(db, item_id, when):
+    from sqlalchemy import update
+    await db.execute(update(VocabularyItem).where(VocabularyItem.id == item_id).values(updated_at=when))
+    await db.commit()
+
+
+def _ago(**kw):
+    from datetime import datetime, timedelta, timezone
+    return datetime.now(timezone.utc) - timedelta(**kw)
+
+
+@pytest.mark.asyncio
+async def test_keyset_pages_through_ties_and_null_updated_at(db_session, nullable_updated_at):
+    from datetime import datetime, timezone
+    same = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    incomplete = [await _add(db_session, word=f"tie{n}", translation={"vi": "x"}) for n in range(5)]
+    complete = [await _add(db_session, word=f"done{n}", translation=_complete()) for n in range(2)]
+    for item in incomplete + complete:
+        await _set_updated_at(db_session, item.id, same)
+    never = await _add(db_session, word="never", translation={})
+    await _set_updated_at(db_session, never.id, None)
+
+    scan = await vt.find_incomplete_ids(db_session, limit=50, chunk=2)
+    assert scan.ids[0] == never.id
+    assert scan.ids[1:] == sorted((i.id for i in incomplete), key=str)
+    assert len(scan.ids) == len(set(scan.ids)) == 6
+    assert scan.exhausted and scan.has_null_updated_at and scan.oldest_updated_at == same
+    capped = await vt.find_incomplete_ids(db_session, limit=3, chunk=2)
+    assert capped.ids == scan.ids[:3] and not capped.exhausted
+
+
+@pytest.mark.asyncio
+async def test_since_skips_rows_untouched_since_the_clean_mark(db_session, nullable_updated_at):
+    stale = await _add(db_session, word="stale", translation={"vi": "x"})
+    await _set_updated_at(db_session, stale.id, _ago(days=2))
+    nulled = await _add(db_session, word="nulled", translation={})
+    await _set_updated_at(db_session, nulled.id, None)
+    fresh = await _add(db_session, word="fresh", translation={"vi": "y"})
+
+    assert (await vt.find_incomplete_ids(db_session, limit=10, since=_ago(hours=1))).ids == [fresh.id]
+    assert set((await vt.find_incomplete_ids(db_session, limit=10)).ids) == {stale.id, nulled.id, fresh.id}
+
+
+@pytest.mark.asyncio
+async def test_clean_sweep_sets_mark_then_only_reads_newer_rows(db_session, mark_redis):
+    old = await _add(db_session, word="old", translation=_complete())
+    await _set_updated_at(db_session, old.id, _ago(days=3))
+
+    with patch.object(tasks.httpx, "AsyncClient", autospec=True) as client, \
+         patch.object(tasks, "find_incomplete_ids", autospec=True, side_effect=vt.find_incomplete_ids) as find:
+        first = await tasks._sweep(limit=5, delay=0)
+        second = await tasks._sweep(limit=5, delay=0)
+
+    client.assert_not_called()
+    assert (first["scope"], first["candidates"]) == ("full", 0)
+    assert (second["scope"], second["candidates"]) == ("since_clean", 0)
+    assert find.call_args_list[0].kwargs["since"] is None
+    mark = find.call_args_list[1].kwargs["since"]
+    assert mark is not None and mark > _ago(hours=1)
+    assert mark_redis.ttl[tasks.CLEAN_MARK_KEY] == tasks.FULL_PASS_EVERY_S
+    assert datetime_from(mark_redis) >= mark
+
+
+def datetime_from(redis):
+    from datetime import datetime
+    return datetime.fromisoformat(redis.store[tasks.CLEAN_MARK_KEY])
+
+
+@pytest.mark.asyncio
+async def test_a_row_that_stays_incomplete_holds_the_mark_at_its_own_updated_at(db_session, mark_redis, monkeypatch):
+    stuck = await _add(db_session, word="stuck", translation={"vi": "x"})
+    stuck_at = _ago(days=1)
+    await _set_updated_at(db_session, stuck.id, stuck_at)
+    _rate_limited_groq(monkeypatch)
+
+    first = await tasks._sweep(limit=5, delay=0)
+    assert (first["scope"], first["candidates"]) == ("full", 1)
+    assert datetime_from(mark_redis) == stuck_at
+
+    second = await tasks._sweep(limit=5, delay=0)
+    assert (second["scope"], second["candidates"]) == ("since_clean", 1)
+    assert datetime_from(mark_redis) == stuck_at
+
+
+@pytest.mark.asyncio
+async def test_a_full_pass_that_stops_at_the_limit_writes_no_mark(db_session, mark_redis, monkeypatch):
+    for n in range(3):
+        await _add(db_session, word=f"gap{n}", translation={"vi": "x"})
+    _rate_limited_groq(monkeypatch)
+    stats = await tasks._sweep(limit=2, delay=0)
+    assert (stats["scope"], stats["candidates"]) == ("full", 2)
+    assert mark_redis.store == {}
+
+
+def test_next_clean_mark_rules():
+    from datetime import datetime, timezone
+    started = datetime(2026, 12, 25, 12, tzinfo=timezone.utc)
+    margin = tasks.CLEAN_MARK_MARGIN
+    clean = vt.IncompleteScan(ids=[], exhausted=True)
+    assert tasks.next_clean_mark(clean, started, None) == started - margin
+    old = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    stuck = vt.IncompleteScan(ids=[uuid.uuid4()], oldest_updated_at=old, exhausted=True)
+    assert tasks.next_clean_mark(stuck, started, None) == old
+    assert tasks.next_clean_mark(stuck, started, since=old - margin) == old
+    assert tasks.next_clean_mark(vt.IncompleteScan(ids=[uuid.uuid4()]), started, None) is None
+    nulls = vt.IncompleteScan(ids=[uuid.uuid4()], has_null_updated_at=True, exhausted=True)
+    assert tasks.next_clean_mark(nulls, started, None) is None
+
+
+@pytest.mark.asyncio
+async def test_unreadable_mark_means_full_pass():
+    class Broken(MarkRedis):
+        async def get(self, key):
+            raise ConnectionError("down")
+    assert await tasks._read_clean_mark(Broken()) is None
+    assert await tasks._read_clean_mark(None) is None
 
 
 # ---- quick-save enqueue ---------------------------------------------------

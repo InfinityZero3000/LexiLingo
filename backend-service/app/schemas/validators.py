@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import field_validator
 
-CEFR_LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
+from app.core.cefr import CEFR_LEVELS
 
 
 def cefr_field(*names: str) -> Any:

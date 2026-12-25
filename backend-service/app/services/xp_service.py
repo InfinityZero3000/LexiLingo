@@ -183,7 +183,9 @@ async def invalidate_reward_caches(user_id: uuid.UUID | str | None = None) -> No
         logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
     namespaces = ("progress_me", "progress_xp", "progress_streak", "progress_weekly", "vocab_stats", "wallet", "challenges_daily")
     if user_id is None:
-        for namespace in namespaces:
+        # One learner's award does not clear boards: that scanned all of Redis on every award. A board
+        # lives 30 s and is rebuilt at once for a learner whose own XP it does not show yet.
+        for namespace in (*namespaces, "leaderboard"):
             try:
                 await invalidate_cache(namespace)
             except Exception:
@@ -200,10 +202,6 @@ async def invalidate_reward_caches(user_id: uuid.UUID | str | None = None) -> No
             await delete_cached_many(keys)
         except Exception:
             logging.getLogger(__name__).warning("Reward cache invalidation failed", exc_info=True)
-    try:
-        await invalidate_cache("leaderboard")
-    except Exception:
-        logging.getLogger(__name__).warning("Leaderboard invalidation failed", exc_info=True)
 
 
 async def _active_xp_boost(db: AsyncSession, user_id: uuid.UUID) -> float:

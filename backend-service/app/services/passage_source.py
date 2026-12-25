@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from app.core.llm_endpoints import GROQ_URL
 from app.services.ielts_paper_builder import (
     PassageSource,
     extract_gutenberg_paragraphs,
@@ -26,7 +27,6 @@ from app.services.ielts_paper_builder import (
     normalize_text,
 )
 
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 USER_AGENT = "LexiLingoContentBot/1.0 (open-licence passage sourcing; +https://github.com/infinityzero3000/lexilingo)"
 
 

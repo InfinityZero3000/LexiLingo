@@ -22,11 +22,10 @@ from app.models.course import Course, Lesson
 from app.models.progress import LessonAttempt, QuestionAttempt
 from app.models.user import User
 from app.services.learning_effectiveness_eval import bootstrap_mean_ci, wilson_interval
-from app.services.productive_grade_stats import skill_of_grade
+from app.services.lesson_productive_grading import WRITING_CRITERIA
+from app.services.productive_grade_stats import PASS_SCORE, skill_of_grade
 
-WRITING_CRITERIA = ("task_fulfilment", "coherence", "grammar", "vocabulary")
 MAX_TOTAL = 3 * len(WRITING_CRITERIA)
-PASS_SCORE = 70.0
 GATE_MAE = 10.0
 GATE_KAPPA = 0.70
 GATE_FALSE_PASS = 0.02

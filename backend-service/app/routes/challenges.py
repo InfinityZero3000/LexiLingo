@@ -832,8 +832,7 @@ async def claim_challenge_reward(
     user_id = current_user.id
     try:
         async with db.begin_nested():
-            await check_achievements_for_user(db, user_id, "daily_challenge")
-            await check_achievements_for_user(db, user_id, "xp_earned")
+            await check_achievements_for_user(db, user_id, "daily_challenge", "xp_earned")
         await db.commit()
     except Exception:
         logging.getLogger(__name__).warning("Challenge achievement evaluation failed", exc_info=True)

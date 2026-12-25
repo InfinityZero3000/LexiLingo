@@ -5,6 +5,7 @@ import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
 import 'package:lexilingo_app/features/level/domain/entities/proficiency_entity.dart';
+import 'package:lexilingo_app/features/level/presentation/pages/placement_test_page.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/widgets/proficiency_radar_chart.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -194,7 +195,14 @@ class ProficiencyCard extends StatelessWidget {
                       onTap: () async {
                         final confirmed = await _confirmStartTest(context);
                         if (confirmed != true || !context.mounted) return;
-                        await Navigator.pushNamed(context, '/placement-test');
+                        final result = await Navigator.pushNamed(
+                          context,
+                          '/placement-test',
+                        );
+                        final next = PlacementTestPage.nextRoute(result);
+                        if (context.mounted && next != null) {
+                          await Navigator.pushNamed(context, next);
+                        }
                         if (context.mounted) {
                           await context
                               .read<ProficiencyProvider>()

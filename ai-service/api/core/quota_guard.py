@@ -126,6 +126,20 @@ class UserQuotaGuard:
 
 _guard = UserQuotaGuard()
 
+_REFUND = """
+if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then return redis.call('DECR', KEYS[1]) end
+return 0
+"""
+
+
+async def refund_daily_request(user_id: str, endpoint_key: str, charged_at: float) -> None:
+    """Give back one request of the day it was charged on; a user who was never charged is untouched."""
+    key = f"ai:quota:rpd:{endpoint_key}:{user_id}:{int(charged_at) // 86400}"
+    try:
+        await (await get_redis()).eval(_REFUND, 1, key)
+    except Exception as exc:
+        logger.warning("Quota refund failed: %s", type(exc).__name__)
+
 
 def estimate_text_tokens(text: str) -> int:
     """Rough text token estimate for quota accounting."""

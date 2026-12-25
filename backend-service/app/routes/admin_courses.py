@@ -24,6 +24,7 @@ from app.clients import ai_service_client
 from app.core.learner_view_cache import bump_learner_views
 from app.services.image_optimizer import optimize_image
 from app.core.cache import invalidate_cache
+from app.core.media_paths import MEDIA_DIR as _MEDIA_DIR
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import require_permission, require_resource
@@ -296,7 +297,6 @@ async def _apply_lesson_update(
 _MAX_IMPORT_BYTES = 10 * 1024 * 1024
 _MAX_PDF_PAGES = 500
 _MAX_PDF_TEXT_CHARS = 2_000_000
-_MEDIA_DIR = Path("/app/data/media")
 
 
 def _extract_pdf_text(content: bytes) -> str:

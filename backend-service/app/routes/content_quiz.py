@@ -46,8 +46,7 @@ class QuizCompleteRequest(BaseModel):
     quiz_key: str = Field(..., max_length=200)
     # Answers not yet sent one by one (the news quiz sends them all here).
     answers: dict[str, int] = Field(default_factory=dict, max_length=20)
-    # Difficulty of the article or book, for the skill score's step size.
-    cefr_level: Optional[str] = Field(None, max_length=2)
+    # Older apps also send `cefr_level`; extra fields are ignored, never trusted.
 
 
 async def _quiz(db: AsyncSession, quiz_key: str) -> dict[str, Any]:
@@ -146,7 +145,7 @@ async def complete_quiz(
         xp = quiz_xp(int(quiz.get("xp_reward") or 0), correct, len(questions))
         # Quiz ids come from the client, so a quiz shares the content budget
         # with reading time: graded, but not paid faster than reading.
-        if xp and await content_budget_exhausted(db, current_user.id):
+        if xp and await content_budget_exhausted(db, current_user.id, xp):
             xp, xp_reason = 0, "content_budget"
             try:
                 # A 0 XP ledger row: the quest and badge readers count these rows,
@@ -176,7 +175,7 @@ async def complete_quiz(
         await db.commit()
         await invalidate_reward_caches(current_user.id)
         await unlock_after_activity(db, current_user.id)
-        await _record_skill_evidence(db, current_user, award, questions, answers, body.cefr_level)
+        await _record_quiz_activity(db, current_user, award, questions, answers)
         # A failed evidence write rolls back and expires the attempt; read the
         # committed value from the row again.
         await db.refresh(attempt)
@@ -191,15 +190,17 @@ async def complete_quiz(
     }
 
 
-async def _record_skill_evidence(
+async def _record_quiz_activity(
     db: AsyncSession,
     user: User,
     award: dict[str, Any],
     questions: list[dict[str, Any]],
     answers: dict[str, int],
-    cefr_level: Optional[str],
 ) -> None:
-    level = (cefr_level or user.level or "B1").upper()
+    """Attempts for the daily rollup only: the quiz types are in UNVERIFIED_EXERCISE_TYPES."""
+    # Activity reads no difficulty; the schema needs one, so it is the learner's
+    # own working level, never a level the client sends.
+    level = (user.level or "B1").upper()
     if level not in ProficiencyLevel.__members__:
         level = "B1"
     evidence = [

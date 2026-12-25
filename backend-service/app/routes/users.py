@@ -3,7 +3,6 @@ User Routes
 """
 
 import uuid as uuid_lib
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +26,7 @@ from app.services.cefr_level_service import (
     normalise_level,
     publish_level_change,
 )
+from app.core.media_paths import MEDIA_DIR as _AVATAR_MEDIA_DIR
 from app.schemas.user import UserResponse, UserUpdate, lexi_reply_language_of
 from app.schemas.start_learning import StartLearningRequest, StartLearningResponse
 from app.crud.course import CourseCRUD
@@ -193,7 +193,6 @@ async def update_current_user_profile(
     )
 
 
-_AVATAR_MEDIA_DIR = Path("/app/data/media")
 _MAX_AVATAR_BYTES = 2 * 1024 * 1024
 
 

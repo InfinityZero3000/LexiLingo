@@ -43,9 +43,9 @@ class UserProficiencyProfile(Base):
     assessed_level = Column(String(5), default="A1", nullable=False)
     overall_score = Column(Float, default=0.0)
 
-    # Lowest level the evidence-based recalculation may report: set by a formal
-    # test, lowered only by a newer one. Without it the next lesson recomputes
-    # the level from activity counts alone and erases the test result.
+    # What the first placement sitting scored, a record only: nothing reads it
+    # to certify, and the level exam no longer writes it (rows from before
+    # 2026-12-25 may hold an exam result).
     placement_level = Column(String(5), nullable=True)
     placement_at = Column(TZDateTime, nullable=True)
     

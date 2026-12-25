@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 
+from app.core.cefr import CEFR_LEVELS
 from app.services.level_service import calculate_numeric_level, total_xp_for_level
 
 
@@ -29,7 +30,6 @@ class RankTier(str, Enum):
 
 
 TIERS = list(RankTier)
-CEFR_ORDER = ("A1", "A2", "B1", "B2", "C1", "C2")
 
 # Calibrated on prod 2026-12-22: the most active learner earns ~1,000 XP a week,
 # the median ~170. At the top pace Silver takes a week, Sapphire ~3 months and
@@ -90,7 +90,7 @@ class RankInfo:
 
 def _cefr(proficiency_level: str | None) -> str:
     level = str(proficiency_level or "").strip().upper()
-    return level if level in CEFR_ORDER else "A1"
+    return level if level in CEFR_LEVELS else "A1"
 
 
 def _tier_by_level(numeric_level: int) -> RankTier:
@@ -102,7 +102,7 @@ def _tier_by_level(numeric_level: int) -> RankTier:
 
 
 def _min_cefr_for(tier: RankTier) -> str:
-    return next(c for c in CEFR_ORDER if TIERS.index(CEFR_CAPS[c]) >= TIERS.index(tier))
+    return next(c for c in CEFR_LEVELS if TIERS.index(CEFR_CAPS[c]) >= TIERS.index(tier))
 
 
 def _ladder_score(index: int) -> float:
@@ -128,7 +128,7 @@ def _rank_info(tier: RankTier, numeric_level: int, cefr: str) -> RankInfo:
     info.score = round((index + progress) / (len(TIERS) - 1) * 100, 2)
     info.next_rank = following.value
     info.next_rank_xp = total_xp_for_level(next_floor)
-    info.cefr_required = needs if CEFR_ORDER.index(cefr) < CEFR_ORDER.index(needs) else None
+    info.cefr_required = needs if CEFR_LEVELS.index(cefr) < CEFR_LEVELS.index(needs) else None
     info.blocked_by_cefr = info.cefr_required is not None and numeric_level >= next_floor
     return info
 

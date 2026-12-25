@@ -205,12 +205,13 @@ async def _register_pronunciation(gateway: ModelGateway) -> None:
 
 async def _register_gemini(gateway: ModelGateway) -> None:
     """Register Gemini as cloud fallback."""
+    from api.core.gemini_model import resolve_gemini_model
     from api.services.handlers.gemini_handler import GeminiHandler, GeminiConfig
     
     async def loader():
         config = GeminiConfig(
             api_key=os.getenv("GEMINI_API_KEY"),
-            model=os.getenv("GEMINI_MODEL", "gemini-1.5-flash"),
+            model=resolve_gemini_model(),
         )
         handler = GeminiHandler(config)
         await handler.load()

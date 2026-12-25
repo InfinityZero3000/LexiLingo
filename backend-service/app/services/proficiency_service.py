@@ -14,6 +14,7 @@ Key Features:
 
 from datetime import UTC, datetime
 
+from app.core.cefr import CEFR_LEVELS
 from app.schemas.proficiency import (
     LEVEL_THRESHOLDS,
     ExerciseResult,
@@ -68,14 +69,7 @@ LEVEL_DIFFICULTY_MULTIPLIER = {
 }
 
 # Level ordering for comparison
-LEVEL_ORDER = [
-    ProficiencyLevel.A1,
-    ProficiencyLevel.A2,
-    ProficiencyLevel.B1,
-    ProficiencyLevel.B2,
-    ProficiencyLevel.C1,
-    ProficiencyLevel.C2,
-]
+LEVEL_ORDER = [ProficiencyLevel(level) for level in CEFR_LEVELS]
 
 # Practice that moves a skill score but is not a graded exercise: it counts
 # neither toward the exam gate's volume and accuracy nor toward confidence.
@@ -89,8 +83,17 @@ UNMEASURED_SKILLS = frozenset({SkillType.SPEAKING, SkillType.WRITING})
 
 # Self-graded flashcards, LLM-scored chat turns and on-device pronunciation
 # scores are claims, not server-graded answers: activity, never skill evidence.
+# News and book quizzes are graded on the server but come from templates, not
+# calibrated items, so they are activity too until a calibrated generator exists.
 UNVERIFIED_EXERCISE_TYPES = frozenset(
-    {"vocab_review", "conversation_turn", "pronunciation", "pronunciation_word"}
+    {
+        "vocab_review",
+        "conversation_turn",
+        "pronunciation",
+        "pronunciation_word",
+        "news_quiz",
+        "book_quiz",
+    }
 )
 
 

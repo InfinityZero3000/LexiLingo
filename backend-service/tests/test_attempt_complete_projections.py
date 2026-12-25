@@ -227,8 +227,8 @@ async def test_numeric_level_badge_uses_xp_not_stale_level_projection() -> None:
             high = await checker._get_user_stats(reached, ["numeric_level"])
             assert low["numeric_level"] == 24
             assert high["numeric_level"] == 25
-            assert not await checker._evaluate_condition(not_reached, badge, low)
-            assert await checker._evaluate_condition(reached, badge, high)
+            assert not checker._evaluate_condition(badge, low)
+            assert checker._evaluate_condition(badge, high)
     finally:
         await engine.dispose()
 

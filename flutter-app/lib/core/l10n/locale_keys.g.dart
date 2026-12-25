@@ -1783,4 +1783,6 @@ abstract class LocaleKeys {
   static const levelRewards_allMilestones = 'levelRewards.allMilestones';
   static const levelRewards_badgesOnly = 'levelRewards.badgesOnly';
   static const levelExam_sectionHidden = 'levelExam.sectionHidden';
+  static const assessment_studyLevelNote = 'assessment.studyLevelNote';
+  static const assessment_takeLevelExam = 'assessment.takeLevelExam';
 }

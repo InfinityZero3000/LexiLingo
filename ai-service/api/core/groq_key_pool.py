@@ -65,6 +65,15 @@ def resolve_groq_model(*env_vars: str) -> str:
     return DEFAULT_GROQ_MODEL
 
 
+def _key_limit(name: str, default: int) -> int:
+    """A per-key limit from the env, so a paid plan needs no code change."""
+    try:
+        return max(1, int(os.getenv(name, "") or default))
+    except ValueError:
+        logger.warning("%s is not a number; using %d", name, default)
+        return default
+
+
 # key -> monotonic time until which Groq has refused it. The Redis limiter counts requests and tokens per
 # minute but not Groq's tokens-per-day budget, so without this a spent key is handed out again every round.
 _PARKED_UNTIL: dict[str, float] = {}
@@ -124,9 +133,9 @@ class GroqKeyPool:
             RedisRateLimiter(
                 redis_client=redis_client,
                 prefix=f"groq:key{i}",
-                rpm_limit=_GROQ_FREE_RPM,
-                tpm_limit=_GROQ_FREE_TPM,
-                rpd_limit=_GROQ_FREE_RPD,
+                rpm_limit=_key_limit("GROQ_KEY_RPM", _GROQ_FREE_RPM),
+                tpm_limit=_key_limit("GROQ_KEY_TPM", _GROQ_FREE_TPM),
+                rpd_limit=_key_limit("GROQ_KEY_RPD", _GROQ_FREE_RPD),
             )
             for i in range(len(keys))
         ]

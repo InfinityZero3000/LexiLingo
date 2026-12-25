@@ -300,7 +300,9 @@ async def test_fallback_marker_write_is_bounded_by_timeout(monkeypatch):
         user_id="u", session_id="s", turn_id="t", trace_result={"linked_concepts": ["a"]}
     )
 
-    assert asyncio.get_running_loop().time() - started < 0.1
+    # The marker write never returns; the 20 ms bound must cut it. 1 s leaves room
+    # for a slow CI runner without letting an unbounded wait pass.
+    assert asyncio.get_running_loop().time() - started < 1.0
     assert result["observation_durability_degraded"] is True
 
 
