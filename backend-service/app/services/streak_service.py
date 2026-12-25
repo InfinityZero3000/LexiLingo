@@ -367,16 +367,17 @@ async def update_user_streak(db: AsyncSession, user_id: UUID) -> tuple[Streak, b
             streak.longest_streak = streak.current_streak
             
     # Ensure a DailyActivity record exists for today so weekly_activity is accurate
-    await get_or_create_daily_activity(db, user_id, today)
+    if streak_increased:
+        await get_or_create_daily_activity(db, user_id, today)
 
     await db.flush() # flush to DB before check_achievements
     
     # Check streak-based achievements
     unlocked_achievements = []
     try:
-        unlocked_achievements = await check_achievements_for_user(
-            db, user_id, "streak_update"
-        )
+        # A day already counted moved nothing a streak badge reads.
+        if streak_increased:
+            unlocked_achievements = await check_achievements_for_user(db, user_id, "streak_update")
     except Exception as e:
         logger.error("Achievement check error: %s", e, exc_info=True)
 
