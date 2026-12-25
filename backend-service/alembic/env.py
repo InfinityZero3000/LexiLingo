@@ -30,6 +30,10 @@ if config.config_file_name is not None:
 # add your model's MetaData object here for 'autogenerate' support
 target_metadata = Base.metadata
 
+# A migration waiting for a table lock makes every later query on that table wait behind it.
+# Give up quickly instead: the container restarts and tries again.
+LOCK_TIMEOUT = "5s"
+
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
@@ -60,6 +64,11 @@ async def run_async_migrations() -> None:
         cfg,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=(
+            {"server_settings": {"lock_timeout": LOCK_TIMEOUT}}
+            if cfg["sqlalchemy.url"].startswith("postgresql")
+            else {}
+        ),
     )
 
     async with connectable.connect() as connection:
