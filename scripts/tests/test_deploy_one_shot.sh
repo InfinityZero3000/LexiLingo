@@ -42,13 +42,20 @@ chmod +x "${WORK}/proj/scripts/smoke-prod.sh" "${WORK}/proj/scripts/deploy-one-s
 printf 'ALLOWED_HOSTS=backend-service\n' > "${WORK}/proj/.env.production"
 printf 'POSTGRES_PASSWORD=x\nSECRET_KEY=x\nREDIS_PASSWORD=x\nMONGO_ROOT_USER=x\nMONGO_ROOT_PASSWORD=x\nMONGO_APP_USER=x\nMONGO_APP_PASSWORD=x\nAI_AUDIT_INGEST_SECRET=x\n' > "${WORK}/proj/.env.production.secrets"
 printf '#!/usr/bin/env bash\nexec "$@"\n' > "${WORK}/bin/sudo"
-printf '#!/usr/bin/env bash\necho "docker $*"\n' > "${WORK}/bin/docker"
+cat > "${WORK}/bin/docker" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  *"config --services"*) cat "${FAKE_SERVICES}" 2>/dev/null ;;
+  *" ps -q "*) echo abc123 ;;
+  *) echo "docker $*" ;;
+esac
+SH
 printf '#!/usr/bin/env bash\nexit 0\n' > "${WORK}/bin/flock"
 chmod +x "${WORK}/bin/"*
 (cd "${WORK}/proj" && git init -q && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init)
 
 deploy() {
-  (cd "${WORK}/proj" && PATH="${WORK}/bin:${PATH}" STATE_DIR="${WORK}/state" \
+  (cd "${WORK}/proj" && PATH="${WORK}/bin:${PATH}" STATE_DIR="${WORK}/state" FAKE_SERVICES="${WORK}/services" \
     bash scripts/deploy-one-shot.sh --skip-git-pull --skip-smoke "$@" 2>&1) || echo "EXIT=$?"
 }
 
@@ -67,6 +74,14 @@ expect_contains "pre-flight prints the plan" "${out}" "Pre-flight"
 expect_contains "pre-flight is up --dry-run" "${out}" "--no-build --remove-orphans --dry-run"
 expect_lacks "never --build by default" "${out}" "up -d --build"
 expect_lacks "no local rollback tagging" "${out}" "docker tag"
+
+expect_lacks "one backend container: no rolling step" "${out}" "one at a time"
+
+printf 'backend-service\nbackend-service-b\n' > "${WORK}/services"
+out="$(deploy --dry-run)"
+order="$(grep -oE 'up -d --no-(deps --no-build backend-service(-b)?|build --remove-orphans)$' <<<"${out}" | tr '\n' '|')"
+want="up -d --no-deps --no-build backend-service-b|up -d --no-deps --no-build backend-service|up -d --no-build --remove-orphans|"
+if [[ "${order}" == "${want}" ]]; then ok "two backend containers change one at a time"; else bad "rolling order" "${order}"; fi
 
 out="$(deploy --dry-run --bootstrap-local-build)"
 expect_contains "bootstrap refused when tags exist" "${out}" "Refusing --bootstrap-local-build"
