@@ -16,7 +16,7 @@ import asyncio
 import logging
 import math
 import uuid
-from datetime import UTC, date, datetime, time, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta, timezone
 from typing import Awaitable, Callable, List, Optional
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -187,7 +187,8 @@ async def get_word_of_day(
     Selection: date.toordinal() % reviewable_count, giving a stable word per calendar day.
     Cache each daily selection per catalog revision for up to 24 hours.
     """
-    today = date.today()
+    # One word per UTC day for everyone (public, cached); not a learner day.
+    today = datetime.now(UTC).date()
     total, revision = await _catalog_snapshot(db)
     cache_key = build_cache_key("word_of_day:v2", revision=revision, date=str(today))
     cached = await get_cached(cache_key)
@@ -743,9 +744,10 @@ async def get_due_vocabulary(
     # Calculate progress
     total_due = await vocabulary_crud.count_due_vocabulary(db, current_user.id)
     daily_target = 20
-    reviewed_today = await vocabulary_crud.count_reviewed_on(
-        db, current_user.id, datetime.now(UTC).date()
-    )
+    from app.core.learner_time import learner_clock
+
+    clock = learner_clock(current_user)
+    reviewed_today = await vocabulary_crud.count_reviewed_on(db, current_user.id, *clock.bounds(clock.today))
     progress = min(100.0, reviewed_today / daily_target * 100)
     
     return DueVocabularyResponse(

@@ -144,6 +144,9 @@ async def lifespan(app: FastAPI):
     logger.info(f"Starting {settings.APP_NAME}...")
     logger.info(f"Environment: {settings.APP_ENV}")
     logger.info(f"Debug mode: {settings.DEBUG}")
+    from app.core.learner_time import log_cutover
+
+    log_cutover()
     
     # Initialize database (for development)
     # In production, use Alembic migrations

@@ -1,6 +1,6 @@
 """Reminder preference API routes."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends
@@ -25,18 +25,14 @@ def compute_next_check_at(
     now_utc: datetime | None = None,
 ) -> datetime:
     """Return the next UTC reminder check time for a local HH:MM preference."""
+    from app.core.learner_time import next_local_time
+
     now_utc = now_utc or datetime.now(timezone.utc)
     try:
-        local_tz = ZoneInfo(timezone_name)
-    except ZoneInfoNotFoundError:
-        local_tz = ZoneInfo(settings.REMINDER_DEFAULT_TIMEZONE)
-
-    hour, minute = [int(part) for part in time_text.split(":")]
-    local_now = now_utc.astimezone(local_tz)
-    candidate = local_now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    if candidate <= local_now:
-        candidate = candidate + timedelta(days=1)
-    return candidate.astimezone(timezone.utc)
+        ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError):
+        timezone_name = settings.REMINDER_DEFAULT_TIMEZONE
+    return next_local_time(time_text, timezone_name, now_utc)
 
 
 async def _get_or_create_preferences(
@@ -50,11 +46,17 @@ async def _get_or_create_preferences(
     if preference:
         return preference
 
+    from app.core.learner_time import learner_clock
+
+    # A new preference starts in the learner's own zone, the one their day follows.
+    zone = learner_clock(user).current
     preference = UserReminderPreference(
         user_id=user.id,
         enabled=True,
         push_enabled=True,
-        next_check_at=compute_next_check_at("09:00", settings.REMINDER_DEFAULT_TIMEZONE),
+        reminder_time_local="09:00",
+        timezone=zone,
+        next_check_at=compute_next_check_at("09:00", zone),
     )
     try:
         async with db.begin_nested():
@@ -93,6 +95,15 @@ async def update_reminder_preferences(
     """Update current user's FSRS review reminder preferences."""
     preference = await _get_or_create_preferences(db, current_user)
     update_data = update.model_dump(exclude_unset=True)
+    # users.timezone is the one zone: it moves the learner's day and mirrors into this row.
+    zone = update_data.pop("timezone", None)
+    if zone is not None:
+        from app.core.learner_time import set_learner_timezone
+        from app.services.xp_service import lock_reward_user
+
+        user = await lock_reward_user(db, current_user)
+        await set_learner_timezone(db, user, zone)
+        await db.refresh(preference)
 
     for field, value in update_data.items():
         setattr(preference, field, value)

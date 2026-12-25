@@ -27,7 +27,7 @@ from app.services.audio_rate_limit import enforce_tts_rate_limit
 from app.services.concept_ids import FREE_FORM_WRITING_UI_TYPES
 from app.services.learner_state import record_concept_observation
 from app.services.streak_service import record_daily_activity, update_user_streak
-from app.services.streak_state import effective_streak_days
+from app.core.learner_time import learner_clock
 from app.services.xp_service import (
     apply_xp_boost,
     invalidate_reward_caches,
@@ -1516,13 +1516,14 @@ async def complete_lesson(
             lessons_completed=1,
             study_time_minutes=attempt.time_spent_ms // 60_000,
             league=current_user.rank,
+            today=learner_clock(current_user).today,
         )
 
 
     unit_gems = 0
     if attempt.passed:
         unit_gems = await unit_milestones.reward_passed_unit(db, current_user.id, lesson)
-        await update_user_streak(db, current_user.id)
+        await update_user_streak(db, current_user.id, learner_clock(current_user))
     
     # Check achievements after a passed lesson; a failed one is practice only.
     unlocked_achievements = []
@@ -1646,7 +1647,7 @@ async def get_course_roadmap(
         db, current_user.id, completion_ids(row for rows in playable_lessons.values() for row in rows)
     )
     
-    current_streak = effective_streak_days(row[1], row[3])
+    current_streak = learner_clock(current_user).streak_days(row[1], row[3])
     total_xp_earned = row[2] if row[2] is not None else 0
 
     # Build roadmap

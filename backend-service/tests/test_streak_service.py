@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime, time
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models.progress import DailyActivity, Streak
+from app.core import learner_time
 from app.services import streak_service
 from app.services.streak_service import update_user_streak
 
@@ -17,9 +18,9 @@ def _result(value=None):
 
 
 @pytest.mark.asyncio
-async def test_update_user_streak_uses_utc_service_date(monkeypatch, db_session, test_user):
+async def test_update_user_streak_uses_the_learner_day(monkeypatch, db_session, test_user):
     fixed_today = date(2026, 6, 26)
-    monkeypatch.setattr(streak_service, "_utc_today", lambda: fixed_today)
+    monkeypatch.setattr(learner_time, "utcnow", lambda: datetime.combine(fixed_today, time(12), tzinfo=UTC))
     monkeypatch.setattr(streak_service, "check_achievements_for_user", AsyncMock(return_value=[]))
     monkeypatch.setattr(streak_service, "delete_cached", AsyncMock())
 
@@ -73,7 +74,7 @@ async def test_concurrent_first_activity_counts_one_day(monkeypatch, db_engine):
     from app.models.user import User
 
     fixed_today = date(2026, 6, 26)
-    monkeypatch.setattr(streak_service, "_utc_today", lambda: fixed_today)
+    monkeypatch.setattr(learner_time, "utcnow", lambda: datetime.combine(fixed_today, time(12), tzinfo=UTC))
     monkeypatch.setattr(streak_service, "check_achievements_for_user", AsyncMock(return_value=[]))
     monkeypatch.setattr(streak_service, "delete_cached", AsyncMock())
 
@@ -101,7 +102,7 @@ async def test_update_user_streak_reuses_pending_daily_activity(
     monkeypatch, db_session, test_user
 ):
     fixed_today = date(2026, 8, 30)
-    monkeypatch.setattr(streak_service, "_utc_today", lambda: fixed_today)
+    monkeypatch.setattr(learner_time, "utcnow", lambda: datetime.combine(fixed_today, time(12), tzinfo=UTC))
     monkeypatch.setattr(
         streak_service,
         "check_achievements_for_user",

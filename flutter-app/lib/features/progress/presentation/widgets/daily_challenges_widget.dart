@@ -5,6 +5,7 @@ import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:provider/provider.dart';
 import '../../domain/entities/daily_challenge_entity.dart';
 import '../providers/daily_challenges_provider.dart';
+import 'day_reset_countdown.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/game_icon.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/level_provider.dart';
@@ -530,6 +531,12 @@ class _DailyChallengesSheetState extends State<DailyChallengesSheet> {
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: isDark ? AppColors.purpleLight : accent,
                           fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      DayResetCountdown(
+                        endsAt: provider.dayEndsAt,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColorRoles.textSecondary(isDark),
                         ),
                       ),
                     ],

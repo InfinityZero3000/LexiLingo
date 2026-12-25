@@ -13,6 +13,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from app.core.client_time import server_attempt_ms
+from app.core.learner_time import CUTOVER, learner_clock
 from app.core.weeks import week_start_of
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -26,7 +27,11 @@ from app.models.user import User
 from app.services.level_service import calculate_numeric_level
 from app.services.rank_service import apply_rank_info_to_user, rank_for_user
 from app.services.streak_service import open_cohort
-from app.services.xp_service import NON_LEAGUE_SOURCES, lock_reward_user
+from app.services.xp_service import NON_LEAGUE_SOURCES, challenge_source_id, lock_reward_user
+
+
+# A claim and the XP row it paid are written in one transaction, seconds apart at most.
+CLAIM_PAYMENT_WINDOW = timedelta(seconds=60)
 
 
 def _utc(value: datetime) -> datetime:
@@ -49,6 +54,7 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
         raise ValueError("User not found")
     if apply:
         user = await lock_reward_user(db, user)
+    clock = learner_clock(user)
     ledger = list(
         (await db.scalars(select(XPTransaction).where(XPTransaction.user_id == user_id))).all()
     )
@@ -125,11 +131,28 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
                 duration_seconds=server_attempt_ms(row.time_spent_ms, row.started_at, row.finished_at) // 1000,
                 created_at=_utc(row.finished_at),
                 counts_toward_daily_cap=False,
+                learner_day=clock.day_of(_utc(row.finished_at)),
             )
         )
+    quest_payments = [row for row in ledger if row.source == "daily_challenge"]
     for claim in claims:
-        source_id = f"{claim.challenge_id}:{_utc(claim.claim_date).date().isoformat()}"
-        if ("daily_challenge", source_id) in existing or (claim.xp_reward or 0) <= 0:
+        if (claim.xp_reward or 0) <= 0:
+            continue
+        claimed_at = _utc(claim.claimed_at)
+        # The XP row the claim paid, whatever key and zone it was written under: the clock
+        # here knows only the last zone change, so a key rebuilt from it can miss an older one.
+        if any(
+            row.source_detail == claim.challenge_id
+            and abs(_utc(row.created_at) - claimed_at) <= CLAIM_PAYMENT_WINDOW
+            for row in quest_payments
+        ):
+            continue
+        claim_date = _utc(claim.claim_date)
+        # Before CUTOVER a claim's day was its UTC date (keys `<id>:<UTC date>`, then `daily:...`).
+        day = claim_date.date() if claim_date < CUTOVER else clock.day_of(claim_date)
+        legacy_id = f"{claim.challenge_id}:{claim_date.date().isoformat()}"
+        source_id = challenge_source_id(claim.challenge_id, day)
+        if ("daily_challenge", legacy_id) in existing or ("daily_challenge", source_id) in existing:
             continue
         candidates.append(
             dict(
@@ -139,8 +162,9 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
                 base_amount=claim.xp_reward,
                 multiplier=1.0,
                 source_detail=claim.challenge_id,
-                created_at=_utc(claim.claimed_at),
+                created_at=claimed_at,
                 counts_toward_daily_cap=False,
+                learner_day=day,
             )
         )
     for game in games:
@@ -157,6 +181,7 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
                 duration_seconds=game.duration_seconds,
                 created_at=_utc(game.completed_at),
                 counts_toward_daily_cap=True,
+                learner_day=clock.day_of(_utc(game.completed_at)),
             )
         )
     by_key = defaultdict(list)
@@ -209,11 +234,12 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
     if residual:
         unresolved.append({"reason": "unexplained_legacy_balance", "xp": residual})
 
+    # The day an award counted toward: its stamped learner day, else (older rows) its UTC date.
     expected_daily = defaultdict(int)
     for row in ledger:
-        expected_daily[_utc(row.created_at).date()] += row.amount
+        expected_daily[row.learner_day or _utc(row.created_at).date()] += row.amount
     for row in candidates:
-        expected_daily[row["created_at"].date()] += row["amount"]
+        expected_daily[row["learner_day"]] += row["amount"]
     daily_rows = {
         row.activity_date: row
         for row in (
@@ -349,7 +375,12 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
         "residual_xp": residual,
         "lesson_credit_policy": "A unique first-pass positive lesson attempt is accepted only when all known ledger/source evidence exactly explains the whole account balance; unrelated legacy residual is never attributed to a lesson. Exact matching cannot prove every historical transaction, so review the dry-run evidence before apply.",
         "ledger_backfills": [
-            {**row, "id": str(row["id"]), "created_at": row["created_at"].isoformat()}
+            {
+                **row,
+                "id": str(row["id"]),
+                "created_at": row["created_at"].isoformat(),
+                "learner_day": row["learner_day"].isoformat(),
+            }
             for row in candidates
         ],
         "projection_repairs": repairs,

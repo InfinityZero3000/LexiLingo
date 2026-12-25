@@ -26,6 +26,7 @@ from app.services.cefr_level_service import (
     normalise_level,
     publish_level_change,
 )
+from app.core.learner_time import set_learner_timezone, timezone_fields
 from app.schemas.user import UserResponse, UserUpdate, lexi_reply_language_of
 from app.schemas.start_learning import StartLearningRequest, StartLearningResponse
 from app.crud.course import CourseCRUD
@@ -117,6 +118,7 @@ def _serialize_user_response(user: User, lessons_completed: int = 0, rank_info=N
         rank_proficiency_score=float(
             rank_info.proficiency_score if rank_info else getattr(user, "rank_proficiency_score", 0) or 0,
         ),
+        **timezone_fields(user),
         role_id=getattr(user, "role_id", None),
         role_slug=role_slug,
         role_level=role_level,
@@ -147,7 +149,8 @@ async def get_current_user_profile(
 async def update_current_user_profile(
     update_data: UserUpdate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    request: Request = None,  # type: ignore[assignment]  # FastAPI injects it
 ):
     """
     Update current user profile.
@@ -164,6 +167,9 @@ async def update_current_user_profile(
         update_dict.pop("level", None) or update_dict.pop("cefr_level", None)
     )
     update_dict.pop("cefr_level", None)
+    # The zone moves the learner's day, so it goes through the one writer (no day lived
+    # twice, 72 h between changes). Inside the cooldown the rest of the update still applies.
+    requested_zone = update_dict.pop("timezone", None)
     level_change = None
     if reported_level is not None:
         profile = await get_or_create_profile(db, current_user)
@@ -180,9 +186,11 @@ async def update_current_user_profile(
     from app.services.xp_service import lock_reward_user
 
     current_user = await lock_reward_user(db, current_user)
+    if requested_zone is not None:
+        await set_learner_timezone(db, current_user, requested_zone, request=request)
     rank_info = rank_for_user(current_user)
     apply_rank_info_to_user(current_user, rank_info)
-    
+
     await db.commit()
     await db.refresh(current_user)
     await publish_level_change(level_change)

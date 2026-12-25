@@ -433,6 +433,11 @@ class Settings(BaseSettings):
     REMINDER_SCAN_INTERVAL_SECONDS: int = 300
     REMINDER_MAX_LATENESS_MINUTES: int = 180
     REMINDER_DEFAULT_TIMEZONE: str = "Asia/Ho_Chi_Minh"
+    # The zone of a learner who never sent one (users.timezone NULL); see app/core/learner_time.py.
+    # Never change it after CUTOVER: every such learner's day would jump with no rule keeping it
+    # monotonic. Move learners with set_learner_timezone instead. Setting it to UTC is a kill
+    # switch only before CUTOVER.
+    LEARNER_DEFAULT_TIMEZONE: str = "Asia/Ho_Chi_Minh"
 
     # Comma-separated default recipients of error reports; the admin setting overrides it.
     OPS_ERROR_REPORT_RECIPIENTS: str = "support@lexilingo.me"

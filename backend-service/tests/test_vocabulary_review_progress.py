@@ -81,7 +81,7 @@ async def test_progress_is_capped_at_daily_target(async_client, db_session, auth
     assert response.json()["progress_percentage"] == 100
 
 
-async def test_review_count_uses_utc_day_bounds_and_isolates_users(db_session, test_user):
+async def test_review_count_uses_learner_day_bounds_and_isolates_users(db_session, test_user):
     day = date(2026, 12, 14)
     start = datetime.combine(day, time.min, tzinfo=UTC)
     words = await _words(db_session, test_user, 4)
@@ -100,10 +100,11 @@ async def test_review_count_uses_utc_day_bounds_and_isolates_users(db_session, t
         _review(other_word, start + timedelta(hours=3)),
     ])
     await db_session.commit()
-    assert await vocabulary_crud.count_reviewed_on(db_session, test_user.id, day) == 2
-    assert await vocabulary_crud.count_reviewed_on(db_session, other.id, day) == 1
-    assert await vocabulary_crud.count_reviewed_on(db_session, test_user.id, day - timedelta(days=1)) == 1
-    assert await vocabulary_crud.count_reviewed_on(db_session, test_user.id, day + timedelta(days=1)) == 1
+    one_day = timedelta(days=1)
+    assert await vocabulary_crud.count_reviewed_on(db_session, test_user.id, start, start + one_day) == 2
+    assert await vocabulary_crud.count_reviewed_on(db_session, other.id, start, start + one_day) == 1
+    assert await vocabulary_crud.count_reviewed_on(db_session, test_user.id, start - one_day, start) == 1
+    assert await vocabulary_crud.count_reviewed_on(db_session, test_user.id, start + one_day, start + 2 * one_day) == 1
 
 
 async def test_resave_preserves_utc_schedule_in_non_utc_postgres_session(db_session, test_user):

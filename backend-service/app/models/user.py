@@ -155,6 +155,13 @@ class User(Base):
         GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
 
+    # The learner's day (streak, quests, daily reward) follows this IANA zone; NULL is the
+    # default learner zone. Read it only through app/core/learner_time.py, which also uses
+    # the zone before the last change and when that change took effect.
+    timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    previous_timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    timezone_effective_at: Mapped[datetime | None] = mapped_column(TZDateTime, nullable=True)
+
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(
