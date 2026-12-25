@@ -197,7 +197,34 @@ async def test_one_inbox_pays_its_referrer_once(async_client, db_session):
         resp = await async_client.post(f"{BASE}/claim/HOST1234", headers=_auth(alt))
         assert resp.status_code == 200, resp.text
 
+    assert resp.json()["gems_awarded"] == 0
     assert await _gems(db_session, referrer.id) == 50
+    assert await _gems(db_session, first.id) == 50
+    assert await _gems(db_session, second.id) is None
+
+
+@pytest.mark.asyncio
+async def test_an_inbox_welcomed_by_one_referrer_is_not_paid_by_another(
+    async_client, db_session
+):
+    one = await _user(db_session, "hostA", code="HOSTA123")
+    other = await _user(db_session, "hostB", code="HOSTB123")
+    first = await _user(db_session, "farm1", email="Farm.Er+1@gmail.com")
+    second = await _user(db_session, "farm2", email="farmer+2@googlemail.com")
+
+    assert (await async_client.post(f"{BASE}/claim/HOSTA123", headers=_auth(first))).status_code == 200
+    resp = await async_client.post(f"{BASE}/claim/HOSTB123", headers=_auth(second))
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["gems_awarded"] == 0
+    assert await _gems(db_session, second.id) is None
+    assert await _gems(db_session, other.id) is None
+    assert await _gems(db_session, one.id) == 50
+    db_session.expire_all()
+    recorded = (
+        await db_session.execute(select(User.referred_by).where(User.id == second.id))
+    ).scalar_one()
+    assert recorded == other.id
 
 
 @pytest.mark.asyncio
