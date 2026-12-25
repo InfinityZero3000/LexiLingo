@@ -10,20 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.refusal import refusal
 from app.models.app_setting import AdminRequestReceipt
-from app.models.user import User
 
 # Optional: clients released before it send nothing and keep their old behaviour.
 IdempotencyKey = Annotated[
     str | None, Header(alias="X-Idempotency-Key", min_length=8, max_length=100)
 ]
-
-
-async def lock_users(db: AsyncSession, *user_ids: UUID) -> None:
-    """In the order given: the learner, then the admin, as a referral claim locks them.
-    NO KEY UPDATE, so audit and ledger rows that only reference a user do not wait
-    for (or deadlock with) this lock."""
-    for user_id in user_ids:
-        await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
 
 
 def _hash(payload: dict[str, Any]) -> str:
@@ -33,7 +24,7 @@ def _hash(payload: dict[str, Any]) -> str:
 async def replayed_response(
     db: AsyncSession, actor_id: UUID, operation: str, key: str | None, payload: dict[str, Any]
 ) -> dict[str, Any] | None:
-    """The stored answer if this request was already applied. Call after `lock_users`
+    """The stored answer if this request was already applied. Call after `db_locks.lock_users`
     on the actor: that lock is what makes a simultaneous resend wait for the first."""
     if key is None:
         return None

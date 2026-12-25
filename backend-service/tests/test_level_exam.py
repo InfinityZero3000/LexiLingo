@@ -207,7 +207,7 @@ async def test_passing_certifies_the_highest_unbroken_level(db, user):
     assert result["certified_level"] == "B1"
     assert result["level"] == "B1"
     assert result["level_verified"] is True
-    assert [s["passed"] for s in result["sections"]] == [True, True, False]
+    assert [s["passed"] for s in result["sections"]] == [True, True]
 
     history = (await db.execute(select(UserLevelHistory))).scalars().all()
     assert [(h.previous_level, h.new_level, h.change_type) for h in history] == [("A1", "B1", "promotion")]
@@ -218,11 +218,18 @@ async def test_passing_certifies_the_highest_unbroken_level(db, user):
 
 
 async def test_a_gap_stops_the_jump(db, user):
-    await _bank(db, {"A2": POOL, "B1": POOL, "B2": POOL})
+    await _bank(db, {"A2": POOL, "B1": POOL})
     paper = await routes.start_exam(db, user)
-    result = await _submit(db, user, paper, {"A2", "B2"})
-    assert result["result_level"] == "A2"
-    assert user.certified_level == "A2"
+    result = await _submit(db, user, paper, {"B1"})  # B1 perfect, but A2 failed below it
+    assert result["result_level"] is None
+    assert user.certified_level == "A1"
+
+
+async def test_a_paper_reaches_at_most_two_levels_up(db, user):
+    await _bank(db, {"A2": POOL, "B1": POOL, "B2": POOL, "C1": POOL})
+    paper = await routes.start_exam(db, user)
+    assert [s["level"] for s in paper["sections"]] == ["A2", "B1"]
+    assert paper["engine"] == exam.ENGINE
 
 
 async def test_a_chosen_working_level_above_the_result_is_kept(db, user):
@@ -252,7 +259,7 @@ async def test_failing_changes_nothing_and_starts_the_cooldown(db, user):
     assert raised.value.details["reason"] == "cooldown"
     assert raised.value.details["retry_at"]
 
-    later = datetime.now(UTC) + exam.COOLDOWN + timedelta(minutes=1)
+    later = datetime.now(UTC) + exam.COOLDOWNS[0] + timedelta(minutes=1)
     assert (await exam.eligibility(db, user, now=later))["reason"] == "ready"
 
 
@@ -489,8 +496,9 @@ async def test_a_pool_the_learner_has_met_refuses_with_pool_exhausted(db, user):
     assert raised.value.status_code == 403
     assert raised.value.details["reason"] == "pool_exhausted"
 
-    later = exam.as_utc(oldest.started_at) + exam.REUSE_WINDOW + timedelta(minutes=1)
-    assert (await exam.eligibility(db, user, now=later))["reason"] == "ready"
+    # At exactly retry_at the gate opens, not a second later.
+    reopens = datetime.fromisoformat(gate["retry_at"])
+    assert (await exam.eligibility(db, user, now=reopens))["reason"] == "ready"
 
 
 async def test_questions_seen_over_30_days_ago_are_fresh_again(db, user):
@@ -505,13 +513,50 @@ async def test_questions_seen_over_30_days_ago_are_fresh_again(db, user):
 
 
 async def test_the_cooldown_grows_24h_72h_then_7_days(db, user):
-    await _bank(db, {"A2": POOL * 3})
     expected = [timedelta(hours=24), timedelta(hours=72), timedelta(days=7), timedelta(days=7)]
     for failures, cooldown in enumerate(expected, start=1):
-        row = await _past_sitting(db, user, [], days_ago=60 - failures, status="submitted",
+        row = await _past_sitting(db, user, [], days_ago=50 - failures, status="submitted",
                                   scores=[{"level": "A2", "correct": 0, "total": 5, "passed": False, "graded": True}])
-        assert await exam.consecutive_failures(db, row, datetime.now(UTC)) == failures
+        # Counting stops at the cap: a fourth failure waits as long as the third.
+        assert await exam.consecutive_failures(db, row, datetime.now(UTC)) == min(failures, len(exam.COOLDOWNS))
         assert await exam.retry_at(db, row) == exam.as_utc(row.submitted_at) + cooldown
+
+
+async def test_a_sitting_left_open_past_its_deadline_escalates_like_a_failure(db, user):
+    await _past_sitting(db, user, [], days_ago=10, status="expired")
+    open_row = await _past_sitting(db, user, [], days_ago=5, status="in_progress")
+    assert await exam.retry_at(db, open_row) == exam.as_utc(open_row.expires_at) + timedelta(hours=72)
+    gate = await exam.eligibility(db, user, now=exam.as_utc(open_row.expires_at) + timedelta(hours=25))
+    assert gate["reason"] == "cooldown"
+
+
+async def test_failures_older_than_60_days_do_not_count(db, user):
+    await _past_sitting(db, user, [], days_ago=90, status="expired")
+    await _past_sitting(db, user, [], days_ago=70, status="expired")
+    recent = await _past_sitting(db, user, [], days_ago=5, status="expired")
+    assert await exam.consecutive_failures(db, recent, datetime.now(UTC)) == 1
+    assert await exam.retry_at(db, recent) == exam.as_utc(recent.expires_at) + exam.COOLDOWNS[0]
+
+
+async def test_an_excused_sitting_counts_toward_no_cooldown_and_stays_seen(db, user):
+    await _bank(db, {"A2": POOL})
+    ids = sorted(str(q.id) for q in (await db.execute(select(QuestionItem))).scalars())
+    first = await _past_sitting(db, user, ids[:5], days_ago=3, status="expired")
+    second = await _past_sitting(db, user, ids[5:10], days_ago=0.5, status="expired")
+    assert (await routes.get_eligibility(db, user))["reason"] == "cooldown"
+
+    await exam.excuse_sitting(db, user.id, second.id, datetime.now(UTC))
+    await db.commit()
+    assert second.status == "excused" and await exam.retry_at(db, second) is None
+    assert (await routes.get_eligibility(db, user))["reason"] == "ready"
+    assert set(ids[5:10]) <= await exam.seen_question_ids(db, user.id)
+    # The next failure counts the earlier one, not the excused one.
+    third = await _past_sitting(db, user, [], days_ago=0.1, status="expired")
+    assert await exam.consecutive_failures(db, third, datetime.now(UTC)) == 2
+    with pytest.raises(exam.SittingRefused) as refused:
+        await exam.excuse_sitting(db, user.id, second.id, datetime.now(UTC))
+    assert refused.value.details["reason"] == "not_a_failure"
+    assert first.status == "expired"
 
 
 async def test_a_pass_resets_the_cooldown_and_a_void_sitting_does_not_count(db, user):
@@ -559,7 +604,7 @@ async def test_a_submit_that_read_a_stale_open_sitting_is_refused(db, user):
     assert len((await db.execute(select(LevelAssessmentTest))).scalars().all()) == 1
 
 
-async def test_two_starts_open_one_sitting(db, user):
+async def test_a_second_start_resumes_the_open_sitting(db, user):
     await _bank(db, {"A2": POOL})
     first = await routes.start_exam(db, user)
     second = await routes.start_exam(db, user)
@@ -637,7 +682,7 @@ async def test_a_full_pool_of_approved_c2_questions_lets_a_c1_learner_reach_c2(d
 
 
 async def _result(db, user, right: set[str], bank=None):
-    await _bank(db, bank or {"A2": POOL, "B1": POOL, "B2": POOL})
+    await _bank(db, bank or {"A2": POOL, "B1": POOL})
     paper = await routes.start_exam(db, user)
     submitted = await _submit(db, user, paper, right)
     return submitted, await routes.get_exam_result(uuid_of(paper), db, user)
@@ -650,27 +695,31 @@ def _by_level(review: dict) -> dict[str, list[dict]]:
     return grouped
 
 
-async def test_neither_the_failed_section_nor_anything_above_shows_its_key(db, user):
-    submitted, review = await _result(db, user, {"A2", "B2"})  # B1 fails, B2 is perfect but behind it
+async def test_a_failed_section_does_not_show_its_key(db, user):
+    submitted, review = await _result(db, user, {"A2"})  # B1 fails
 
     levels = _by_level(review)
     assert all(q["correct_answer"] == "right" and q["hidden"] is False for q in levels["A2"])
     assert all(q["explanation"] for q in levels["A2"])
-    for question in levels["B1"] + levels["B2"]:
+    for question in levels["B1"]:
         assert question["hidden"] is True
         assert not {"correct_answer", "is_correct", "explanation"} & set(question)
-    assert [(s["level"], s["hidden"]) for s in review["sections"]] == [("A2", False), ("B1", True), ("B2", True)]
-    assert [s["hidden"] for s in submitted["sections"]] == [False, True, True]
+    assert [(s["level"], s["hidden"]) for s in review["sections"]] == [("A2", False), ("B1", True)]
+    assert [s["hidden"] for s in submitted["sections"]] == [False, True]
 
 
-async def test_a_failed_first_section_shows_no_key_at_all(db, user):
-    _, review = await _result(db, user, set())
+async def test_nothing_above_a_failed_first_section_shows_its_key(db, user):
+    submitted, review = await _result(db, user, {"B1"})  # A2 fails, B1 is perfect but behind it
     assert all(q["hidden"] and "correct_answer" not in q for q in review["questions"])
-    assert review["score"] == 0.0
+    assert review["score"] is None and submitted["score"] is None
+    assert review["sections"] == [
+        {"level": "A2", "hidden": True, "passed": False, "graded": True},
+        {"level": "B1", "hidden": True},
+    ]
 
 
 async def test_a_passed_sitting_shows_every_key(db, user):
-    _, review = await _result(db, user, {"A2", "B1", "B2"})
+    _, review = await _result(db, user, {"A2", "B1"})
     assert all(q["hidden"] is False and q["correct_answer"] == "right" for q in review["questions"])
     assert not any(s["hidden"] for s in review["sections"])
 
@@ -688,16 +737,15 @@ async def test_a_lapsed_sitting_shows_no_key(db, user):
 
 
 async def test_a_hidden_section_carries_no_scores_and_the_score_counts_what_is_shown(db, user):
-    submitted, review = await _result(db, user, {"A2", "B2"})  # A2 5/5, B1 0/5, B2 5/5 behind the failure
+    submitted, review = await _result(db, user, {"A2"})  # A2 5/5, B1 0/5
 
     for sections in (submitted["sections"], review["sections"]):
-        # Where the run stopped says so, without a count; above it, the level only.
+        # Where the run stopped says so, without a count.
         assert next(s for s in sections if s["level"] == "B1") == {
             "level": "B1", "hidden": True, "passed": False, "graded": True,
         }
-        assert next(s for s in sections if s["level"] == "B2") == {"level": "B2", "hidden": True}
         assert {"correct", "total", "passed", "graded"} <= set(next(s for s in sections if s["level"] == "A2"))
-    # Only A2 is shown; counting B1 and B2 as well would read 66.7
+    # Only A2 is shown; counting B1 as well would read 50.0
     assert submitted["score"] == review["score"] == 100.0
 
 

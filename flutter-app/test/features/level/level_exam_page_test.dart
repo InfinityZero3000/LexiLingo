@@ -59,6 +59,23 @@ class _Source extends ProficiencyDataSource {
   }
 }
 
+class _VoidSource extends _Source {
+  _VoidSource(super.eligibility);
+
+  @override
+  Future<Map<String, dynamic>> submitLevelExam(
+    String id,
+    Map<String, String> answers,
+  ) async => {
+    'passed': false,
+    'void': true,
+    'retry_at': null,
+    'sections': [
+      {'level': 'A2', 'hidden': true, 'passed': false, 'graded': false},
+    ],
+  };
+}
+
 Future<void> _pump(WidgetTester tester, _Source source) async {
   tester.view.physicalSize = const Size(600, 1000);
   tester.view.devicePixelRatio = 1;
@@ -169,5 +186,33 @@ void main() {
     expect(find.text('levelExam.sectionHidden'), findsOneWidget);
     expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
     expect(find.byIcon(Icons.cancel_rounded), findsOneWidget);
+  });
+
+  testWidgets('a void sitting says it did not count, not that it failed', (
+    tester,
+  ) async {
+    final source = _VoidSource({
+      'available': true,
+      'reason': 'ready',
+      'target_level': 'A2',
+    });
+    await _pump(tester, source);
+    await tester.tap(find.text('levelExam.start'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('right'));
+    await tester.pump();
+    await tester.tap(find.text('levelExam.next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('right'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'levelExam.submit'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('levelExam.voidTitle'), findsOneWidget);
+    expect(find.text('levelExam.voidBody'), findsOneWidget);
+    expect(find.text('levelExam.sectionUngraded'), findsOneWidget);
+    expect(find.text('levelExam.sectionFailedHidden'), findsNothing);
+    expect(find.text('levelExam.failedTitle'), findsNothing);
+    expect(find.text('levelExam.retryAt'), findsNothing);
   });
 }

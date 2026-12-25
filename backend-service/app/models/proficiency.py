@@ -264,7 +264,8 @@ class LevelExamAttempt(Base):
     resumes the same questions, and graded on the server so answers never
     travel to the client before submission. An expired sitting counts as a
     failed one for the cooldown — otherwise a learner could start, read the
-    paper, let it lapse and start again at once.
+    paper, let it lapse and start again at once. `excused` is a failed or lapsed
+    sitting an admin voided: it counts toward no cooldown, its questions stay seen.
     """
 
     __tablename__ = "level_exam_attempts"
@@ -285,7 +286,7 @@ class LevelExamAttempt(Base):
     __table_args__ = (
         Index("ix_level_exam_attempts_user_started", "user_id", "started_at"),
         CheckConstraint(
-            "status IN ('in_progress', 'submitted', 'expired')",
+            "status IN ('in_progress', 'submitted', 'expired', 'excused')",
             name="ck_level_exam_attempts_status",
         ),
     )

@@ -135,9 +135,20 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*, glossary §4 and §
   and `score` counts revealed sections only (`revealed_levels`, `mark_hidden`, `visible_percent`; `test_level_exam.py`).
 - **No question a learner met in the last 30 days is drawn again** (`REUSE_WINDOW`, never a repeat to fill a section):
   a level without 5 fresh questions ends the paper there; if the first cannot be filled, eligibility refuses
-  `pool_exhausted` with the `retry_at` when enough age out.
-- Start locks the user row, submit locks the attempt (`app/core/db_locks.lock_row`): two starts open one sitting, a
-  second submit of one sitting is 409 (`tests/test_level_exam_races.py`, real Postgres; SQLite ignores FOR UPDATE).
+  `pool_exhausted` with the `retry_at` when enough age out (the gate opens at exactly that instant).
+- **A paper reaches at most 2 levels above the certified one** (`MAX_LEVELS_PER_PAPER`, owner interim decision until
+  adaptive testing): otherwise one strong sitting drains the small C1/C2 pools. Failures count toward the cooldown only
+  within 60 days (`FAILURE_WINDOW`). A level below `MIN_SECTION_POOL` logs a warning.
+- Routes are thin: `open_sitting`, `lock_sitting`, `close_sitting` (grades, applies the level change, writes the
+  `LevelAssessmentTest`), `paper_view`, `review_view`. Every section stores `engine: "fixed-sections-v1"` so another
+  engine (CAT) can replace paper building without touching routes; a section without it is that engine.
+- Support may **excuse** a failed or lapsed sitting (`POST /admin/users/{id}/level-exam/{attempt}/excuse`, `users:update`,
+  reason of 20+ characters in `audit_logs`; admin web user detail, Level exam tab): status `excused`, no cooldown,
+  its questions stay seen.
+- Start locks the user row, submit locks the user row then the attempt (`app/core/db_locks`): two starts open one
+  sitting, a second submit of one sitting is 409 (`tests/test_level_exam_races.py`, real Postgres; SQLite ignores
+  FOR UPDATE). **Lock order is always the user row first, then the child row**; the user lock is `lock_users`
+  (FOR NO KEY UPDATE), a child row `lock_row`. `test_architecture_guards.py::SITTING_LOCKS` lists the sitting paths.
 - An AI-drafted question is drawn only while approved at the hash of its current text (`question_review.is_servable`,
   checked on every draw). `review_state`/`provenance` are server-owned: never on `QuestionCreate`/`QuestionUpdate`.
   `scripts/generate_question_bank.py` (dry-run default) writes `is_active=False, review_state="needs_review"` only after

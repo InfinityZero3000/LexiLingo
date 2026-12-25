@@ -1,8 +1,8 @@
 """The CEFR promotion exam: who may sit it, what the paper is, how it is graded.
 
-The paper has one section per level above the learner's certified level, as far
-as the question bank reaches. A section passes at its exam's `passing_score`;
-the result is the highest level reached through an unbroken run of passed
+The paper has one section per level above the learner's certified level, at most
+`MAX_LEVELS_PER_PAPER` of them and as far as the question bank reaches. A section
+passes at its exam's `passing_score`; the result is the highest level reached through an unbroken run of passed
 sections, so one sitting can certify several levels at once. Failing the first
 section changes nothing and starts a cooldown that grows with each failure in a row
 (24 h, 72 h, then 7 days) until a sitting passes.
@@ -21,20 +21,38 @@ left out of the paper rather than guessed.
 
 from __future__ import annotations
 
+import logging
 import random
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db_locks import lock_row, lock_users
 from app.models.content import QuestionItem, TestExam
-from app.models.proficiency import LevelExamAttempt
+from app.models.proficiency import LevelAssessmentTest, LevelExamAttempt
 from app.models.user import User
-from app.services.cefr_level_service import CEFR_LEVELS, level_index
+from app.services.cefr_level_service import (
+    CEFR_LEVELS,
+    LevelChange,
+    apply_level_change,
+    get_or_create_profile,
+    level_index,
+    level_verified,
+    normalise_level,
+)
 from app.services.question_review import is_ai, is_servable
 from app.services.rank_service import rank_proficiency_level
+
+logger = logging.getLogger(__name__)
+
+# How a paper is built and graded, stored on every section so a later engine (CAT)
+# can sit beside this one; a section without it is from before the field existed.
+ENGINE = "fixed-sections-v1"
 
 SECTION_SIZE = 5
 # A level exists on the paper only with three sections' worth of questions, so a
@@ -47,9 +65,14 @@ SUBMIT_GRACE = timedelta(seconds=60)
 # Indexed by failed-or-lapsed sittings in a row since the last pass, capped at the last.
 # A flat 24 h let a guesser sit 30 times a month (~38% to pass a 4-of-5 section).
 COOLDOWNS = (timedelta(hours=24), timedelta(hours=72), timedelta(days=7))
-COOLDOWN = COOLDOWNS[0]
+# Failures older than this do not count toward the run: a learner back after months starts at 24 h.
+FAILURE_WINDOW = timedelta(days=60)
 # A question shown to a learner is not drawn for them again within this window.
 REUSE_WINDOW = timedelta(days=30)
+# Owner decision (2026-12-25, until adaptive testing): one sitting reaches at most two
+# levels up, so a strong learner does not drain the small C1/C2 pools in one go.
+MAX_LEVELS_PER_PAPER = 2
+EXCUSE_MIN_REASON = 20
 DEFAULT_PASS_PERCENT = 70
 _CHOICE_TYPES = {"mcq", "multiple_choice", "single_choice"}
 
@@ -163,7 +186,8 @@ async def seen_question_times(
     rows = await db.execute(
         select(LevelExamAttempt.sections, LevelExamAttempt.started_at).where(
             LevelExamAttempt.user_id == user_id,
-            LevelExamAttempt.started_at >= now - REUSE_WINDOW,
+            # Strict: at exactly REUSE_WINDOW the question is fresh, as `_reopens_at` promises.
+            LevelExamAttempt.started_at > now - REUSE_WINDOW,
         )
     )
     seen: dict[str, datetime] = {}
@@ -196,9 +220,10 @@ async def build_paper(
     rng = rng or random.SystemRandom()
     seen = seen or set()
     sections: list[dict[str, Any]] = []
-    for level in levels_above(from_level):
+    for level in levels_above(from_level)[:MAX_LEVELS_PER_PAPER]:
         pool, pass_percent = await _section_pool(db, level)
         if len(pool) < MIN_SECTION_POOL:
+            _warn_small_pool(level, len(pool))
             break
         fresh = [question for question in pool if str(question.id) not in seen]
         if len(fresh) < SECTION_SIZE:
@@ -209,9 +234,17 @@ async def build_paper(
                 "level": level,
                 "question_ids": [str(question.id) for question in picked],
                 "pass_percent": pass_percent,
+                "engine": ENGINE,
             }
         )
     return sections
+
+
+def _warn_small_pool(level: str, size: int) -> None:
+    logger.warning(
+        "level exam: %s has %d servable questions, below MIN_SECTION_POOL=%d; it is left off papers",
+        level, size, MIN_SECTION_POOL,
+    )
 
 
 async def load_questions(
@@ -321,13 +354,13 @@ def mark_hidden(
 
 def visible_percent(
     sections: list[dict[str, Any]], section_scores: list[dict[str, Any]] | None
-) -> float:
-    """The overall score over the sections whose key is shown."""
+) -> float | None:
+    """The overall score over the sections whose key is shown; None when none is."""
     shown = revealed_levels(sections, section_scores)
     visible = [score for score in section_scores or [] if score["level"] in shown]
     correct = sum(int(score.get("correct") or 0) for score in visible)
     total = sum(int(score.get("total") or 0) for score in visible)
-    return round(correct * 100 / total, 1) if total else 0.0
+    return round(correct * 100 / total, 1) if total else None
 
 
 def is_void(section_scores: list[dict[str, Any]] | None) -> bool:
@@ -359,8 +392,9 @@ def is_past_deadline(attempt: LevelExamAttempt, now: datetime) -> bool:
     return now > as_utc(attempt.expires_at) + SUBMIT_GRACE
 
 
-def is_failure(attempt: LevelExamAttempt, now: datetime) -> bool:
-    """Failed, expired, or open past its deadline (never submitted). A void sitting is not."""
+def is_failure(attempt: Any, now: datetime) -> bool:
+    """Failed, expired, or open past its deadline (never submitted). A void or excused
+    sitting is not. `attempt` is a row or anything with its columns."""
     if attempt.status == "expired":
         return True
     if attempt.status == "in_progress":
@@ -380,24 +414,32 @@ async def consecutive_failures(
     db: AsyncSession, attempt: LevelExamAttempt, now: datetime
 ) -> int:
     """Failed or lapsed sittings in a row up to and including `attempt`, back to the last
-    one that certified a level. Void sittings neither count nor break the run."""
-    rows = (
-        await db.execute(
-            select(LevelExamAttempt)
-            .where(
-                LevelExamAttempt.user_id == attempt.user_id,
-                LevelExamAttempt.started_at <= attempt.started_at,
-            )
-            .order_by(desc(LevelExamAttempt.started_at))
-            .limit(50)
+    one that certified a level and within FAILURE_WINDOW, counted up to the cap.
+    Void and excused sittings neither count nor break the run."""
+    started = as_utc(attempt.started_at)
+    rows = await db.execute(
+        select(
+            LevelExamAttempt.status,
+            LevelExamAttempt.result_level,
+            LevelExamAttempt.section_scores,
+            LevelExamAttempt.expires_at,
         )
-    ).scalars()
+        .where(
+            LevelExamAttempt.user_id == attempt.user_id,
+            LevelExamAttempt.started_at <= started,
+            LevelExamAttempt.started_at > started - FAILURE_WINDOW,
+        )
+        .order_by(desc(LevelExamAttempt.started_at))
+        .limit(50)
+    )
     failures = 0
-    for row in rows:
+    for row in rows.all():
         if row.status == "submitted" and row.result_level is not None:
             break
         if is_failure(row, now):
             failures += 1
+            if failures >= len(COOLDOWNS):
+                break
     return failures
 
 
@@ -456,6 +498,7 @@ async def eligibility(
 
     pool, _ = await _section_pool(db, above[0])
     if len(pool) < MIN_SECTION_POOL:
+        _warn_small_pool(above[0], len(pool))
         return {**base, "reason": "no_questions"}
     pool_ids = {str(question.id) for question in pool}
     seen = await seen_question_times(db, user.id, now)
@@ -464,3 +507,275 @@ async def eligibility(
         return {**base, "reason": "pool_exhausted", "retry_at": reopens.isoformat()}
 
     return {**base, "available": True, "reason": "ready"}
+
+
+# --- one sitting, start to finish ----------------------------------------------------
+# Routes call these and nothing else, so another paper engine replaces this module's
+# paper building and grading without touching them.
+
+
+class SittingRefused(Exception):
+    """A request the exam turns down; the route answers it with `refusal`. Writes made
+    before the refusal (an expiry) are kept: the route commits."""
+
+    def __init__(self, status_code: int, message: str, details: dict[str, Any]) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.details = details
+
+
+@dataclass(frozen=True)
+class Outcome:
+    attempt: LevelExamAttempt
+    result_level: str | None
+    void: bool
+    percent: float
+    public_sections: list[dict[str, Any]]
+    visible_score: float | None
+    n_items: int
+    n_correct: int
+    retry_at: datetime | None
+    change: LevelChange | None
+
+
+def paper_engine(sections: list[dict[str, Any]] | None) -> str:
+    first = (sections or [{}])[0] or {}
+    return str(first.get("engine") or ENGINE)
+
+
+async def open_sitting(db: AsyncSession, user: User, now: datetime) -> LevelExamAttempt:
+    """The open sitting, or a new one. Never commits."""
+    # User row first: two starts at once must not both see "ready"; the second waits
+    # here, then finds the first one's sitting and resumes it.
+    await lock_users(db, user.id)
+    gate = await eligibility(db, user, now=now)
+    if gate["reason"] == "in_progress":
+        attempt = await db.get(LevelExamAttempt, UUID(gate["attempt_id"]))
+        assert attempt is not None
+        return attempt
+    if not gate["available"]:
+        raise SittingRefused(403, f"Level exam unavailable: {gate['reason']}", gate)
+
+    from_level = rank_proficiency_level(user)
+    sections = await build_paper(db, from_level, seen=await seen_question_ids(db, user.id, now))
+    if not sections:
+        raise SittingRefused(
+            409, "Level exam unavailable: no_questions", {**gate, "available": False, "reason": "no_questions"}
+        )
+    question_count = sum(len(section["question_ids"]) for section in sections)
+    attempt = LevelExamAttempt(
+        user_id=user.id,
+        from_level=from_level,
+        sections=sections,
+        answers={},
+        status="in_progress",
+        started_at=now,
+        expires_at=now + timedelta(seconds=SECONDS_PER_QUESTION * question_count),
+    )
+    db.add(attempt)
+    await db.flush()
+    return attempt
+
+
+async def lock_sitting(db: AsyncSession, user: User, attempt_id: UUID) -> LevelExamAttempt | None:
+    """The learner's own sitting under lock (user row first, then the sitting), or None."""
+    await lock_users(db, user.id)
+    attempt = await lock_row(db, LevelExamAttempt, attempt_id)
+    if attempt is None or attempt.user_id != user.id:
+        return None
+    return attempt
+
+
+async def paper_view(db: AsyncSession, attempt: LevelExamAttempt) -> dict[str, Any]:
+    """What the learner sees while sitting: no answer, no explanation."""
+    questions = await load_questions(db, attempt.sections)
+    return {
+        "attempt_id": str(attempt.id),
+        "status": attempt.status,
+        "engine": paper_engine(attempt.sections),
+        "from_level": attempt.from_level,
+        "started_at": attempt.started_at.isoformat(),
+        "expires_at": attempt.expires_at.isoformat(),
+        "answers": attempt.answers or {},
+        "sections": [
+            {
+                "level": section["level"],
+                "pass_percent": section["pass_percent"],
+                "questions": [
+                    public_question(questions[question_id], section["level"])
+                    for question_id in section["question_ids"]
+                    if question_id in questions
+                ],
+            }
+            for section in attempt.sections
+        ],
+    }
+
+
+async def close_sitting(
+    db: AsyncSession, user: User, attempt: LevelExamAttempt, answers: dict[str, Any], now: datetime
+) -> Outcome:
+    """Grade a locked, open sitting. Passing certifies the highest level reached through an
+    unbroken run of passed sections; failing changes nothing and starts the cooldown; a
+    submit after the deadline closes it as expired (SittingRefused 410). Never commits;
+    the caller runs `publish_level_change(outcome.change)` after its commit."""
+    if is_past_deadline(attempt, now):
+        attempt.status = "expired"
+        attempt.submitted_at = now
+        await db.flush()
+        until = await retry_at(db, attempt, now)
+        raise SittingRefused(
+            410, "Exam time is over", {"reason": "expired", "retry_at": until.isoformat() if until else None}
+        )
+
+    questions = await load_questions(db, attempt.sections)
+    result_level, section_scores, percent = grade(attempt.sections, questions, answers)
+    attempt.answers = answers
+    attempt.status = "submitted"
+    attempt.submitted_at = now
+    attempt.result_level = result_level
+    attempt.section_scores = section_scores
+    attempt.score = percent
+    await db.flush()
+
+    n_items = sum(section["total"] for section in section_scores)
+    n_correct = sum(section["correct"] for section in section_scores)
+    public = mark_hidden(attempt.sections, section_scores)
+    visible = visible_percent(attempt.sections, section_scores)
+    void = is_void(section_scores)
+    if void:
+        return Outcome(attempt, None, True, percent, public, visible, n_items, n_correct, None, None)
+
+    change = None
+    profile = await get_or_create_profile(db, user)
+    if result_level is not None:
+        working = normalise_level(user.level) or "A1"
+        if level_index(result_level) > level_index(working):
+            working = result_level
+        change = await apply_level_change(
+            db, user, profile, source="exam", working=working, certified=result_level, score=percent
+        )
+    db.add(
+        LevelAssessmentTest(
+            user_id=user.id,
+            test_type="promotion",
+            assessed_level=result_level or attempt.from_level,
+            overall_score=percent,
+            skill_scores={},
+            questions_count=n_items,
+            correct_count=n_correct,
+            time_taken_seconds=int((now - as_utc(attempt.started_at)).total_seconds()),
+            started_at=attempt.started_at,
+            completed_at=now,
+            level_changed=change is not None and change.certified_changed,
+            previous_level=attempt.from_level,
+        )
+    )
+    until = await retry_at(db, attempt, now) if result_level is None else None
+    return Outcome(attempt, result_level, False, percent, public, visible, n_items, n_correct, until, change)
+
+
+def outcome_view(outcome: Outcome, user: User) -> dict[str, Any]:
+    view = {
+        "attempt_id": str(outcome.attempt.id),
+        "passed": outcome.result_level is not None,
+        "result_level": outcome.result_level,
+        "from_level": outcome.attempt.from_level,
+        "certified_level": rank_proficiency_level(user),
+        "level": user.level,
+        "level_verified": level_verified(user),
+        "score": outcome.visible_score,
+        "sections": outcome.public_sections,
+        "retry_at": outcome.retry_at.isoformat() if outcome.retry_at else None,
+    }
+    if outcome.void:
+        view["void"] = True
+    return view
+
+
+async def review_view(db: AsyncSession, attempt: LevelExamAttempt) -> dict[str, Any]:
+    """A closed sitting, with the right answers and explanations for passed sections only:
+    a failed section's key would be the study guide for retaking that level."""
+    questions = await load_questions(db, attempt.sections)
+    answers = attempt.answers or {}
+    shown = revealed_levels(attempt.sections, attempt.section_scores)
+    until = await retry_at(db, attempt)
+    review = []
+    for section in attempt.sections:
+        revealed = section["level"] in shown
+        for question_id in section["question_ids"]:
+            question = questions.get(question_id)
+            if question is None:
+                continue
+            given = answer_text(question, answers.get(question_id))
+            item = {**public_question(question, section["level"]), "your_answer": given, "hidden": not revealed}
+            if revealed:
+                correct = correct_option(question)
+                item.update(
+                    correct_answer=correct,
+                    is_correct=given is not None and normalise_answer(given) == normalise_answer(correct),
+                    explanation=question.explanation,
+                )
+            review.append(item)
+    return {
+        "attempt_id": str(attempt.id),
+        "status": attempt.status,
+        "from_level": attempt.from_level,
+        "result_level": attempt.result_level,
+        "score": visible_percent(attempt.sections, attempt.section_scores),
+        "sections": mark_hidden(attempt.sections, attempt.section_scores),
+        "retry_at": until.isoformat() if until else None,
+        "questions": review,
+    }
+
+
+# --- support: an admin may excuse a failed sitting -----------------------------------
+
+
+async def excuse_sitting(
+    db: AsyncSession, user_id: UUID, attempt_id: UUID, now: datetime
+) -> LevelExamAttempt:
+    """Mark a failed or lapsed sitting `excused` (e.g. the app crashed mid-exam): it no
+    longer counts toward the cooldown. Its questions stay seen. Never commits; the route
+    writes the audit row with the reason."""
+    await lock_users(db, user_id)
+    attempt = await lock_row(db, LevelExamAttempt, attempt_id)
+    if attempt is None or attempt.user_id != user_id:
+        raise SittingRefused(404, "Exam attempt not found", {"reason": "not_found"})
+    if not is_failure(attempt, now):
+        raise SittingRefused(409, "Only a failed or lapsed sitting can be excused", {"reason": "not_a_failure"})
+    attempt.status = "excused"
+    attempt.submitted_at = attempt.submitted_at or now
+    return attempt
+
+
+async def sittings_for_support(
+    db: AsyncSession, user_id: UUID, now: datetime, limit: int = 20
+) -> dict[str, Any]:
+    """Recent sittings for the admin support view: no questions, no answers."""
+    rows = (
+        await db.execute(
+            select(LevelExamAttempt)
+            .where(LevelExamAttempt.user_id == user_id)
+            .order_by(desc(LevelExamAttempt.started_at))
+            .limit(limit)
+        )
+    ).scalars().all()
+    latest_until = await retry_at(db, rows[0], now) if rows else None
+    return {
+        "retry_at": latest_until.isoformat() if latest_until and now < latest_until else None,
+        "sittings": [
+            {
+                "id": str(row.id),
+                "status": row.status,
+                "engine": paper_engine(row.sections),
+                "from_level": row.from_level,
+                "result_level": row.result_level,
+                "levels": [section.get("level") for section in row.sections or []],
+                "started_at": as_utc(row.started_at).isoformat(),
+                "submitted_at": as_utc(row.submitted_at).isoformat() if row.submitted_at else None,
+                "excusable": is_failure(row, now),
+            }
+            for row in rows
+        ],
+    }

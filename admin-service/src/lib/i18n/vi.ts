@@ -1851,6 +1851,29 @@ const vi = {
     noJobs: "Chưa có job nào",
   },
 
+  // ============== Hỗ trợ học viên: bài thi lên cấp ==============
+  levelExamSupport: {
+    tab: "Thi lên cấp",
+    hint: "Các lần thi lên cấp, mới nhất trước. Câu hỏi và đáp án không bao giờ hiển thị ở đây.",
+    none: "Chưa có lần thi lên cấp nào",
+    cooldownUntil: "Được thi lại từ {time}",
+    noCooldown: "Không phải chờ",
+    started: "Bắt đầu",
+    levels: "Cấp độ",
+    status: "Trạng thái",
+    result: "Kết quả",
+    status_in_progress: "Đang làm",
+    status_submitted: "Đã nộp",
+    status_expired: "Hết giờ",
+    status_excused: "Đã miễn",
+    failed: "Chưa đậu",
+    passed: "Đã chứng nhận {level}",
+    excuse: "Miễn tính",
+    excuseTitle: "Miễn tính lần thi này",
+    excuseHint: "Chỉ dùng khi học viên không thể hoàn thành vì lý do ngoài tầm kiểm soát (lỗi ứng dụng, sự cố). Lần thi không còn tính vào thời gian chờ; câu hỏi vẫn được coi là đã gặp.",
+    reasonHint: "Tối thiểu {count} ký tự. Lý do được ghi vào nhật ký hệ thống.",
+    excuseFailed: "Không thể miễn tính lần thi",
+  },
   // ============== Learner support (wallet, XP, premium) ==============
   support: {
     tabWallet: "Ví & XP",

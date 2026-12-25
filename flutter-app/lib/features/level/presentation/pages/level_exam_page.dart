@@ -286,6 +286,9 @@ class _Result extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final passed = result['passed'] == true;
+    // Void: the first section could not be graded (questions removed mid-sitting), so
+    // the sitting counts for nothing and starts no cooldown.
+    final isVoid = result['void'] == true;
     final sections = (result['sections'] as List? ?? const []).cast<Map>();
     return ListView(
       children: [
@@ -300,7 +303,7 @@ class _Result extends StatelessWidget {
               ? 'levelExam.passedTitle'.tr(
                   namedArgs: {'level': '${result['result_level']}'},
                 )
-              : 'levelExam.failedTitle'.tr(),
+              : (isVoid ? 'levelExam.voidTitle' : 'levelExam.failedTitle').tr(),
           style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.bold,
           ),
@@ -308,7 +311,19 @@ class _Result extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
         for (final section in sections)
-          if (section['hidden'] == true && section['passed'] == false)
+          if (section['hidden'] == true && section['graded'] == false)
+            ListTile(
+              leading: Icon(
+                Icons.help_outline_rounded,
+                color: theme.colorScheme.outline,
+              ),
+              title: Text(
+                'levelExam.sectionUngraded'.tr(
+                  namedArgs: {'level': '${section['level']}'},
+                ),
+              ),
+            )
+          else if (section['hidden'] == true && section['passed'] == false)
             ListTile(
               leading: Icon(
                 Icons.cancel_rounded,
@@ -358,6 +373,8 @@ class _Result extends StatelessWidget {
               ? 'levelExam.certifiedNow'.tr(
                   namedArgs: {'level': '${result['certified_level']}'},
                 )
+              : isVoid
+              ? 'levelExam.voidBody'.tr()
               : 'levelExam.retryAt'.tr(
                   namedArgs: {'time': _localTime(result['retry_at'])},
                 ),

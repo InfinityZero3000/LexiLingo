@@ -1,4 +1,5 @@
-"""What support needs to see and fix for one learner: wallet, XP, inventory, premium.
+"""What support needs to see and fix for one learner: wallet, XP, inventory, premium,
+level exam sittings.
 
 Reads are open to admins. Anything that moves money or premium is super admin
 only, needs a written reason, and is audited with that reason.
@@ -13,7 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.db_locks import lock_users
 from app.core.dependencies import get_current_super_admin, require_permission
+from app.core.refusal import refusal
 from app.crud.gamification import ShopCRUD, WalletCRUD
 from app.models.entitlement import UserEntitlement
 from app.models.games import XPTransaction
@@ -21,8 +24,9 @@ from app.models.gamification import UserWallet, WalletTransaction
 from app.models.user import User
 from app.schemas.response import ApiResponse
 from app.services.admin_audit import record_admin_action
-from app.services.admin_receipts import IdempotencyKey, lock_users, queue_receipt, replayed_response
+from app.services.admin_receipts import IdempotencyKey, queue_receipt, replayed_response
 from app.services.entitlement_service import EntitlementService
+from app.services import level_exam_service as level_exam
 from app.services.gem_limits import reserve_gems
 from app.services.productive_grade_stats import user_grading_summary
 
@@ -352,3 +356,56 @@ async def get_user_productive_grading(
     """Shadow grades of this learner's Writing and Speaking. Scores only, never the answer; not shown to the learner."""
     await _user_or_404(db, user_id)
     return ApiResponse(success=True, data=await user_grading_summary(db, user_id))
+
+
+# ── Level exam ────────────────────────────────────────────────────────────
+
+
+class ExcuseSittingRequest(BaseModel):
+    reason: str = Field(..., min_length=level_exam.EXCUSE_MIN_REASON, max_length=300)
+
+    @field_validator("reason")
+    @classmethod
+    def _substantive(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < level_exam.EXCUSE_MIN_REASON:
+            raise ValueError(f"reason must be at least {level_exam.EXCUSE_MIN_REASON} characters")
+        return value
+
+
+@router.get("/{user_id}/level-exam", response_model=ApiResponse[dict])
+async def get_user_level_exam(
+    user_id: UUID,
+    admin: User = Depends(require_permission("users:read")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Recent promotion-exam sittings and the current cooldown. No questions, no answers."""
+    await _user_or_404(db, user_id)
+    return ApiResponse(success=True, data=await level_exam.sittings_for_support(db, user_id, datetime.now(UTC)))
+
+
+@router.post("/{user_id}/level-exam/{attempt_id}/excuse", response_model=ApiResponse[dict])
+async def excuse_level_exam_sitting(
+    user_id: UUID,
+    attempt_id: UUID,
+    data: ExcuseSittingRequest,
+    request: Request,
+    admin: User = Depends(require_permission("users:update")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Void a failed or lapsed sitting (the app crashed, a network cut): it no longer counts
+    toward the cooldown. Its questions stay seen. The reason goes to the audit log."""
+    await _user_or_404(db, user_id)
+    now = datetime.now(UTC)
+    try:
+        attempt = await level_exam.excuse_sitting(db, user_id, attempt_id, now)
+    except level_exam.SittingRefused as error:
+        raise refusal(error.status_code, str(error), error.details) from error
+    record_admin_action(
+        db, admin, "level_exam_excuse", "level_exam_attempt", attempt.id,
+        {"user_id": str(user_id), "reason": data.reason}, request,
+    )
+    await db.commit()
+    return ApiResponse(
+        success=True, message="Sitting excused", data=await level_exam.sittings_for_support(db, user_id, now)
+    )

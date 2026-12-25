@@ -1853,6 +1853,29 @@ const en: Translations = {
     noJobs: "No jobs yet",
   },
 
+  // ============== Learner support: level exam sittings ==============
+  levelExamSupport: {
+    tab: "Level exam",
+    hint: "Promotion-exam sittings, newest first. Questions and answers are never shown here.",
+    none: "No level exam sittings",
+    cooldownUntil: "Next sitting allowed from {time}",
+    noCooldown: "No cooldown",
+    started: "Started",
+    levels: "Levels",
+    status: "Status",
+    result: "Result",
+    status_in_progress: "Open",
+    status_submitted: "Submitted",
+    status_expired: "Lapsed",
+    status_excused: "Excused",
+    failed: "Not passed",
+    passed: "Certified {level}",
+    excuse: "Excuse",
+    excuseTitle: "Excuse this sitting",
+    excuseHint: "Use only when the learner could not finish for a reason outside their control (a crash, an outage). The sitting stops counting toward the cooldown; its questions stay seen.",
+    reasonHint: "At least {count} characters. The reason is written to the audit log.",
+    excuseFailed: "Could not excuse the sitting",
+  },
   // ============== Learner support (wallet, XP, premium) ==============
   support: {
     tabWallet: "Wallet & XP",

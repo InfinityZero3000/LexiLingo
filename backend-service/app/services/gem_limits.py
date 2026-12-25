@@ -10,9 +10,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.db_locks import lock_users
 from app.models.app_setting import AdminGemGrant, AppSetting
 from app.models.user import User
-from app.services.admin_receipts import lock_users
 
 # key -> (config default, lowest value an operator may set)
 GEM_LIMIT_KEYS: dict[str, tuple[str, int]] = {

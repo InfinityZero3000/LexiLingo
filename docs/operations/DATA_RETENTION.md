@@ -306,7 +306,8 @@ One row per graded writing/speaking part, holding the learner's `submission_text
 
 ## 15. `level_exam_attempts`
 
-One row per promotion-exam sitting; rate-limited by the 24 h cooldown after a failed or lapsed sitting, so growth is slow.
+One row per promotion-exam sitting; rate-limited by the cooldown after a failed or lapsed sitting (24 h, 72 h, then 7 days in a row), so growth is slow.
+The `sections` question ids are also the 30-day no-repeat record (`seen_question_times`), so keep at least 30 days.
 `sections` and `answers` carry the paper snapshot; the result and certified level live on `users`.
 
 ## 16. `level_assessment_tests`
