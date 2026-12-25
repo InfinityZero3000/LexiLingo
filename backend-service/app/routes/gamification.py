@@ -22,7 +22,7 @@ from app.core.cache import (
     set_cached,
 )
 from app.models.user import User
-from app.models.gamification import ShopItem, UserInventory
+from app.models.gamification import LeaderboardEntry, ShopItem, UserInventory
 from app.models.reward_grant import UserRewardGrant
 from app.crud.gamification import (
     AchievementCRUD, WalletCRUD, LeaderboardCRUD, ShopCRUD, SocialCRUD
@@ -378,6 +378,12 @@ def _board_payload(
     ).model_dump(mode="json")
 
 
+def _shows_current_xp(board: dict, own: LeaderboardEntry) -> bool:
+    """A learner who just earned XP sees it at once; other people's rows may be 30 s old."""
+    shown = next((e["xp_earned"] for e in board["entries"] if e["user_id"] == str(own.user_id)), 0)
+    return shown == (own.xp_earned or 0)
+
+
 @router.get("/leaderboard", response_model=ApiResponse[LeaderboardResponse])
 async def get_leaderboard(
     response: Response,
@@ -404,7 +410,11 @@ async def get_leaderboard(
         cohort=cohort if in_cohort else "tier",
     )
     cached = await get_cached(cache_key)
-    if isinstance(cached, dict) and cached.get("league") == normalized_league:
+    if (
+        isinstance(cached, dict)
+        and cached.get("league") == normalized_league
+        and (not in_cohort or _shows_current_xp(cached, own))
+    ):
         data = cached
         response.headers["X-Cache-Source"] = "redis"
     else:

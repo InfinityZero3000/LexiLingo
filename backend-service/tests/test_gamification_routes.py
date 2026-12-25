@@ -380,6 +380,17 @@ class TestLeaderboard:
         assert first.json()["data"]["current_user_rank"] == 1
         assert second.json()["data"]["current_user_rank"] == 2
 
+        # New XP shows on the earner's own board at once, without anyone clearing the cache.
+        entry = await LeaderboardCRUD.get_entry(db_session, competitor.id, week_start)
+        entry.xp_earned = 300
+        await db_session.commit()
+        for viewer, source in ((auth_headers, "redis"), (competitor_headers, "origin"), (auth_headers, "redis")):
+            board = await async_client.get(
+                "/api/v1/gamification/leaderboard?league=bronze", headers=viewer
+            )
+            assert board.headers["X-Cache-Source"] == source
+        assert board.json()["data"]["current_user_rank"] == 2
+
 
 class TestShop:
     """Tests for shop endpoints"""
