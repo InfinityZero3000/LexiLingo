@@ -1,0 +1,11 @@
+[Unit]
+Description=Tell the lexilingo container how full the VPS disk is
+# Installed on the VPS itself, not in the container: the container cannot see this disk.
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/bin/sh -c 'echo "$(date +%%s) $(df -k --output=size,used / | tail -n 1)" | lxc exec lexilingo --mode=non-interactive -- tee /var/lib/lexilingo/host-disk'
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
+StandardOutput=null
+TimeoutStartSec=60

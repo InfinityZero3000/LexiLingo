@@ -87,6 +87,8 @@ snapshot and a quiet window**, and look at the quota first (`sudo lxc storage in
 | Check | Warn | Crit | Notes |
 |---|---|---|---|
 | Root fs free | < 20% | < 10% | against `min(df total, DISK_QUOTA_GIB)`; the unit sets 40 |
+| VPS disk free | < 15% | < 8% | the LXD disk is a sparse file on the VPS disk, so the VPS can fill while the container looks fine; read from `/var/lib/lexilingo/host-disk`, warns when that is over an hour old, skipped when absent |
+| Redis evictions | `evicted_keys` went up | | Celery queues live in the same Redis |
 | Host swap-in | > 100 pages/s on 2 runs in a row | | `pswpin` from `/proc/vmstat`; not judged for 15 min after an auto-deploy starts (`SWAPIN_DEPLOY_GRACE_SECONDS`) |
 | Container memory | >= 90% of its limit | | one check per container, `docker stats` |
 | Restarts, OOM | `RestartCount` up, or `OOMKilled` turned true | | event, reported once; a recreated container is not an alert |
@@ -136,6 +138,19 @@ sudo lxc exec lexilingo -- systemctl list-timers lexilingo-capacity-watch.timer
 
 Optional push: `systemctl edit lexilingo-capacity-watch.service` and add `[Service]` /
 `Environment=ALERT_WEBHOOK_URL=...`.
+
+VPS disk reading, on the VPS itself (not in the container):
+
+```bash
+for unit in service timer; do
+  sudo lxc exec lexilingo -- cat /opt/lexilingo/deploy/systemd/lexilingo-host-disk.$unit |
+    sudo tee /etc/systemd/system/lexilingo-host-disk.$unit >/dev/null
+done
+sudo systemctl daemon-reload && sudo systemctl enable --now lexilingo-host-disk.timer
+```
+
+Checks from outside the VPS: `.github/workflows/uptime.yml` probes the API and both web apps every 15 minutes; GitHub
+mails a failed run. It is the only check that survives losing the VPS.
 
 ### Test an alert
 
