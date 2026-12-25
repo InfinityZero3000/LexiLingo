@@ -267,24 +267,45 @@ def test_module_level_import_detector() -> None:
     assert _module_level_imports("class C:\n    async def f(self):\n        import llama_cpp", "llama_cpp") == []
 
 
-def _dependency_calls(dependant) -> set:
-    calls = set()
+_WARMUP_ROUTE_CHECK = """
+from fastapi.routing import APIRoute
+from api.main import app
+from api.routes.admin import verify_admin_api_key
+
+def calls(dependant):
+    found = set()
     for dep in dependant.dependencies:
-        calls.add(dep.call)
-        calls |= _dependency_calls(dep)
-    return calls
+        found.add(dep.call)
+        found |= calls(dep)
+    return found
+
+warmups = [r for r in app.routes if isinstance(r, APIRoute) and "warmup" in r.path]
+print("PATHS", sorted({r.path for r in warmups}))
+print("OPEN", sorted(f"{sorted(r.methods)} {r.path}" for r in warmups if verify_admin_api_key not in calls(r.dependant)))
+"""
 
 
 def test_warmup_routes_require_the_admin_key() -> None:
     """Startup already warms the models; an open trigger let anyone make the service reload them."""
-    from fastapi.routing import APIRoute
+    import ast as _ast
+    import os
+    import subprocess
+    import sys
 
-    from api.main import app
-    from api.routes.admin import verify_admin_api_key
-
-    warmups = [r for r in app.routes if isinstance(r, APIRoute) and "warmup" in r.path]
-    assert {r.path for r in warmups} >= {"/warmup", "/api/v1/warmup", "/api/v1/ai/warmup"}
-    open_routes = sorted(
-        f"{sorted(r.methods)} {r.path}" for r in warmups if verify_admin_api_key not in _dependency_calls(r.dependant)
+    # A fresh interpreter: other tests replace route modules in sys.modules, which hides real routes from app.routes.
+    env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR") if key in os.environ}
+    env["SECRET_KEY"] = "test-import-check-not-a-runtime-secret"
+    result = subprocess.run(
+        [sys.executable, "-c", _WARMUP_ROUTE_CHECK],
+        cwd=Path(__file__).resolve().parents[1],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
     )
+    assert result.returncode == 0, result.stderr[-2000:]
+    lines = {line.split(" ", 1)[0]: line.split(" ", 1)[1] for line in result.stdout.splitlines() if line.startswith(("PATHS ", "OPEN "))}
+    paths = set(_ast.literal_eval(lines["PATHS"]))
+    open_routes = _ast.literal_eval(lines["OPEN"])
+    assert paths >= {"/warmup", "/api/v1/warmup", "/api/v1/ai/warmup"}
     assert not open_routes, "Warm-up routes without verify_admin_api_key: " + ", ".join(open_routes)
