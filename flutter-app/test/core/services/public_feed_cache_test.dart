@@ -143,6 +143,39 @@ void main() {
     },
   );
 
+  test('each sentence gets its own meaning', () async {
+    final asked = <String?>[];
+    final repo = YouTubeRepository(
+      cache: cache,
+      client: MockClient((request) async {
+        final sentence = request.url.queryParameters['context'];
+        asked.add(sentence);
+        final meaning = sentence!.contains('river') ? 'shore' : 'money';
+        return http.Response('{"word":"bank","translation":"$meaning"}', 200);
+      }),
+    );
+    Future<String> look(String sentence) async =>
+        (await repo.translateWord('bank', context: sentence)).translation;
+    expect(await look('the river bank'), 'shore');
+    expect(await look('my bank account'), 'money');
+    expect(await look('The river  bank'), 'shore');
+    expect(asked, ['the river bank', 'my bank account']);
+  });
+
+  test('a definition without a translation is shown but asked again', () async {
+    final replies = [
+      http.Response('{"word":"bank","translation":"","definition":"d"}', 200),
+      http.Response(valid, 200),
+    ];
+    var calls = 0;
+    final repo = YouTubeRepository(
+      cache: cache,
+      client: MockClient((_) async => replies[calls++]),
+    );
+    expect((await repo.translateWord('bank')).definition, 'd');
+    expect((await repo.translateWord('bank')).translation, 'river bank');
+  });
+
   test('an older cached placeholder is evicted on lookup', () async {
     await cache.put(key, 'dictionary', {'word': 'bank', 'translation': ''});
     final repo = YouTubeRepository(

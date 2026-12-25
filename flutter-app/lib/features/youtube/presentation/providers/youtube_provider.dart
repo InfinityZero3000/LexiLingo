@@ -387,10 +387,10 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
     String? contextSentence,
   }) async {
     final clean = word.trim().toLowerCase();
-    final memKey = '$clean:$lang';
+    final context = contextSentence ?? '';
+    final memKey = '$clean:$lang:$context';
     final epoch = resetEpoch;
     final generation = _translationMemCache.generation;
-    final context = contextSentence ?? '';
     var result = _translationMemCache.get(memKey);
     if (result == null) {
       // A live dictionary request can depend on the caption sentence.
@@ -410,7 +410,7 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
       if (isStale(epoch) || generation != _translationMemCache.generation) {
         return result;
       }
-      if (pending == null && result.hasContent && !result.fromStaleCache) {
+      if (pending == null && result.hasTranslation && !result.fromStaleCache) {
         _rememberTranslation(memKey, result);
       }
     }

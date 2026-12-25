@@ -42,6 +42,7 @@ def _build_strict_limits(is_dev: bool) -> Dict[str, int]:
             "/api/v1/news/full-content": 300,
             "/api/v1/youtube/search": 300,
             "/api/v1/podcasts/search": 300,
+            "/api/v1/youtube/translate": 300,
         }
     return {
         "/api/v1/auth/login": 10,           # 10 req/min — brute-force protection
@@ -62,6 +63,9 @@ def _build_strict_limits(is_dev: bool) -> Dict[str, int]:
         "/api/v1/news/full-content": 30,
         "/api/v1/youtube/search": 20,
         "/api/v1/podcasts/search": 20,
+        # Tapping words in captions and articles; new words also spend LLM quota
+        # (TRANSLATE_LOOKUPS_*).
+        "/api/v1/youtube/translate": 60,
     }
 
 try:

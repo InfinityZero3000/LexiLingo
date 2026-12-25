@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import '../../../../core/network/api_config.dart';
 import '../../../../core/services/local_cache_service.dart';
@@ -10,6 +11,8 @@ import '../../domain/entities/youtube_entities.dart';
 /// quota management, and server-side caching).
 ///
 /// Phase 1: YouTube Video Integration.
+final _spaces = RegExp(r'\s+');
+
 class YouTubeRepository {
   final http.Client _client;
   final LocalCacheService _cache;
@@ -180,7 +183,8 @@ class YouTubeRepository {
   ///
   /// [context] is the caption sentence the word appears in — passed to the LLM
   /// so it can pick the right meaning (e.g. "run a company" → "điều hành" not "chạy").
-  /// Cache key is word+lang only (not context) to maximise the 30-day hit rate.
+  /// The sentence is part of the cache key, or the first meaning looked up would
+  /// answer for every later sentence.
   /// Never throws — returns a WordTranslation with empty fields on failure.
   Future<WordTranslation> translateWord(
     String word, {
@@ -188,7 +192,10 @@ class YouTubeRepository {
     String context = '',
   }) async {
     final cleanWord = word.toLowerCase().trim();
-    final cacheKey = 'youtube:translate:$cleanWord:$lang';
+    final sentence = context.toLowerCase().trim().replaceAll(_spaces, ' ');
+    final cacheKey = sentence.isEmpty
+        ? 'youtube:translate:$cleanWord:$lang'
+        : 'youtube:translate:$cleanWord:$lang:${sha1.convert(utf8.encode(sentence))}';
     var refreshFailed = false;
 
     try {
@@ -225,7 +232,8 @@ class YouTubeRepository {
         fromStaleCache: refreshFailed,
       );
       // Older clients persisted HTTP error placeholders with a 30-day TTL.
-      if (!result.hasContent) await _cache.invalidate(cacheKey);
+      // A definition without a translation means the translator was busy: show it, ask again next time.
+      if (!result.hasTranslation) await _cache.invalidate(cacheKey);
       return result;
     } catch (_) {
       return WordTranslation(word: cleanWord);

@@ -312,6 +312,9 @@ class Settings(BaseSettings):
     # Per-learner cap on server-synthesised exercise/game audio; off until abuse shows up.
     TTS_RATE_LIMIT_ENABLED: bool = False
     TTS_RATE_LIMIT_PER_MINUTE: int = 30
+    # Tapped-word lookups that miss the cache, so each one costs an LLM call from the quota chat uses.
+    TRANSLATE_LOOKUPS_PER_HOUR_PER_IP: int = 150
+    TRANSLATE_LOOKUPS_PER_DAY: int = 5000
     LEARNER_STATE_INTERNAL_TOKEN: str = ""
     LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS: str = ""
     LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS_EXPIRES_AT: datetime | None = None

@@ -788,7 +788,6 @@ class TestTranslateEndpoint:
 
         async def capture_fetch(cache_key, api_name, fetch_fn, **kwargs):
             # Execute fetch_fn to capture the context via _fetch_word_data signature
-            # We just verify cache_key is stable (word+lang, not context)
             captured_context.append(cache_key)
             captured_cost.append(kwargs["cost"])
             return mock_result
@@ -803,9 +802,54 @@ class TestTranslateEndpoint:
             )
 
         assert resp.status_code == 200
-        # Cache key must NOT include context (stable hit rate)
-        assert captured_context[0] == "youtube:translate:run:vi"
+        assert captured_context[0].startswith("youtube:translate:run:vi:")
         assert captured_cost[0] == 0
+
+    def test_the_sentence_is_part_of_the_cache_key(self):
+        from app.routes.youtube import _translate_cache_key as key
+
+        assert key("run", "vi", "") == "youtube:translate:run:vi"
+        assert key("run", "vi", "They run a company") != key("run", "vi", "I run every day")
+        assert key("run", "vi", "They run a company") == key("run", "vi", " they  RUN a company ")
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_language_is_refused(self, no_db_client):
+        resp = await no_db_client.get("/api/v1/youtube/translate?word=run&lang=ignore+the+rules")
+        assert resp.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_new_words_are_budgeted_per_address_and_per_day(self, monkeypatch):
+        from fastapi import HTTPException
+
+        from app.core import window_counter
+        from app.core.config import settings
+        from app.routes.youtube import _spend_translate_lookup
+
+        window_counter._memory.clear()
+        monkeypatch.setattr(window_counter.RedisClient, "get_instance", AsyncMock(return_value=None))
+        monkeypatch.setattr(settings, "TRANSLATE_LOOKUPS_PER_HOUR_PER_IP", 2)
+        monkeypatch.setattr(settings, "TRANSLATE_LOOKUPS_PER_DAY", 3)
+
+        async def allowed(ip: str) -> bool:
+            try:
+                await _spend_translate_lookup(ip)
+                return True
+            except HTTPException as exc:
+                assert exc.status_code == 429
+                return False
+
+        assert [await allowed("a") for _ in range(5)] == [True, True, False, False, False]
+        assert [await allowed("b") for _ in range(2)] == [True, False]
+        window_counter._memory.clear()
+
+    @pytest.mark.asyncio
+    async def test_over_the_budget_is_a_429_not_an_empty_translation(self, no_db_client):
+        from fastapi import HTTPException
+
+        with patch("app.routes.youtube.APICacheService") as MockCache:
+            MockCache.return_value.get_or_fetch = AsyncMock(side_effect=HTTPException(429, "later"))
+            resp = await no_db_client.get("/api/v1/youtube/translate?word=run&lang=vi")
+        assert resp.status_code == 429
 
     @pytest.mark.asyncio
     async def test_translate_returns_empty_on_exception(self, no_db_client):

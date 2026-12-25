@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import time
 import uuid
-from collections import defaultdict
 
 from fastapi import HTTPException, status
 
 from app.core.config import settings
-from app.core.redis import RedisClient
+from app.core.window_counter import count_in_window
 
 _WINDOW_SECONDS = 60
-_memory: dict[str, list[float]] = defaultdict(list)
 
 
 async def enforce_tts_rate_limit(user_id: uuid.UUID) -> None:
@@ -20,22 +17,7 @@ async def enforce_tts_rate_limit(user_id: uuid.UUID) -> None:
     if not settings.TTS_RATE_LIMIT_ENABLED:
         return
     limit = settings.TTS_RATE_LIMIT_PER_MINUTE
-    key = f"rl:tts:{user_id}"
-    count: int | None = None
-    redis = await RedisClient.get_instance()
-    if redis is not None:
-        try:
-            count = int(await redis.incr(key))
-            if count == 1:
-                await redis.expire(key, _WINDOW_SECONDS)
-        except Exception:
-            count = None
-    if count is None:
-        now = time.monotonic()
-        hits = [t for t in _memory[key] if now - t < _WINDOW_SECONDS]
-        hits.append(now)
-        _memory[key] = hits
-        count = len(hits)
+    count = await count_in_window(f"rl:tts:{user_id}", _WINDOW_SECONDS)
     if count > limit:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,

@@ -8,9 +8,10 @@ Phase 1: YouTube Video Integration with Auto Subtitles.
 """
 
 import asyncio
+import hashlib
 import html
 import logging
-from typing import Optional
+from typing import Literal, Optional
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -20,6 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clients.ai_service_client import AIServiceClient
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.middleware import RateLimitMiddleware
+from app.core.window_counter import count_in_window
 from app.services.api_cache_service import (
     APICacheService,
     CacheResult,
@@ -449,10 +452,33 @@ async def get_channel_videos(
 # Word Translate / Dictionary Lookup (Free — no API key needed)
 # ============================================================================
 
+def _translate_cache_key(word: str, lang: str, context: str) -> str:
+    """The sentence decides the meaning ("run a company"), so it is part of the key."""
+    key = f"youtube:translate:{word}:{lang}"
+    sentence = " ".join(context.lower().split())
+    return f"{key}:{hashlib.sha256(sentence.encode()).hexdigest()[:16]}" if sentence else key
+
+
+async def _spend_translate_lookup(client_ip: str) -> None:
+    """429 once this address, or everyone together, used up the lookups that cost an LLM call."""
+    per_ip = await count_in_window(f"rl:translate:{client_ip}", 3600)
+    # Counted after the per-address check, so one address cannot use up everyone's day.
+    if per_ip <= settings.TRANSLATE_LOOKUPS_PER_HOUR_PER_IP:
+        if await count_in_window("rl:translate:all", 86400) <= settings.TRANSLATE_LOOKUPS_PER_DAY:
+            return
+        logger.warning("Daily translate lookups used up (%s)", settings.TRANSLATE_LOOKUPS_PER_DAY)
+    raise HTTPException(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        "Too many new words looked up; try again later",
+        headers={"Retry-After": "600"},
+    )
+
+
 @router.get("/translate")
 async def translate_word(
+    request: Request,
     word: str = Query(..., min_length=1, max_length=100),
-    lang: str = Query("vi", description="Target language code (e.g. vi, fr, ja)"),
+    lang: Literal["vi", "en", "es", "fr", "ja", "ko", "zh"] = Query("vi", description="Target language code"),
     context: str = Query("", max_length=500, description="Caption sentence the word appears in"),
     db: AsyncSession = Depends(get_db),
 ):
@@ -464,10 +490,12 @@ async def translate_word(
     - ai-service /ai/translate       — LLM contextual translation (Groq → Ollama fallback)
 
     Cache: 30-day Redis, 90-day DB (word meanings rarely change).
-    Returns gracefully on lookup failure (empty fields, never 4xx/5xx).
+    A lookup without a translation is returned but not stored, so the next tap tries again.
+    Returns gracefully on lookup failure (empty fields, never 5xx); 429 over the lookup budget.
     """
     clean_word = word.lower().strip()
-    cache_key = f"youtube:translate:{clean_word}:{lang}"
+    cache_key = _translate_cache_key(clean_word, lang, context)
+    client_ip = RateLimitMiddleware._client_ip(request)
     cache_service = APICacheService(db)
 
     try:
@@ -479,8 +507,12 @@ async def translate_word(
             cost=YOUTUBE_NO_DATA_API_COST,
             redis_ttl=2592000,   # 30 days
             db_ttl=7776000,      # 90 days
+            before_fetch=lambda: _spend_translate_lookup(client_ip),
+            worth_caching=lambda data: bool(data.get("translation")),
         )
         return result.data if result else _empty_word_result(clean_word)
+    except HTTPException:
+        raise
     except Exception as e:
         logger.warning(f"Word lookup failed for '{word}': {e}")
         return _empty_word_result(clean_word)
