@@ -204,8 +204,9 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   within the app session; a re-claim after that is deduped by the server (409).
 - `XPTransaction.duration_seconds` is a client claim: totals cap each award with `capped_duration_seconds()`
   (a CASE, never `least()`, which SQLite lacks).
-- Time used for rewards or study totals comes from server timestamps (lesson answer gaps, `_server_attempt_ms`, 2 h cap;
-  review gap); client `time_spent_*` is diagnostic, clamped by `app/core/client_time.py` (`test_client_time_bounds.py`).
+- Rewards and study totals use server time (`app/core/client_time.py`): lesson = answer gaps (10 min each), `server_attempt_ms` (≤ wall clock, 2 h);
+  review = min(claim, gap since the user's last review; a first-ever review is the claim, ≤ 10 min). Lesson and review clocks are separate, so
+  overlapping sessions can both count. Fast bonus: claim < 10 s **and** server gap < 30 s. Client time is clamped, never 422 (`test_client_time_bounds.py`).
 - One client tracker for content time: `ContentTimeTracker` (idempotent 5-minute chunks, part chunks dropped;
   foreground + recent scroll; video and podcast count position advances only).
 - Game XP is bounded by play time and word pool (`game_completion_service.py`, `game_play_service`): `MAX_RETRY_MISSES`,

@@ -524,12 +524,6 @@ ALLOWED_UNBOUNDED_DURATIONS: dict[str, str] = {
     "OnboardingProfile.daily_minutes": "bounded by its validator: one of ALLOWED_DAILY_MINUTES (5-60)",
     "TestExamBase.duration_minutes": "response base; TestExamCreate/TestExamUpdate re-declare it with bounds",
     "XPAwardRequest.duration_seconds": "ignored: price_content_award sets the duration on the server",
-    "SaveAnswersRequest.time_spent_seconds": (
-        "IELTS wall-clock time since a resumable attempt started; a 422 would lose the saved answers (D-019)"
-    ),
-    "SubmitAttemptRequest.time_spent_seconds": (
-        "IELTS wall-clock time since a resumable attempt started; a 422 would lose the submission (D-019)"
-    ),
 }
 
 

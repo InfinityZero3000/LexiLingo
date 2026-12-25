@@ -15,7 +15,7 @@ from sqlalchemy.orm import selectinload
 from datetime import UTC, datetime, timezone
 from uuid import UUID
 
-from app.core.client_time import MAX_ANSWER_MS, MAX_ATTEMPT_MS
+from app.core.client_time import MAX_ANSWER_MS, elapsed_ms, is_fast_answer, server_attempt_ms
 from app.core.content_hash import SERVER_KEYS
 from app.core.database import get_db, release_read_transaction
 from app.core.config import settings
@@ -702,30 +702,6 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
     return exercise_sets[title_hash]
 
 
-def _aware_utc(value: datetime) -> datetime:
-    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-
-
-async def _server_answer_elapsed_ms(db: AsyncSession, attempt: LessonAttempt, now: datetime) -> int:
-    """Server time since this attempt's previous answer (or its start), at most MAX_ANSWER_MS."""
-    last_answer_at = await db.scalar(
-        select(func.max(QuestionAttempt.created_at)).where(
-            QuestionAttempt.lesson_attempt_id == attempt.id
-        )
-    )
-    since = last_answer_at or attempt.started_at
-    if since is None:
-        return 0
-    elapsed = int((now - _aware_utc(since)).total_seconds() * 1000)
-    return min(max(elapsed, 0), MAX_ANSWER_MS)
-
-
-def _server_attempt_ms(attempt: LessonAttempt, finished_at: datetime) -> int:
-    """Attempt time for rewards: answer gaps summed, never above wall clock or MAX_ATTEMPT_MS."""
-    wall = int((finished_at - _aware_utc(attempt.started_at)).total_seconds() * 1000) if attempt.started_at else 0
-    return min(max(attempt.time_spent_ms or 0, 0), max(wall, 0), MAX_ATTEMPT_MS)
-
-
 @router.post("/attempts/{attempt_id}/answer", response_model=ApiResponse[AnswerSubmitResponse])
 async def submit_answer(
     attempt_id: UUID,
@@ -740,8 +716,15 @@ async def submit_answer(
     # hints and completion must serialize before reading the attempt state.
     # Answers only need the learner lock, not a reload of roles and permissions.
     await db.scalar(select(User.id).where(User.id == current_user.id).with_for_update())
+    # The previous answer's time rides on the locking select (no extra
+    # statement): the user lock above already serialized earlier answers.
+    last_answer_at = (
+        select(func.max(QuestionAttempt.created_at))
+        .where(QuestionAttempt.lesson_attempt_id == LessonAttempt.id)
+        .scalar_subquery()
+    )
     row = (await db.execute(
-        select(LessonAttempt, Lesson)
+        select(LessonAttempt, Lesson, last_answer_at)
         .join(Lesson, Lesson.id == LessonAttempt.lesson_id)
         .join(Course, Course.id == Lesson.course_id)
         .where(
@@ -754,7 +737,7 @@ async def submit_answer(
     )).one_or_none()
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
-    attempt, lesson = row
+    attempt, lesson, previous_answer_at = row
     if attempt.finished_at is not None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lesson completed")
 
@@ -814,11 +797,11 @@ async def submit_answer(
     xp = 10 if is_correct else 0
     if hinted:
         xp = max(0, xp - 3)
-    # Bonus XP for fast answers (under 10 seconds), timed by the server: the
-    # client's time_spent_ms is stored as a diagnostic and rewards nothing.
+    # Server gap since the previous answer (or the start), at most 10 min: the
+    # attempt's time. The fast bonus needs the claim and the server to agree.
     answered_at = datetime.now(timezone.utc)
-    elapsed_ms = await _server_answer_elapsed_ms(db, attempt, answered_at)
-    if is_correct and elapsed_ms < 10000:
+    gap_ms = elapsed_ms(previous_answer_at or attempt.started_at, answered_at, MAX_ANSWER_MS)
+    if is_correct and is_fast_answer(request.time_spent_ms, gap_ms):
         xp += 2
     
     # Record question attempt
@@ -845,7 +828,7 @@ async def submit_answer(
     # hints_used is counted when the hint is bought (request_hint), not here.
     attempt.score = int((attempt.correct_answers / attempt.total_questions) * 100)
     attempt.xp_earned += xp
-    attempt.time_spent_ms = (attempt.time_spent_ms or 0) + elapsed_ms
+    attempt.time_spent_ms = (attempt.time_spent_ms or 0) + gap_ms
 
     shadow_request = None
     if grading_enabled() and isinstance(request.user_answer, str):
@@ -1443,7 +1426,7 @@ async def complete_lesson(
     
     # Complete
     attempt.finished_at = datetime.now(timezone.utc)
-    attempt.time_spent_ms = _server_attempt_ms(attempt, attempt.finished_at)
+    attempt.time_spent_ms = server_attempt_ms(attempt.time_spent_ms, attempt.started_at, attempt.finished_at)
     pass_threshold = lesson.pass_threshold or 80.0
     attempt.passed = attempt.score >= pass_threshold
     

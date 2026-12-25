@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_time import MAX_ANSWER_MS, elapsed_ms
 from app.core.database import get_db, release_read_transaction
 from app.core.dependencies import get_current_user
 from app.core.cache import build_cache_key, get_cached, set_cached, delete_cached
@@ -884,14 +885,11 @@ async def submit_review(
     # Study time is the client's (clamped) claim, never more than the server
     # saw pass since this learner's previous review of any card.
     last_user_review_at = await db.scalar(
-        select(func.max(VocabularyReview.reviewed_at))
-        .join(UserVocabulary, UserVocabulary.id == VocabularyReview.user_vocabulary_id)
-        .where(UserVocabulary.user_id == current_user.id)
+        select(func.max(UserVocabulary.last_reviewed_at)).where(UserVocabulary.user_id == current_user.id)
     )
     review_ms = review.time_spent_ms or 0
     if last_user_review_at is not None:
-        gap_ms = int((_aware(now) - _aware(last_user_review_at)).total_seconds() * 1000)
-        review_ms = min(review_ms, max(gap_ms, 0))
+        review_ms = min(review_ms, elapsed_ms(last_user_review_at, now, MAX_ANSWER_MS))
     pays = reward_open and due and not (definition or "").startswith(USER_SAVED_PLACEHOLDER)
 
     # Submit review

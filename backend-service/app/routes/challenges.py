@@ -463,9 +463,9 @@ async def calculate_challenge_progress(
         return result.scalar() or 0
     
     elif challenge["category"] == "time":
-        # Real minutes at the exercise, summed from the server-timed answer
-        # gaps the lesson flow accumulates (never the client's claim). This used to sit under the "xp" category,
-        # so "Study for 10 minutes" was satisfied by earning 10 XP.
+        # Real minutes at the exercise: the server-timed answer gaps the lesson
+        # flow accumulates, never the client's claim. This used to sit under
+        # the "xp" category, so "Study for 10 minutes" was met by 10 XP.
         result = await db.execute(
             select(func.coalesce(func.sum(LessonAttempt.time_spent_ms), 0)).where(
                 and_(
