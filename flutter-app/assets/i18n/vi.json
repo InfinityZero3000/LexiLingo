@@ -3192,6 +3192,7 @@
     "passedTitle": "Bạn đã đạt {level}!",
     "failedTitle": "Lần này chưa đạt",
     "sectionRow": "{level}: đúng {correct}/{total}",
+    "sectionHidden": "{level}: đã ẩn, hãy vượt qua cấp thấp hơn trước",
     "certifiedNow": "Trình độ chứng nhận của bạn giờ là {level}.",
     "retryAt": "Bạn có thể thi lại từ {time}.",
     "done": "Xong",

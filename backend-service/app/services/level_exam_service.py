@@ -6,7 +6,8 @@ the result is the highest level reached through an unbroken run of passed
 sections, so one sitting can certify several levels at once. Failing the first
 section changes nothing and starts a cooldown.
 
-Questions come from `question_bank`. A published `test_exams` row for a level
+Questions come from `question_bank`; a row an AI drafted is drawn only once a
+person approved it (`question_review.is_servable`). A published `test_exams` row for a level
 narrows the pool to its curated `question_ids` when it holds enough of that
 level, and supplies the pass mark. A question the server cannot grade with
 certainty (not multiple choice, or its answer is not one of its options) is
@@ -27,9 +28,14 @@ from app.models.content import QuestionItem, TestExam
 from app.models.proficiency import LevelExamAttempt
 from app.models.user import User
 from app.services.cefr_level_service import CEFR_LEVELS, level_index
+from app.services.question_review import is_ai, is_servable
 from app.services.rank_service import rank_proficiency_level
 
 SECTION_SIZE = 5
+# A level exists on the paper only with three sections' worth of questions: the
+# failed section's key is shown, so a smaller pool is memorised in two cooldowns.
+# 15 is also the smallest servable pool on prod (C1, 2026-12-24), so no level drops out.
+MIN_SECTION_POOL = 15
 MIN_GRADED_QUESTIONS = 3
 SECONDS_PER_QUESTION = 90
 SUBMIT_GRACE = timedelta(seconds=60)
@@ -119,12 +125,17 @@ async def _section_pool(db: AsyncSession, level: str) -> tuple[list[QuestionItem
         ).scalars()
         # Pre/Post-test items are a held-out instrument; seeing one here first
         # would inflate the post-test score it exists to measure.
-        if is_gradable(question) and "learning_eval" not in (question.tags or [])
+        if is_gradable(question)
+        and is_servable(question)
+        and "learning_eval" not in (question.tags or [])
     ]
     if exam is not None and isinstance(exam.question_ids, list):
         curated = {str(question_id) for question_id in exam.question_ids}
-        preferred = [question for question in questions if str(question.id) in curated]
-        if len(preferred) >= SECTION_SIZE:
+        # An approved AI question was curated by its review, so it joins the curated list.
+        preferred = [
+            question for question in questions if str(question.id) in curated or is_ai(question)
+        ]
+        if len(preferred) >= MIN_SECTION_POOL:
             questions = preferred
     pass_percent = exam.passing_score if exam is not None and exam.passing_score else DEFAULT_PASS_PERCENT
     return questions, int(pass_percent)
@@ -161,7 +172,7 @@ async def build_paper(
     sections: list[dict[str, Any]] = []
     for level in levels_above(from_level):
         pool, pass_percent = await _section_pool(db, level)
-        if len(pool) < SECTION_SIZE:
+        if len(pool) < MIN_SECTION_POOL:
             break
         fresh = [question for question in pool if str(question.id) not in seen]
         repeats = [question for question in pool if str(question.id) in seen]
@@ -239,6 +250,45 @@ def grade(
             question_total += total
     percent = round(correct_total * 100 / question_total, 1) if question_total else 0.0
     return result, scores, percent
+
+
+def revealed_levels(
+    sections: list[dict[str, Any]], section_scores: list[dict[str, Any]] | None
+) -> set[str]:
+    """Levels whose answer key the learner may see: every section up to and including
+    the first one not passed. A learner who fails B2 learns nothing about the C1 and C2
+    papers, which the next sitting may draw from. A sitting never graded (expired)
+    shows its first section only."""
+    levels: set[str] = set()
+    scores = {score["level"]: score for score in section_scores or []}
+    for section in sections:
+        levels.add(section["level"])
+        if not (scores.get(section["level"]) or {}).get("passed"):
+            break
+    return levels
+
+
+def mark_hidden(
+    sections: list[dict[str, Any]], section_scores: list[dict[str, Any]] | None
+) -> list[dict[str, Any]]:
+    """Per-section scores for the learner. A hidden section shows its level only: even a
+    count of right answers would tell the learner something about a paper they will sit."""
+    shown = revealed_levels(sections, section_scores)
+    return [
+        {**score, "hidden": False} if score["level"] in shown else {"level": score["level"], "hidden": True}
+        for score in section_scores or []
+    ]
+
+
+def visible_percent(
+    sections: list[dict[str, Any]], section_scores: list[dict[str, Any]] | None
+) -> float:
+    """The overall score over the sections whose key is shown."""
+    shown = revealed_levels(sections, section_scores)
+    visible = [score for score in section_scores or [] if score["level"] in shown]
+    correct = sum(int(score.get("correct") or 0) for score in visible)
+    total = sum(int(score.get("total") or 0) for score in visible)
+    return round(correct * 100 / total, 1) if total else 0.0
 
 
 def is_void(section_scores: list[dict[str, Any]] | None) -> bool:
@@ -322,7 +372,7 @@ async def eligibility(
             return {**base, "reason": "cooldown", "retry_at": until.isoformat()}
 
     pool, _ = await _section_pool(db, above[0])
-    if len(pool) < SECTION_SIZE:
+    if len(pool) < MIN_SECTION_POOL:
         return {**base, "reason": "no_questions"}
 
     return {**base, "available": True, "reason": "ready"}

@@ -11,6 +11,9 @@ class _Source extends ProficiencyDataSource {
 
   Map<String, dynamic> eligibility;
   Map<String, String>? submitted;
+  List<Map<String, dynamic>> sections = [
+    {'level': 'A2', 'correct': 1, 'total': 2, 'passed': false},
+  ];
 
   @override
   Future<Map<String, dynamic>> getLevelExamEligibility() async => eligibility;
@@ -51,9 +54,7 @@ class _Source extends ProficiencyDataSource {
     return {
       'passed': false,
       'retry_at': '2026-11-16T10:00:00Z',
-      'sections': [
-        {'level': 'A2', 'correct': 1, 'total': 2, 'passed': false},
-      ],
+      'sections': sections,
     };
   }
 }
@@ -118,5 +119,35 @@ void main() {
     expect(source.submitted, {'q1': 'right', 'q2': 'wrong'});
     expect(find.text('levelExam.failedTitle'), findsOneWidget);
     expect(find.text('levelExam.retryAt'), findsOneWidget);
+  });
+
+  testWidgets('sections above the first failed one are shown as hidden', (
+    tester,
+  ) async {
+    final source = _Source({
+      'available': true,
+      'reason': 'ready',
+      'target_level': 'A2',
+    })
+      ..sections = [
+        {'level': 'A2', 'correct': 2, 'total': 2, 'passed': true, 'hidden': false},
+        {'level': 'B1', 'correct': 0, 'total': 2, 'passed': false, 'hidden': false},
+        {'level': 'B2', 'correct': 2, 'total': 2, 'passed': true, 'hidden': true},
+      ];
+    await _pump(tester, source);
+    await tester.tap(find.text('levelExam.start'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('right'));
+    await tester.pump();
+    await tester.tap(find.text('levelExam.next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('right'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'levelExam.submit'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('levelExam.sectionRow'), findsNWidgets(2));
+    expect(find.text('levelExam.sectionHidden'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
   });
 }

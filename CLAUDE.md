@@ -36,6 +36,7 @@ Language learning app (Duolingo-style). Stack:
 | `backend-service/scripts/audit_course_content.py` | Reports/repairs published courses with unplayable lessons |
 | `backend-service/scripts/seed_learning_eval_exams.py` | Seeds 15 isomorphic Pre-test & 15 Post-test questions (`concept_id:<id>`, `eval_form:pre\|post`) and two `TestExam` papers for learning-effectiveness measurement |
 | `backend-service/scripts/eval_learning_outcomes.py` | Computes Hake's normalized learning gain $g$, 95% bootstrap CI, Cohen's $d$, error recurrence $\text{ERR}_k$, and `delta-fsrs` Brier calibration (each concept replayed under `algorithm_for`) |
+| `backend-service/scripts/generate_question_bank.py` | Reviewed AI drafts for the level-exam question bank (dry-run default); pure rules in `app/services/question_bank_builder.py`, review gate in `app/services/question_review.py` |
 | `backend-service/scripts/generate_ielts_paper.py` | Original IELTS Academic Reading drafts from the pinned open-licence passages in `ielts_passage_manifest.json`; pure rules in `app/services/ielts_paper_builder.py` |
 | `flutter-app/lib/features/learning/presentation/screens/learning_roadmap_screen.dart` | Duolingo-style zigzag roadmap |
 | `ai-service/api/services/trace_cag/` | TRACE-CAG multi-hop reasoning pipeline |
@@ -121,7 +122,17 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*, glossary §4 and §
 - The level exam (`level_exam_service`, `/proficiency/level-exam/*`): one 5-question section per level above the
   certified one; the result is the highest unbroken run of passed sections; no readiness gate; 24 h cooldown after
   a failed **or lapsed** sitting; questions it cannot grade for certain are left out of the paper. A published
-  `test_exams` row for a level narrows that section's pool and sets its `passing_score`.
+  `test_exams` row for a level narrows that section's pool to its curated ids plus every approved AI question, and
+  sets its `passing_score`.
+- A level is on the paper only with `MIN_SECTION_POOL` (15) servable questions. The result shows keys only through the
+  first section not passed; a later section is just `{level, hidden: true}` and `score` counts revealed sections only
+  (`revealed_levels`, `visible_percent`; `test_level_exam.py`).
+- An AI-drafted question is drawn only while approved at the hash of its current text (`question_review.is_servable`,
+  checked on every draw). `review_state`/`provenance` are server-owned: never on `QuestionCreate`/`QuestionUpdate`.
+  `scripts/generate_question_bank.py` (dry-run default) writes `is_active=False, review_state="needs_review"` only after
+  item-rules lint, two blind answers (stored and shuffled order) and an editor check; lint unavailable ⇒ writes nothing.
+  Approve via `POST /admin/questions/{id}/review` with `expected_hash` (409 `content_changed`); any edit withdraws it.
+  Reference export/import keeps both columns, and a file without them never blanks them (`test_question_review.py`).
 - Raise exam refusals through `refusal` (`app/core/refusal.py`) so they carry `error.details.reason`; never a dict `detail`.
 - `next_level.qualifies` is a progress display; the exam does not read it.
 - Rank tier = min(tier the numeric level reaches, tier the certified CEFR allows) (`LEVEL_FLOORS`, `CEFR_CAPS` in

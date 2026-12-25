@@ -3192,6 +3192,7 @@
     "passedTitle": "你已达到 {level}！",
     "failedTitle": "这次没有通过",
     "sectionRow": "{level}：答对 {correct}/{total}",
+    "sectionHidden": "{level}：通过前一级别之前不显示",
     "certifiedNow": "你的认证等级现在是 {level}。",
     "retryAt": "你可以从 {time} 起重考。",
     "done": "完成",

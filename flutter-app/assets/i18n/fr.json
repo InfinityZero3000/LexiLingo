@@ -3192,6 +3192,7 @@
     "passedTitle": "Vous avez atteint {level} !",
     "failedTitle": "Pas cette fois",
     "sectionRow": "{level} : {correct}/{total} correctes",
+    "sectionHidden": "{level} : masqué tant que vous n'avez pas réussi le niveau précédent",
     "certifiedNow": "Votre niveau certifié est maintenant {level}.",
     "retryAt": "Vous pourrez réessayer à partir de {time}.",
     "done": "Terminé",

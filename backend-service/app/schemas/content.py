@@ -164,10 +164,28 @@ class QuestionUpdate(BaseModel):
 
 class QuestionResponse(QuestionBase):
     id: UUID
+    # Server-owned: set by the question generator and the review route, never by a client.
+    review_state: str | None = None
+    provenance: dict[str, Any] | None = None
     created_at: datetime
     updated_at: datetime
 
+    # The hash an approval must name, so a reviewer approves the text they read.
+    content_hash: str | None = None
+
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def stamp_content_hash(cls, value: Any) -> Any:
+        from app.services.question_review import question_hash
+
+        if isinstance(value, dict):
+            return {**value, "content_hash": question_hash(value)}
+        return {
+            **{key: getattr(value, key, None) for key in cls.model_fields if key != "content_hash"},
+            "content_hash": question_hash(value),
+        }
 
 
 # ------------------- Test Exams -------------------

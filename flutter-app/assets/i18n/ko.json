@@ -3192,6 +3192,7 @@
     "passedTitle": "{level}에 도달했습니다!",
     "failedTitle": "이번에는 아쉽네요",
     "sectionRow": "{level}: {correct}/{total} 정답",
+    "sectionHidden": "{level}: 이전 레벨을 통과할 때까지 숨겨집니다",
     "certifiedNow": "인증 레벨이 이제 {level}입니다.",
     "retryAt": "{time}부터 다시 도전할 수 있습니다.",
     "done": "완료",

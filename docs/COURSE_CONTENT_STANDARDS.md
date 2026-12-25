@@ -385,3 +385,50 @@ ghi điểm kỹ năng. Nói (`speaking_repeat`, `pronunciation_practice`) chấ
 và chỉ tính hoạt động; STT trên prod đang tắt (`STT_ENABLED=false`). Viết tự do (`short_writing_answer`) qua
 `grade_free_form`: chỉ kiểm tra là tiếng Anh, có mang nghĩa mẫu hay dùng từ được nêu, và không ghi `concept_id`. Đổi
 điều này là quyết định sản phẩm, không phải sửa lỗi.
+
+## 11. Ngân hàng câu hỏi của bài thi lên cấp (`question_bank`, từ 2026-12-24)
+
+Bài thi lên cấp (`level_exam_service`) rút câu từ `question_bank`. Mỗi cấp cần ít nhất `MIN_SECTION_POOL` (15) câu dùng được thì
+mới có phần thi cấp đó (14 câu → cấp đó vắng mặt, kể cả cấp trên nó). Một phần thi lấy 5 câu; pool 15 = ba phần thi, vì đáp án của
+phần trượt được hiện, pool nhỏ hơn sẽ bị học thuộc sau hai lần chờ 24 giờ (15 cũng là pool nhỏ nhất trên prod, C1, 2026-12-24).
+Khi `TestExam` đã publish có danh sách `question_ids` đủ lớn, pool là các id đó **cộng mọi câu AI đã duyệt** của cấp ấy (duyệt chính
+là bước tuyển chọn); thiếu quy tắc này thì câu A2–B2 mới duyệt không bao giờ được rút trên prod. Mục tiêu số câu `is_active` mỗi cấp: A2/B1/B2 40, C1/C2 60 (A1 không bao giờ được rút vì chỉ có cấp trên cấp chứng nhận).
+
+**Hai loại hàng, một cổng.** Câu người viết (bulk import CSV, admin tạo tay, seed) có `review_state = NULL` và chạy như cũ.
+Câu do AI soạn (`scripts/generate_question_bank.py`) mang `provenance.origin = "ai"` và `review_state`:
+
+| `review_state` | Nghĩa | Được rút vào đề? |
+|---|---|---|
+| `needs_review` | vừa soạn, đã qua mọi kiểm tra tự động, `is_active=false` | không |
+| `approved` | admin duyệt đúng văn bản hiện tại | có, nếu `provenance.review.hash` còn khớp |
+| `rejected` | admin từ chối kèm lý do ≥ 20 ký tự, `is_active=false` | không |
+
+Cổng nằm ở `question_review.is_servable` và `_section_pool` gọi nó **mỗi lần** rút câu, nên đổi nội dung thẳng trong DB
+(prompt, options, answer, explanation, difficulty_level) làm câu ngừng được rút ngay, không cần ai nhớ tắt `is_active`.
+`review_state` và `provenance` chỉ do máy chủ ghi: không có trong `QuestionCreate`/`QuestionUpdate`, chỉ có trong
+`QuestionResponse`.
+
+**Đường duyệt** (Content Lab → Question Bank → hàng đợi "AI drafts waiting for review"):
+`POST /admin/questions/{id}/review {decision, reason, expected_hash}`. Duyệt phải gửi `expected_hash` = `content_hash` mà
+`GET /admin/questions` trả cho người duyệt; văn bản đã đổi kể từ lúc đó → 409 `content_changed`, không duyệt. Duyệt chạy lại `content-lint` (ai-service không trả lời hoặc trả danh sách rỗng → 503
+`lint_unavailable`, luật chặn → 422 `lint_blocking`, câu không chấm chắc chắn được → 422 `not_gradable`), lưu `{by, at, hash}`,
+rồi mới bật `is_active`. `PUT /admin/questions/{id}` từ chối (422 `needs_review`) bật `is_active` cho câu AI chưa duyệt đúng
+văn bản đó; sửa nội dung một câu AI đã duyệt đưa nó về `needs_review`, tắt, `provenance.edited=true`.
+
+**Pipeline sinh câu** (`qbank-gen-v1`, descriptor `descriptors-v1`): bản nháp (40% ngữ pháp trong ngữ cảnh, 40% từ vựng/collocation
+trong câu, 20% cloze ≤ 60 từ, MCQ 4 lựa chọn một đáp án) → kiểm shape → trùng stem (stem_key + Jaccard ≥ 0,8 với mọi hàng
+trong bank, kể cả `learning_eval` không active, và `PLACEMENT_QUESTIONS`) → `content-lint` (không trả lời ⇒ dừng, không ghi,
+exit 2) → hai lượt giải mù `blind-answer-v1` (thứ tự lưu, rồi thứ tự xáo; cả hai phải trùng đáp án) → "những lựa chọn nào một
+biên tập viên cẩn thận chấp nhận" (> 1 ⇒ bỏ). Chỉ sau đó mới ghi `is_active=false, review_state="needs_review"`. Mặc định là
+dry-run; `--write` mới ghi; `--max-calls` chặn quota Groq. Concept id chỉ lưu khi `kg_concepts` trả đúng id đó; `grammar_id` chỉ
+khi tên khớp một `GrammarItem` có thật. Mô hình ghi tiền đề C2 là danh sách cố định (phạm vi, văn phong, sắc thái, rào đón,
+liên kết hiếm, đảo ngữ…), diễn giải theo CEFR Companion Volume (2020), không trích nguyên văn.
+
+**Đáp án chỉ hiện tới phần trượt đầu tiên.** `GET /proficiency/level-exam/{id}/result` chỉ trả `correct_answer`, `is_correct`,
+`explanation` cho các phần từ đầu đến phần đầu tiên không đạt (đạt hết thì hiện hết); phần cao hơn có `hidden: true`, không khoá,
+không giải thích, và trong `sections` chỉ còn `{level, hidden: true}` (không `correct`/`total`/`passed`). `score` trong submit và
+`/result` là điểm trên các phần được hiện (`visible_percent`). Lý do: bài thi lần sau có thể rút đúng các câu ở phần cao hơn, và một người B1 học thuộc đáp án C1/C2 là
+chứng nhận không đo gì. Phiên hết hạn chưa chấm chỉ hiện phần đầu.
+
+**Xuất/nhập** (`reference_content`): hai cột mới nằm trong `QUESTION_COLUMNS`; file xuất cũ không có chúng thì import không ghi đè
+chúng (một file cũ không được biến câu AI thành câu "người viết" mà đề rút được).

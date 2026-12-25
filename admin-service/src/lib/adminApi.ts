@@ -214,17 +214,46 @@ export type QuestionItem = {
   tags?: string[] | null;
   grammar_id?: string | null;
   is_active: boolean;
+  review_state?: QuestionReviewState | null;
+  provenance?: QuestionProvenance | null;
+  /** Server hash of what the learner sees; an approval must send it back. */
+  content_hash?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 };
 
-export type QuestionFilter = { level?: string; q?: string; question_type?: string; limit?: number };
+export type QuestionReviewState = "needs_review" | "approved" | "rejected";
+
+/** What the generator recorded about an AI-drafted question; written by the server only. */
+export type QuestionProvenance = {
+  origin?: string;
+  model?: string | null;
+  prompt_version?: string | null;
+  blueprint?: { level?: string; kind?: string; focus?: string };
+  verification?: {
+    original_pick?: string | null;
+    shuffled_pick?: string | null;
+    accepted_options?: string[];
+  };
+  lint_warnings?: string[];
+  edited?: boolean;
+  review?: { decision?: string; reason?: string | null; at?: string };
+};
+
+export type QuestionFilter = {
+  level?: string;
+  q?: string;
+  question_type?: string;
+  review_state?: QuestionReviewState | "human";
+  limit?: number;
+};
 
 export const listQuestions = async (filter: QuestionFilter = {}) => {
   const params = new URLSearchParams({ limit: String(filter.limit ?? 100), offset: "0" });
   if (filter.level) params.set("level", filter.level);
   if (filter.q) params.set("q", filter.q);
   if (filter.question_type) params.set("question_type", filter.question_type);
+  if (filter.review_state) params.set("review_state", filter.review_state);
   return apiFetch<AdminResponse<QuestionItem[]>>(`${ENV.backendUrl}/admin/questions?${params}`);
 };
 
@@ -237,6 +266,12 @@ export const createQuestion = async (payload: Partial<QuestionItem>) =>
 export const updateQuestion = async (id: string, payload: Partial<QuestionItem>) =>
   apiFetch<AdminResponse<QuestionItem>>(`${ENV.backendUrl}/admin/questions/${id}`, {
     method: "PUT",
+    body: JSON.stringify(payload)
+  });
+
+export const reviewQuestion = async (id: string, payload: { decision: "approve" | "reject"; reason?: string; expected_hash?: string | null }) =>
+  apiFetch<AdminResponse<QuestionItem>>(`${ENV.backendUrl}/admin/questions/${id}/review`, {
+    method: "POST",
     body: JSON.stringify(payload)
   });
 
