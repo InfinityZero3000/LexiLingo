@@ -475,7 +475,9 @@ class Settings(BaseSettings):
     ADMIN_GIFT_MAX_ITEM_QTY: int = 100
     # Where scripts/backup-prod.sh and verify-backup.sh leave their status files (mounted read-only).
     BACKUP_STATE_DIR: str = "/var/lib/lexilingo"
-    APP_PUBLIC_URL: str = "https://lexilingo.me"
+    # Host of links a learner follows (referral, emails). www, not the apex: Vercel redirects the
+    # apex to www, and App Links / Universal Links fail verification behind a redirect.
+    APP_PUBLIC_URL: str = "https://www.lexilingo.me"
     # Origin of this API as a mail client reaches it; the one-click unsubscribe link is built on it.
     API_PUBLIC_URL: str = "https://api.lexilingo.me"
     # Signs unsubscribe links. Empty derives a key from SECRET_KEY; changing it revokes every link already sent.
