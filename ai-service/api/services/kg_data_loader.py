@@ -79,8 +79,8 @@ def _query_count(result: Any) -> int:
     return int(result.get_next()[0])
 
 
-def merge_knowledge_payload(connection: Any, payload: Mapping[str, Any]) -> MergeStats:
-    """MERGE valid concepts and edges, preserving per-record fault tolerance."""
+def clean_concept_rows(payload: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Concepts with an id, with the defaults every engine stores."""
     concept_rows: list[dict[str, str]] = []
     concepts = payload.get("concepts")
     if isinstance(concepts, list):
@@ -96,7 +96,29 @@ def merge_knowledge_payload(connection: Any, payload: Mapping[str, Any]) -> Merg
             concept_rows.append(
                 {"id": node_id, "title": title, "keywords": keywords, "level": level}
             )
+    return concept_rows
 
+
+def clean_edge_rows(payload: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Edges with both ends, with the default relation."""
+    edge_rows: list[dict[str, str]] = []
+    edges = payload.get("edges")
+    if isinstance(edges, list):
+        for edge in edges:
+            if not isinstance(edge, dict):
+                continue
+            from_id = str(edge.get("from") or "").strip()
+            to_id = str(edge.get("to") or "").strip()
+            relation = str(edge.get("relation") or "related_to").strip() or "related_to"
+            if not from_id or not to_id:
+                continue
+            edge_rows.append({"from": from_id, "to": to_id, "relation": relation})
+    return edge_rows
+
+
+def merge_knowledge_payload(connection: Any, payload: Mapping[str, Any]) -> MergeStats:
+    """MERGE valid concepts and edges, preserving per-record fault tolerance."""
+    concept_rows = clean_concept_rows(payload)
     concepts_inserted = 0
     for batch in _batches(concept_rows):
         try:
@@ -127,19 +149,7 @@ def merge_knowledge_payload(connection: Any, payload: Mapping[str, Any]) -> Merg
                         "[kg_data_loader] concept merge failed: %s", record_exc
                     )
 
-    edge_rows: list[dict[str, str]] = []
-    edges = payload.get("edges")
-    if isinstance(edges, list):
-        for edge in edges:
-            if not isinstance(edge, dict):
-                continue
-            from_id = str(edge.get("from") or "").strip()
-            to_id = str(edge.get("to") or "").strip()
-            relation = str(edge.get("relation") or "related_to").strip() or "related_to"
-            if not from_id or not to_id:
-                continue
-            edge_rows.append({"from": from_id, "to": to_id, "relation": relation})
-
+    edge_rows = clean_edge_rows(payload)
     edges_inserted = 0
     for batch in _batches(edge_rows):
         try:
