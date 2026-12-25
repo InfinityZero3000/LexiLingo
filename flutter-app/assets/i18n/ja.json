@@ -1879,7 +1879,9 @@
     "rank": "ランク",
     "loadFailed": "テストを読み込めませんでした",
     "noQuestions": "問題がありません",
-    "noQuestionsSubtitle": "しばらくしてからもう一度お試しください。"
+    "noQuestionsSubtitle": "しばらくしてからもう一度お試しください。",
+    "studyLevelNote": "これは学習レベルです。レベル試験に合格すると認定されます。",
+    "takeLevelExam": "レベル試験を受ける"
   },
   "premium": {
     "title": "プレミアムにアップグレード",

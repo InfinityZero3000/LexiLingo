@@ -445,6 +445,23 @@ class _ResultState extends StatelessWidget {
                   context,
                 ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
               ),
+              // Placement sets the study level only; the level exam certifies it.
+              if (result['level_verified'] == false) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'assessment.studyLevelNote'.tr(),
+                  key: const Key('placement-study-level-note'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColorRoles.textSecondary(isDark),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      Navigator.of(context).pushNamed('/level-exam'),
+                  child: Text('assessment.takeLevelExam'.tr()),
+                ),
+              ],
               const SizedBox(height: 20),
               Row(
                 children: [

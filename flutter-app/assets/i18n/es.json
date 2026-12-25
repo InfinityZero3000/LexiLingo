@@ -1879,7 +1879,9 @@
     "rank": "Rango",
     "loadFailed": "No se pudo cargar la prueba",
     "noQuestions": "No hay preguntas disponibles",
-    "noQuestionsSubtitle": "Inténtalo de nuevo en un momento."
+    "noQuestionsSubtitle": "Inténtalo de nuevo en un momento.",
+    "studyLevelNote": "Este es tu nivel de estudio. Aprueba el examen de nivel para certificarlo.",
+    "takeLevelExam": "Hacer el examen de nivel"
   },
   "premium": {
     "title": "Pásate a Premium",

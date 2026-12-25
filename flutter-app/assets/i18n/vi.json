@@ -2015,7 +2015,9 @@
     "rank": "Hạng",
     "loadFailed": "Không tải được bài kiểm tra",
     "noQuestions": "Chưa có câu hỏi",
-    "noQuestionsSubtitle": "Thử lại sau ít phút."
+    "noQuestionsSubtitle": "Thử lại sau ít phút.",
+    "studyLevelNote": "Đây là trình độ học của bạn. Hãy vượt qua bài thi trình độ để được xác nhận.",
+    "takeLevelExam": "Làm bài thi trình độ"
   },
   "premium": {
     "title": "Nâng cấp Premium",

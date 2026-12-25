@@ -7,12 +7,14 @@ import 'package:lexilingo_app/features/level/presentation/providers/placement_te
 import 'package:provider/provider.dart';
 
 class _Finished extends PlacementTestProvider {
-  _Finished()
+  _Finished({this.extra = const {}})
     : super(
         dataSource: ProficiencyDataSource(
           apiClient: ApiClient(enableLogging: false),
         ),
       );
+
+  final Map<String, dynamic> extra;
 
   @override
   Map<String, dynamic>? get result => {
@@ -20,6 +22,7 @@ class _Finished extends PlacementTestProvider {
     'score_percentage': 60,
     'correct_count': 12,
     'total_questions': 20,
+    ...extra,
   };
 
   @override
@@ -65,5 +68,40 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(popped, isTrue);
+  });
+
+  Future<void> pumpResult(WidgetTester tester, Map<String, dynamic> extra) =>
+      tester.pumpWidget(
+        MaterialApp(
+          routes: {
+            '/level-exam': (_) => const Scaffold(body: Text('exam-page')),
+          },
+          home: ChangeNotifierProvider<PlacementTestProvider>(
+            create: (_) => _Finished(extra: extra),
+            child: const PlacementTestPage(),
+          ),
+        ),
+      );
+
+  testWidgets('an uncertified result points to the level exam', (tester) async {
+    await pumpResult(tester, {
+      'level_verified': false,
+      'certified_level': 'A1',
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('placement-study-level-note')), findsOneWidget);
+    await tester.tap(find.text('assessment.takeLevelExam'));
+    await tester.pumpAndSettle();
+    expect(find.text('exam-page'), findsOneWidget);
+  });
+
+  testWidgets('a result within the certified level shows no exam prompt', (
+    tester,
+  ) async {
+    await pumpResult(tester, {'level_verified': true});
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('placement-study-level-note')), findsNothing);
   });
 }

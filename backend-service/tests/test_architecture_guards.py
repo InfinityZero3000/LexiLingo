@@ -62,7 +62,7 @@ ALLOWED_WRITES: dict[str, dict[str, str]] = {
         "new UserLevelHistory": "apply_level_change: every level change leaves a history row",
         "profile.assessed_level": "apply_level_change: the working level",
         "user.level": "apply_level_change: the working level",
-        "user.certified_level": "apply_level_change: only a test moves it, only upward",
+        "user.certified_level": "apply_level_change: only the level exam moves it, only upward",
     },
     "services/rank_service.py": {
         "user.rank": "apply_rank_info_to_user: rank reads the certified level",

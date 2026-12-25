@@ -2015,7 +2015,9 @@
     "rank": "Rank",
     "loadFailed": "Could not load the test",
     "noQuestions": "No questions available",
-    "noQuestionsSubtitle": "Try again in a moment."
+    "noQuestionsSubtitle": "Try again in a moment.",
+    "studyLevelNote": "This is your study level. Pass the level exam to certify it.",
+    "takeLevelExam": "Take the level exam"
   },
   "premium": {
     "title": "Go Premium",

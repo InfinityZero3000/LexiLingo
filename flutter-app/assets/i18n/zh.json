@@ -1879,7 +1879,9 @@
     "rank": "等级",
     "loadFailed": "无法加载测试",
     "noQuestions": "暂无题目",
-    "noQuestionsSubtitle": "请稍后再试。"
+    "noQuestionsSubtitle": "请稍后再试。",
+    "studyLevelNote": "这是你的学习级别。通过级别考试即可获得认证。",
+    "takeLevelExam": "参加级别考试"
   },
   "premium": {
     "title": "升级到高级版",
