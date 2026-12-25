@@ -188,3 +188,40 @@ async def test_an_older_image_starts_on_a_newer_schema(tmp_path, revision, migra
     commands = command_log.read_text().splitlines()
     assert ("alembic upgrade head" in commands) is migrates
     assert commands[-1].startswith("uvicorn app.main:app")
+
+
+@pytest.mark.parametrize(
+    ("mode", "state", "code", "expected"),
+    [
+        ("only", "existing", 0, ["alembic upgrade head"]),
+        ("only", "ahead", 0, []),
+        ("only", "unreachable", 1, []),
+        ("off", "existing", 0, ["uvicorn"]),
+        ("auto", "existing", 0, ["alembic upgrade head", "uvicorn"]),
+        ("sometimes", "existing", 1, []),
+    ],
+)
+def test_migrate_mode_separates_migrating_from_serving(tmp_path, mode, state, code, expected):
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    command_log = tmp_path / "commands.log"
+    command_log.touch()
+    _write_executable(fake_bin / "python", f"#!/usr/bin/env bash\ncat >/dev/null\necho {state}\n")
+    _write_executable(fake_bin / "alembic", '#!/usr/bin/env bash\necho "alembic $*" >> "$COMMAND_LOG"\n')
+    _write_executable(fake_bin / "uvicorn", '#!/usr/bin/env bash\necho uvicorn >> "$COMMAND_LOG"\n')
+
+    result = subprocess.run(
+        ["bash", str(ENTRYPOINT)],
+        env={
+            **os.environ,
+            "PATH": f"{fake_bin}:{os.environ['PATH']}",
+            "COMMAND_LOG": str(command_log),
+            "MIGRATE_MODE": mode,
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert result.returncode == code, result.stdout + result.stderr
+    assert command_log.read_text().splitlines() == expected

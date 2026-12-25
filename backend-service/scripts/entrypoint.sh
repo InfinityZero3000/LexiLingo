@@ -7,6 +7,11 @@
 #   DB newer than image → skip migrations, start API (this is a rollback)
 #   DB unreachable     → skip migration step, start API so Render can bind port
 #
+# MIGRATE_MODE:
+#   auto (default)  migrate, then serve
+#   only            migrate and exit; an unreachable database is an error here
+#   off             serve; another container owns the migration
+#
 # Usage:
 #   ./scripts/entrypoint.sh            (production)
 #   DATABASE_URL=postgresql+asyncpg://... ./scripts/entrypoint.sh
@@ -20,6 +25,15 @@ else
     echo "DATABASE_URL: <not set>"
 fi
 
+MIGRATE_MODE="${MIGRATE_MODE:-auto}"
+case "$MIGRATE_MODE" in
+    auto|only|off) ;;
+    *) echo ">>> ERROR: MIGRATE_MODE must be auto, only or off"; exit 1 ;;
+esac
+
+if [ "$MIGRATE_MODE" = off ]; then
+    DB_STATE=off
+else
 # Check whether alembic_version table exists (means DB was previously managed by Alembic).
 DB_STATE=$(python - <<'EOF'
 import asyncio, sys, os
@@ -63,6 +77,7 @@ async def check() -> str:
 print(str(asyncio.run(check())))
 EOF
 )
+fi
 
 case "$DB_STATE" in
     fresh)
@@ -81,7 +96,14 @@ case "$DB_STATE" in
         # container would restart forever. Migrations are expand-only: the older code runs on this schema.
         echo ">>> WARNING: Database schema is newer than this image (rollback). Skipping migrations."
         ;;
+    off)
+        echo ">>> MIGRATE_MODE=off — serving without touching the schema."
+        ;;
     unreachable)
+        if [ "$MIGRATE_MODE" = only ]; then
+            echo ">>> ERROR: Database unreachable; nothing was migrated."
+            exit 1
+        fi
         echo ">>> WARNING: Database unreachable during startup probe. Skipping migrations and continuing to bind API port."
         echo ">>> WARNING: Check DATABASE_URL / network access on Render. Readiness checks may fail until DB is reachable."
         ;;
@@ -93,6 +115,11 @@ case "$DB_STATE" in
         exit 1
         ;;
 esac
+
+if [ "$MIGRATE_MODE" = only ]; then
+    echo ">>> Migration step finished."
+    exit 0
+fi
 
 # nginx keeps idle upstream connections for 60 s; uvicorn must outlive that or it closes one just as nginx
 # reuses it ("recv() failed (104: Connection reset by peer)" -> a 502 on a POST). Default is 5 s.

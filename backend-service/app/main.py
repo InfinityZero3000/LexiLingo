@@ -271,7 +271,8 @@ app = FastAPI(
 if settings.is_production:
     app.add_middleware(
         TrustedHostMiddleware,
-        allowed_hosts=settings.ALLOWED_HOSTS
+        # Prometheus reads each backend container by its own name; the shared name would mix their counters.
+        allowed_hosts=[*settings.ALLOWED_HOSTS, "lexilingo-backend-service", "lexilingo-backend-service-b"],
     )
 
 # 1b. Admin audit - one generic row per successful admin write (innermost custom layer)
