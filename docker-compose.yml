@@ -115,12 +115,13 @@ services:
     image: redis:7-alpine
     container_name: lexilingo-redis
     restart: unless-stopped
+    # volatile-lru evicts only keys that expire: Celery's queue lives here too and has no expiry.
     # Must stay above --maxmemory 512mb plus AOF-rewrite overhead, or the kernel
-    # kills redis before allkeys-lru gets to evict. Measured ~9 MiB resident.
+    # kills redis before volatile-lru gets to evict. Measured ~9 MiB resident.
     mem_limit: 768m
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env.production.secrets}
-    command: /bin/sh -c 'redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru --requirepass "$$REDIS_PASSWORD"'
+    command: /bin/sh -c 'redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy volatile-lru --requirepass "$$REDIS_PASSWORD"'
     volumes:
       - redis_data:/data
     ports:
