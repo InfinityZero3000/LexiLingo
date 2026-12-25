@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 sys.path.append("/app")
 
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
+from sqlalchemy import func
 from sqlalchemy.orm import sessionmaker
 
 from app.models.vocabulary import VocabularyItem, PartOfSpeech, DifficultyLevel, discovery_columns
@@ -119,7 +120,9 @@ async def main():
                         'pronunciation': stmt.excluded.pronunciation,
                         'audio_url': stmt.excluded.audio_url,
                         'difficulty_level': stmt.excluded.difficulty_level,
-                        'tags': stmt.excluded.tags
+                        'tags': stmt.excluded.tags,
+                        # The enrichment sweep's clean mark trusts updated_at to move on every write.
+                        'updated_at': func.now(),
                     }
                 )
                 await session.execute(stmt)
