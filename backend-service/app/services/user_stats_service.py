@@ -1,9 +1,9 @@
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.streak_state import effective_streak_days
+from app.core.learner_time import learner_clock
 
 from app.models.gamification import UserAchievement, UserWallet
 from app.models.progress import (
@@ -94,7 +94,7 @@ async def get_user_stats(db: AsyncSession, user: User) -> UserStatsResponse:
         courses_completed=stats.courses_completed or 0,
         lessons_completed=stats.lessons_completed or 0,
         total_study_time=int(stats.study_time_minutes or 0),
-        current_streak=effective_streak_days(stats.current_streak, stats.last_activity_date),
+        current_streak=learner_clock(user).streak_days(stats.current_streak, stats.last_activity_date),
         longest_streak=stats.longest_streak or 0,
         words_learned=stats.words_learned or 0,
         words_reviewed=stats.words_reviewed or 0,
@@ -108,7 +108,7 @@ _DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 async def get_weekly_activity(db: AsyncSession, user: User) -> WeeklyActivityResponse:
-    today = datetime.now(timezone.utc).date()
+    today = learner_clock(user).today
     week_ago = today - timedelta(days=6)
 
     rows = (

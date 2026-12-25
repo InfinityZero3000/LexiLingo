@@ -66,6 +66,10 @@ class DailyChallengesResponse extends Equatable {
   final int bonusXp;
   final bool bonusClaimed;
 
+  /// When the learner's day ends (server time, in the learner's own zone):
+  /// countdowns read this, never the device clock's midnight.
+  final DateTime? dayEndsAt;
+
   const DailyChallengesResponse({
     required this.date,
     required this.challenges,
@@ -73,6 +77,7 @@ class DailyChallengesResponse extends Equatable {
     required this.totalChallenges,
     required this.bonusXp,
     this.bonusClaimed = false,
+    this.dayEndsAt,
   });
 
   /// Whether all challenges are completed
@@ -99,5 +104,6 @@ class DailyChallengesResponse extends Equatable {
     totalChallenges,
     bonusXp,
     bonusClaimed,
+    dayEndsAt,
   ];
 }

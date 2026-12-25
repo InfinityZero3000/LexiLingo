@@ -3,6 +3,7 @@ import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/services/database_helper.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:lexilingo_app/core/services/firebase_messaging_service.dart';
+import 'package:lexilingo_app/core/services/learner_timezone_sync.dart';
 import 'package:lexilingo_app/features/notifications/domain/services/push_permission_gateway.dart';
 import 'package:lexilingo_app/core/services/firestore_service.dart';
 import 'package:lexilingo_app/core/services/progress_firestore_data_source.dart';
@@ -160,6 +161,8 @@ void registerUserModule({required bool skipDatabase}) {
     ),
   );
 
+  _registerLearnerTimezoneSync();
+
   if (!sl.isRegistered<PushPermissionGateway>()) {
     sl.registerLazySingleton<PushPermissionGateway>(
       () => FirebaseMessagingService.instance,
@@ -178,6 +181,18 @@ void registerUserModule({required bool skipDatabase}) {
       ),
     );
   }
+}
+
+void _registerLearnerTimezoneSync() {
+  if (sl.isRegistered<LearnerTimezoneSync>()) return;
+  sl.registerLazySingleton<LearnerTimezoneSync>(
+    () => LearnerTimezoneSync(
+      deviceZone: _readDeviceTimezone,
+      send: (zone) async {
+        await sl<ApiClient>().put('/users/me', body: {'timezone': zone});
+      },
+    ),
+  );
 }
 
 Future<String?> _readDeviceTimezone() async {

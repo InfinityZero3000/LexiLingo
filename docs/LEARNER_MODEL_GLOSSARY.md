@@ -230,6 +230,17 @@ Surface: `learning_outcomes_report` (`bs/services/learning_outcomes.py:47`) behi
 observation before `until`, because a review's gap needs the observation before the
 window. `eval_learning_outcomes.py` and `/learning-eval` remain the controlled study.
 
+## 9b. The learner's day
+
+| Term | Meaning | Where |
+|---|---|---|
+| learner day | The calendar date in the learner's zone (`users.timezone`, default `LEARNER_DEFAULT_TIMEZONE`). Streak, daily quests, the daily reward, `DailyActivity`, `SkillDailyStat.day` and `XPTransaction.learner_day` are keyed by it. | `app/core/learner_time.py` (`LearnerClock.today`, `bounds(day)`) |
+| `CUTOVER` | 2026-12-28 17:00 UTC (midnight in Hanoi). Before it everyone's day is the UTC date; the day that contains it is short, never skipped or counted twice. | `learner_time.CUTOVER` |
+| `previous_timezone` / `timezone_effective_at` | The zone in force before the last change and the instant it switched. A westward change waits for the new zone's next midnight, so no day repeats. NULL `timezone_effective_at` means UTC until `CUTOVER`. | `set_learner_timezone` |
+| `as_day` | Maps a stored date written under the previous zone into the current one, so a zone change neither breaks nor buys back a streak. | `LearnerClock.as_day` |
+| zone-change cooldown | 72 h after a change takes effect; another change is answered with the current zone and `timezone_change_available_at`. | `TIMEZONE_CHANGE_COOLDOWN` |
+| league week | Still Monday 00:00 **UTC**, from the award instant, never from the learner day. | `week_start_of` |
+
 ## 10. Why these rules exist (learner signal and scoring)
 
 _Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this keeps the reason. Bracketed numbers are line ranges of `CLAUDE.md` at commit `c7bb6abf`._

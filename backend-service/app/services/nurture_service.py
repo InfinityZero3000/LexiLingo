@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.config import settings
+from app.core.learner_time import clock_from_columns
 from app.core.real_users import real_user_clause
 from app.models.games import XPTransaction
 from app.models.notification import Notification
@@ -131,7 +132,8 @@ async def select_streak_risk(
     """
     kind = STREAK_RISK_PUSH if push else STREAK_RISK
     audience = (User.is_active.is_(True), _has_device()) if push else (*_eligible_user(), ~_has_device())
-    utc_today = now.date()
+    # A loose prefilter on stored dates; the learner's own calendar decides below.
+    utc_today = now.astimezone(timezone.utc).date()
     rows = (
         await db.execute(
             select(
@@ -139,37 +141,38 @@ async def select_streak_risk(
                 User.email,
                 User.display_name,
                 User.native_language,
+                User.timezone,
+                User.previous_timezone,
+                User.timezone_effective_at,
                 Streak.current_streak,
                 Streak.last_activity_date,
-                UserReminderPreference.timezone,
             )
             .join(Streak, Streak.user_id == User.id)
-            .outerjoin(UserReminderPreference, UserReminderPreference.user_id == User.id)
             .where(
                 *audience,
                 Streak.current_streak > 0,
-                Streak.last_activity_date >= utc_today - timedelta(days=2),
+                Streak.last_activity_date >= utc_today - timedelta(days=3),
             )
         )
     ).all()
 
     due: list[tuple] = []
     for row in rows:
-        local = now.astimezone(_zone(row.timezone))
+        clock = clock_from_columns(row.timezone, row.previous_timezone, row.timezone_effective_at, now)
+        local = now.astimezone(_zone(clock.zone_now))
         if local.hour != settings.NURTURE_STREAK_LOCAL_HOUR or (
             not push and is_undeliverable(row.email)
         ):
             continue
-        local_today = local.date()
-        # Streaks run on UTC dates, whatever the learner's clock says: alive and not yet fed today.
-        if row.last_activity_date != utc_today - timedelta(days=1):
+        today = clock.today
+        # Alive and not yet fed in the learner's own day.
+        if clock.as_day(row.last_activity_date) != today - timedelta(days=1):
             continue
-        midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
-        due.append((row, local_today.isoformat(), midnight.astimezone(timezone.utc)))
+        due.append((row, today.isoformat(), clock.bounds(today)[0]))
 
     out: list[Recipient] = []
     for row, period, midnight_utc in due:
-        # Streak dates are UTC dates; any XP since local midnight also counts as practice.
+        # Any XP since the learner's day began also counts as practice.
         practised = await db.scalar(
             select(XPTransaction.id)
             .where(XPTransaction.user_id == row.id, XPTransaction.created_at >= midnight_utc)

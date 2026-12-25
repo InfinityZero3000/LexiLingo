@@ -32,6 +32,10 @@ class SessionActions {
 
   Future<void> afterSignIn(BuildContext context) =>
       UserSessionSync.afterSignIn(context);
+
+  /// The app came back to the foreground with a learner signed in.
+  Future<void> resumed(BuildContext context) =>
+      UserSessionSync.syncTimezone(context);
 }
 
 /// Follows the auth state from a listener rather than from build. It runs in
@@ -74,14 +78,24 @@ class SessionSyncGate extends StatefulWidget {
   State<SessionSyncGate> createState() => _SessionSyncGateState();
 }
 
-class _SessionSyncGateState extends State<SessionSyncGate> {
+class _SessionSyncGateState extends State<SessionSyncGate>
+    with WidgetsBindingObserver {
   final SessionTracker _tracker = SessionTracker();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.listenable.addListener(_sync);
     _sync();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    final snapshot = widget.read();
+    if (snapshot.checking || !snapshot.authenticated) return;
+    unawaited(widget.actions.resumed(context));
   }
 
   @override
@@ -95,6 +109,7 @@ class _SessionSyncGateState extends State<SessionSyncGate> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.listenable.removeListener(_sync);
     super.dispose();
   }

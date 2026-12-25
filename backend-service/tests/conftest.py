@@ -31,6 +31,11 @@ os.environ["DEBUG"] = "false"
 # does not break ASGI test client requests to http://test.
 os.environ["APP_ENV"] = "testing"
 
+# Suites written before learner days build "today" from the UTC date. Pin the default
+# learner zone to UTC so they do not depend on the hour they run at; learner-day tests set
+# users.timezone themselves, and test_learner_time covers the production default.
+os.environ.setdefault("LEARNER_DEFAULT_TIMEZONE", "UTC")
+
 from app.core.database import Base, get_db
 from app.core.security import create_access_token
 from app.main import app

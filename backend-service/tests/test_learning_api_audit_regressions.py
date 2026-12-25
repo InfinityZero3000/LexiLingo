@@ -346,11 +346,11 @@ async def test_zero_xp_lesson_activity_updates_weekly_entry_without_extra_xp(
 
     with db_session.no_autoflush:
         await record_daily_activity(
-            db_session, test_user.id, xp_earned=0, lessons_completed=1
+            db_session, test_user.id, xp_earned=0, lessons_completed=1, today=_utc_day()
         )
         assert not [row for row in db_session.new if isinstance(row, LeaderboardEntry)]
         await record_daily_activity(
-            db_session, test_user.id, xp_earned=5, lessons_completed=1
+            db_session, test_user.id, xp_earned=5, lessons_completed=1, today=_utc_day()
         )
         if persist_between_calls:
             await db_session.commit()
@@ -360,7 +360,7 @@ async def test_zero_xp_lesson_activity_updates_weekly_entry_without_extra_xp(
             assert staged[0].lessons_completed == 1
             assert staged[0].xp_earned == 5
         await record_daily_activity(
-            db_session, test_user.id, xp_earned=0, lessons_completed=1
+            db_session, test_user.id, xp_earned=0, lessons_completed=1, today=_utc_day()
         )
     await db_session.commit()
     rows = (await db_session.scalars(select(LeaderboardEntry).where(
@@ -594,3 +594,9 @@ async def test_ambiguous_exercise_blocks_content_and_start_without_creating_atte
     start = await async_client.post(f"{path}/start", headers=auth_headers)
     assert start.status_code == 409, start.text
     assert await db_session.scalar(select(func.count()).select_from(LessonAttempt)) == 0
+
+
+def _utc_day():
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).date()

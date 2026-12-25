@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.learner_time import learner_clock
 from app.services.achievement_checker_service import unlock_after_activity
 from app.services.content_quiz import QUIZ_ONLY_DETAILS
 from app.core.refusal import refusal
@@ -226,7 +227,7 @@ async def get_xp_profile(
         level_progress_percent=level_info.level_progress_percent,
         xp_for_next_level=level_info.xp_for_next_level,
         current_xp_in_level=level_info.current_xp_in_level,
-        daily_xp_today=await get_daily_activity_xp(user_id, db),
+        daily_xp_today=await get_daily_activity_xp(user_id, db, learner_clock(current_user).today),
         daily_cap_remaining=None,
         streak_days=streak_days,
         best_streak=best_streak,

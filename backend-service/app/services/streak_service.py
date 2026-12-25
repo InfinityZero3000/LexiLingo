@@ -5,6 +5,7 @@ from sqlalchemy import and_, event, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
+from app.core.learner_time import LearnerClock, load_learner_clock
 from app.core.weeks import week_start_of
 from app.models.gamification import LeaderboardEntry
 from app.models.progress import DEFAULT_DAILY_GOAL_XP, DailyActivity, Streak
@@ -13,10 +14,6 @@ from app.core.cache import build_cache_key, delete_cached
 from app.services import check_achievements_for_user
 
 logger = logging.getLogger(__name__)
-
-
-def _utc_today() -> date:
-    return datetime.now(timezone.utc).date()
 
 
 async def ensure_streak_row(db: AsyncSession, user_id: UUID) -> None:
@@ -34,15 +31,14 @@ async def ensure_streak_row(db: AsyncSession, user_id: UUID) -> None:
 
 
 async def get_or_create_daily_activity(
-    db: AsyncSession, user_id: UUID, today: date | None = None
+    db: AsyncSession, user_id: UUID, today: date
 ) -> DailyActivity:
-    """Today's DailyActivity row for this user, staged if it did not exist.
+    """The DailyActivity row of the learner's day `today`, staged if it did not exist.
 
     Production sessions disable autoflush, so another service in the same
     request may already have staged today's row without making it visible to a
     SELECT — check `db.new` before querying, or two rows race for the same day.
     """
-    today = today or _utc_today()
     staged = next(
         (
             row
@@ -211,7 +207,8 @@ async def record_daily_activity(
     vocabulary_reviewed: int = 0,
     league: str | None = None,
     league_xp: int | None = None,
-    today: date | None = None,
+    today: date,
+    week_start: datetime | None = None,
 ) -> DailyActivity:
     """Add a finished activity to today's totals and this week's leaderboard.
 
@@ -224,6 +221,10 @@ async def record_daily_activity(
     places that raised `User.total_xp` used to update it, so a learner who did
     lessons and vocabulary ranked below anyone who had played one game. Call this
     instead of touching either row by hand.
+
+    `today` is the learner's day (`LearnerClock.today`); the league week is the UTC week
+    of the award itself, never the week of that day: a Vietnamese learner's Monday starts
+    on Sunday 17:00 UTC, which is still last week's league.
     """
     daily = await get_or_create_daily_activity(db, user_id, today)
     daily.xp_earned = (daily.xp_earned or 0) + xp_earned
@@ -239,10 +240,7 @@ async def record_daily_activity(
         xp_earned if league_xp is None else league_xp,
         lessons=lessons_completed,
         league=league,
-        # The week of the day row, so one award never straddles midnight Sunday.
-        week_start=week_start_of(
-            datetime.combine(daily.activity_date, datetime.min.time(), tzinfo=timezone.utc)
-        ),
+        week_start=week_start or week_start_of(datetime.now(timezone.utc)),
     )
     return daily
 
@@ -250,35 +248,38 @@ async def record_daily_activity(
 CHAT_TURNS_FOR_STREAK = 3
 
 
-async def chat_turns_today(db: AsyncSession, user_id: UUID) -> int:
-    """Conversation turns delivered today (UTC): observations that carry a skill payload.
+async def chat_turns_today(db: AsyncSession, user_id: UUID, clock: LearnerClock | None = None) -> int:
+    """Conversation turns delivered in the learner's day: observations that carry a skill payload.
 
     `event_id` is unique, so a redelivered turn is never counted twice. The scan is
     bounded by what one learner says in a day.
     """
-    start = datetime.combine(_utc_today(), datetime.min.time(), tzinfo=timezone.utc)
+    clock = clock or await load_learner_clock(db, user_id)
+    start, end = clock.bounds(clock.today)
     payloads = (
         await db.execute(
             select(LearnerObservationEvent.payload).where(
                 LearnerObservationEvent.user_id == user_id,
                 LearnerObservationEvent.created_at >= start,
+                LearnerObservationEvent.created_at < end,
             )
         )
     ).scalars()
     return sum(1 for payload in payloads if isinstance(payload, dict) and payload.get("skill"))
 
 
-async def has_activity_today(db: AsyncSession, user_id: UUID) -> bool:
+async def has_activity_today(db: AsyncSession, user_id: UUID, clock: LearnerClock | None = None) -> bool:
     """Whether today holds XP, a passed lesson, a vocabulary review or a real chat: what makes a day count.
 
     Chat pays no XP (more talk would mean more XP), so it counts through the turns
     the server scored itself, never through a client claim.
     """
+    clock = clock or await load_learner_clock(db, user_id)
     daily = (
         await db.execute(
             select(DailyActivity).where(
                 DailyActivity.user_id == user_id,
-                DailyActivity.activity_date == _utc_today(),
+                DailyActivity.activity_date == clock.today,
             )
         )
     ).scalar_one_or_none()
@@ -288,10 +289,12 @@ async def has_activity_today(db: AsyncSession, user_id: UUID) -> bool:
         or (daily.vocabulary_reviewed or 0) > 0
     ):
         return True
-    return await chat_turns_today(db, user_id) >= CHAT_TURNS_FOR_STREAK
+    return await chat_turns_today(db, user_id, clock) >= CHAT_TURNS_FOR_STREAK
 
 
-async def update_user_streak(db: AsyncSession, user_id: UUID) -> tuple[Streak, bool, bool, list]:
+async def update_user_streak(
+    db: AsyncSession, user_id: UUID, clock: LearnerClock | None = None
+) -> tuple[Streak, bool, bool, list]:
     """
     Unified function to update user's streak.
     Handles:
@@ -311,7 +314,8 @@ async def update_user_streak(db: AsyncSession, user_id: UUID) -> tuple[Streak, b
     )
     streak = result.scalar_one_or_none()
     
-    today = _utc_today()
+    clock = clock or await load_learner_clock(db, user_id)
+    today = clock.today
     streak_increased = False
     streak_saved = False
     
@@ -320,10 +324,11 @@ async def update_user_streak(db: AsyncSession, user_id: UUID) -> tuple[Streak, b
         result = await db.execute(select(Streak).where(Streak.user_id == user_id).with_for_update())
         streak = result.scalar_one()
 
-    last_date = streak.last_activity_date
+    # A date written under an earlier zone is read on today's calendar (see as_day).
+    last_date = clock.as_day(streak.last_activity_date)
     
-    if last_date == today:
-        # Already active today, no change
+    if last_date is not None and last_date >= today:
+        # Already active today (a later date can only be one an earlier zone wrote), no change
         pass
     elif last_date == today - timedelta(days=1):
         # Consecutive day - increment streak

@@ -3,7 +3,7 @@
 import uuid
 import logging
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import date
 from typing import Awaitable, Callable
 
 from fastapi import HTTPException, status
@@ -15,7 +15,8 @@ from app.models.games import XPTransaction
 from app.models.progress import DailyActivity, Streak
 from app.models.user import User
 from app.core.cache import invalidate_cache, build_cache_key, delete_cached_many
-from app.services.streak_state import effective_streak_days
+from app.core.learner_time import LearnerClock, learner_clock, load_learner_clock
+from app.core.weeks import week_start_of
 from app.services.level_service import (
     check_numeric_level_up,
     get_numeric_level_progress,
@@ -48,6 +49,13 @@ REPEAT_SENSITIVE_SOURCES: frozenset[str] = frozenset(
 SERVER_ONLY_SOURCES: frozenset[str] = frozenset({"game", "achievement", "lesson", "daily_challenge"})
 
 
+def challenge_source_id(challenge_id: str, day: date) -> str:
+    """XP ledger key of a daily quest claim on a learner day. The `daily:` prefix keeps it
+    apart from the UTC-day keys (`<id>:<date>`) written before learner days, so a date that
+    now names a different span can never collide with one."""
+    return f"daily:{challenge_id}:{day.isoformat()}"
+
+
 @dataclass(frozen=True)
 class XPAwardResult:
     xp_awarded: int
@@ -72,16 +80,13 @@ class XPAwardResult:
 
 
 async def get_daily_xp(user_id: uuid.UUID, db: AsyncSession) -> int:
-    today_start = datetime.now(timezone.utc).replace(
-        hour=0,
-        minute=0,
-        second=0,
-        microsecond=0,
-    )
+    clock = await load_learner_clock(db, user_id)
+    today_start, today_end = clock.bounds(clock.today)
     result = await db.execute(
         select(func.coalesce(func.sum(XPTransaction.amount), 0)).where(
             XPTransaction.user_id == user_id,
             XPTransaction.created_at >= today_start,
+            XPTransaction.created_at < today_end,
             XPTransaction.source.not_in(UNCAPPED_SOURCES),
             XPTransaction.counts_toward_daily_cap.is_(True),
         )
@@ -89,16 +94,20 @@ async def get_daily_xp(user_id: uuid.UUID, db: AsyncSession) -> int:
     return int(result.scalar() or 0)
 
 
-async def get_daily_activity_xp(user_id: uuid.UUID, db: AsyncSession) -> int:
-    """XP earned today from every source, as DailyActivity counts it.
+async def get_daily_activity_xp(
+    user_id: uuid.UUID, db: AsyncSession, day: date | None = None
+) -> int:
+    """XP earned in the learner's day from every source, as DailyActivity counts it.
 
     Differs from `get_daily_xp`, which counts only what the daily cap governs:
     server-computed lesson/challenge rewards keep their separate reward policy.
     """
+    if day is None:
+        day = (await load_learner_clock(db, user_id)).today
     result = await db.execute(
         select(DailyActivity.xp_earned).where(
             DailyActivity.user_id == user_id,
-            DailyActivity.activity_date == datetime.now(timezone.utc).date(),
+            DailyActivity.activity_date == day,
         )
     )
     return int(result.scalar() or 0)
@@ -127,10 +136,10 @@ def split_multiplier(stored: float, streak_days: int) -> tuple[float, float]:
 async def get_streak_days(user_id: uuid.UUID, db: AsyncSession) -> int:
     result = await db.execute(select(Streak).where(Streak.user_id == user_id))
     streak = result.scalar_one_or_none()
-    return effective_streak_days(
-        streak.current_streak if streak else 0,
-        streak.last_activity_date if streak else None,
-    )
+    if streak is None:
+        return 0
+    clock = await load_learner_clock(db, user_id)
+    return clock.streak_days(streak.current_streak, streak.last_activity_date)
 
 
 # A client reports how long it spent, and nothing verifies it. One award is
@@ -191,13 +200,7 @@ async def invalidate_reward_caches(user_id: uuid.UUID | str | None = None) -> No
             except Exception:
                 logging.getLogger(__name__).warning("Reward cache invalidation failed: %s", namespace, exc_info=True)
     else:
-        today = datetime.now(timezone.utc).date().isoformat()
-        keys = [
-            build_cache_key(namespace, user_id=str(user_id), day=today)
-            if namespace == "challenges_daily"
-            else build_cache_key(namespace, user_id=str(user_id))
-            for namespace in namespaces
-        ]
+        keys = [build_cache_key(namespace, user_id=str(user_id)) for namespace in namespaces]
         try:
             await delete_cached_many(keys)
         except Exception:
@@ -234,11 +237,13 @@ async def record_xp_reward(
     duration_seconds: int | None = None, study_time_minutes: int = 0,
     lessons_completed: int = 0, vocabulary_reviewed: int = 0,
     counts_toward_daily_cap: bool = False,
+    clock: LearnerClock | None = None,
 ) -> XPTransaction:
     """Stage an already calculated reward, without changing its reward policy.
 
     The user lock also makes this safe for standalone service callers. Routes
     acquire it before changing completion/SRS state. The caller owns commit.
+    The award counts toward the learner's day and toward the UTC league week of now.
     """
     if amount < 0 or not source_id:
         raise ValueError("A reward requires nonnegative XP and a durable source_id")
@@ -252,6 +257,8 @@ async def record_xp_reward(
     ))
     if existing is not None:
         raise HTTPException(status_code=409, detail="XP already awarded for this activity.")
+    clock = clock or learner_clock(user)
+    now = clock.now
     old_xp = user.total_xp or 0
     new_xp = old_xp + amount
     leveled_up, old_level, new_level = check_numeric_level_up(old_xp, new_xp)
@@ -266,6 +273,7 @@ async def record_xp_reward(
         counts_toward_daily_cap=counts_toward_daily_cap,
         source_detail=source_detail, duration_seconds=duration_seconds,
         level_before=old_level, level_after=new_level, leveled_up=leveled_up,
+        learner_day=clock.today, created_at=now,
     )
     db.add(transaction)
     from app.services.streak_service import record_daily_activity
@@ -277,7 +285,8 @@ async def record_xp_reward(
             0 if source in NON_LEAGUE_SOURCES
             else min(amount, amount if base_amount is None else base_amount)
         ),
-        today=datetime.now(timezone.utc).date(),
+        today=clock.today,
+        week_start=week_start_of(now),
     )
     await db.flush()
     return transaction
@@ -316,6 +325,7 @@ async def award_xp_transaction(
         )
 
     locked_user = await lock_reward_user(db, user)
+    clock = learner_clock(locked_user)
 
     if source_id:
         existing = await db.execute(
@@ -363,7 +373,7 @@ async def award_xp_transaction(
             streak_multiplier=streak_multiplier,
             item_multiplier=item_boost,
             new_total_xp=old_xp,
-            daily_xp_today=await get_daily_activity_xp(user.id, db),
+            daily_xp_today=await get_daily_activity_xp(user.id, db, clock.today),
             daily_cap_remaining=None,
             leveled_up=False,
             old_level=old_level,
@@ -387,15 +397,16 @@ async def award_xp_transaction(
         source_detail=source_detail, duration_seconds=duration_seconds,
         counts_toward_daily_cap=not uncapped,
         study_time_minutes=_clamped_study_minutes(duration_seconds),
+        clock=clock,
     )
     daily = await db.scalar(select(DailyActivity).where(
         DailyActivity.user_id == user.id,
-        DailyActivity.activity_date == datetime.now(timezone.utc).date(),
+        DailyActivity.activity_date == clock.today,
     ))
     if not uncapped:
         from app.services.streak_service import update_user_streak
 
-        await update_user_streak(db, user.id)
+        await update_user_streak(db, user.id, clock)
 
     if commit:
         try:

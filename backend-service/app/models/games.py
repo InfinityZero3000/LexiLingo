@@ -9,11 +9,12 @@ Models:
 """
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from sqlalchemy import (
     String,
     Integer,
     Boolean,
+    Date,
     ForeignKey,
     Text,
     Float,
@@ -160,6 +161,10 @@ class XPTransaction(Base):
     # a single award contributes at most MAX_STUDY_MINUTES_PER_AWARD to any
     # total derived from it.
     duration_seconds: Mapped[int] = mapped_column(Integer, nullable=True)
+
+    # The learner's own day the award counted toward (DailyActivity.activity_date). NULL on
+    # rows written before it existed: read those by their UTC date.
+    learner_day: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     # Level snapshot at time of award
     level_before: Mapped[int] = mapped_column(Integer, nullable=True)

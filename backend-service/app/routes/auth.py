@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 
+from app.core.learner_time import timezone_fields
 from app.core.database import get_db
 from app.core.config import settings
 from app.core.dependencies import get_current_user, has_google_admin_session
@@ -168,6 +169,7 @@ def _build_user_response(user: User) -> UserResponse:
         total_xp=int(getattr(user, "total_xp", 0) or 0),
         numeric_level=int(getattr(user, "numeric_level", 1) or 1),
         rank=_safe_str(getattr(user, "rank", None), "bronze"),
+        **timezone_fields(user),
         role_id=getattr(user, "role_id", None),
         role_slug=_safe_str(getattr(user, "role_slug", None), "user"),
         role_level=int(getattr(user, "role_level", 0) or 0),

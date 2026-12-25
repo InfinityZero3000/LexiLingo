@@ -1,7 +1,7 @@
 """All streak surfaces project the same UTC day without rewriting history."""
 
 from copy import deepcopy
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 import pytest
 
@@ -9,7 +9,8 @@ from app.core.cache import build_cache_key
 from app.models.progress import DailyActivity, Streak
 from app.routes import progress
 from app.routes.learner_card import get_learner_card
-from app.services import streak_service, streak_state
+from app.core import learner_time
+from app.services import streak_service
 from app.services.streak_state import effective_streak_days
 
 
@@ -108,8 +109,7 @@ async def test_cached_streak_expires_at_utc_day_boundary(
 ):
     today = datetime.now(timezone.utc).date()
     clock = [today]
-    monkeypatch.setattr(streak_state, "utc_today", lambda: clock[0])
-    monkeypatch.setattr(progress, "utc_today", lambda: clock[0])
+    monkeypatch.setattr(learner_time, "utcnow", lambda: datetime.combine(clock[0], time(12), tzinfo=timezone.utc))
     row = _stored_streak(test_user, today - timedelta(days=1))
     db_session.add(row)
     await db_session.commit()
@@ -120,7 +120,7 @@ async def test_cached_streak_expires_at_utc_day_boundary(
     cache_key = build_cache_key(prefix, user_id=str(test_user.id))
     # Previous workers and rollback can still deserialize the public payload.
     assert response_cache[cache_key] == first.json()["data"]
-    assert response_cache[f"{cache_key}:utc_date"] == today.isoformat()
+    assert response_cache[f"{cache_key}:day"] == today.isoformat()
     cached = deepcopy(response_cache[cache_key])
 
     clock[0] += timedelta(days=1)
@@ -128,7 +128,7 @@ async def test_cached_streak_expires_at_utc_day_boundary(
     assert second.status_code == 200, second.text
     assert read_streak(second.json()) == 0
     assert response_cache[cache_key] != cached
-    assert response_cache[f"{cache_key}:utc_date"] == clock[0].isoformat()
+    assert response_cache[f"{cache_key}:day"] == clock[0].isoformat()
     assert "utc_date" not in second.json()["data"]
     await db_session.refresh(row)
     assert (row.current_streak, row.freeze_count) == (7, 1)
@@ -153,7 +153,7 @@ async def test_legacy_unversioned_cache_cannot_serve_an_expired_streak(
     # Simulate a payload written by the previous release, still within its TTL.
     cache_key = build_cache_key(prefix, user_id=str(test_user.id))
     response_cache[cache_key] = first.json()["data"]
-    response_cache.pop(f"{cache_key}:utc_date", None)
+    response_cache.pop(f"{cache_key}:day", None)
     row.last_activity_date = today - timedelta(days=2)
     await db_session.commit()
 
@@ -254,7 +254,7 @@ async def test_payload_invalidation_reloads_even_when_date_marker_remains(
     assert read_streak(cached.json()) == 7
     # Activity writers delete the existing payload key, retaining its sidecar.
     response_cache.pop(cache_key)
-    assert response_cache[f"{cache_key}:utc_date"] == today.isoformat()
+    assert response_cache[f"{cache_key}:day"] == today.isoformat()
     reloaded = await async_client.get(url, headers=auth_headers)
     assert reloaded.status_code == 200, reloaded.text
     assert read_streak(reloaded.json()) == 0

@@ -119,16 +119,17 @@ async def _credit_chat_streak(db: AsyncSession, user_ids: set) -> None:
 
     from sqlalchemy import select
 
+    from app.core.learner_time import load_learner_clock
     from app.models.progress import Streak
 
-    today = datetime.now(UTC).date()
     for user_id in user_ids:
         try:
+            clock = await load_learner_clock(db, user_id)
             last = await db.scalar(select(Streak.last_activity_date).where(Streak.user_id == user_id))
-            if isinstance(last, date) and last == today:
+            if isinstance(last, date) and clock.as_day(last) == clock.today:
                 continue
-            if await chat_turns_today(db, user_id) >= CHAT_TURNS_FOR_STREAK:
-                await update_user_streak(db, user_id)
+            if await chat_turns_today(db, user_id, clock) >= CHAT_TURNS_FOR_STREAK:
+                await update_user_streak(db, user_id, clock)
                 await db.commit()
         except Exception:
             await db.rollback()

@@ -61,6 +61,7 @@ class DailyChallengesResponseModel extends DailyChallengesResponse {
     required super.totalChallenges,
     required super.bonusXp,
     super.bonusClaimed,
+    super.dayEndsAt,
   });
 
   factory DailyChallengesResponseModel.fromJson(Map<String, dynamic> json) {
@@ -77,6 +78,7 @@ class DailyChallengesResponseModel extends DailyChallengesResponse {
       totalChallenges: json['total_challenges'] ?? challengesList.length,
       bonusXp: json['bonus_xp'] ?? 0,
       bonusClaimed: json['bonus_claimed'] ?? false,
+      dayEndsAt: DateTime.tryParse(json['day_ends_at'] as String? ?? ''),
     );
   }
 }

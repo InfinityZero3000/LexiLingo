@@ -5,7 +5,7 @@ User Schemas
 from typing import Literal, Optional
 from uuid import UUID
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.schemas.onboarding_profile import SLUG_PATTERN, OnboardingProfile
 
@@ -45,6 +45,15 @@ class UserUpdate(BaseModel):
     interest: Optional[str] = Field(default=None, pattern=SLUG_PATTERN)
     onboarding_profile: Optional[OnboardingProfile] = None
     is_onboarding_completed: Optional[bool] = None
+    # The device's IANA zone; the learner's day follows it (app/core/learner_time.py).
+    timezone: Optional[str] = Field(default=None, min_length=1, max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def _valid_timezone(cls, value: Optional[str]) -> Optional[str]:
+        from app.core.learner_time import validate_zone
+
+        return None if value is None else validate_zone(value)
 
 
 class UserResponse(UserBase):
@@ -76,6 +85,13 @@ class UserResponse(UserBase):
     rank_score: float = 0.0
     rank_level_score: float = 0.0
     rank_proficiency_score: float = 0.0
+
+    # The learner's day: the zone in use (or about to be), whether it is still pending, from
+    # when, and when another change would be accepted (null when it would be now).
+    timezone: Optional[str] = None
+    timezone_pending: bool = False
+    timezone_effective_at: Optional[datetime] = None
+    timezone_change_available_at: Optional[datetime] = None
 
     # RBAC (admin console)
     role_slug: str = "user"

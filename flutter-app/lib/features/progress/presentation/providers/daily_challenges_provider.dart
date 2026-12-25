@@ -54,6 +54,9 @@ class DailyChallengesProvider extends ChangeNotifier {
   /// Bonus XP for completing all challenges
   int get bonusXp => _challengesResponse?.bonusXp ?? 0;
 
+  /// When today's quests reset: the end of the learner's day, from the server.
+  DateTime? get dayEndsAt => _challengesResponse?.dayEndsAt;
+
   /// Total XP earned so far
   int get xpEarned => _challengesResponse?.xpEarned ?? 0;
 

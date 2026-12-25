@@ -28,6 +28,8 @@ class UserModel extends UserEntity {
     super.lastLoginIp,
     required super.createdAt,
     super.updatedAt,
+    super.timezone,
+    super.timezoneChangeAvailableAt,
   });
 
   static String _requiredString(Map<String, dynamic> json, String key) {
@@ -99,6 +101,10 @@ class UserModel extends UserEntity {
       updatedAt: parsedUpdatedAt != null
           ? DateTime.tryParse(parsedUpdatedAt)
           : null,
+      timezone: _optionalString(json['timezone']),
+      timezoneChangeAvailableAt: DateTime.tryParse(
+        _optionalString(json['timezone_change_available_at']) ?? '',
+      ),
     );
   }
 
@@ -130,6 +136,9 @@ class UserModel extends UserEntity {
       'last_login_ip': lastLoginIp,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt?.toIso8601String(),
+      'timezone': timezone,
+      'timezone_change_available_at': timezoneChangeAvailableAt
+          ?.toIso8601String(),
     };
   }
 
@@ -160,6 +169,8 @@ class UserModel extends UserEntity {
       lastLoginIp: entity.lastLoginIp,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
+      timezone: entity.timezone,
+      timezoneChangeAvailableAt: entity.timezoneChangeAvailableAt,
     );
   }
 }
