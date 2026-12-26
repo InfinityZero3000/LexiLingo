@@ -69,6 +69,10 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   String? _selectedCategorySlug;
   bool _showEnrolledOnly = false;
   String _sortOrder = 'default';
+  // "Recommended" is the default view whenever the recommender returned
+  // courses that are in the list; without any it falls back to everything.
+  bool _recommendedOnly = true;
+  List<String> _recommendedIds = const [];
 
   // State: Course Detail
   CourseDetailEntity? _courseDetail;
@@ -117,9 +121,35 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
       _showEnrolledOnly ||
       _sortOrder != 'default';
 
+  bool get hasRecommendations {
+    if (_recommendedIds.isEmpty) return false;
+    final ids = _recommendedIds.toSet();
+    return _courses.any((c) => ids.contains(c.id));
+  }
+
+  bool get showRecommendedOnly => _recommendedOnly && hasRecommendations;
+
+  /// Recommender order for the course surface; ids not in the list are ignored.
+  void setRecommendedCourseIds(List<String> ids) {
+    if (listEquals(ids, _recommendedIds)) return;
+    _recommendedIds = List.unmodifiable(ids);
+    _dataVersion++;
+    notifyListeners();
+  }
+
+  void setRecommendedOnly(bool value) {
+    if (_recommendedOnly == value) return;
+    _recommendedOnly = value;
+    _dataVersion++;
+    notifyListeners();
+  }
+
   /// Courses after applying client-side category/enrolled/sort filters
   List<CourseEntity> get filteredCourses {
     if (_filteredVersion == _dataVersion) return _filteredCache;
+    final recommendedRank = showRecommendedOnly
+        ? {for (final (i, id) in _recommendedIds.indexed) id: i}
+        : null;
     final slug = _selectedCategorySlug?.toLowerCase();
     CourseCategoryEntity? selectedCategory;
     if (slug != null) {
@@ -131,6 +161,9 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
       }
     }
     var result = _courses.where((c) {
+      if (recommendedRank != null && !recommendedRank.containsKey(c.id)) {
+        return false;
+      }
       if (slug != null) {
         final matchesId =
             selectedCategory != null && c.categoryId == selectedCategory.id;
@@ -142,6 +175,10 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
     }).toList();
 
     switch (_sortOrder) {
+      case 'default' when recommendedRank != null:
+        result.sort(
+          (a, b) => recommendedRank[a.id]!.compareTo(recommendedRank[b.id]!),
+        );
       case 'lessons':
         result.sort((a, b) => b.totalLessons.compareTo(a.totalLessons));
       case 'xp':
@@ -405,6 +442,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   Future<void> clearFilters() async {
     _selectedCategorySlug = null;
     _showEnrolledOnly = false;
+    _recommendedOnly = false;
     _sortOrder = 'default';
     _dataVersion++;
     await loadCourses(page: 1, force: true);
@@ -806,6 +844,8 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
     _selectedCategorySlug = null;
     _showEnrolledOnly = false;
     _sortOrder = 'default';
+    _recommendedOnly = true;
+    _recommendedIds = const [];
     notifyListeners();
   }
 }

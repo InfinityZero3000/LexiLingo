@@ -7,11 +7,11 @@ from datetime import datetime, timezone
 from sqlalchemy import String, Integer, Boolean, CheckConstraint, ForeignKey, Text, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-_CEFR_LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
+from app.core.cefr import CEFR_LEVELS
 
 
 def _cefr_check(column: str, name: str) -> CheckConstraint:
-    allowed = ", ".join(f"'{level}'" for level in _CEFR_LEVELS)
+    allowed = ", ".join(f"'{level}'" for level in CEFR_LEVELS)
     return CheckConstraint(f"{column} IN ({allowed})", name=name)
 
 from app.core.database import Base
@@ -61,6 +61,9 @@ class QuestionItem(Base):
     difficulty_level: Mapped[str] = mapped_column(String(20), nullable=False, default="A1")
     tags: Mapped[dict | None] = mapped_column(PortableJSON, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Server-owned, never in a create/update payload: null review_state = a person wrote it.
+    review_state: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    provenance: Mapped[dict | None] = mapped_column(PortableJSON, nullable=True)
 
     grammar_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("grammar_items.id", ondelete="SET NULL"), nullable=True, index=True
@@ -79,6 +82,7 @@ class QuestionItem(Base):
 
     __table_args__ = (
         Index("ix_question_bank_level", "difficulty_level"),
+        Index("ix_question_bank_review_state", "review_state"),
         Index("ix_question_bank_type", "question_type"),
         _cefr_check("difficulty_level", "ck_question_bank_difficulty_level_cefr"),
     )

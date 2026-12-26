@@ -4,10 +4,12 @@ Pydantic schemas for progress tracking endpoints
 Enhanced for roadmap/learning path UI
 """
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from enum import Enum
+
+from app.core.client_time import MAX_ANSWER_MS, clamp_duration
 
 
 class QuestionType(str, Enum):
@@ -114,9 +116,15 @@ class AnswerSubmitRequest(BaseModel):
     question_id: str
     question_type: QuestionType
     user_answer: str | Dict[str, Any]
-    time_spent_ms: int = Field(..., ge=0)
+    # Diagnostic only; the server measures answer time itself.
+    time_spent_ms: int = Field(..., ge=0, le=MAX_ANSWER_MS)
     hint_used: bool = False
     confidence_score: Optional[float] = Field(None, ge=0.0, le=1.0)
+
+    @field_validator("time_spent_ms", mode="before")
+    @classmethod
+    def _clamp_time(cls, v):
+        return clamp_duration(v, MAX_ANSWER_MS)
 
 
 QUESTION_ID_MAX_LENGTH = 255  # QuestionAttempt.question_id storage limit
@@ -175,6 +183,26 @@ class LessonCompleteResponse(BaseModel):
     hints_used: int
     
     model_config = ConfigDict(from_attributes=True)
+
+
+class FeedbackCriterion(BaseModel):
+    criterion: Literal["task_fulfilment", "coherence", "grammar", "vocabulary"]
+    band: Literal["strong", "partly", "focus"]
+    quote: str
+
+
+class ProductiveFeedbackItem(BaseModel):
+    """Formative notes on one writing or read-aloud answer. No score, pass flag or reference answer by design."""
+    question_id: str
+    kind: Literal["writing", "read_aloud"]
+    status: Literal["ready", "pending", "own_words", "unavailable"]
+    criteria: list[FeedbackCriterion] | None = None
+    heard: str | None = None
+    band: Literal["strong", "partly", "focus"] | None = None
+
+
+class ProductiveFeedbackResponse(BaseModel):
+    items: list[ProductiveFeedbackItem]
 
 
 # ============================================================================

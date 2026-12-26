@@ -145,7 +145,7 @@ export const AppShell = ({
                       <NavLink
                         key={item.to}
                         to={item.to}
-                        end={item.to === "/admin" || item.to === "/super"}
+                        end={item.to === "/admin" || item.to === "/super" || navItems.some((other) => other.to.startsWith(`${item.to}/`))}
                         className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}
                         onClick={closeMobileMenu}
                       >

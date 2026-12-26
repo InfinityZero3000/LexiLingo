@@ -1,4 +1,4 @@
-"""generate_node's real provider chain: Groq / Gemini race, Ollama last resort, safe fallback.
+"""generate_node's real provider chain: Groq, then Gemini, Ollama last resort (only with OLLAMA_ENABLED), safe fallback.
 
 test_generate_node covers prompt building and a couple of failure cases through one shared mock. These tests
 drive each provider branch separately and look at what comes out and what gets sent.
@@ -57,6 +57,9 @@ def rig(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("OLLAMA_MODEL", "tiny")
     monkeypatch.delenv("TRACECAG_ENABLE_LOCAL_LLAMA_KV", raising=False)
+    from api.core.config import settings
+
+    monkeypatch.setattr(settings, "OLLAMA_ENABLED", False)
     with patch.object(gen, "_throttled_post_json", r.post), \
          patch("api.core.groq_key_pool.get_available_groq_key", AsyncMock(side_effect=lambda **_: r.groq_key)), \
          patch("api.core.groq_key_pool.record_groq_key_usage", r.record), \
@@ -64,6 +67,13 @@ def rig(monkeypatch):
          patch.object(gen, "_update_ranker_from_generation", MagicMock()), \
          patch.object(gen, "get_doc_intel_service", MagicMock(return_value=MagicMock(should_promote_to_cache=MagicMock(return_value=False)))):
         yield r
+
+
+@pytest.fixture
+def ollama_on(monkeypatch):
+    from api.core.config import settings
+
+    monkeypatch.setattr(settings, "OLLAMA_ENABLED", True)
 
 
 def state(n_errors=0, intent="correct", **over):
@@ -105,8 +115,15 @@ class TestWinners:
         rig.by_provider["gemini"] = GEMINI_OK("Hello from Gemini")
         out = await gen.generate_node(state(1))
         assert out["tutor_response"] == "Hello from Gemini"
-        assert out["models_used"] == ["gemini-2.0-flash"]
+        assert out["models_used"] == ["gemini-3.5-flash-lite"]
         assert "groq" not in rig.providers()
+
+    @pytest.mark.asyncio
+    async def test_gemini_is_not_called_when_groq_answers(self, rig, monkeypatch):
+        monkeypatch.setenv("GEMINI_API_KEY", "gem")
+        rig.by_provider.update(groq=GROQ_OK(), gemini=GEMINI_OK())
+        await gen.generate_node(state(1))
+        assert rig.providers() == ["groq"]
 
     @pytest.mark.asyncio
     async def test_gemini_answers_when_groq_returns_500(self, rig, monkeypatch):
@@ -114,10 +131,10 @@ class TestWinners:
         rig.by_provider["groq"] = _resp(500)
         rig.by_provider["gemini"] = GEMINI_OK()
         out = await gen.generate_node(state(1))
-        assert out["models_used"] == ["gemini-2.0-flash"]
+        assert out["models_used"] == ["gemini-3.5-flash-lite"]
 
     @pytest.mark.asyncio
-    async def test_gemini_empty_candidates_is_treated_as_failure(self, rig, monkeypatch):
+    async def test_gemini_empty_candidates_is_treated_as_failure(self, rig, ollama_on, monkeypatch):
         rig.groq_key = None
         monkeypatch.setenv("GEMINI_API_KEY", "gem")
         rig.by_provider["gemini"] = _resp(candidates=[])
@@ -126,7 +143,7 @@ class TestWinners:
         assert out["models_used"] == ["ollama/tiny"]
 
     @pytest.mark.asyncio
-    async def test_ollama_is_the_last_resort(self, rig):
+    async def test_ollama_is_the_last_resort(self, rig, ollama_on):
         rig.groq_key = None
         rig.by_provider["ollama"] = OLLAMA_OK("local answer")
         out = await gen.generate_node(state(1))
@@ -135,11 +152,36 @@ class TestWinners:
         assert rig.payload("ollama")["stream"] is False
 
     @pytest.mark.asyncio
-    async def test_provider_exception_falls_through_to_the_next(self, rig):
+    async def test_provider_exception_falls_through_to_the_next(self, rig, ollama_on):
         rig.by_provider["groq"] = RuntimeError("boom")
         rig.by_provider["ollama"] = OLLAMA_OK()
         out = await gen.generate_node(state(1))
         assert out["models_used"] == ["ollama/tiny"]
+
+
+class TestOllamaGate:
+    @pytest.mark.asyncio
+    async def test_ollama_is_never_dialled_when_disabled(self, rig, monkeypatch):
+        from api.core.config import settings
+
+        monkeypatch.setattr(settings, "OLLAMA_ENABLED", False)
+        rig.by_provider["groq"] = _resp(500)
+        rig.by_provider["ollama"] = OLLAMA_OK()
+        out = await gen.generate_node(state(1))
+        assert "ollama" not in rig.providers()
+        assert out["models_used"] == ["safe_tutor_fallback"]
+
+    @pytest.mark.asyncio
+    async def test_gemini_still_answers_when_ollama_is_disabled(self, rig, monkeypatch):
+        from api.core.config import settings
+
+        monkeypatch.setattr(settings, "OLLAMA_ENABLED", False)
+        monkeypatch.setenv("GEMINI_API_KEY", "gem")
+        rig.by_provider["groq"] = RuntimeError("boom")
+        rig.by_provider["gemini"] = GEMINI_OK()
+        out = await gen.generate_node(state(1))
+        assert out["models_used"] == ["gemini-3.5-flash-lite"]
+        assert "ollama" not in rig.providers()
 
 
 class TestSafeFallback:

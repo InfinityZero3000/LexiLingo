@@ -278,6 +278,11 @@
     "verifyEmailFailedMessage": "이미 사용되었거나 만료되었습니다. 새 링크를 받으려면 이메일을 입력하세요. 이미 인증했다면 로그인하세요.",
     "googleLoginFailed": "Google 로그인에 실패했어요. 다시 시도해 주세요.",
     "facebookLoginFailed": "Facebook 로그인에 실패했어요. 다시 시도해 주세요.",
+    "continueWithApple": "Apple로 계속하기",
+    "appleLoginFailed": "Apple 로그인에 실패했습니다. 다시 시도해 주세요.",
+    "appleAccountExists": "이 이메일로 된 계정이 이미 있습니다. 기존 방법으로 로그인해 주세요.",
+    "appleEmailMissing": "Apple이 이메일 주소를 공유하지 않았습니다. 설정에서 Apple ID를 사용하는 앱 목록에서 LexiLingo를 제거한 후 다시 시도해 주세요.",
+    "appleUnavailable": "지금은 Apple로 로그인할 수 없습니다. 다른 방법을 이용해 주세요.",
     "fbLinkMessageNoEmail": "Facebook 이메일에는 이미 LexiLingo 계정이 있습니다. 같은 Google 계정으로 확인하면 합쳐지며, 이후에는 둘 다로 로그인할 수 있습니다.",
     "fbLinkFinishTitle": "한 단계 남았습니다",
     "fbLinkFinishMessage": "계정이 확인되었습니다. 합치기를 끝내려면 Facebook으로 한 번 더 로그인하세요.",
@@ -740,7 +745,54 @@
     "noHintsMessage": "모든 레슨에는 무료 힌트 3개가 있어요. 힌트 팩으로 이 레슨의 힌트를 늘릴 수 있어요.",
     "useHintPack": "힌트 팩 사용 ({count}개 보유)",
     "buyHintPack": "힌트 팩 구매 · {price}젬",
-    "hintPackFailed": "힌트를 추가하지 못했어요. 다시 시도하세요."
+    "hintPackFailed": "힌트를 추가하지 못했어요. 다시 시도하세요.",
+    "feedback": {
+      "titleWriting": "Lexi가 남기는 글쓰기 노트",
+      "titleReadAloud": "Lexi가 남기는 소리 내어 읽기 노트",
+      "disclaimer": "AI 피드백이라 부정확할 수 있습니다. 점수나 레벨에는 영향을 주지 않습니다.",
+      "pending": "Lexi가 답변을 읽고 있어요…",
+      "ownWords": "노트를 받으려면 자신의 말로 써 보세요",
+      "unavailable": "이 답변에 대한 노트를 만들 수 없어요",
+      "heard": "Lexi가 들은 내용: \"{text}\"",
+      "band": {
+        "strong": "좋음",
+        "partly": "거의 다 왔어요",
+        "focus": "집중 필요"
+      },
+      "criterion": {
+        "task_fulfilment": "과제 수행",
+        "coherence": "생각의 연결",
+        "grammar": "문법",
+        "vocabulary": "어휘"
+      },
+      "tip": {
+        "task_fulfilment": {
+          "strong": "과제에서 요구한 내용에 답했어요. 요구된 세부 내용을 계속 포함해 보세요.",
+          "partly": "과제의 일부만 다뤘어요. 질문의 모든 부분에 답했는지 확인해 보세요.",
+          "focus": "과제를 다시 읽고 요구한 내용을 답에 담았는지 확인해 보세요."
+        },
+        "coherence": {
+          "strong": "생각이 잘 이어져요. 연결어가 제 역할을 하고 있어요.",
+          "partly": "because, but, then 같은 연결어로 생각을 이어 보세요.",
+          "focus": "생각을 순서대로 놓고 and, but, because 같은 말로 이어 보세요."
+        },
+        "grammar": {
+          "strong": "이 레벨에 맞게 문장이 잘 만들어졌어요.",
+          "partly": "위에 인용한 문장의 동사 형태와 어순을 확인해 보세요.",
+          "focus": "위에 인용한 문장을 천천히 읽고 동사 시제와 어순을 확인해 보세요."
+        },
+        "vocabulary": {
+          "strong": "이 레벨에 알맞은 단어를 잘 골랐어요.",
+          "partly": "흔한 단어 하나를 더 정확한 단어로 바꿔 보세요.",
+          "focus": "이 레슨에서 배운 단어를 답에 더 많이 써 보세요."
+        }
+      },
+      "readAloudTip": {
+        "strong": "또렷하게 읽었어요. Lexi가 거의 모든 단어를 알아들었어요.",
+        "partly": "대체로 또렷해요. 놓친 단어는 천천히 읽고 다시 시도해 보세요.",
+        "focus": "알아듣기 어려운 단어가 여러 개 있었어요. 문장을 다시 듣고 더 천천히 읽어 보세요."
+      }
+    }
   },
   "flashcard": {
     "reviewSessionTitle": "검토 세션",
@@ -1619,6 +1671,8 @@
     "notFoundContent": "요청한 콘텐츠를 찾을 수 없어요.",
     "alreadyExists": "이미 존재해요.",
     "rateLimited": "요청이 너무 많아요. 잠시 기다려 주세요.",
+    "freeChatLimit": "무료 AI 메시지를 모두 사용했어요. 몇 시간 후에 다시 채워지며, Premium으로 무제한 채팅을 즐길 수 있어요.",
+    "freeChatLimitInHours": "무료 AI 메시지를 모두 사용했어요. 약 {hours}시간 후에 다시 채워지며, Premium으로 무제한 채팅을 즐길 수 있어요.",
     "permissionDenied": "이 작업을 할 권한이 없어요.",
     "somethingWrong": "문제가 발생했어요",
     "timeoutRetry": "요청 시간이 너무 오래 걸렸어요. 다시 시도해 주세요.",
@@ -1908,7 +1962,9 @@
     "rank": "순위",
     "loadFailed": "시험을 불러오지 못했어요",
     "noQuestions": "문제가 없어요",
-    "noQuestionsSubtitle": "잠시 후 다시 시도해 주세요."
+    "noQuestionsSubtitle": "잠시 후 다시 시도해 주세요.",
+    "studyLevelNote": "학습 레벨입니다. 레벨 시험에 합격하면 인증됩니다.",
+    "takeLevelExam": "레벨 시험 보기"
   },
   "premium": {
     "title": "프리미엄으로 업그레이드",
@@ -3209,7 +3265,7 @@
   "levelExam": {
     "title": "레벨 시험",
     "introTitle": "{level}부터 보는 레벨 시험",
-    "introBody": "인증된 레벨보다 높은 각 레벨마다 짧은 섹션이 있습니다. 연속으로 합격하면 올라가며, 한 번의 응시로 여러 레벨을 인증받을 수 있습니다. 불합격하면 24시간 후에 다시 도전할 수 있습니다. 시간은 시작하는 순간부터 계산됩니다.",
+    "introBody": "인증된 레벨보다 높은 각 레벨마다 짧은 섹션이 있습니다. 연속으로 합격하면 올라가며, 한 번의 응시로 여러 레벨을 인증받을 수 있습니다. 불합격하면 다음 응시까지의 대기 시간이 1일, 3일, 1주일로 늘어납니다. 시간은 시작하는 순간부터 계산됩니다.",
     "start": "시험 시작",
     "resume": "시험 이어하기",
     "questionOf": "{current}/{total}",
@@ -3221,12 +3277,19 @@
     "passedTitle": "{level}에 도달했습니다!",
     "failedTitle": "이번에는 아쉽네요",
     "sectionRow": "{level}: {correct}/{total} 정답",
+    "sectionHidden": "{level}: 이전 레벨을 통과할 때까지 숨겨집니다",
+    "sectionFailedHidden": "{level}: 불합격. 다음 응시가 공정하도록 정답은 숨겨집니다",
+    "sectionUngraded": "{level}: 채점할 수 없음",
+    "voidTitle": "이번 응시는 반영되지 않습니다",
+    "voidBody": "응시 중 일부 문제가 삭제되어 채점할 수 없었습니다. 지금 바로 다시 시작할 수 있습니다.",
+    "excusedBody": "지원팀이 이번 응시를 면제하여 대기 시간에 포함되지 않습니다. 지금 바로 다시 시작할 수 있습니다.",
     "certifiedNow": "인증 레벨이 이제 {level}입니다.",
     "retryAt": "{time}부터 다시 도전할 수 있습니다.",
     "done": "완료",
     "gateCooldown": "{time}부터 다시 응시할 수 있습니다.",
     "gateExpired": "시간이 종료되었습니다. {time}부터 다시 도전할 수 있습니다.",
     "gateNoQuestions": "다음 레벨 시험은 아직 준비되지 않았습니다.",
+    "gatePoolExhausted": "다음 레벨의 문제를 최근에 모두 보았습니다. 새 문제는 {time}부터 열립니다.",
     "gateMaxLevel": "가장 높은 레벨로 인증되었습니다.",
     "gateError": "시험을 불러오지 못했습니다. 다시 시도해 주세요."
   },

@@ -293,7 +293,8 @@ def test_deck_enrichment_merges_only_valid_answers(tmp_path, monkeypatch):
           [{"id": "on", "part_of_speech": "preposition"}, {"id": "issue", "part_of_speech": "verb"}])
 
     stats = enrich.apply(tmp_path)
-    assert stats == dict(added=1, rejected=1, incomplete=1, fixed=1, typed=2, voiced=0, invalid=1)
+    assert stats == dict(added=1, rejected=1, incomplete=1, fixed=1, typed=2, voiced=0, invalid=1,
+                         confirmed=0, resensed=0)
     rows = {r["word"]: r for r in json.loads(enrich.DECK.read_text())}
     assert rows["drag"]["tags"] == "general" and rows["drag"]["index"] == 3
     assert rows["drag"]["translation"]["examples"] == ["Drag it."]
@@ -302,6 +303,62 @@ def test_deck_enrichment_merges_only_valid_answers(tmp_path, monkeypatch):
     # A sense the reviewer rejected is recorded so the next plan does not offer it again.
     assert [e["word"] for e in json.loads(enrich.EXCLUDED.read_text())] == ["haul"]
     assert enrich.apply(tmp_path)["added"] == 0
+    assert rows["drag"]["sense_checked"]  # the keep decision was its sense review
+
+
+def test_sense_review_confirms_or_replaces_and_moves_on(tmp_path, monkeypatch):
+    import json
+
+    from scripts import enrich_vocabulary_deck as enrich
+
+    card = full_row("browser", "One who browses.")
+    tr = {k: card[k] for k in ("vi", "es", "fr", "ja", "ko", "zh", "definitions")}
+
+    def deck_row(word, en, index, source="kaikki_reference", **extra):
+        translation = dict(tr, en=en, examples=[f"A {word}."], audios="x.mp3")
+        return {"word": word, "index": index, "source": source, "pos": "noun",
+                "translation": translation, **extra}
+
+    monkeypatch.setattr(enrich, "DECK", tmp_path / "deck.json")
+    monkeypatch.setattr(enrich, "EXCLUDED", tmp_path / "exclusions.json")
+    # browser's POS is inferred from its wording, not stored on the deck row.
+    monkeypatch.setattr(enrich, "iter_words", lambda root: iter([{"word": "browser", "pos": "noun"}]))
+    monkeypatch.setattr(enrich, "pos_options", lambda: {})
+    enrich.save_deck([
+        deck_row("pear", "A sweet fruit.", 1, source="deck"),
+        deck_row("browser", "One who browses.", 2, pos=None),
+        deck_row("kite", "A bird of prey.", 3),
+        deck_row("done", "Done.", 4, sense_checked="2026-01-01"),
+    ])
+    jobs = enrich.work(enrich.load_deck())["sense"]
+    # Dictionary glosses first, rows already reviewed never again.
+    assert [j["id"] for j in jobs] == ["browser", "kite", "pear"]
+
+    (tmp_path / "sense-000.rows.json").write_text(json.dumps(jobs))
+    new = dict(vi="trình duyệt", es="navegador", fr="navigateur", ja="閲覧ソフト",
+               ko="브라우저", zh="浏览器")
+    (tmp_path / "sense-000.result.json").write_text(json.dumps({"items": [
+        dict(id="browser", common=False, definition="A program for viewing websites.",
+             example="Open the page in another browser.", gloss=new,
+             definition_translation=tr["definitions"]),
+        dict(id="kite", common=False, definition="A toy flown in the wind.", example="",
+             gloss={}, definition_translation={}),  # no translations: not applied
+        dict(id="pear", common=True, definition="", example="", gloss={},
+             definition_translation={}),
+    ]}))
+    stats = enrich.apply(tmp_path)
+    assert (stats["confirmed"], stats["resensed"], stats["incomplete"]) == (1, 1, 1)
+
+    rows = {r["word"]: r for r in enrich.load_deck()}
+    browser = rows["browser"]
+    assert browser["replaces"] == "One who browses."  # what sync_vocabulary swaps out
+    assert browser["translation"]["en"] == "A program for viewing websites."
+    assert browser["definition"] == browser["translation"]["vi"] == "trình duyệt"
+    assert browser["translation"]["examples"] == ["Open the page in another browser."]
+    assert browser["translation"]["audios"] == "x.mp3"
+    assert browser["pos"] == "noun"  # pinned: the new wording need not infer the same POS
+    assert rows["kite"]["translation"]["en"] == "A bird of prey." and "replaces" not in rows["kite"]
+    assert [j["id"] for j in enrich.work(enrich.load_deck())["sense"]] == ["kite"]
 
 
 @pytest.mark.asyncio

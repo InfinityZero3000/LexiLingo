@@ -26,7 +26,7 @@ def test_time_chunks_are_priced_by_the_server(source, source_id, detail):
 
 @pytest.mark.parametrize(("pct", "xp", "detail"), [("50", 10, "reading_50pct"), ("100", 20, "reading_complete")])
 def test_book_milestones(pct, xp, detail):
-    award = price_content_award("book", f"book_milestone_1342_{pct}pct")
+    award = price_content_award("book", f"book_milestone_gutenberg-1342_{pct}pct")
     assert (award.base_xp, award.source_detail, award.duration_seconds) == (xp, detail, None)
 
 
@@ -51,3 +51,32 @@ def test_legacy_podcast_guid_is_paid_like_one_chunk():
 def test_anything_else_is_refused(source, source_id):
     with pytest.raises(UnknownContentAward):
         price_content_award(source, source_id)
+
+
+def test_a_milestone_names_its_book_and_half():
+    award = price_content_award("book", "book_milestone_gutenberg-1342_50pct")
+    assert (award.book_id, award.milestone_pct) == ("gutenberg-1342", "50")
+    assert price_content_award("book", "read:gutenberg-1342:3").book_id is None
+
+
+@pytest.mark.parametrize(
+    ("book_id", "ok"),
+    [
+        ("gutenberg-1342", True),
+        ("ol-OL45883W", True),
+        ("farm-123", False),
+        ("gutenberg-1342%", False),
+        ("gutenberg-", False),
+        ("ol-OL1W_x", False),
+        ("gutenberg-1_", False),
+    ],
+)
+def test_only_library_book_ids_have_milestones(book_id, ok):
+    source_id = f"book_milestone_{book_id}_50pct"
+    if ok:
+        assert price_content_award("book", source_id).book_id == book_id
+    else:
+        with pytest.raises(UnknownContentAward):
+            price_content_award("book", source_id)
+        with pytest.raises(UnknownContentAward):
+            price_content_award("podcast", source_id)

@@ -7,17 +7,16 @@ import uuid
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cefr import CEFR_INDEX
 from app.models.banner import Banner
-
-_CEFR_ORDER = {"A1": 0, "A2": 1, "B1": 2, "B2": 3, "C1": 4, "C2": 5}
 
 
 def _level_in_range(level: Optional[str], min_level: Optional[str], max_level: Optional[str]) -> bool:
     """CEFR-range check used when filtering active banners in Python (small table)."""
-    idx = _CEFR_ORDER.get((level or "A1").upper(), 0)
-    if min_level and idx < _CEFR_ORDER.get(min_level.upper(), 0):
+    idx = CEFR_INDEX.get((level or "A1").upper(), 0)
+    if min_level and idx < CEFR_INDEX.get(min_level.upper(), 0):
         return False
-    if max_level and idx > _CEFR_ORDER.get(max_level.upper(), len(_CEFR_ORDER) - 1):
+    if max_level and idx > CEFR_INDEX.get(max_level.upper(), len(CEFR_INDEX) - 1):
         return False
     return True
 

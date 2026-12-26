@@ -54,7 +54,7 @@ def test_route_returns_the_card_and_spends_its_own_quota():
     user = MagicMock(spec=AuthenticatedUser)
     user.user_id = "u1"
     with (
-        patch.object(route, "enforce_user_quota", autospec=True) as quota,
+        patch.object(route, "enforce_llm_aux_quota", autospec=True) as quota,
         patch.object(svc, "build_visual_card", autospec=True, return_value=GRAMMAR),
         patch.object(route.svc, "lexi_store", autospec=True) as store,
     ):

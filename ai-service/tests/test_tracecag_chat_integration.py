@@ -12,6 +12,15 @@ from api.routes import lexi_chat as lexi_route
 from api.services import lexi_chat_service as svc
 
 
+def _llm_quota_mock(**kwargs):
+    """enforce_llm_quota mocked with its real signature (autospec)."""
+    from unittest.mock import create_autospec
+
+    from api.core import quota_guard
+
+    return create_autospec(quota_guard.enforce_llm_quota, **kwargs)
+
+
 @pytest.fixture
 def mock_chat_db():
     db = MagicMock()
@@ -118,7 +127,7 @@ def mock_lexi_store(monkeypatch):
     quota_mock.tpd_used = 1000
     quota_mock.tpd_limit = 1000000
     monkeypatch.setattr(
-        "api.routes.lexi_chat.enforce_user_quota", AsyncMock(return_value=quota_mock)
+        "api.routes.lexi_chat.enforce_llm_quota", _llm_quota_mock(return_value=quota_mock)
     )
     monkeypatch.setattr(
         "api.core.redis_client.RedisClient.get_instance",
@@ -143,7 +152,7 @@ async def test_chat_send_message_trace_cag_primary_success(monkeypatch, mock_cha
     monkeypatch.setattr(
         "api.services.orchestrator.get_orchestrator", _fake_get_orchestrator
     )
-    monkeypatch.setattr("api.routes.chat.enforce_user_quota", AsyncMock())
+    monkeypatch.setattr("api.routes.chat.enforce_llm_quota", _llm_quota_mock())
 
     response = await chat_route.send_message(
         chat_route.SendMessageRequest(session_id="s1", user_id="u1", message="Hello"),
@@ -178,7 +187,7 @@ async def test_chat_does_not_report_success_when_persistence_fails(monkeypatch, 
         return orchestrator
 
     monkeypatch.setattr("api.services.orchestrator.get_orchestrator", _fake_get_orchestrator)
-    monkeypatch.setattr("api.routes.chat.enforce_user_quota", AsyncMock())
+    monkeypatch.setattr("api.routes.chat.enforce_llm_quota", _llm_quota_mock())
     mock_chat_db["chat_messages"].insert_one.side_effect = [None, RuntimeError("mongo unavailable")]
 
     with pytest.raises(chat_route.HTTPException) as exc:
@@ -252,7 +261,7 @@ async def test_chat_send_message_trace_cag_degraded_retry_success(
     monkeypatch.setattr(
         "api.services.orchestrator.get_orchestrator", _fake_get_orchestrator
     )
-    monkeypatch.setattr("api.routes.chat.enforce_user_quota", AsyncMock())
+    monkeypatch.setattr("api.routes.chat.enforce_llm_quota", _llm_quota_mock())
 
     response = await chat_route.send_message(
         chat_route.SendMessageRequest(
@@ -287,7 +296,7 @@ async def test_chat_send_message_trace_cag_hard_failure_uses_safe_response(
     monkeypatch.setattr(
         "api.services.orchestrator.get_orchestrator", _fake_get_orchestrator
     )
-    monkeypatch.setattr("api.routes.chat.enforce_user_quota", AsyncMock())
+    monkeypatch.setattr("api.routes.chat.enforce_llm_quota", _llm_quota_mock())
 
     response = await chat_route.send_message(
         chat_route.SendMessageRequest(
@@ -313,7 +322,7 @@ async def test_chat_bounds_primary_and_retry_then_returns_safe_response(
         "api.services.orchestrator.get_orchestrator",
         AsyncMock(return_value=orchestrator),
     )
-    monkeypatch.setattr("api.routes.chat.enforce_user_quota", AsyncMock())
+    monkeypatch.setattr("api.routes.chat.enforce_llm_quota", _llm_quota_mock())
     real_wait_for = asyncio.wait_for
     orchestrator_timeouts = []
 
@@ -573,3 +582,33 @@ async def test_lexi_chat_tts_timeout_returns_text_without_audio(
     assert response.lexi_response == "Text should still return quickly"
     assert response.audio_base64 is None
     assert "tts_timeout" in response.metadata["pipeline_steps"]
+
+
+@pytest.mark.asyncio
+async def test_chat_messages_charges_the_shared_llm_quota_before_the_pipeline(
+    monkeypatch, mock_chat_db, chat_user
+):
+    """Free cap applies here too, or Lexi's 429 sends a free learner to /chat/messages."""
+    from fastapi import HTTPException
+    from unittest.mock import create_autospec
+
+    from api.core import quota_guard
+
+    quota = create_autospec(
+        quota_guard.enforce_llm_quota,
+        side_effect=HTTPException(status_code=429, detail={"reason": "free_daily_limit"}),
+    )
+    monkeypatch.setattr("api.routes.chat.enforce_llm_quota", quota)
+    get_orchestrator = AsyncMock()
+    monkeypatch.setattr("api.services.orchestrator.get_orchestrator", get_orchestrator)
+
+    with pytest.raises(HTTPException) as exc:
+        await chat_route.send_message(
+            chat_route.SendMessageRequest(session_id="s1", user_id="u1", message="Hello"),
+            db=mock_chat_db,
+            current_user=chat_user,
+        )
+
+    assert exc.value.status_code == 429
+    quota.assert_awaited_once_with(chat_user.user_id, "chat.messages", text="Hello")
+    get_orchestrator.assert_not_awaited()

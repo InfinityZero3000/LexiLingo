@@ -81,8 +81,8 @@ async def verify_content_agent_token(
             detail="Content-agent service token is not configured",
         )
     if not provided_token or not hmac.compare_digest(
-        provided_token,
-        expected_token,
+        provided_token.encode(),
+        expected_token.encode(),
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

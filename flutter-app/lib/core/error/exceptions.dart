@@ -1,8 +1,53 @@
+import 'dart:convert';
+
 class ServerException implements Exception {
   final String message;
   const ServerException([this.message = 'Server Exception']);
   @override
   String toString() => 'ServerException: $message';
+}
+
+/// `detail.reason` ai-service sends when a free learner used the day's AI chat.
+const kFreeChatLimitReason = 'free_daily_limit';
+
+/// HTTP 429. Its message keeps "status 429" so status readers still see it;
+/// [reason] is the server's `detail.reason`, when it sent one.
+class RateLimitedException extends ServerException {
+  final String? reason;
+
+  /// `detail.retry_after` in seconds, when the server sent it.
+  final int? retryAfterSeconds;
+  const RateLimitedException(
+    super.message, {
+    this.reason,
+    this.retryAfterSeconds,
+  });
+
+  bool get isFreeChatLimit => reason == kFreeChatLimitReason;
+}
+
+/// A 429 response as [RateLimitedException], reading `detail.reason` and
+/// `detail.retry_after` (or the same keys under `error.details`).
+RateLimitedException rateLimitedFrom(String message, String body) {
+  Map? detail;
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is Map) {
+      final direct = decoded['detail'];
+      final error = decoded['error'];
+      final nested = error is Map ? error['details'] : null;
+      detail = direct is Map ? direct : (nested is Map ? nested : null);
+    }
+  } on FormatException {
+    detail = null;
+  }
+  final reason = detail?['reason'];
+  final retryAfter = detail?['retry_after'];
+  return RateLimitedException(
+    message,
+    reason: reason is String ? reason : null,
+    retryAfterSeconds: retryAfter is num ? retryAfter.toInt() : null,
+  );
 }
 
 class CacheException implements Exception {

@@ -1,0 +1,19 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "LN798L6Y6X.com.nhthang.lexilingoApp",
+        "paths": [
+          "/vocabulary/review",
+          "/course/*",
+          "/lesson/*",
+          "/leaderboard",
+          "/achievement/*",
+          "/referral/*",
+          "/settings"
+        ]
+      }
+    ]
+  }
+}

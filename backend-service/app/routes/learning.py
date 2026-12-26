@@ -9,23 +9,25 @@ import unicodedata
 from typing import List, Optional
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, Response, UploadFile, status
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from uuid import UUID
 
+from app.core.client_time import MAX_ANSWER_MS, elapsed_ms, is_fast_answer, server_attempt_ms
 from app.core.content_hash import SERVER_KEYS
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
 from app.core.config import settings
 from app.core.dependencies import get_current_user
+from app.core.refusal import refusal
 from app.core.free_form_writing import grade_free_form
 from app.clients.ai_service_client import AIServiceClient
 from app.services.audio_rate_limit import enforce_tts_rate_limit
 from app.services.concept_ids import FREE_FORM_WRITING_UI_TYPES
 from app.services.learner_state import record_concept_observation
 from app.services.streak_service import record_daily_activity, update_user_streak
-from app.services.streak_state import effective_streak_days
+from app.core.learner_time import learner_clock
 from app.services.xp_service import (
     apply_xp_boost,
     invalidate_reward_caches,
@@ -49,6 +51,7 @@ from app.schemas.progress import (
     LessonHintRequest,
     LessonHintResponse,
     LessonCompleteResponse,
+    ProductiveFeedbackResponse,
     CourseRoadmapResponse,
     UnitProgressRoadmap,
     LessonProgressItem,
@@ -57,6 +60,8 @@ from app.schemas.course import LessonContentResponse, Exercise, ExerciseOption
 from app.services.lesson_hints import build_hint, hint_kind, hints_remaining
 from app.services.lesson_productive_grading import (
     build_grading_request,
+    feedback_view,
+    feedback_visible,
     grade_in_background,
     grading_enabled,
 )
@@ -206,6 +211,7 @@ async def get_exercise_audio(
     text = str((ex or {}).get("correct_answer") or "").strip()
     if not ex or str(ex.get("ui_type") or "") not in _HEARD_ANSWER_UI_TYPES or not text:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No audio for this exercise")
+    await release_read_transaction(db)
     try:
         audio, media_type = await AIServiceClient().synthesize_speech(
             text=text, authorization=request.headers.get("authorization")
@@ -710,8 +716,15 @@ async def submit_answer(
     # hints and completion must serialize before reading the attempt state.
     # Answers only need the learner lock, not a reload of roles and permissions.
     await db.scalar(select(User.id).where(User.id == current_user.id).with_for_update())
+    # The previous answer's time rides on the locking select (no extra
+    # statement): the user lock above already serialized earlier answers.
+    last_answer_at = (
+        select(func.max(QuestionAttempt.created_at))
+        .where(QuestionAttempt.lesson_attempt_id == LessonAttempt.id)
+        .scalar_subquery()
+    )
     row = (await db.execute(
-        select(LessonAttempt, Lesson)
+        select(LessonAttempt, Lesson, last_answer_at)
         .join(Lesson, Lesson.id == LessonAttempt.lesson_id)
         .join(Course, Course.id == Lesson.course_id)
         .where(
@@ -724,7 +737,7 @@ async def submit_answer(
     )).one_or_none()
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
-    attempt, lesson = row
+    attempt, lesson, previous_answer_at = row
     if attempt.finished_at is not None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lesson completed")
 
@@ -784,8 +797,11 @@ async def submit_answer(
     xp = 10 if is_correct else 0
     if hinted:
         xp = max(0, xp - 3)
-    # Bonus XP for fast answers (under 10 seconds)
-    if is_correct and request.time_spent_ms < 10000:
+    # Server gap since the previous answer (or the start), at most 10 min: the
+    # attempt's time. The fast bonus needs the claim and the server to agree.
+    answered_at = datetime.now(timezone.utc)
+    gap_ms = elapsed_ms(previous_answer_at or attempt.started_at, answered_at, MAX_ANSWER_MS)
+    if is_correct and is_fast_answer(request.time_spent_ms, gap_ms):
         xp += 2
     
     # Record question attempt
@@ -798,7 +814,8 @@ async def submit_answer(
         is_correct=is_correct,
         time_spent_ms=request.time_spent_ms,
         hint_used=hinted,
-        confidence_score=request.confidence_score
+        confidence_score=request.confidence_score,
+        created_at=answered_at,
     )
     db.add(qa)
     
@@ -811,7 +828,7 @@ async def submit_answer(
     # hints_used is counted when the hint is bought (request_hint), not here.
     attempt.score = int((attempt.correct_answers / attempt.total_questions) * 100)
     attempt.xp_earned += xp
-    attempt.time_spent_ms += request.time_spent_ms
+    attempt.time_spent_ms = (attempt.time_spent_ms or 0) + gap_ms
 
     shadow_request = None
     if grading_enabled() and isinstance(request.user_answer, str):
@@ -900,6 +917,48 @@ async def submit_spoken_grade(
     )
     background.add_task(grade_in_background, qa.id, request, current_user.id)
     return {"accepted": True}
+
+
+@router.get("/attempts/{attempt_id}/feedback", response_model=ApiResponse[ProductiveFeedbackResponse])
+async def get_productive_feedback(
+    attempt_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ApiResponse[ProductiveFeedbackResponse]:
+    """Notes on the writing and read-aloud answers of one attempt. Formative: no score, never evidence."""
+    if not feedback_visible():
+        raise refusal(404, "Feedback is not enabled", {"reason": "feedback_disabled"})
+    row = (await db.execute(
+        select(LessonAttempt, Lesson)
+        .join(Lesson, Lesson.id == LessonAttempt.lesson_id)
+        .where(LessonAttempt.id == attempt_id, LessonAttempt.user_id == current_user.id)
+    )).first()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
+    _, lesson = row
+    try:
+        exercises = _resolved_exercises(lesson)
+    except HTTPException:
+        exercises = {}
+    answers = (await db.execute(
+        select(QuestionAttempt)
+        .where(QuestionAttempt.lesson_attempt_id == attempt_id)
+        .order_by(QuestionAttempt.created_at, QuestionAttempt.attempt_number)
+    )).scalars().all()
+    latest = {qa.question_id: qa for qa in answers}
+    now = datetime.now(UTC)
+    items = []
+    for question_id, qa in latest.items():
+        ui_type = str((exercises.get(question_id) or {}).get("ui_type") or "").lower()
+        if _is_free_form_writing(ui_type):
+            kind = "writing"
+        elif ui_type in _PROMPT_IS_ANSWER_UI_TYPES:
+            kind = "read_aloud"
+        else:
+            continue
+        answered_at = qa.created_at if qa.created_at.tzinfo else qa.created_at.replace(tzinfo=UTC)
+        items.append({"question_id": question_id, **feedback_view(qa.productive_grade, answered_at, now, kind)})
+    return ApiResponse(success=True, message="Feedback", data=ProductiveFeedbackResponse(items=items))
 
 
 @router.post("/attempts/{attempt_id}/hint", response_model=ApiResponse[LessonHintResponse])
@@ -1367,6 +1426,7 @@ async def complete_lesson(
     
     # Complete
     attempt.finished_at = datetime.now(timezone.utc)
+    attempt.time_spent_ms = server_attempt_ms(attempt.time_spent_ms, attempt.started_at, attempt.finished_at)
     pass_threshold = lesson.pass_threshold or 80.0
     attempt.passed = attempt.score >= pass_threshold
     
@@ -1456,34 +1516,22 @@ async def complete_lesson(
             lessons_completed=1,
             study_time_minutes=attempt.time_spent_ms // 60_000,
             league=current_user.rank,
+            today=learner_clock(current_user).today,
         )
 
 
     unit_gems = 0
     if attempt.passed:
         unit_gems = await unit_milestones.reward_passed_unit(db, current_user.id, lesson)
-        await update_user_streak(db, current_user.id)
+        await update_user_streak(db, current_user.id, learner_clock(current_user))
     
     # Check achievements after a passed lesson; a failed one is practice only.
     unlocked_achievements = []
     try:
         if attempt.passed:
             async with db.begin_nested():
-                unlocked_achievements = await check_achievements_for_user(
-                    db, current_user.id, "lesson_complete"
-                )
-                # Also check XP-based achievements
-                xp_achievements = await check_achievements_for_user(
-                    db, current_user.id, "xp_earned"
-                )
-                unlocked_achievements.extend(xp_achievements)
-
-                # Check for perfect score achievements
-                if attempt.score == 100:
-                    perfect_achievements = await check_achievements_for_user(
-                        db, current_user.id, "quiz_complete"
-                    )
-                    unlocked_achievements.extend(perfect_achievements)
+                triggers = ["lesson_complete"] + (["quiz_complete"] if attempt.score == 100 else [])
+                unlocked_achievements = await check_achievements_for_user(db, current_user.id, *triggers)
     except Exception as e:
         # Don't fail the lesson completion if achievement check fails
         logger.warning("Achievement check error: %s", e)
@@ -1599,7 +1647,7 @@ async def get_course_roadmap(
         db, current_user.id, completion_ids(row for rows in playable_lessons.values() for row in rows)
     )
     
-    current_streak = effective_streak_days(row[1], row[3])
+    current_streak = learner_clock(current_user).streak_days(row[1], row[3])
     total_xp_earned = row[2] if row[2] is not None else 0
 
     # Build roadmap

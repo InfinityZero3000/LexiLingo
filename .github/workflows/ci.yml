@@ -118,6 +118,21 @@ jobs:
               sys.exit(1)
           "
 
+      # Released apps keep calling the API for months. Both documents are generated here, so there is
+      # no snapshot file for parallel pull requests to conflict on.
+      - name: No API change that breaks released apps
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --quiet --depth=1 origin "$BASE_REF"
+          git worktree add --quiet --detach "$RUNNER_TEMP/base" FETCH_HEAD
+          python -m scripts.api_contract dump "$RUNNER_TEMP/new.json"
+          # This branch's script reads the base branch's app: the base may not have the script yet.
+          cp scripts/api_contract.py "$RUNNER_TEMP/base/backend-service/scripts/api_contract.py"
+          (cd "$RUNNER_TEMP/base/backend-service" && python -m scripts.api_contract dump "$RUNNER_TEMP/old.json")
+          python -m scripts.api_contract compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"
+
       - name: Run proficiency integration tests
         run: |
           pytest tests/test_proficiency_api_integration.py \
@@ -297,18 +312,11 @@ jobs:
       - name: Check app import
         run: python -c "from api.main import app; print(app.title)"
 
-      - name: Check chat concurrency, session retention and retrieval fallback
+      # Everything under tests/; the few exceptions, with reasons, are in tests/conftest.py.
+      - name: Run the whole test suite
         env:
           TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/0
-          ENVIRONMENT: development
-          LEARNER_STATE_MODE: "off"
-          BENCHMARK_REDIS_DISABLED: "1"
-          HF_HUB_OFFLINE: "1"
-          V3_FORCE_HASH_EMBEDDINGS: "1"
-          TRACECAG_PREFER_CLOUD_LLM: "false"
-        run: |
-          pytest tests/test_ai_debt_regressions.py tests/test_lexi_redis_claims.py \
-            tests/trace_cag/test_topic_routing.py tests/test_eval_learner_overlay_ablation.py tests/test_rec_graph*.py --tb=short -q
+        run: scripts/run_tests.sh
 
       - name: Set up Flutter for the recommendation flow
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
@@ -333,59 +341,6 @@ jobs:
           "$RUNNER_TEMP/rec-backend/bin/pip" install -r ../backend-service/requirements.lock
           AI_PYTHON="$(command -v python)" BACKEND_PYTHON="$RUNNER_TEMP/rec-backend/bin/python" \
             ../scripts/test_recsys_e2e.sh
-
-      - name: Run focused STT tests
-        run: |
-          pytest \
-            tests/stt \
-            tests/test_dependency_constraints.py \
-            tests/test_pronunciation_routes.py \
-            tests/test_memory_governance.py \
-            tests/test_lexi_session_management.py \
-            tests/test_lexi_chat_routes.py \
-            tests/test_learner_observation_spool.py \
-            tests/test_observation_spool_diagnosed_only.py \
-            tests/test_observation_spool_golden.py \
-            tests/trace_cag/test_edges_routing.py \
-            tests/trace_cag/test_pipeline_integration.py \
-            tests/trace_cag/test_review_contracts.py \
-            tests/trace_cag/test_prod_debt_contracts.py \
-            tests/trace_cag/test_stream_failure_modes.py \
-            tests/trace_cag/test_stream_llm_tokens_provider_info.py \
-            tests/trace_cag/test_cache_hit_output.py \
-            tests/trace_cag/test_lexi_stream_metrics.py \
-            tests/trace_cag/test_lexi_reply_stream.py \
-            tests/trace_cag/test_system_tracecag.py \
-            tests/trace_cag/test_learner_kg.py \
-            tests/trace_cag/test_turn_metrics.py \
-            tests/trace_cag/test_learner_state_overlay_integration.py \
-            tests/test_learner_overlay.py \
-            tests/test_report_learner_overlay_metrics.py \
-            tests/test_entitlement_client.py \
-            tests/test_request_clock.py \
-            tests/test_groq_key_pool.py \
-            tests/test_llm_client_pacing.py \
-            tests/test_ops_error_reporter.py \
-            --tb=short -q
-
-      # The licensed-content ETL, its adapters and the content-agent that
-      # consumes it (seed/reference enrichment) had no CI coverage at all.
-      - name: Run content ETL and content-agent tests
-        run: |
-          pytest \
-            tests/content_etl \
-            tests/test_reference_enrichment_flow.py \
-            tests/test_content_agent_adapters.py \
-            tests/test_content_agent_generator.py \
-            tests/test_content_agent_planner.py \
-            tests/test_content_agent_policies.py \
-            tests/test_content_agent_routes.py \
-            tests/test_content_agent_store.py \
-            tests/test_content_agent_steps.py \
-            tests/test_content_word_sheet.py tests/test_content_item_rules.py \
-            tests/test_content_lint_route.py \
-            tests/integration/test_licensed_etl_content_agent_flow.py \
-            --tb=short -q
 
   # ──────────────────────────────────────────────
   # MCP server — import and startup protocol smoke
@@ -550,8 +505,9 @@ jobs:
       - name: Build web (release), the build CD ships
         if: steps.changed.outputs.web == 'true'
         run: |
-          python3 -m unittest discover -s scripts -p 'test_version_web_chunks.py'
+          python3 -m unittest discover -s scripts -p 'test_*.py'
           flutter build web --release --no-pub
+          python3 scripts/fingerprint_web_fonts.py build/web
           python3 scripts/version_web_chunks.py build/web
 
       # Only when dependencies or the Android project change: plugin upgrades
@@ -625,7 +581,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The ai-service image is ~4 GB (torch CPU, llama-cpp-python); a stock runner runs out of disk without this.
+      # The ai-service image is several GB (torch CPU, ML stack); a stock runner runs out of disk without this.
       - name: Free runner disk
         if: matrix.image == 'ai-service'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL

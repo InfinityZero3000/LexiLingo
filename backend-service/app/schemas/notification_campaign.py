@@ -8,8 +8,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.core.cefr import CEFR_LEVEL_SET
+
 VALID_LEAGUES = {"bronze", "silver", "gold", "platinum", "sapphire", "ruby", "amethyst", "master"}
-VALID_CEFR = {"A1", "A2", "B1", "B2", "C1", "C2"}
 
 
 # ---------------------------------------------------------------------------
@@ -32,7 +33,7 @@ class AudienceFilters(BaseModel):
             if invalid:
                 raise ValueError(f"Unknown leagues: {invalid}")
         if self.cefr_levels:
-            invalid = {l.upper() for l in self.cefr_levels} - VALID_CEFR
+            invalid = {l.upper() for l in self.cefr_levels} - CEFR_LEVEL_SET
             if invalid:
                 raise ValueError(f"Unknown CEFR levels: {invalid}")
         return self

@@ -5,6 +5,7 @@ import json
 import os
 
 import pytest
+from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import FastAPI
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
@@ -98,17 +99,132 @@ async def test_legacy_chat_routes_require_bearer_token():
 
 
 @pytest.mark.asyncio
-async def test_legacy_ai_analyze_requires_bearer_token():
+async def test_trace_cag_analyze_is_admin_key_only(monkeypatch):
+    """A learner token here would reach the chat pipeline past the Free cap."""
+    monkeypatch.setenv("AI_ADMIN_API_KEY", "admin-secret")
     app = FastAPI()
     app.include_router(ai_route.router, prefix="/api/v1/ai")
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.post(
+        no_key = await client.post(
             "/api/v1/ai/trace-cag/analyze",
             json={"text": "hello", "session_id": "s1"},
         )
+        learner_token = await client.post(
+            "/api/v1/ai/trace-cag/analyze",
+            json={"text": "hello", "session_id": "s1"},
+            headers={"Authorization": "Bearer learner-token"},
+        )
 
-    assert response.status_code == 401
+    assert no_key.status_code == 403
+    assert learner_token.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_warmup_is_admin_key_only(monkeypatch):
+    """Startup warms the models; an open trigger let anyone make the service reload them."""
+    monkeypatch.setenv("AI_ADMIN_API_KEY", "admin-secret")
+    app = FastAPI()
+    app.include_router(ai_route.router, prefix="/api/v1/ai")
+    preload = AsyncMock()
+    gateway = MagicMock(preload_models=preload)
+
+    with patch("api.services.model_gateway.get_model_gateway", return_value=gateway):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            anonymous = await client.post("/api/v1/ai/warmup")
+            admin = await client.post("/api/v1/ai/warmup", headers={"X-Admin-Key": "admin-secret"})
+
+    assert anonymous.status_code == 403
+    assert admin.status_code == 200
+    preload.assert_awaited_once()
+
+
+def _analyze_app(monkeypatch):
+    monkeypatch.setenv("AI_ADMIN_API_KEY", "admin-secret")
+    pipeline = MagicMock(analyze=AsyncMock(return_value={"ok": True}))
+    monkeypatch.setattr(ai_route, "get_trace_cag", AsyncMock(return_value=pipeline))
+    app = FastAPI()
+    app.include_router(ai_route.router, prefix="/api/v1/ai")
+    return app, pipeline
+
+
+@pytest.mark.asyncio
+async def test_trace_cag_analyze_takes_the_profile_from_the_backend(monkeypatch):
+    app, pipeline = _analyze_app(monkeypatch)
+    backend = AsyncMock(return_value={"level": "A2"})
+    monkeypatch.setattr(ai_route, "backend_profile", backend)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/ai/trace-cag/analyze",
+            json={"text": "hi", "session_id": "s1", "user_id": "u1", "learner_profile": {"level": "C2"}},
+            headers={"X-Admin-Key": "admin-secret"},
+        )
+
+    assert response.status_code == 200
+    backend.assert_awaited_once_with("u1")
+    kwargs = pipeline.analyze.await_args.kwargs
+    assert kwargs["learner_profile"] == {"level": "A2"}
+    assert kwargs["user_id"] == "u1"
+
+
+@pytest.mark.asyncio
+async def test_trace_cag_analyze_runs_a_supplied_profile_anonymously_and_uncached(monkeypatch):
+    app, pipeline = _analyze_app(monkeypatch)
+    backend = AsyncMock(return_value={"level": "A2"})
+    monkeypatch.setattr(ai_route, "backend_profile", backend)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/ai/trace-cag/analyze",
+            json={
+                "text": "hi", "session_id": "s1", "user_id": "u1",
+                "learner_profile": {"level": "C2"}, "use_supplied_profile": True,
+            },
+            headers={"X-Admin-Key": "admin-secret"},
+        )
+
+    assert response.status_code == 200
+    backend.assert_not_awaited()
+    kwargs = pipeline.analyze.await_args.kwargs
+    assert kwargs["learner_profile"] == {"level": "C2"}
+    assert kwargs["user_id"] is None
+    assert kwargs["cache_policy"] == "off"
+    assert kwargs["conversation_history"] == []
+    assert kwargs["defer_turn_metrics"] is True
+
+
+@pytest.mark.asyncio
+async def test_trace_cag_analyze_test_mode_without_a_profile_never_reads_the_learner(monkeypatch):
+    app, pipeline = _analyze_app(monkeypatch)
+    backend = AsyncMock(return_value={"level": "A2"})
+    monkeypatch.setattr(ai_route, "backend_profile", backend)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/ai/trace-cag/analyze",
+            json={"text": "hi", "session_id": "s1", "user_id": "u1", "use_supplied_profile": True},
+            headers={"X-Admin-Key": "admin-secret"},
+        )
+
+    assert response.status_code == 200
+    backend.assert_not_awaited()
+    kwargs = pipeline.analyze.await_args.kwargs
+    assert kwargs["learner_profile"] is None
+    assert kwargs["user_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_non_ascii_admin_key_is_refused_not_a_500(monkeypatch):
+    """compare_digest raises TypeError on non-ASCII str; comparing bytes keeps it a plain 403."""
+    monkeypatch.setenv("AI_ADMIN_API_KEY", "admin-secret")
+    app = FastAPI()
+    app.include_router(ai_route.router, prefix="/api/v1/ai")
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/v1/ai/warmup", headers={"X-Admin-Key": "clé-secrète".encode("latin-1")})
+
+    assert response.status_code == 403
 
 
 def _jose_hs256(claims: dict, secret: str) -> str:

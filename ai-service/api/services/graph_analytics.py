@@ -125,13 +125,7 @@ class GraphAnalyticsService:
         
         # Get edges by querying KG
         try:
-            result = self.kg._conn.execute(
-                "MATCH (a:Concept)-[e:Edge]->(b:Concept) "
-                "RETURN a.id, b.id, e.relation"
-            )
-            while result.has_next():
-                row = result.get_next()
-                from_id, to_id, relation = row
+            for from_id, to_id, relation in self.kg.edge_rows():
                 G.add_edge(from_id, to_id, relation=relation)
         except Exception as e:
             logger.warning(f"Failed to load edges: {e}")

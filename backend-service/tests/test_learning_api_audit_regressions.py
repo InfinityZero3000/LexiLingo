@@ -16,6 +16,15 @@ QUESTION = "00000000-0000-0000-0000-000000000001"
 ANSWER_PATH = "/api/v1/learning/attempts/{}/answer"
 
 
+async def _counted_once(session, attempt) -> bool:
+    """The attempt holds exactly one server-timed answer gap: start to the first answer."""
+    first = await session.scalar(
+        select(func.min(QuestionAttempt.created_at)).where(QuestionAttempt.lesson_attempt_id == attempt.id)
+    )
+    gap_ms = int((first - attempt.started_at).total_seconds() * 1000)
+    return abs(attempt.time_spent_ms - gap_ms) <= 1
+
+
 def _answer(question_id=QUESTION, answer="Grammar fundamentals"):
     return {
         "question_id": question_id,
@@ -139,7 +148,7 @@ async def test_overlapping_answer_serializes_before_retry_or_completion(
         assert attempt.correct_answers == 1
         assert attempt.score == 100
         assert attempt.xp_earned == 12
-        assert attempt.time_spent_ms == 5000
+        assert await _counted_once(verify, attempt)
         assert await verify.scalar(
             select(func.count()).select_from(QuestionAttempt)
             .where(QuestionAttempt.lesson_attempt_id == attempt_id)
@@ -200,7 +209,7 @@ async def test_retry_of_last_heart_answer_replays_without_losing_more_lives(
     assert retry.json()["data"]["lives_remaining"] == 0
     assert retry.json()["data"]["xp_earned"] == 0
     await db_session.refresh(test_lesson_attempt)
-    assert test_lesson_attempt.time_spent_ms == 5000
+    assert await _counted_once(db_session, test_lesson_attempt)
     assert test_lesson_attempt.lives_remaining == 0
     assert await db_session.scalar(select(func.count()).select_from(QuestionAttempt).where(
         QuestionAttempt.lesson_attempt_id == test_lesson_attempt.id
@@ -337,11 +346,11 @@ async def test_zero_xp_lesson_activity_updates_weekly_entry_without_extra_xp(
 
     with db_session.no_autoflush:
         await record_daily_activity(
-            db_session, test_user.id, xp_earned=0, lessons_completed=1
+            db_session, test_user.id, xp_earned=0, lessons_completed=1, today=_utc_day()
         )
         assert not [row for row in db_session.new if isinstance(row, LeaderboardEntry)]
         await record_daily_activity(
-            db_session, test_user.id, xp_earned=5, lessons_completed=1
+            db_session, test_user.id, xp_earned=5, lessons_completed=1, today=_utc_day()
         )
         if persist_between_calls:
             await db_session.commit()
@@ -351,7 +360,7 @@ async def test_zero_xp_lesson_activity_updates_weekly_entry_without_extra_xp(
             assert staged[0].lessons_completed == 1
             assert staged[0].xp_earned == 5
         await record_daily_activity(
-            db_session, test_user.id, xp_earned=0, lessons_completed=1
+            db_session, test_user.id, xp_earned=0, lessons_completed=1, today=_utc_day()
         )
     await db_session.commit()
     rows = (await db_session.scalars(select(LeaderboardEntry).where(
@@ -509,7 +518,7 @@ async def test_concurrent_duplicate_answers_award_xp_once_and_replay_same_score(
     async with sessions() as verify:
         attempt = await verify.get(LessonAttempt, attempt_id)
         assert (attempt.correct_answers, attempt.score, attempt.xp_earned) == (1, 50, 12)
-        assert attempt.time_spent_ms == 5000
+        assert await _counted_once(verify, attempt)
         assert attempt.lives_remaining == 3
         assert await verify.scalar(
             select(func.count()).select_from(QuestionAttempt).where(
@@ -585,3 +594,9 @@ async def test_ambiguous_exercise_blocks_content_and_start_without_creating_atte
     start = await async_client.post(f"{path}/start", headers=auth_headers)
     assert start.status_code == 409, start.text
     assert await db_session.scalar(select(func.count()).select_from(LessonAttempt)) == 0
+
+
+def _utc_day():
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).date()

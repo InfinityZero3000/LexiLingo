@@ -278,6 +278,11 @@
     "verifyEmailFailedMessage": "该链接已被使用或已过期。请输入邮箱以获取新链接。如果已验证，请直接登录。",
     "googleLoginFailed": "Google 登录失败，请重试。",
     "facebookLoginFailed": "Facebook 登录失败，请重试。",
+    "continueWithApple": "通过 Apple 继续",
+    "appleLoginFailed": "Apple 登录失败，请重试。",
+    "appleAccountExists": "该邮箱已有账户，请使用原来的方式登录。",
+    "appleEmailMissing": "Apple 未提供邮箱地址。请在“设置”中从使用 Apple ID 的应用里移除 LexiLingo，然后重试。",
+    "appleUnavailable": "暂时无法使用 Apple 登录，请改用其他方式。",
     "fbLinkMessageNoEmail": "您的 Facebook 邮箱已有 LexiLingo 账号。请用同一个 Google 账号确认以完成合并；之后两种方式都可登录。",
     "fbLinkFinishTitle": "还差一步",
     "fbLinkFinishMessage": "账号已确认。请再用 Facebook 登录一次以完成合并。",
@@ -740,7 +745,54 @@
     "noHintsMessage": "每节课有 3 次免费提示。提示包可为本节课增加次数。",
     "useHintPack": "使用提示包（拥有 {count} 个）",
     "buyHintPack": "购买提示包 · {price} 宝石",
-    "hintPackFailed": "无法添加提示，请重试。"
+    "hintPackFailed": "无法添加提示，请重试。",
+    "feedback": {
+      "titleWriting": "Lexi 对你写作的点评",
+      "titleReadAloud": "Lexi 对你朗读的点评",
+      "disclaimer": "AI 反馈，可能不完全准确。它不会改变你的分数或等级。",
+      "pending": "Lexi 正在阅读你的回答…",
+      "ownWords": "用你自己的话来写，才能获得点评",
+      "unavailable": "这个回答暂时没有点评",
+      "heard": "Lexi 听到的是：“{text}”",
+      "band": {
+        "strong": "很好",
+        "partly": "快了",
+        "focus": "需加强"
+      },
+      "criterion": {
+        "task_fulfilment": "切题",
+        "coherence": "思路连贯",
+        "grammar": "语法",
+        "vocabulary": "词汇"
+      },
+      "tip": {
+        "task_fulfilment": {
+          "strong": "你回答了题目的要求。继续写出题目要求的细节。",
+          "partly": "你只回答了题目的一部分。检查是否回答了问题的每个部分。",
+          "focus": "重新读一遍题目，确保你的回答说到了题目要求的内容。"
+        },
+        "coherence": {
+          "strong": "你的想法衔接得很好，连接词起了作用。",
+          "partly": "加上 because、but 或 then 这样的连接词，把想法连起来。",
+          "focus": "把想法按顺序排好，并用 and、but 或 because 等词连接。"
+        },
+        "grammar": {
+          "strong": "就这个等级而言，你的句子结构很好。",
+          "partly": "检查上面引用的句子里的动词形式和词序。",
+          "focus": "慢慢读上面引用的句子，检查动词时态和词序。"
+        },
+        "vocabulary": {
+          "strong": "就这个等级而言，用词选得很好。",
+          "partly": "试着把一个常见的词换成更精确的词。",
+          "focus": "在回答中多用这节课学到的词。"
+        }
+      },
+      "readAloudTip": {
+        "strong": "读得很清楚，Lexi 几乎听懂了每个词。",
+        "partly": "基本清楚。把漏掉的词读慢一点，再试一次。",
+        "focus": "有几个词不太好听清。再听一遍句子，读慢一点。"
+      }
+    }
   },
   "flashcard": {
     "reviewSessionTitle": "审查会议",
@@ -1619,6 +1671,8 @@
     "notFoundContent": "找不到所请求的内容。",
     "alreadyExists": "该内容已存在。",
     "rateLimited": "请求过于频繁，请稍候。",
+    "freeChatLimit": "你的免费 AI 消息已用完。几小时后会恢复，或升级 Premium 畅聊无限制。",
+    "freeChatLimitInHours": "你的免费 AI 消息已用完。约 {hours} 小时后恢复，或升级 Premium 畅聊无限制。",
     "permissionDenied": "你没有执行此操作的权限。",
     "somethingWrong": "出了点问题",
     "timeoutRetry": "请求超时，请重试。",
@@ -1908,7 +1962,9 @@
     "rank": "等级",
     "loadFailed": "无法加载测试",
     "noQuestions": "暂无题目",
-    "noQuestionsSubtitle": "请稍后再试。"
+    "noQuestionsSubtitle": "请稍后再试。",
+    "studyLevelNote": "这是你的学习级别。通过级别考试即可获得认证。",
+    "takeLevelExam": "参加级别考试"
   },
   "premium": {
     "title": "升级到高级版",
@@ -3209,7 +3265,7 @@
   "levelExam": {
     "title": "等级考试",
     "introTitle": "从 {level} 开始的等级考试",
-    "introBody": "认证等级之上的每个等级各有一个简短部分。连续通过各部分即可升级，一次考试可以认证多个等级。未通过可在 24 小时后重考。计时从你开始时起算。",
+    "introBody": "认证等级之上的每个等级各有一个简短部分。连续通过各部分即可升级，一次考试可以认证多个等级。未通过时，下次重考前的等待会逐次延长：1 天、3 天，然后一周。计时从你开始时起算。",
     "start": "开始考试",
     "resume": "继续考试",
     "questionOf": "{current}/{total}",
@@ -3221,12 +3277,19 @@
     "passedTitle": "你已达到 {level}！",
     "failedTitle": "这次没有通过",
     "sectionRow": "{level}：答对 {correct}/{total}",
+    "sectionHidden": "{level}：通过前一级别之前不显示",
+    "sectionFailedHidden": "{level}：未通过。答案保持隐藏，以确保下次考试公平",
+    "sectionUngraded": "{level}：无法评分",
+    "voidTitle": "本次考试不计入",
+    "voidBody": "你作答期间部分题目被移除，因此无法评分。你现在可以重新开始。",
+    "excusedBody": "客服已免除本次考试，因此不计入等待时间。你现在可以重新开始。",
     "certifiedNow": "你的认证等级现在是 {level}。",
     "retryAt": "你可以从 {time} 起重考。",
     "done": "完成",
     "gateCooldown": "你可以从 {time} 起再次参加考试。",
     "gateExpired": "时间已到。你可以从 {time} 起重试。",
     "gateNoQuestions": "下一等级的考试暂不可用。",
+    "gatePoolExhausted": "你最近已做过下一等级的全部题目。新题目将于 {time} 开放。",
     "gateMaxLevel": "你已被认证为最高等级。",
     "gateError": "无法加载考试，请重试。"
   },

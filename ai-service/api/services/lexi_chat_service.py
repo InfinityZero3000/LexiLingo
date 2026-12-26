@@ -22,6 +22,7 @@ from fastapi import HTTPException
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
 
+from api.core.quota_guard import LLM_FREE_TIER_KEY, refund_daily_request
 from api.core.auth import AuthenticatedUser, assert_session_owner
 from api.models.schemas import MAX_CHAT_MESSAGE_CHARS
 from api.utils.cursor import to_iso_timestamp
@@ -45,10 +46,21 @@ SAFE_FIXED_RESPONSE = (
     "Please try again in a moment."
 )
 SAFE_RESPONSE_MODEL = "trace-cag_safe_response"
+# The turn an apology refunds is the one enforce_llm_quota charged.
+FREE_CHAT_QUOTA_KEY = LLM_FREE_TIER_KEY
+BUSY_RETRY_AFTER_SECONDS = 15
 
 
 def _chunk_event(text: str) -> str:
     return f"event: chunk\ndata: {json.dumps({'text': text})}\n\n"
+
+
+async def settle_unanswered_turn(user_id: str, model_used: str, charged_at: float) -> Dict[str, Any]:
+    """An apology is not an answer: give the free turn back and tell the app when to try again."""
+    if model_used != SAFE_RESPONSE_MODEL:
+        return {}
+    await refund_daily_request(user_id, FREE_CHAT_QUOTA_KEY, charged_at)
+    return {"retry_after": BUSY_RETRY_AFTER_SECONDS}
 
 
 def audit_status(model_used: str) -> str:
@@ -756,7 +768,8 @@ async def run_lexi_pipeline(
         scores = graph_result.get("scores") if graph_result.get("diagnosis_graded", True) else None
         metadata["pipeline_steps"].append("trace-cag_complete")
         metadata["trace-cag_metadata"] = graph_result.get("metadata", {})
-        model_used = ", ".join(graph_result.get("metadata", {}).get("models_used", ["trace-cag"]))
+        models_used = graph_result.get("metadata", {}).get("models_used", ["trace-cag"])
+        model_used = SAFE_RESPONSE_MODEL if "safe_tutor_fallback" in models_used else ", ".join(models_used)
         observation_trace_result = graph_result
 
     except Exception as e:
@@ -792,7 +805,8 @@ async def run_lexi_pipeline(
                 "retry_mode": "trace-cag_degraded",
                 "primary_error": str(e),
             }
-            model_used = ", ".join(retry_meta.get("models_used", ["trace-cag_retry"]))
+            models_used = retry_meta.get("models_used", ["trace-cag_retry"])
+            model_used = SAFE_RESPONSE_MODEL if "safe_tutor_fallback" in models_used else ", ".join(models_used)
             observation_trace_result = retry_result
         except Exception as retry_err:
             logger.error("TraceCAG hard failure in Lexi pipeline (degraded retry): %s", retry_err)
@@ -822,6 +836,7 @@ async def run_lexi_pipeline(
         expected_language=request.native_language,
     )
     metadata["model_used"] = model_used
+    metadata.update(await settle_unanswered_turn(request.user_id, model_used, start_time))
 
     # ── TTS ──
     audio_b64: Optional[str] = None
@@ -1307,6 +1322,7 @@ async def _stream_lexi_chat(
             model_used = f"{provider_info.get('provider', 'unknown')}/{provider_info.get('model', 'unknown')}"
 
     reply_done_at = time.time()
+    unanswered_meta = await settle_unanswered_turn(request.user_id, model_used, start_time)
     generation_attempted = not cache_hit and not clarification
     replied_fresh = generation_attempted and bool(lexi_response) and model_used != "trace-cag_safe_response"
 
@@ -1524,6 +1540,8 @@ async def _stream_lexi_chat(
             "model_used": model_used,
             "cache_hit": cache_hit,
             **({"degraded": degraded_reason} if degraded_reason else {}),
+            **({"busy": True} if provider_info.get("busy") else {}),
+            **unanswered_meta,
             **stream_meta,
             **({"persistence_degraded": True} if persistence_degraded else {}),
             **({"truncated": True} if provider_info.get("truncated") else {}),

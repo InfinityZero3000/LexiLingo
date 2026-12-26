@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import '../widgets/learning_motion.dart';
@@ -24,6 +26,7 @@ import '../widgets/lesson_hearts_row.dart';
 import '../widgets/out_of_hearts_sheet.dart';
 import '../widgets/lesson_hint.dart';
 import '../widgets/lesson_review_list.dart';
+import '../widgets/productive_feedback_card.dart';
 import '../../../gamification/presentation/providers/gamification_provider.dart';
 import '../widgets/lesson_content_widget.dart';
 import '../widgets/premium_exercise_widgets.dart';
@@ -1099,6 +1102,9 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
         : null;
     if (attemptId != null && _recordedAttempt != attemptId) {
       _recordedAttempt = attemptId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(provider.loadProductiveFeedback());
+      });
       _reward = completionCue(
         result,
         attemptId: attemptId,
@@ -1360,6 +1366,10 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                   ),
                 ],
                 const SizedBox(height: 24),
+                if (provider.productiveFeedback.isNotEmpty) ...[
+                  ProductiveFeedbackNotes(items: provider.productiveFeedback),
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 if (reviewItems.isNotEmpty) ...[
                   LessonReviewList(items: reviewItems),
                   const SizedBox(height: AppSpacing.xl),

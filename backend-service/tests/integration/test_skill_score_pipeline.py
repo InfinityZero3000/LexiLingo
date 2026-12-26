@@ -183,7 +183,7 @@ async def test_exercise_without_concept_id_still_scores_the_skill(
         test_user,
         [
             ExerciseResult(
-                exercise_type="news_quiz",
+                exercise_type="lesson",
                 skill=SkillType.READING,
                 difficulty_level=ProficiencyLevel.B2,
                 is_correct=False,

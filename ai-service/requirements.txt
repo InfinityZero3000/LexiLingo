@@ -61,8 +61,7 @@ langgraph>=1.2.20
 langchain-core>=1.7.6
 langchain-community>=0.4.2
 
-# LLaMA.cpp for GGUF model inference (Vietnamese explanation)
-llama-cpp-python>=0.3.36
+# llama-cpp-python is not here: it is optional local inference, see requirements-local-llm.txt.
 
 # Audio Processing (for HuBERT resampling)
 # scipy 1.18+ requires Python 3.12; CI runs Python 3.11.
@@ -81,4 +80,4 @@ gliner>=0.2.30
 # Optional: Redis (if needed later)
 # redis>=7.4.1
 # aioredis>=2.0.1
-prometheus-fastapi-instrumentator>=7.1.0
+prometheus-fastapi-instrumentator>=8.1.1

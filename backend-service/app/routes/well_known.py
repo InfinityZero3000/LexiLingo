@@ -1,8 +1,11 @@
 """
 Serves /.well-known/ files required for Android App Links and iOS Universal Links.
 
-Android: https://lexilingo.me/.well-known/assetlinks.json
-iOS:     https://lexilingo.me/.well-known/apple-app-site-association
+Android: https://www.lexilingo.me/.well-known/assetlinks.json
+iOS:     https://www.lexilingo.me/.well-known/apple-app-site-association
+
+The app declares both www.lexilingo.me and the apex; each host must answer these
+without a redirect. The web host (Vercel) serves the copy in flutter-app/web/.well-known.
 """
 
 from fastapi import APIRouter

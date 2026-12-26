@@ -25,7 +25,7 @@ from app.services.skill_history_service import (
 
 def _result(skill: SkillType, correct: bool, score: float) -> ExerciseResult:
     return ExerciseResult(
-        exercise_type="news_quiz",
+        exercise_type="lesson",
         skill=skill,
         difficulty_level=ProficiencyLevel.B1,
         is_correct=correct,
@@ -84,7 +84,7 @@ async def test_prune_removes_stale_detail_and_keeps_recent(
         db_session.add(
             ExerciseAttempt(
                 user_id=test_user.id,
-                exercise_type="news_quiz",
+                exercise_type="lesson",
                 skill=ModelSkillType.READING,
                 difficulty_level="B1",
                 is_correct=True,

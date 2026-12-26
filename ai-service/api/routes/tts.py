@@ -17,7 +17,7 @@ import logging
 from api.core.auth import AuthenticatedUser, get_current_user
 from api.core.audit_emitter import emit_ai_audit_event
 from api.core.quota_guard import default_token_cost_for_endpoint, enforce_user_quota
-from api.services.tts_service import get_tts_service
+from api.services.tts_service import SpeechBusyError, get_tts_service, speech_queue
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -144,10 +144,12 @@ async def synthesize_text(
 
         # 2. Try Piper TTS generation
         try:
-            tts = get_tts_service()
-            # Run blocking synthesis in threadpool
-            audio_bytes = await run_in_threadpool(tts.synthesize, text)
+            audio_bytes = await speech_queue.synthesize(get_tts_service(), text)
             media_type = "audio/wav"
+        except SpeechBusyError as busy:
+            raise HTTPException(
+                status_code=503, detail="Speech is busy, try again shortly", headers={"Retry-After": "5"}
+            ) from busy
         except Exception as tts_err:
             logger.warning(f"Piper TTS generation failed, falling back to gTTS: {tts_err}")
             

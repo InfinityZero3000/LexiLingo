@@ -108,6 +108,34 @@ class AuthBackendDataSource {
     return loginResponse;
   }
 
+  /// POST /auth/apple
+  Future<LoginResponse> loginWithApple({
+    required String identityToken,
+    required String rawNonce,
+    String? givenName,
+    String? familyName,
+  }) async {
+    final envelope = await apiClient.postEnvelope<Map<String, dynamic>>(
+      '/auth/apple',
+      body: {
+        'identity_token': identityToken,
+        'raw_nonce': rawNonce,
+        if (givenName != null && givenName.isNotEmpty) 'given_name': givenName,
+        if (familyName != null && familyName.isNotEmpty)
+          'family_name': familyName,
+      },
+      fromJson: (data) => data as Map<String, dynamic>,
+    );
+
+    final loginResponse = LoginResponse.fromJson(envelope.data);
+
+    await tokenStorage.saveTokens(loginResponse.tokens);
+    await UserScopeService.setActiveUserId(loginResponse.userId);
+    await _registerDevice();
+
+    return loginResponse;
+  }
+
   /// Login with Facebook (via Firebase)
   /// POST /auth/facebook
   Future<LoginResponse> loginWithFacebook(String firebaseIdToken) async {

@@ -6,7 +6,7 @@ Phase 3: Spaced Repetition System with SuperMemo SM-2 Algorithm
 import re
 import time as clock
 import uuid
-from datetime import UTC, date, datetime, time, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, List, Optional
 
 from sqlalchemy import String, and_, case, cast, func, literal, or_, select, text, update
@@ -663,18 +663,17 @@ class VocabularyCRUD:
         return result.scalar() or 0
     
     async def count_reviewed_on(
-        self, db: AsyncSession, user_id: uuid.UUID, day: date
+        self, db: AsyncSession, user_id: uuid.UUID, start: datetime, end: datetime
     ) -> int:
-        """Count distinct words reviewed on a UTC day, including failed recalls."""
-        day_start = datetime.combine(day, time.min, tzinfo=UTC)
+        """Count distinct words reviewed in [start, end) (a learner day), including failed recalls."""
         return await db.scalar(
             select(func.count(func.distinct(UserVocabulary.vocabulary_id)))
             .select_from(VocabularyReview)
             .join(UserVocabulary, UserVocabulary.id == VocabularyReview.user_vocabulary_id)
             .where(
                 UserVocabulary.user_id == user_id,
-                VocabularyReview.reviewed_at >= day_start,
-                VocabularyReview.reviewed_at < day_start + timedelta(days=1),
+                VocabularyReview.reviewed_at >= start,
+                VocabularyReview.reviewed_at < end,
             )
         ) or 0
 

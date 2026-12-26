@@ -52,3 +52,10 @@ async def test_work_found_resets_the_poll_interval():
 
     # after a busy pass the loop polls fast again, so it claims several times in the next 0.2 s
     assert worker.claims >= 6
+
+
+def test_idle_ceiling_default_is_five_seconds():
+    """One poller and only chat/retries in the outbox: 1 s idle polling bought nothing (prod: ~18 scans/s)."""
+    from app.core.config import Settings
+
+    assert Settings.model_fields["LEARNER_STATE_OUTBOX_IDLE_MAX_MS"].default == 5000

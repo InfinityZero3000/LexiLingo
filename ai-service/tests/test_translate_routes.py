@@ -3,7 +3,7 @@ Tests for ai-service /api/v1/ai/translate route.
 
 Covers:
 - Groq primary path (happy path)
-- Ollama fallback when Groq returns None
+- Ollama fallback when Groq returns None, only with OLLAMA_ENABLED
 - Graceful empty result when both fail
 - JSON fence stripping (_parse_llm_json)
 - Query param wiring (word, lang, context)
@@ -67,6 +67,13 @@ async def ai_client():
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://localhost") as client:
             yield client
+
+
+@pytest.fixture
+def ollama_on(monkeypatch):
+    from api.core.config import settings
+
+    monkeypatch.setattr(settings, "OLLAMA_ENABLED", True)
 
 
 class TestTranslateRoute:
@@ -145,7 +152,7 @@ class TestTranslateRoute:
         inspect.signature(_throttled_post_json).bind(**spy.await_args.kwargs)
 
     @pytest.mark.asyncio
-    async def test_ollama_fallback_when_groq_unavailable(self):
+    async def test_ollama_fallback_when_groq_unavailable(self, ollama_on):
         """Groq pool exhausted → Ollama fallback is used."""
         ollama_raw = '{"translation":"chạy","phonetic":"/rʌn/","part_of_speech":"verb"}'
 
@@ -163,7 +170,7 @@ class TestTranslateRoute:
         assert result["word"] == "run"
 
     @pytest.mark.asyncio
-    async def test_empty_result_when_both_fail(self):
+    async def test_empty_result_when_both_fail(self, ollama_on):
         """All backends fail → empty fields returned, no exception raised."""
         with patch("api.core.groq_key_pool.get_available_groq_key", new_callable=AsyncMock, return_value=None), \
              patch("api.services.ollama_service.get_ollama_service", side_effect=Exception("Ollama down")):
@@ -175,6 +182,21 @@ class TestTranslateRoute:
         assert result["translation"] == ""
         assert result["phonetic"] == ""
         assert result["part_of_speech"] == ""
+
+    @pytest.mark.asyncio
+    async def test_ollama_is_never_called_when_disabled(self, monkeypatch):
+        """OLLAMA_ENABLED off (prod) → no Ollama health check, no timeout, empty result."""
+        from api.core.config import settings
+
+        monkeypatch.setattr(settings, "OLLAMA_ENABLED", False)
+        with patch("api.core.groq_key_pool.get_available_groq_key", new_callable=AsyncMock, return_value=None), \
+             patch("api.services.ollama_service.get_ollama_service") as factory:
+
+            from api.routes.translate import translate_word
+            result = await translate_word(word="run", lang="vi", context="")
+
+        factory.assert_not_called()
+        assert result["translation"] == ""
 
     @pytest.mark.asyncio
     async def test_word_lowercased(self):
@@ -196,7 +218,7 @@ class TestTranslateRoute:
         assert result["word"] == "run"
 
     @pytest.mark.asyncio
-    async def test_ollama_skipped_when_unhealthy(self):
+    async def test_ollama_skipped_when_unhealthy(self, ollama_on):
         """Ollama health_check returns False → graceful empty, no crash."""
         mock_ollama = AsyncMock()
         mock_ollama.health_check = AsyncMock(return_value=False)

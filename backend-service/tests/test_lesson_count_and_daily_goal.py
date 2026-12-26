@@ -13,7 +13,7 @@ from app.services.streak_service import record_daily_activity
 
 @pytest.mark.parametrize(("xp", "met"), [(0, False), (1, False), (19, False), (20, True)])
 async def test_the_first_activity_of_a_day_meets_the_goal_only_by_reaching_it(xp, met, db_session, test_user):
-    daily = await record_daily_activity(db_session, test_user.id, xp_earned=xp)
+    daily = await record_daily_activity(db_session, test_user.id, xp_earned=xp, today=_utc_day())
     await db_session.commit()
 
     assert bool(daily.daily_goal_met) is met
@@ -21,14 +21,14 @@ async def test_the_first_activity_of_a_day_meets_the_goal_only_by_reaching_it(xp
 
 
 async def test_the_goal_is_met_by_the_total_and_a_custom_goal_is_kept(db_session, test_user):
-    await record_daily_activity(db_session, test_user.id, xp_earned=12)
+    await record_daily_activity(db_session, test_user.id, xp_earned=12, today=_utc_day())
     await db_session.commit()
     row = (await db_session.execute(select(DailyActivity))).scalar_one()
     row.daily_goal_xp = 30
     await db_session.commit()
 
-    assert not (await record_daily_activity(db_session, test_user.id, xp_earned=10)).daily_goal_met
-    assert (await record_daily_activity(db_session, test_user.id, xp_earned=8)).daily_goal_met
+    assert not (await record_daily_activity(db_session, test_user.id, xp_earned=10, today=_utc_day())).daily_goal_met
+    assert (await record_daily_activity(db_session, test_user.id, xp_earned=8, today=_utc_day())).daily_goal_met
 
 
 async def test_lexi_and_the_profile_count_passed_lessons(
@@ -44,3 +44,9 @@ async def test_lexi_and_the_profile_count_passed_lessons(
     assert (before["lessons_completed"], card["lessons_completed"]) == (0, 1)
     assert profile.status_code == 200, profile.text
     assert profile.json()["statistics"]["lessons_completed"] == 1
+
+
+def _utc_day():
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).date()

@@ -70,9 +70,15 @@ final _courses = [
 ];
 
 class _Repository extends Fake implements CourseRepository {
-  _Repository({this.pages, this.gates = const {}, this.failSecondPage = false});
+  _Repository({
+    this.pages,
+    this.gates = const {},
+    this.failSecondPage = false,
+    this.categories = const [],
+  });
 
   final Map<int, List<CourseEntity>>? pages;
+  final List<CourseCategoryEntity> categories;
   final Map<int, Completer<void>> gates;
   final bool failSecondPage;
   final requests = <int>[];
@@ -100,7 +106,7 @@ class _Repository extends Fake implements CourseRepository {
   @override
   Future<Either<Failure, List<CourseCategoryEntity>>> getCategories({
     bool activeOnly = true,
-  }) async => const Right([]);
+  }) async => Right(categories);
 }
 
 Future<CourseProvider> _pump(
@@ -452,6 +458,94 @@ void main() {
     expect(repo.requests, [1, 2]);
     expect(find.textContaining('No results found for'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('recommended courses are the default view, All shows every one', (
+    tester,
+  ) async {
+    final provider = await _pump(tester);
+    expect(
+      find.byKey(const ValueKey('course-filter-recommended')),
+      findsNothing,
+    );
+    provider.setRecommendedCourseIds(['grammar', 'gone', 'everyday']);
+    await tester.pumpAndSettle();
+
+    expect(provider.showRecommendedOnly, isTrue);
+    expect(provider.filteredCourses.map((c) => c.id), ['grammar', 'everyday']);
+    expect(find.text('Courses for you'), findsWidgets);
+    expect(find.text('Business English'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('course-filter-all')));
+    await tester.pumpAndSettle();
+    expect(provider.showRecommendedOnly, isFalse);
+    expect(find.text('Business English'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('course-filter-recommended')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a course no category claims still appears on a shelf', (
+    tester,
+  ) async {
+    const general = CourseCategoryEntity(
+      id: 'cat-general',
+      name: 'General English',
+      slug: 'general-english',
+      courseCount: 0,
+    );
+    const grammar = CourseCategoryEntity(
+      id: 'cat-grammar',
+      name: 'Grammar',
+      slug: 'grammar',
+      courseCount: 0,
+    );
+    await _pump(
+      tester,
+      size: const Size(1280, 1600),
+      repository: _Repository(
+        categories: const [general, grammar],
+        pages: {
+          1: [
+            _course('g', 'Grammar Lab', 'Rules').copyWith(tags: ['grammar']),
+            _course('r', 'Open Reading', 'Untagged reading'),
+            _course('x', 'Odd Course', 'Unknown tag').copyWith(tags: ['zzz']),
+          ],
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Grammar Lab'), findsOneWidget);
+    expect(find.text('Open Reading'), findsOneWidget);
+    expect(find.text('Odd Course'), findsOneWidget);
+  });
+
+  testWidgets('a search looks through every course, not only suggestions', (
+    tester,
+  ) async {
+    final provider = await _pump(tester);
+    provider.setRecommendedCourseIds(['grammar']);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'business');
+    await tester.pumpAndSettle();
+    expect(provider.showRecommendedOnly, isFalse);
+    expect(find.text('Business English'), findsOneWidget);
+  });
+
+  testWidgets('suggestions outside the catalog leave the full list on', (
+    tester,
+  ) async {
+    final provider = await _pump(tester);
+    provider.setRecommendedCourseIds(['unpublished']);
+    await tester.pumpAndSettle();
+    expect(provider.hasRecommendations, isFalse);
+    expect(provider.filteredCourses, hasLength(3));
+    expect(
+      find.byKey(const ValueKey('course-filter-recommended')),
+      findsNothing,
+    );
   });
 
   testWidgets('labeled Filter opens filter sheet', (tester) async {

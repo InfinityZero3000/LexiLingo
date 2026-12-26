@@ -43,6 +43,7 @@ import 'package:lexilingo_app/features/voice/presentation/providers/speech_recog
 import 'package:lexilingo_app/features/voice/presentation/providers/voice_provider.dart';
 import 'package:lexilingo_app/features/youtube/presentation/providers/youtube_provider.dart';
 import 'package:lexilingo_app/core/network/bootstrap_prime.dart';
+import 'package:lexilingo_app/core/services/learner_timezone_sync.dart';
 
 enum SessionChange { none, signedIn, signedOut, accountSwitched }
 
@@ -197,6 +198,9 @@ abstract final class UserSessionSync {
       sl<ProgressRefreshCoordinator>().setSession(null);
     }
     if (sl.isRegistered<KnownWordsService>()) sl<KnownWordsService>().reset();
+    if (sl.isRegistered<LearnerTimezoneSync>()) {
+      sl<LearnerTimezoneSync>().reset();
+    }
     if (sl.isRegistered<ListeningHistoryRecorder>()) {
       sl<ListeningHistoryRecorder>().reset();
     }
@@ -217,6 +221,9 @@ abstract final class UserSessionSync {
         _maybe<AuthProvider>(context)?.currentUser?.id,
       );
     }
+    // Started before the reads below, which then wait for it instead of repeating it.
+    unawaited(primeBootstrap());
+    unawaited(syncTimezone(context));
     final streak = _maybe<StreakProvider>(context);
     final level = _maybe<LevelProvider>(context);
     final home = _maybe<HomeProvider>(context);
@@ -233,8 +240,26 @@ abstract final class UserSessionSync {
       if (vocab != null) ...[vocab.loadWords(), vocab.loadDecks()],
       if (games != null && !kIsWeb) games.loadXPProfile(),
       if (story != null) story.loadRecentlyUsed(),
-      if (notifications != null) notifications.loadNotifications(),
+      if (notifications != null)
+        notifications.loadNotifications(maxAge: kPassiveReloadWindow),
     ]);
+  }
+
+  /// Sends the device zone when it differs from the learner's, so the server's
+  /// day (streak, quests, daily reward) follows where the learner is.
+  static Future<void> syncTimezone(BuildContext context) async {
+    if (!sl.isRegistered<LearnerTimezoneSync>()) return;
+    final auth = _maybe<AuthProvider>(context);
+    final user = auth?.currentUser;
+    if (auth == null || user == null) return;
+    final sent = await sl<LearnerTimezoneSync>().sync(
+      userId: user.id,
+      serverZone: user.timezone,
+      changeAvailableAt: user.timezoneChangeAvailableAt,
+    );
+    if (!sent || auth.currentUser?.id != user.id) return;
+    auth.invalidateFreshness();
+    await auth.refreshCurrentUser();
   }
 
   /// Refresh only providers already built by a page or session bootstrap.

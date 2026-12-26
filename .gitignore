@@ -161,8 +161,11 @@ scripts/extracted_media
 # Claude Code worktrees (temporary agent workspaces)
 .claude/worktrees/
 
-# Local tool caches
-.claude/
+# Local tool caches (only the shared change skill is tracked)
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/lexilingo-change/
 .claire/
 .crawl4ai/
 ai-service/.crawl4ai/

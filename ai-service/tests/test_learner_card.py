@@ -1,3 +1,5 @@
+import pytest
+
 from api.services.learner_card import (
     course_suggestions,
     detect_learner_intents,
@@ -93,3 +95,44 @@ def test_a_verified_or_older_card_reads_as_before():
     for text in (verified, older):
         assert "CEFR level: B2 (overall score 71.5/100)" in text
         assert "chosen by the learner" not in text
+
+
+@pytest.mark.asyncio
+async def test_backend_profile_reads_the_card_and_never_without_a_user(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    import api.services.learner_card as lc
+
+    fetch = AsyncMock(return_value=CARD)
+    monkeypatch.setattr(lc, "get_learner_card", fetch)
+    assert await lc.backend_profile("u1") == {"level": "B2", "goal": "career", "interest": "technology"}
+    assert await lc.backend_profile(None) is None
+    fetch.assert_awaited_once_with("u1")
+    fetch.return_value = None
+    assert await lc.backend_profile("u2") is None
+
+
+@pytest.mark.asyncio
+async def test_learner_card_url_escapes_the_user_id(monkeypatch):
+    """A user id is one path segment: '../' or '?' must not reach another backend route."""
+    from unittest.mock import AsyncMock
+
+    import httpx
+
+    import api.services.learner_card as lc
+
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.raw_path.decode())
+        return httpx.Response(200, json={"assessed_level": "B1"})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(lc.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(lc, "_cache_get", AsyncMock(return_value=None))
+    monkeypatch.setattr(lc, "_cache_set", AsyncMock())
+    monkeypatch.setattr(lc.settings, "LEARNER_STATE_INTERNAL_TOKEN", "tok")
+    monkeypatch.setattr(lc.settings, "LEARNER_STATE_API_URL", "http://backend/api/v1/internal")
+
+    assert await lc.get_learner_card("../admin?x=1") == {"assessed_level": "B1"}
+    assert seen == ["/api/v1/internal/learner-card/..%2Fadmin%3Fx%3D1"]

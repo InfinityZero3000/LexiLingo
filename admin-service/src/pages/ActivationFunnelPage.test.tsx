@@ -25,6 +25,7 @@ const payload = (over = {}) => ({
     step("lesson_completed", 2, 10, 50),
   ],
   cohorts: [{ week_start: "2026-11-09", size: 7, d1: cell(7, 2), d7: cell(0, 0), d30: cell(0, 0) }],
+  retention_totals: { d1: cell(10, 3), d7: cell(4, 1), d30: cell(0, 0) },
   ...over,
 });
 
@@ -63,6 +64,17 @@ describe("ActivationFunnelPage", () => {
     expect(screen.getByText(/8 with a Google provider/)).toBeTruthy();
     expect(screen.getByText("28.6%")).toBeTruthy();
     expect(screen.getAllByText("—").length).toBe(2);
+  });
+
+  it("ends the funnel with the day-1 and day-7 return cards", async () => {
+    api.getActivationFunnel.mockResolvedValue(payload());
+    mount();
+    expect(await screen.findByText("Day-1 return")).toBeTruthy();
+    expect(screen.getByText("Day-7 return")).toBeTruthy();
+    expect(screen.getByText("3 / 10 signups returned")).toBeTruthy();
+    expect(screen.getByText("1 / 4 signups returned")).toBeTruthy();
+    expect(screen.getByText("30%")).toBeTruthy();
+    expect(screen.getByText("25%")).toBeTruthy();
   });
 
   it("shows the empty state when nobody signed up", async () => {

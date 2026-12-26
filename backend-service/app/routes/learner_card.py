@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cefr import CEFR_LEVELS
 from app.core.database import get_db
 from app.models.course import Course
 from app.models.proficiency import UserProficiencyProfile, UserSkillScore
@@ -30,11 +31,10 @@ from app.services.lessons_completed import count_completed_lessons
 from app.services.proficiency_service import UNMEASURED_SKILLS, ProficiencyService
 from app.services.rank_service import rank_proficiency_level
 from app.services.recommendation_service import discovery_profile
-from app.services.streak_state import effective_streak_days
+from app.core.learner_time import learner_clock
 
 router = APIRouter(prefix="/internal/learner-card", tags=["Internal Learner Card"])
 
-_CEFR_ORDER = ["A1", "A2", "B1", "B2", "C1", "C2"]
 _MAX_ENROLLED = 6
 _MAX_SUGGESTED = 4
 
@@ -47,7 +47,7 @@ def _level_index(level: Any) -> int | None:
     level, so they sort last instead.
     """
     try:
-        return _CEFR_ORDER.index(str(level).strip().upper())
+        return CEFR_LEVELS.index(str(level).strip().upper())
     except ValueError:
         return None
 
@@ -135,7 +135,7 @@ async def get_learner_card(
         def _distance(course: Course) -> tuple[int, int, str]:
             index = _level_index(course.level)
             if index is None:
-                return (len(_CEFR_ORDER), 0, course.title)
+                return (len(CEFR_LEVELS), 0, course.title)
             return (abs(index - learner_index), index, course.title)
 
         suggested = [
@@ -165,7 +165,7 @@ async def get_learner_card(
         "total_xp": int(user.total_xp or 0),
         "numeric_level": int(user.numeric_level or 1),
         "rank": user.rank,
-        "streak_days": effective_streak_days(streak.current_streak, streak.last_activity_date) if streak else 0,
+        "streak_days": learner_clock(user).streak_days(streak.current_streak, streak.last_activity_date) if streak else 0,
         "lessons_completed": await count_completed_lessons(db, uid),
         "exercises_completed": int(profile.total_exercises_completed or 0) if profile else 0,
         "skills": skills,

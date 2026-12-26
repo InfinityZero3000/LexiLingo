@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'package:lexilingo_app/core/state/reset_epoch.dart';
@@ -44,6 +45,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
   String? _nextMessageCursor;
   final int _messagesPageSize = 20;
   UiText? _sessionError;
+  RateLimitFailure? _sendLimit;
   int _mistakesSavedThisSession = 0;
   int _wordsSavedThisSession = 0;
 
@@ -63,6 +65,18 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
   bool get isLoadingMoreMessages => _isLoadingMoreMessages;
   bool get hasMoreMessages => _hasMoreMessages;
   String? get sessionError => _sessionError?.resolve();
+
+  /// Set when the last send was refused with a 429; shown above the input.
+  String? get sendLimitText =>
+      _sendLimit == null ? null : UiText.failure(_sendLimit!).resolve();
+  bool get sendLimitOffersPremium => _sendLimit is FreeChatLimitFailure;
+
+  void dismissSendLimit() {
+    if (_sendLimit == null) return;
+    _sendLimit = null;
+    notifyListeners();
+  }
+
   bool get hasActiveSession => _currentSession != null;
   int get mistakesSavedThisSession => _mistakesSavedThisSession;
   int get wordsSavedThisSession => _wordsSavedThisSession;
@@ -363,6 +377,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
     _hasMoreMessages = true;
     _nextMessageCursor = null;
     _sessionError = null;
+    _sendLimit = null;
     _mistakesSavedThisSession = 0;
     _wordsSavedThisSession = 0;
     notifyListeners();
@@ -393,6 +408,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
 
     _isSendingMessage = true;
     _sessionError = null;
+    _sendLimit = null;
     notifyListeners();
 
     _messages.add(
@@ -486,6 +502,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
     if (idx == -1 || _messages[idx].content.trim().isEmpty) {
       _messages.removeWhere((m) => m.id == requestId || m.id == placeholderId);
     }
+    _sendLimit = error is RateLimitFailure ? error : null;
     _sessionError = _sendErrorText(error);
     _isSendingMessage = false;
     notifyListeners();
@@ -495,6 +512,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
   UiText _sendErrorText(Object error) {
     if (_isUnauthorizedError(error)) return UiText.key('errors.sessionExpired');
     if (isMessageTooLongError(error)) return messageTooLongText();
+    if (error is RateLimitFailure) return UiText.failure(error);
     if (error.toString().contains('429')) {
       return UiText.key('errors.rateLimited');
     }

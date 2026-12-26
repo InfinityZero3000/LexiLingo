@@ -21,6 +21,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.models.productive_label import ProductiveLabelItem
 from app.models.progress import LessonAttempt, ProductiveGradeDailyStat, QuestionAttempt
 from app.services import ops_errors
 from app.services.learning_effectiveness_eval import wilson_interval
@@ -34,7 +35,6 @@ OUTCOME_GRADED = "graded"
 OUTCOME_SKIPPED = "skipped_cap"
 OUTCOME_SKIPPED_LEVEL = "skipped_level"
 SKIPPED_OUTCOMES = frozenset({OUTCOME_SKIPPED, OUTCOME_SKIPPED_LEVEL})
-VALID_CEFR = frozenset({"A1", "A2", "B1", "B2", "C1", "C2"})
 OUTCOME_OTHER = "other"
 UNREACHABLE = "grader_unreachable"
 ABSTAIN_REASONS = frozenset(
@@ -317,8 +317,18 @@ async def run_health_check(db: AsyncSession, redis: Any, now: datetime | None = 
 
 
 async def prune_raw_grades(db: AsyncSession, now: datetime | None = None) -> int:
-    """Clear grades older than RAW_RETENTION_DAYS in batches; the daily rollup is untouched."""
+    """Clear grades older than RAW_RETENTION_DAYS in batches; the daily rollup is untouched.
+
+    A labelled item keeps its scores and grade snapshot but loses the learner's answer text 180 days after the
+    learner wrote it, not after the rating.
+    """
     cutoff = (now or datetime.now(UTC)) - timedelta(days=RAW_RETENTION_DAYS)
+    await db.execute(
+        update(ProductiveLabelItem)
+        .where(ProductiveLabelItem.answered_at < cutoff, ProductiveLabelItem.answer_text.is_not(None))
+        .values(answer_text=None)
+    )
+    await db.commit()
     cleared = 0
     for _ in range(PRUNE_MAX_BATCHES):
         ids = list(

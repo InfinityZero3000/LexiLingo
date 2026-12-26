@@ -126,7 +126,7 @@ def service(monkeypatch):
 
 @pytest.mark.parametrize("dimension", [4, 384])
 def test_outage_and_recovery_use_matching_encoder_even_at_same_width(service, monkeypatch, dimension):
-    monkeypatch.setenv("TRACECAG_PREFER_CLOUD_LLM", "true")
+    monkeypatch.setenv("TRACECAG_CLOUD_EMBEDDINGS", "true")
     monkeypatch.setenv("GEMINI_API_KEY", "mock")
     monkeypatch.setenv("V3_FORCE_HASH_EMBEDDINGS", "1")
     cloud = MagicMock()
@@ -171,7 +171,7 @@ async def test_production_does_not_create_worker_local_claims_on_redis_failure(m
 
 
 def test_empty_kg_returns_no_dense_hits(service, monkeypatch):
-    monkeypatch.setenv("TRACECAG_PREFER_CLOUD_LLM", "false")
+    monkeypatch.setenv("TRACECAG_CLOUD_EMBEDDINGS", "false")
     monkeypatch.setenv("V3_FORCE_HASH_EMBEDDINGS", "1")
     service.kg.get_concepts.return_value = {}
     assert service._semantic_retrieval("hotel") == []
@@ -182,7 +182,7 @@ def test_empty_kg_returns_no_dense_hits(service, monkeypatch):
 async def test_cloud_vector_never_reused_for_local_cards(service, monkeypatch):
     from api.models.v3_schemas import V3PipelineContext
 
-    monkeypatch.setenv("TRACECAG_PREFER_CLOUD_LLM", "true")
+    monkeypatch.setenv("TRACECAG_CLOUD_EMBEDDINGS", "true")
     monkeypatch.setenv("GEMINI_API_KEY", "mock")
     cloud = MagicMock()
     cloud.embed_content.return_value = {"embedding": [1.0] + [0.0] * 383}
@@ -260,21 +260,9 @@ def test_catalogue_embeddings_survive_a_restart(monkeypatch, tmp_path):
 def test_centrality_releases_the_graph_and_keeps_scores():
     from api.services.graph_analytics import GraphAnalyticsService
 
-    class Result:
-        rows = [("a", "b", "related"), ("b", "c", "related")]
-
-        def has_next(self):
-            return bool(self.rows)
-
-        def get_next(self):
-            return self.rows.pop(0)
-
-    class Conn:
-        def execute(self, _query):
-            return Result()
-
     class KG:
-        _conn = Conn()
+        def edge_rows(self):
+            return [("a", "b", "related"), ("b", "c", "related")]
 
         def get_concepts(self):
             return {c: {"title": c, "keywords": c} for c in "abc"}

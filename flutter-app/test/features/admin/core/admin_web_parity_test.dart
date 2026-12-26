@@ -3,15 +3,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/admin/core/navigation/admin_nav.dart';
 import 'package:lexilingo_app/features/admin/shared/widgets/admin_web_action.dart';
 
+/// Web pages with no mobile screen: blind labelling compares long texts side by
+/// side, and its report must stay out of reach while someone is labelling.
+const webOnlyPaths = {
+  '/admin/productive-labels',
+  '/admin/productive-labels/report',
+};
+
 void main() {
   test('every admin web menu entry has the same mobile access rule', () {
     final source = File('../admin-service/src/App.tsx').readAsStringSync();
     final menu = RegExp(
       r'to: "(/(?:admin|super)[^"]*)",(?: permission: "([^"]+)",)?',
     ).allMatches(source);
+    expect(menu.map((entry) => entry[1]), containsAll(webOnlyPaths));
     final paths = <String>{};
     for (final entry in menu) {
       final path = entry[1]!;
+      if (webOnlyPaths.contains(path)) continue;
       paths.add(path);
       final items = adminNavItems.where(
         (item) => adminWebPaths[item.route] == path,

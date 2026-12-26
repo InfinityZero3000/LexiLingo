@@ -5,8 +5,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 PINNED_PYTHON_IMAGE = (
-    "python:3.11.13-slim-bookworm"
-    "@sha256:86adf8dbadc3d6e82ee5dd2c74bec2e1c2467cdad47886280501df722372d2e1"
+    "python:3.11.18-slim-bookworm"
+    "@sha256:a83ba18aef0f865b1a4a611c2cf460fe446f2795673bbb9fe43be570439e3b39"
 )
 
 
@@ -34,8 +34,8 @@ def test_images_install_the_locked_ai_stack():
     for name in ("Dockerfile", "Dockerfile.prod"):
         dockerfile = _read(name)
 
-        assert "COPY requirements.txt constraints-ai.txt" in dockerfile
-        assert "pip install --no-cache-dir -c constraints-ai.txt -r requirements.txt" in dockerfile
+        assert "COPY requirements.lock" in dockerfile
+        assert "pip install --no-cache-dir -r requirements.lock" in dockerfile
         assert "pip install --no-cache-dir torch==" not in dockerfile
 
 

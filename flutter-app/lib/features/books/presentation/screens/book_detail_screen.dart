@@ -230,11 +230,12 @@ class _Header extends StatelessWidget {
             !wide &&
             bounds.maxWidth >= 350 &&
             MediaQuery.textScalerOf(context).scale(1) <= 1.25;
+        // Keep at least 170 px for the title beside the cover and its gutter.
         final width = wide
             ? 200.0
             : compact
-            ? 108.0
-            : 124.0;
+            ? (bounds.maxWidth - 230).clamp(120.0, 150.0)
+            : 150.0;
         final cover = ExcludeSemantics(
           child: !hasCover
               ? Icon(

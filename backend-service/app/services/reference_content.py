@@ -39,7 +39,11 @@ VOCAB_COLUMNS = [
 QUESTION_COLUMNS = [
     "id", "prompt", "question_type", "options", "answer", "explanation",
     "difficulty_level", "tags", "is_active", "grammar_id",
+    "review_state", "provenance",
 ]
+# Absent from an export made before they existed: such a row must not blank what the database
+# holds, or an old file would turn an AI draft into a "human" question the exam may draw.
+OPTIONAL_COLUMNS = frozenset({"review_state", "provenance"})
 SEED_CSV_HEADER = ["word", "part_of_speech", "cefr_level", "definition", "example"]
 
 VOCAB = VocabularyItem.__table__
@@ -328,12 +332,15 @@ async def _upsert(
 
     to_insert: list[dict[str, Any]] = []
     for row in rows:
-        clean = {c: row.get(c) for c in columns}
+        current = existing.get(row["id"])
+        clean = {
+            c: (current or {}).get(c) if c in OPTIONAL_COLUMNS and c not in row else row.get(c)
+            for c in columns
+        }
         for column, present in link_ids.items():
             if clean[column] and clean[column] not in present:
                 clean[column] = None
                 counts["links_cleared"] += 1
-        current = existing.get(row["id"])
         if current is None:
             if table_name == "vocabulary_items":
                 owner = taken.get((clean["word"], clean["part_of_speech"]))

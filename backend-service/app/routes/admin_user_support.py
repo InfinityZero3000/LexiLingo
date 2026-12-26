@@ -1,9 +1,10 @@
-"""What support needs to see and fix for one learner: wallet, XP, inventory, premium.
+"""What support needs to see and fix for one learner: wallet, XP, inventory, premium,
+level exam sittings.
 
 Reads are open to admins. Anything that moves money or premium is super admin
 only, needs a written reason, and is audited with that reason.
 """
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -13,22 +14,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.db_locks import lock_users
 from app.core.dependencies import get_current_super_admin, require_permission
+from app.core.refusal import refusal
 from app.crud.gamification import ShopCRUD, WalletCRUD
-from app.models.entitlement import UserEntitlement
 from app.models.games import XPTransaction
 from app.models.gamification import UserWallet, WalletTransaction
 from app.models.user import User
 from app.schemas.response import ApiResponse
+from app.services import level_exam_service as level_exam
 from app.services.admin_audit import record_admin_action
-from app.services.admin_receipts import IdempotencyKey, lock_users, queue_receipt, replayed_response
-from app.services.entitlement_service import EntitlementService
+from app.services.admin_receipts import IdempotencyKey, queue_receipt, replayed_response
+from app.services.entitlement_service import PREMIUM, EntitlementService, PaidSubscriptionActive
 from app.services.gem_limits import reserve_gems
 from app.services.productive_grade_stats import user_grading_summary
 
 router = APIRouter(prefix="/admin/users", tags=["Admin - User Support"])
 
-PREMIUM = "premium"
 
 
 async def _user_or_404(db: AsyncSession, user_id: UUID) -> User:
@@ -233,15 +235,11 @@ async def get_user_inventory(
 
 # ── Premium ───────────────────────────────────────────────────────────────
 
-def _entitlement_view(row: UserEntitlement | None) -> dict:
-    now = datetime.now(UTC)
-    active = bool(
-        row and row.status == "active" and (row.expires_at is None or _aware(row.expires_at) > now)
-    )
+def _entitlement_view(row) -> dict:
     return {
         "entitlement_id": PREMIUM,
         "exists": row is not None,
-        "is_active": active,
+        "is_active": EntitlementService.row_is_active(row),
         "status": row.status if row else "none",
         "source": row.source if row else None,
         "product_id": row.product_id if row else None,
@@ -249,10 +247,6 @@ def _entitlement_view(row: UserEntitlement | None) -> dict:
         "synced_at": _iso(row.synced_at) if row else None,
         "force_enabled": settings.PREMIUM_FORCE_ENABLED,
     }
-
-
-def _aware(value: datetime) -> datetime:
-    return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 @router.get("/{user_id}/entitlements", response_model=ApiResponse[dict])
@@ -285,29 +279,14 @@ async def grant_user_premium(
 ):
     """Give premium for a fixed number of days, without touching a paid subscription."""
     await _user_or_404(db, user_id)
-    row = await EntitlementService.get(db, user_id, PREMIUM)
-    now = datetime.now(UTC)
-
-    if (
-        row is not None
-        and row.source != "admin"
-        and row.status == "active"
-        and (row.expires_at is None or _aware(row.expires_at) > now)
-    ):
+    try:
+        row = await EntitlementService.admin_grant(db, user_id, data.days)
+    except PaidSubscriptionActive:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="The learner already has an active paid subscription",
         )
-
-    expires_at = now + timedelta(days=data.days)
-    if row is None:
-        row = UserEntitlement(user_id=user_id, entitlement_id=PREMIUM, status="active")
-        db.add(row)
-    row.status = "active"
-    row.expires_at = expires_at
-    row.source = "admin"
-    row.product_id = "admin_grant"
-    row.synced_at = now
+    expires_at = row.expires_at
 
     record_admin_action(
         db, admin, "premium_grant", "user", user_id,
@@ -327,17 +306,12 @@ async def revoke_user_premium(
 ):
     """End an admin-granted premium. A paid subscription is managed by the store, not here."""
     await _user_or_404(db, user_id)
-    row = await EntitlementService.get(db, user_id, PREMIUM)
-    if row is None or row.source != "admin":
+    row = await EntitlementService.admin_revoke(db, user_id)
+    if row is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only a premium granted by an admin can be revoked here",
         )
-
-    now = datetime.now(UTC)
-    row.status = "expired"
-    row.expires_at = now
-    row.synced_at = now
     record_admin_action(db, admin, "premium_revoke", "user", user_id, {"reason": data.reason}, request)
     await db.commit()
     return ApiResponse(success=True, message="Premium revoked", data=_entitlement_view(row))
@@ -352,3 +326,58 @@ async def get_user_productive_grading(
     """Shadow grades of this learner's Writing and Speaking. Scores only, never the answer; not shown to the learner."""
     await _user_or_404(db, user_id)
     return ApiResponse(success=True, data=await user_grading_summary(db, user_id))
+
+
+# ── Level exam ────────────────────────────────────────────────────────────
+
+
+class ExcuseSittingRequest(BaseModel):
+    reason: str = Field(..., min_length=level_exam.EXCUSE_MIN_REASON, max_length=300)
+
+    @field_validator("reason")
+    @classmethod
+    def _substantive(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < level_exam.EXCUSE_MIN_REASON:
+            raise ValueError(f"reason must be at least {level_exam.EXCUSE_MIN_REASON} characters")
+        return value
+
+
+@router.get("/{user_id}/level-exam", response_model=ApiResponse[dict])
+async def get_user_level_exam(
+    user_id: UUID,
+    admin: User = Depends(require_permission("users:read")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Recent promotion-exam sittings and the current cooldown. No questions, no answers."""
+    await _user_or_404(db, user_id)
+    return ApiResponse(success=True, data=await level_exam.sittings_for_support(db, user_id, datetime.now(UTC)))
+
+
+@router.post("/{user_id}/level-exam/{attempt_id}/excuse", response_model=ApiResponse[dict])
+async def excuse_level_exam_sitting(
+    user_id: UUID,
+    attempt_id: UUID,
+    data: ExcuseSittingRequest,
+    request: Request,
+    admin: User = Depends(require_permission("users:update")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Void a failed or lapsed sitting (the app crashed, a network cut): it no longer counts
+    toward the cooldown. Its questions stay seen. The reason goes to the audit log."""
+    if admin.id == user_id:
+        raise refusal(status.HTTP_403_FORBIDDEN, "You cannot excuse your own sitting", {"reason": "self"})
+    await _user_or_404(db, user_id)
+    now = datetime.now(UTC)
+    try:
+        attempt = await level_exam.excuse_sitting(db, user_id, attempt_id, now)
+    except level_exam.SittingRefused as error:
+        raise refusal(error.status_code, str(error), error.details) from error
+    record_admin_action(
+        db, admin, "level_exam_excuse", "level_exam_attempt", attempt.id,
+        {"user_id": str(user_id), "reason": data.reason}, request,
+    )
+    await db.commit()
+    return ApiResponse(
+        success=True, message="Sitting excused", data=await level_exam.sittings_for_support(db, user_id, now)
+    )

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.learner_time import learner_clock
 from app.services.achievement_checker_service import unlock_after_activity
 from app.services.content_quiz import QUIZ_ONLY_DETAILS
 from app.core.refusal import refusal
@@ -24,6 +25,7 @@ from app.schemas.common import ErrorCodes
 from app.services.content_xp_policy import (
     UnknownContentAward,
     content_budget_exhausted,
+    milestone_reached,
     price_content_award,
 )
 from app.core.database import get_db
@@ -49,25 +51,6 @@ router = APIRouter(prefix="/xp", tags=["XP System"])
 # ── Constants ────────────────────────────────────────────────────────────────
 
 MIN_GAME_DURATION = 5       # Minimum seconds for a valid game (anti-cheat)
-MAX_SINGLE_AWARD = 200      # Max XP in a single award
-
-# Streak bonus multipliers
-STREAK_MULTIPLIERS = {
-    3:  1.2,   # 3+ day streak → +20%
-    7:  1.5,   # 7+ day streak → +50%
-    30: 2.0,   # 30+ day streak → +100%
-}
-
-# XP per source (max per single award)
-XP_SOURCE_CAPS = {
-    "game":              100,
-    "news":              15,
-    "youtube":           15,
-    "podcast":           20,
-    "book":              25,
-    "lesson":            50,
-    "daily_challenge":   50,
-}
 
 
 # ── Request / Response Schemas ────────────────────────────────────────────────
@@ -116,16 +99,6 @@ class XPProfileResponse(BaseModel):
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
-
-
-def _calculate_streak_multiplier(streak_days: int) -> float:
-    """Return streak multiplier based on consecutive days."""
-    multiplier = 1.0
-    for threshold, mult in sorted(STREAK_MULTIPLIERS.items(), reverse=True):
-        if streak_days >= threshold:
-            multiplier = mult
-            break
-    return multiplier
 
 
 async def _get_streak_days(user_id: uuid.UUID, db: AsyncSession) -> int:
@@ -177,7 +150,14 @@ async def award_xp(
             code=ErrorCodes.VALIDATION_ERROR,
         ) from None
     user = await lock_reward_user(db, current_user)
-    if await content_budget_exhausted(db, user.id):
+    if not await milestone_reached(db, user.id, award):
+        raise refusal(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Keep reading: this milestone counts once enough reading time is recorded.",
+            {"reason": "milestone_not_reached"},
+            code=ErrorCodes.VALIDATION_ERROR,
+        )
+    if await content_budget_exhausted(db, user.id, award.base_xp):
         raise refusal(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "Content XP is earned at reading speed. Try again in a few minutes.",
@@ -191,7 +171,6 @@ async def award_xp(
         source_id=body.source_id,
         source_detail=award.source_detail,
         duration_seconds=award.duration_seconds,
-        streak_loader=_get_streak_days,
     )
     await unlock_after_activity(db, current_user.id)
     return XPAwardResponse(**result.to_dict())
@@ -247,7 +226,7 @@ async def get_xp_profile(
         level_progress_percent=level_info.level_progress_percent,
         xp_for_next_level=level_info.xp_for_next_level,
         current_xp_in_level=level_info.current_xp_in_level,
-        daily_xp_today=await get_daily_activity_xp(user_id, db),
+        daily_xp_today=await get_daily_activity_xp(user_id, db, learner_clock(current_user).today),
         daily_cap_remaining=None,
         streak_days=streak_days,
         best_streak=best_streak,

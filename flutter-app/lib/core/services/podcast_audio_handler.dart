@@ -95,9 +95,7 @@ class PodcastAudioHandler extends BaseAudioHandler with SeekHandler {
         _player.processingState != ProcessingState.idle) {
       return false;
     }
-    final art = (episode.imageUrl?.isNotEmpty ?? false)
-        ? episode.imageUrl!
-        : artworkUrl;
+    final art = episode.artworkOr(artworkUrl);
     final item = MediaItem(
       id: episode.guid,
       extras: {'feedUrl': episode.feedUrl},

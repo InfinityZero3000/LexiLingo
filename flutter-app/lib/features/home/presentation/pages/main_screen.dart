@@ -6,7 +6,6 @@ import 'package:lexilingo_app/features/progress/presentation/providers/progress_
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import '../../../chat/presentation/providers/story_provider.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -101,7 +100,6 @@ bool progressRefreshDue({
 
 class _MainScreenState extends State<MainScreen> with RouteAware {
   late int _currentIndex;
-  bool _lexiWarmedUp = false;
   bool _starterRewardChecked = false;
 
   // Pages are built lazily — only when the tab is first visited.
@@ -192,15 +190,6 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
     _currentIndex = widget.initialIndex.clamp(0, _pageCount - 1);
     // Only build the initial page; all other pages are deferred.
     _getPage(_currentIndex);
-    if (_currentIndex == 2) {
-      _lexiWarmedUp = true;
-      // Model warm-up is not first-paint data; let the first frame's requests go first.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        Future<void>.delayed(const Duration(seconds: 1), () {
-          if (mounted) _warmupAiModels();
-        });
-      });
-    }
     _triggerPreWarming();
     prefetchDeferredFeatures(
       isSignedIn: () => mounted && context.read<AuthProvider>().isAuthenticated,
@@ -297,10 +286,6 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   }
 
   void _selectTab(int index) {
-    if (index == 2 && !_lexiWarmedUp) {
-      _lexiWarmedUp = true;
-      _warmupAiModels();
-    }
     final changed = index != _currentIndex;
     setState(() {
       _getPage(index); // build page lazily on first visit
@@ -314,10 +299,13 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
     final surface = Theme.of(context).colorScheme.surface;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    // Leave 1000 px for the wide grid when labels appear.
+    // Opening the rail must leave room for Lexi's 960 px conversation panel
+    // and the two-column layouts on Home and Practice.
+    const expandedWidth = 180.0;
     final extended =
-        width >= 1210 && MediaQuery.textScalerOf(context).scale(1) <= 1.4;
-    final railWidth = extended ? 210.0 : 78.0;
+        width >= 960 + expandedWidth &&
+        MediaQuery.textScalerOf(context).scale(1) <= 1.4;
+    final railWidth = extended ? expandedWidth : 88.0;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surface,
@@ -337,9 +325,11 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
             backgroundColor: Colors.transparent,
             selectedIndex: _currentIndex,
             extended: extended,
-            minExtendedWidth: 210,
+            minExtendedWidth: expandedWidth,
             minWidth: 72,
-            labelType: NavigationRailLabelType.none,
+            labelType: extended
+                ? NavigationRailLabelType.none
+                : NavigationRailLabelType.selected,
             leading: Padding(
               padding: const EdgeInsets.symmetric(vertical: 18),
               child: extended
@@ -392,6 +382,7 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
                   ),
                   label: Text(
                     tab.label.tr(),
+                    textAlign: extended ? TextAlign.start : TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -509,24 +500,5 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
         ),
       ),
     );
-  }
-
-  void _warmupAiModels() async {
-    final endpoints = ['/ai/warmup', '/warmup'];
-
-    for (final endpoint in endpoints) {
-      try {
-        final url = Uri.parse('${ApiConfig.aiServiceUrl}$endpoint');
-        final response = await http
-            .post(url)
-            .timeout(const Duration(seconds: 8));
-
-        if (response.statusCode >= 200 && response.statusCode < 300) {
-          return;
-        }
-      } catch (_) {
-        // Try next endpoint.
-      }
-    }
   }
 }

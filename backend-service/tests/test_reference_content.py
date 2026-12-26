@@ -188,3 +188,50 @@ async def test_export_script_writes_files_and_never_writes_the_db(db_engine, db_
     }
     assert csv_path.read_text(encoding="utf-8") == seed_csv(before["vocabulary_items"])
     assert await _fetch(db_engine) == before
+
+
+_DRAFT_ID = uuid.UUID("00000000-0000-0000-0000-0000000000d1")
+
+
+async def _seed_draft(session: AsyncSession) -> None:
+    session.add(
+        QuestionItem(
+            id=_DRAFT_ID, prompt="Had the board ___ it, it would have acted.", question_type="mcq",
+            options=["foreseen", "foresee"], answer={"correct": "foreseen"}, explanation="Third conditional.",
+            difficulty_level="C2", is_active=False, review_state="needs_review",
+            provenance={"origin": "ai", "prompt_version": "qbank-gen-v1"},
+        )
+    )
+    await session.commit()
+
+
+async def test_a_drafted_question_keeps_its_review_state_and_provenance_through_a_round_trip(db_engine, db_session, tmp_path):
+    await _seed_draft(db_session)
+    before = await _fetch(db_engine)
+    write_files(build_files(before), tmp_path)
+    await _wipe(db_session)
+
+    await _import(db_session, tmp_path, write=True)
+    after = await _fetch(db_engine)
+    assert after == before
+    draft = after["question_bank"][0]
+    assert (draft["review_state"], draft["provenance"]["prompt_version"]) == ("needs_review", "qbank-gen-v1")
+
+
+async def test_an_export_made_before_the_columns_existed_cannot_strip_a_draft(db_engine, db_session, tmp_path):
+    await _seed_draft(db_session)
+    files = build_files(await _fetch(db_engine))
+    path = tmp_path / "questions" / "question_bank.json"
+    write_files(files, tmp_path)
+    document = json.loads(path.read_text())
+    for item in document["items"]:
+        item.pop("review_state"), item.pop("provenance")
+        item["explanation"] = "Edited in an old file."
+    path.write_text(json.dumps(document))
+
+    done = await _import(db_session, tmp_path, write=True, overwrite=True)
+
+    assert done.counts["question_bank"]["updated"] == 1
+    row = (await _fetch(db_engine))["question_bank"][0]
+    assert row["explanation"] == "Edited in an old file."
+    assert (row["review_state"], row["provenance"]["origin"]) == ("needs_review", "ai")

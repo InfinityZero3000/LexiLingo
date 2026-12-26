@@ -11,6 +11,7 @@ import { StatusPill } from "../components/StatusPill";
 import { TagInput } from "../components/TagInput";
 import { ChoiceEditor } from "../components/ChoiceEditor";
 import { QuestionPicker } from "../components/QuestionPicker";
+import { QuestionReviewQueue } from "../components/QuestionReviewQueue";
 import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 import { isChoiceType, loadChoiceState, loadPlainAnswer, validateChoices } from "../lib/questionForm";
@@ -605,6 +606,8 @@ export const ContentLabPage = () => {
         </div>
       )}
 
+      {tab === "questions" && <QuestionReviewQueue onChanged={loadAll} />}
+
       {tab === "questions" && (
         <div className="grid-2">
           <div className="panel-inner">
@@ -637,7 +640,10 @@ export const ContentLabPage = () => {
                   render: (row) => (
                     <div>
                       <div className="table-title">{(row.prompt || "").length > 60 ? `${row.prompt.slice(0, 60)}…` : (row.prompt || "—")}</div>
-                      <div className="table-sub">{row.question_type}</div>
+                      <div className="table-sub">
+                        {row.question_type}
+                        {row.review_state ? ` · ${cl.questionReview.state[row.review_state]}` : ""}
+                      </div>
                     </div>
                   )
                 },

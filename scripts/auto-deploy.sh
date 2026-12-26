@@ -17,6 +17,11 @@ DRY_RUN="${DRY_RUN:-false}"
 APP_SERVICES="backend-service backend-reminder-worker ai-service"
 CORE_CONTAINERS="lexilingo-gateway lexilingo-postgres lexilingo-mongodb lexilingo-redis lexilingo-backend-service lexilingo-reminder-worker lexilingo-ai-service"
 
+# Two backend containers answer behind the same name, so one can be replaced while the other serves.
+# The second is changed first: the first keeps its old image until the new one has proved healthy.
+BACKEND_REPLICA="backend-service-b"
+BACKEND_REPLICA_CONTAINER="lexilingo-backend-service-b"
+
 log() { printf '[auto-deploy] %s\n' "$*"; }
 
 # Images from the registry, tags pinned by an image-tags.env file.
@@ -62,6 +67,16 @@ services_for_changes() {
 infra_changed() {
   grep -qE '^(docker-compose[^/]*\.yml|gateway/|\.env\.production)' && return 0
   return 1
+}
+
+# stdin: changed paths. True when the new image will change the database schema as it starts.
+adds_migration() {
+  grep -q '^backend-service/alembic/versions/.*\.py$'
+}
+
+# A migration is the one part of a deploy that putting the old image back does not undo.
+backup_before_migration() {
+  MIN_KEEP_SETS="${MIN_KEEP_SETS:-28}" bash scripts/backup-prod.sh
 }
 
 # stdin: the current image-tags.env (empty on the first switch). stdout: the same file with the
@@ -174,11 +189,44 @@ wait_healthy() {
   return 1
 }
 
+has_replica() {
+  compose_img "$1" config --services 2>/dev/null | grep -qx "${BACKEND_REPLICA}"
+}
+
+# Runs once, before any serving container changes, so two starting containers never migrate together.
+# The old code keeps serving on the new schema: migrations are expand-only.
+migrate_schema() {
+  compose_img "$1" run --rm --no-deps -T -e MIGRATE_MODE=only backend-service
+}
+
+# --no-deps: only these services restart, the databases are never touched. --no-build: never compile here.
+# $1: tags file. $2: services.
+swap_services() {
+  local tags="$1" services="$2" svc rest=""
+  if [[ " ${services} " != *" backend-service "* ]] || ! has_replica "${tags}"; then
+    # shellcheck disable=SC2086
+    compose_img "${tags}" up -d --no-deps --no-build ${services}
+    return
+  fi
+  compose_img "${tags}" up -d --no-deps --no-build "${BACKEND_REPLICA}" || return 1
+  wait_healthy "${BACKEND_REPLICA_CONTAINER}" || return 1
+  # nginx re-reads the container addresses every 5 s; let it see the new one before the other goes.
+  sleep "${UPSTREAM_SETTLE_SEC:-10}"
+  compose_img "${tags}" up -d --no-deps --no-build backend-service || return 1
+  wait_healthy lexilingo-backend-service || return 1
+  for svc in ${services}; do
+    if [[ "${svc}" != backend-service ]]; then rest="${rest} ${svc}"; fi
+  done
+  # shellcheck disable=SC2086
+  if [[ -n "${rest}" ]]; then compose_img "${tags}" up -d --no-deps --no-build ${rest}; fi
+}
+
 # Every core container, not just the swapped ones: on 2026-11-13 a swap of three services left
 # postgres without a network and mongodb dead, and only a probe from backend showed it.
 verify_stack() {
-  local name nets target attempt
-  for name in ${CORE_CONTAINERS}; do
+  local name nets target attempt containers="${CORE_CONTAINERS}"
+  if has_replica "$1"; then containers="${containers} ${BACKEND_REPLICA_CONTAINER}"; fi
+  for name in ${containers}; do
     wait_healthy "${name}" || return 1
     nets="$(docker inspect -f '{{len .NetworkSettings.Networks}}' "${name}")"
     if (( nets < 1 )); then log "${name} has no network attached"; return 1; fi
@@ -204,9 +252,10 @@ prune_images() {
   docker image prune -f >/dev/null 2>&1 || true
 }
 
-# Returns 0 deployed, 1 failed verification (rolled back), 2 could not pull (nothing touched).
+# Returns 0 deployed, 1 failed verification (rolled back), 2 could not pull or back up (nothing touched),
+# 3 the migration failed (serving containers untouched; retrying the same commit would fail again).
 deploy() {
-  local sha="$1" services="$2" last="$3" tags="${STATE_DIR}/image-tags.env" new="${STATE_DIR}/image-tags.env.next" first=false
+  local sha="$1" services="$2" last="$3" migrates="$4" tags="${STATE_DIR}/image-tags.env" new="${STATE_DIR}/image-tags.env.next" first=false
   [[ -s "${tags}" ]] || first=true
   next_tags "${services}" "${sha}" < <(cat "${tags}" 2>/dev/null || true) > "${new}"
 
@@ -217,11 +266,18 @@ deploy() {
     alert "pull:${sha}" "could not pull images for ${sha} (${services}); nothing was changed"
     return 2
   fi
-  # --no-deps: only these services restart, the databases are never touched. --no-build: never compile here.
-  # shellcheck disable=SC2086
-  compose_img "${new}" up -d --no-deps --no-build ${services}
+  if [[ "${migrates}" == true ]] && ! backup_before_migration; then
+    rm -f "${new}"
+    alert "backup:${sha}" "backup before the migration in ${sha} failed; nothing was changed"
+    return 2
+  fi
+  if [[ "${migrates}" == true ]] && has_replica "${new}" && ! migrate_schema "${new}"; then
+    rm -f "${new}"
+    alert "migrate:${sha}" "the migration in ${sha} failed; no serving container was changed"
+    return 3
+  fi
 
-  if verify_stack; then
+  if swap_services "${new}" "${services}" && verify_stack "${new}"; then
     if [[ "${first}" == false ]]; then cp "${tags}" "${tags}.prev"; fi
     mv "${new}" "${tags}"
     prune_images
@@ -236,9 +292,13 @@ deploy() {
   if [[ "${first}" == true ]]; then
     compose_local up -d --no-deps --no-build ${services}
   else
-    compose_img "${tags}" up -d --no-deps --no-build ${services}
+    # The commit going back may predate the second container; it must not stay behind on the bad image.
+    if ! has_replica "${tags}" && docker inspect "${BACKEND_REPLICA_CONTAINER}" >/dev/null 2>&1; then
+      docker stop "${BACKEND_REPLICA_CONTAINER}" >/dev/null || true
+    fi
+    swap_services "${tags}" "${services}" || true
   fi
-  if verify_stack; then
+  if verify_stack "${tags}"; then
     alert "rolled-back:${sha}" "deploy of ${sha} failed verification; rolled back and the stack is healthy"
   else
     alert "rollback-failed:${sha}" "deploy of ${sha} failed AND the rollback is not healthy; needs a human now"
@@ -252,7 +312,7 @@ main() {
   flock -n 9 || { log "another run holds the lock"; exit 0; }
   cd "${PROJECT_ROOT}"
 
-  local runs verdict sha last changed services first=false
+  local runs verdict sha last changed services first=false migrates=false
   runs="$(fetch_ci_runs)" || exit 0
   verdict="$(ci_verdict <<<"${runs}")"
   case "${verdict}" in
@@ -282,12 +342,13 @@ main() {
   else
     services="$(services_for_changes <<<"${changed}")"
   fi
+  if adds_migration <<<"${changed}"; then migrates=true; fi
   if infra_changed <<<"${changed}"; then
     log "NOTE: compose/gateway/env files changed; images do not carry them, roll them out with deploy-one-shot.sh"
   fi
 
   if [[ "${DRY_RUN}" == true ]]; then
-    log "dry run: would deploy ${sha} (first switch: ${first}) services: ${services:-none}"
+    log "dry run: would deploy ${sha} (first switch: ${first}) services: ${services:-none}, backup first: ${migrates}"
     next_tags "${services}" "${sha}" < <(cat "${STATE_DIR}/image-tags.env" 2>/dev/null || true) | sed 's/^/[auto-deploy]   /'
     exit 0
   fi
@@ -307,14 +368,14 @@ main() {
 
   log "deploying ${sha}: ${services}"
   local rc=0
-  deploy "${sha}" "${services}" "${last}" || rc=$?
+  deploy "${sha}" "${services}" "${last}" "${migrates}" || rc=$?
   case "${rc}" in
     0)
       printf '%s' "${sha}" > "${STATE_DIR}/last_deployed"
       rm -f "${STATE_DIR}/failed_sha" "${STATE_DIR}/alerted_key"
       log "deployed ${sha}"
       exit 0 ;;
-    2) exit 1 ;;   # pull failed: retry on the next tick, nothing to roll back
+    2) exit 1 ;;   # pull or backup failed: retry on the next tick, nothing to roll back
     *) printf '%s' "${sha}" > "${STATE_DIR}/failed_sha"; exit 1 ;;
   esac
 }

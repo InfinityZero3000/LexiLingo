@@ -112,3 +112,33 @@ export type UserProductiveGrading = { retention_days: number; skills: UserGradin
 
 export const getUserProductiveGrading = (userId: string) =>
   unwrap(apiFetch<Envelope<UserProductiveGrading>>(`${base(userId)}/productive-grading`));
+
+/* ─── Level exam ─── */
+
+export type LevelExamSitting = {
+  id: string;
+  status: "in_progress" | "submitted" | "expired" | "excused";
+  engine: string;
+  from_level: string;
+  result_level: string | null;
+  levels: string[];
+  started_at: string;
+  submitted_at: string | null;
+  excusable: boolean;
+};
+
+export type UserLevelExam = { retry_at: string | null; sittings: LevelExamSitting[] };
+
+/** The server refuses a shorter reason (422). */
+export const EXCUSE_MIN_REASON = 20;
+
+export const getUserLevelExam = (userId: string) =>
+  unwrap(apiFetch<Envelope<UserLevelExam>>(`${base(userId)}/level-exam`));
+
+export const excuseLevelExamSitting = (userId: string, attemptId: string, reason: string) =>
+  unwrap(
+    apiFetch<Envelope<UserLevelExam>>(
+      `${base(userId)}/level-exam/${encodeURIComponent(attemptId)}/excuse`,
+      json({ reason }),
+    ),
+  );

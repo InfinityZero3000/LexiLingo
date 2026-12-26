@@ -31,7 +31,10 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 /// Phase 4: Podcast — skill: audio-format-optimization.
 class PodcastPlayerScreen extends StatefulWidget {
   final PodcastEpisode episode;
-  final String artworkUrl;
+  final String _fallbackArtwork;
+
+  // Use the same cover in the player, listening history and media session.
+  String get artworkUrl => episode.artworkOr(_fallbackArtwork);
 
   /// Labels the "continue listening" card; empty when the caller has none.
   final String podcastTitle;
@@ -39,9 +42,9 @@ class PodcastPlayerScreen extends StatefulWidget {
   const PodcastPlayerScreen({
     super.key,
     required this.episode,
-    required this.artworkUrl,
+    required String artworkUrl,
     this.podcastTitle = '',
-  });
+  }) : _fallbackArtwork = artworkUrl;
 
   @override
   State<PodcastPlayerScreen> createState() => _PodcastPlayerScreenState();
@@ -324,10 +327,7 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
                               PlayerHeader(
                                 title: widget.episode.title,
                                 podcastTitle: widget.podcastTitle,
-                                artworkUrl:
-                                    widget.episode.imageUrl?.isNotEmpty == true
-                                    ? widget.episode.imageUrl!
-                                    : widget.artworkUrl,
+                                artworkUrl: widget.artworkUrl,
                                 level: widget.episode.cefrLevel ?? '',
                                 compact: true,
                               ),

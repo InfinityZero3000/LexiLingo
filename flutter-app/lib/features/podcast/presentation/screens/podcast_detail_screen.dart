@@ -329,7 +329,7 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
       MaterialPageRoute(
         builder: (_) => PodcastPlayerScreen(
           episode: episode,
-          artworkUrl: episode.imageUrl ?? widget.podcast.artworkUrl,
+          artworkUrl: widget.podcast.artworkUrl,
           podcastTitle: widget.podcast.title,
         ),
       ),
@@ -371,7 +371,7 @@ class _Header extends StatelessWidget {
         ? const Color(0xE6FFFFFF)
         : colors.onSurfaceVariant;
     final top = MediaQuery.paddingOf(context).top + 56;
-    final artwork = desktop ? 216.0 : 124.0;
+    final artwork = desktop ? 216.0 : 150.0;
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
       child: Stack(

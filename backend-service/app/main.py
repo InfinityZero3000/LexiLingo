@@ -58,6 +58,7 @@ from app.routes.admin_courses import router as admin_courses_router
 from app.routes.admin_course_quality import router as admin_course_quality_router
 from app.routes.admin_content_evidence import router as admin_content_evidence_router
 from app.routes.admin_kg_prerequisites import router as admin_kg_prerequisites_router
+from app.routes.admin_productive_labels import router as admin_productive_labels_router
 from app.routes.internal_kg import router as internal_kg_router
 from app.routes.admin_ielts import MAX_AUDIO_REQUEST_BYTES, router as admin_ielts_router
 from app.routes.ielts import router as ielts_router
@@ -143,6 +144,9 @@ async def lifespan(app: FastAPI):
     logger.info(f"Starting {settings.APP_NAME}...")
     logger.info(f"Environment: {settings.APP_ENV}")
     logger.info(f"Debug mode: {settings.DEBUG}")
+    from app.core.learner_time import log_cutover
+
+    log_cutover()
     
     # Initialize database (for development)
     # In production, use Alembic migrations
@@ -270,7 +274,8 @@ app = FastAPI(
 if settings.is_production:
     app.add_middleware(
         TrustedHostMiddleware,
-        allowed_hosts=settings.ALLOWED_HOSTS
+        # Prometheus reads each backend container by its own name; the shared name would mix their counters.
+        allowed_hosts=[*settings.ALLOWED_HOSTS, "lexilingo-backend-service", "lexilingo-backend-service-b"],
     )
 
 # 1b. Admin audit - one generic row per successful admin write (innermost custom layer)
@@ -410,6 +415,7 @@ app.include_router(admin_courses_router, prefix=f"{settings.API_V1_PREFIX}", tag
 app.include_router(admin_course_quality_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_content_evidence_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_kg_prerequisites_router, prefix=f"{settings.API_V1_PREFIX}")
+app.include_router(admin_productive_labels_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(internal_kg_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_ielts_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin IELTS"])
 app.include_router(ielts_router, prefix=f"{settings.API_V1_PREFIX}", tags=["IELTS"])
@@ -463,33 +469,6 @@ app.include_router(recommendations_router, prefix=f"{settings.API_V1_PREFIX}", t
 # Prometheus metrics — exposed at /metrics, scraped by Prometheus server
 try:
     from prometheus_fastapi_instrumentator import Instrumentator
-    import prometheus_fastapi_instrumentator.routing as _pfi_routing
-    from starlette.routing import Match, Mount
-
-    # Starlette 1.x adds _IncludedRouter objects to app.routes. These have
-    # a matches() method but no .path attribute, crashing the default route
-    # name resolver. Patch _get_route_name to guard against that.
-    def _safe_get_route_name(scope, routes, route_name=None):
-        for route in routes:
-            match, child_scope = route.matches(scope)
-            if match == Match.FULL:
-                if not hasattr(route, "path"):
-                    if hasattr(route, "routes"):
-                        child_scope = {**scope, **child_scope}
-                        return _safe_get_route_name(child_scope, route.routes, route_name)
-                    return route_name
-                route_name = route.path
-                child_scope = {**scope, **child_scope}
-                if isinstance(route, Mount) and route.routes:
-                    child_name = _safe_get_route_name(child_scope, route.routes, route_name)
-                    route_name = None if child_name is None else route_name + child_name
-                return route_name
-            elif match == Match.PARTIAL and route_name is None:
-                if hasattr(route, "path"):
-                    route_name = route.path
-        return None
-
-    _pfi_routing._get_route_name = _safe_get_route_name
 
     Instrumentator(
         should_group_status_codes=True,
@@ -525,7 +504,8 @@ app.mount(
 # Serve uploaded/imported media files
 import os
 import re as _re
-_media_dir = "/app/data/media"
+from app.core.media_paths import MEDIA_DIR as _media_dir
+
 _CONTENT_ADDRESSED_NAME = _re.compile(
     r"^(?:[0-9a-f]{32}|[0-9a-f-]{36}-[0-9a-f]{12})\.[a-z0-9]+$"
 )

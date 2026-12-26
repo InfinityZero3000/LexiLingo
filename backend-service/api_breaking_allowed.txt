@@ -1,0 +1,2 @@
+# API breaks accepted on purpose, one per line exactly as scripts/api_contract.py prints them, then
+# two spaces, "# " and the reason. A line can go once its change has been on dev.

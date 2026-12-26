@@ -8,6 +8,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.routes import admin_courses
+from app.services import media_storage
 
 COURSE = "/api/v1/admin/upload/course-image"
 SHOP = "/api/v1/admin/upload/shop-icon"
@@ -30,7 +31,7 @@ def _make_app(tmp_path, monkeypatch, granted: set[str]):
     from app.core.dependencies import get_current_user
     from app.main import app
 
-    monkeypatch.setattr(admin_courses, "_MEDIA_DIR", tmp_path)
+    monkeypatch.setattr(media_storage, "MEDIA_DIR", tmp_path)
     monkeypatch.setattr(admin_courses.settings, "MEDIA_PUBLIC_BASE_URL", "https://api.example.test")
 
     async def execute(statement, *args, **kwargs):

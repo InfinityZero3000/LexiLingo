@@ -51,6 +51,28 @@ expect "compose override change is flagged" "yes" "$(infra 'docker-compose.image
 expect "gateway change is flagged" "yes" "$(infra $'backend-service/a.py\ngateway/nginx/templates/default.conf.template')"
 expect "app change is not" "no" "$(infra 'backend-service/a.py')"
 
+migrates() { if adds_migration <<<"$1"; then echo yes; else echo no; fi; }
+expect "new revision needs a backup" "yes" "$(migrates $'docs/a.md\nbackend-service/alembic/versions/abc_add_x.py')"
+expect "app change needs none" "no" "$(migrates $'backend-service/app/main.py\nbackend-service/alembic/env.py')"
+
+# deploy() with every outside effect stubbed: what runs, and in which order.
+deploy_trace() {
+  (
+    STATE_DIR="$(mktemp -d)"; BACKUP_RC="$2"
+    printf 'BACKEND_TAG=sha-old\nAI_TAG=sha-old\n' > "${STATE_DIR}/image-tags.env"
+    compose_img() { shift; echo "$1"; }
+    backup_before_migration() { echo backup; return "${BACKUP_RC}"; }
+    verify_stack() { echo verify; }
+    prune_images() { :; }
+    alert() { echo "alert ${1%%:*}"; }
+    rc=0; deploy new "backend-service" old "$1" || rc=$?
+    echo "rc=${rc} $(head -n1 "${STATE_DIR}/image-tags.env")"
+  ) | tr '\n' ' '
+}
+expect "no migration, no backup" "pull up verify rc=0 BACKEND_TAG=sha-new " "$(deploy_trace false 0)"
+expect "backup comes before the swap" "pull backup up verify rc=0 BACKEND_TAG=sha-new " "$(deploy_trace true 0)"
+expect "failed backup changes nothing" "pull backup alert backup rc=2 BACKEND_TAG=sha-old " "$(deploy_trace true 1)"
+
 ALL="backend-service backend-reminder-worker ai-service"
 expect "first switch pins both images" $'BACKEND_TAG=sha-s1\nAI_TAG=sha-s1' "$(next_tags "${ALL}" s1 </dev/null)"
 # A backend-only commit must not move ai-service: its cold start rebuilds the embedding index.
@@ -69,8 +91,34 @@ expect "refs from tags file" "${R}/backend:sha-b ${R}/ai-service:sha-a" "$(refs_
 rm -f "${tags_file}"
 expect "refs from missing file" "" "$(refs_from_tags /nonexistent/image-tags.env)"
 
+# The rolling swap: the second container first, and the first only after the second is healthy.
+swap() {  # $1: services in the compose file, $2: container that never gets healthy, rest: services to swap
+  local defined="$1" sick="$2"; shift 2
+  (
+    compose_img() {
+      shift
+      if [[ "$1" == config ]]; then tr ' ' '\n' <<<"${defined}"; return; fi
+      shift 4; printf 'up:%s ' "$*"
+    }
+    wait_healthy() { printf 'wait:%s ' "$1"; [[ "$1" != "${sick}" ]]; }
+    UPSTREAM_SETTLE_SEC=0
+    if swap_services tags "$*"; then printf 'ok'; else printf 'failed'; fi
+  )
+}
+B=lexilingo-backend-service
+expect "one container: one plain up" "up:backend-service backend-reminder-worker ok" \
+  "$(swap "backend-service ai-service" "" backend-service backend-reminder-worker)"
+expect "two containers: one at a time" \
+  "up:backend-service-b wait:${B}-b up:backend-service wait:${B} up:backend-reminder-worker ai-service ok" \
+  "$(swap "backend-service backend-service-b" "" backend-service backend-reminder-worker ai-service)"
+expect "a sick second container leaves the first alone" "up:backend-service-b wait:${B}-b failed" \
+  "$(swap "backend-service backend-service-b" "${B}-b" backend-service backend-reminder-worker)"
+expect "ai-only change does not touch the backend" "up:ai-service ok" \
+  "$(swap "backend-service backend-service-b" "" ai-service)"
+
 # Data lives in named volumes and bind mounts; nothing in the deploy path may be able to remove it.
-banned="$(grep -nE '(compose[a-z_]*|docker) [^#]*(down|rm)( |$)| -v( |$)|--volumes|volume rm|system prune|--force-recreate|--remove-orphans|rm -rf' "${HERE}/../auto-deploy.sh" | grep -v '^[0-9]*:\s*#' || true)"
+# `run --rm` is exempt: it removes only the one-off container it created itself.
+banned="$(sed 's/ run --rm / run /' "${HERE}/../auto-deploy.sh" | grep -nE '(compose[a-z_]*|docker) [^#]*(down|rm)( |$)| -v( |$)|--volumes|volume rm|system prune|--force-recreate|--remove-orphans|rm -rf' | grep -v '^[0-9]*:\s*#' || true)"
 expect "no data-destroying commands in auto-deploy.sh" "" "${banned}"
 
 exit "${fail}"

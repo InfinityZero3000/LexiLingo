@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -31,6 +32,23 @@ class ApiClient {
   late final BootstrapSeedStore _seeds = BootstrapSeedStore(now: _now);
   ({int? epoch, int? revision, DateTime at})? _lastPrime;
   static const _primeEvery = Duration(seconds: 20);
+  Future<void>? _priming;
+
+  /// What `/users/me/bootstrap` carries (backend `routes/bootstrap.py`): a read of one of these
+  /// waits for a bundle already on its way instead of asking for the same thing beside it.
+  static const _bundledPaths = {
+    '/users/me',
+    '/users/me/level-full',
+    '/progress/streak',
+    '/progress/weekly',
+    '/courses/enrolled',
+    '/challenges/daily',
+    '/gamification/wallet',
+    '/xp/profile',
+    '/proficiency/profile',
+  };
+  static const _bundleWait = Duration(seconds: 3);
+  static final _random = Random();
   int _writes = 0;
 
   ApiClient({
@@ -83,17 +101,29 @@ class ApiClient {
     return Uri.parse('$_baseUrl$normalizedPath');
   }
 
-  String _seedKey(Uri uri) {
+  String _apiPath(Uri uri) {
     final basePath = Uri.parse(_baseUrl).path;
-    final path = uri.path.startsWith(basePath)
+    return uri.path.startsWith(basePath)
         ? uri.path.substring(basePath.length)
         : uri.path;
-    return BootstrapSeedStore.keyFor(path, uri.queryParameters);
   }
+
+  String _seedKey(Uri uri) =>
+      BootstrapSeedStore.keyFor(_apiPath(uri), uri.queryParameters);
 
   /// One request for the reads Home and Profile make separately; later GETs of those paths are
   /// served from it once. Fails open: an older server (404) or any error just means no seeds.
-  Future<void> primeBootstrap() async {
+  Future<void> primeBootstrap() {
+    final inFlight = _priming;
+    if (inFlight != null) return inFlight;
+    final run = _primeBootstrap();
+    _priming = run;
+    return run.whenComplete(() {
+      if (identical(_priming, run)) _priming = null;
+    });
+  }
+
+  Future<void> _primeBootstrap() async {
     final coordinator = progressCoordinator;
     final last = _lastPrime;
     if (last != null &&
@@ -435,6 +465,18 @@ class ApiClient {
   // Maximum number of additional attempts after the first one.
   static const int _maxRetries = 1;
 
+  static final _topicMessagePost = RegExp(r'/topic-sessions/[^/]+/messages$');
+
+  /// POSTs a resend would charge twice: buying or using an item, and a chat
+  /// turn (each one is a paid LLM call and a slot of the Free cap, and the
+  /// server may have answered before the response was lost).
+  static bool isNonRepeatablePost(String path) =>
+      path.endsWith('/gamification/shop/purchase') ||
+      path.endsWith('/gamification/inventory/use') ||
+      path.endsWith('/chat/messages') ||
+      path.endsWith('/lexi/chat') ||
+      _topicMessagePost.hasMatch(path);
+
   // A deploy swaps the backend container and the gateway answers 502 meanwhile;
   // reads are safe to repeat for long enough to outlast it.
   static const int _maxGatewayRetries = 3;
@@ -444,7 +486,7 @@ class ApiClient {
   ///
   /// Automatically retries up to [_maxRetries] times on 5xx responses and
   /// transient network/timeout errors; a GET answered 502/503/504 gets up to
-  /// [_maxGatewayRetries], waiting 1 s, 2 s, then 3 s.
+  /// [_maxGatewayRetries], waiting up to 1 s, 2 s, then 3 s.
   /// 4xx client errors (except 401, which is handled by TokenRefreshInterceptor)
   /// are NOT retried.
   Future<ApiResponse> _sendRaw(
@@ -457,12 +499,18 @@ class ApiClient {
     int? expectedSessionEpoch,
     String? expectedUserId,
   }) async {
-    if (method != 'GET') {
+    if (method != 'GET' && !uri.path.endsWith('/entitlements/sync')) {
       // Any write may change what a seeded read would say (a profile edit is not a progress mutation).
       _writes++;
       _seeds.clear();
     }
     if (method == 'GET' && body == null) {
+      final priming = _priming;
+      if (priming != null && _bundledPaths.contains(_apiPath(uri))) {
+        expectedSessionEpoch ??= progressCoordinator?.sessionEpoch;
+        await priming.timeout(_bundleWait, onTimeout: () {});
+        _requireSessionEpoch(expectedSessionEpoch);
+      }
       final seeded = _seeds.take(
         _seedKey(uri),
         epoch: expectedSessionEpoch ?? progressCoordinator?.sessionEpoch,
@@ -565,18 +613,15 @@ class ApiClient {
 
     await _notifyRequest(req);
 
-    // Buying and using an item are not idempotent: a resend after a lost
-    // response would charge or consume twice.
-    var maxRetries =
-        method == 'POST' &&
-            (uri.path.endsWith('/gamification/shop/purchase') ||
-                uri.path.endsWith('/gamification/inventory/use'))
+    var maxRetries = method == 'POST' && isNonRepeatablePost(uri.path)
         ? 0
         : _maxRetries;
     for (int attempt = 0; attempt <= maxRetries; attempt++) {
       if (attempt > 0) {
-        // Linear back-off: 1 s on first retry, 2 s on second.
-        await Future.delayed(Duration(seconds: attempt));
+        // Linear back-off, spread out so clients that failed together do not all return together.
+        await Future.delayed(
+          Duration(milliseconds: attempt * (500 + _random.nextInt(500))),
+        );
       }
 
       if (expectedUserId != null) {
@@ -831,6 +876,13 @@ class ApiClient {
       // If parsing fails, throw generic error
     }
 
+    if (response.statusCode == 429) {
+      throw rateLimitedFrom(
+        'Request ${response.uri.path} failed with status 429',
+        response.body,
+      );
+    }
+
     if (response.statusCode == 401) {
       throw UnauthorizedException('Unauthorized');
     }
@@ -964,6 +1016,12 @@ class ApiClient {
         throw UnauthorizedException('Unauthorized');
       }
 
+      if (streamedResponse.statusCode == 429) {
+        throw rateLimitedFrom(
+          'POST stream ${uri.path} failed with status 429',
+          rawBody,
+        );
+      }
       throw ServerException(
         'POST stream ${uri.path} failed with status '
         '${streamedResponse.statusCode}: $rawBody',

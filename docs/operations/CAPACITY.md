@@ -10,6 +10,8 @@ estimated, and say where they come from.
 | VPS | 4 vCPU, 7.7 GB RAM, 8 GB swap (3.3 GB in use on 2026-12-06) | shared with other projects (`MULTI_PROJECT_VPS.md`) |
 | LXD container `lexilingo` | `limits.cpu=3`, `limits.memory=5GB` (4 GB until 2026-12-16; set on the instance, so `lxc config unset lexilingo limits.memory` returns to the profile), root disk quota 40 GiB (btrfs; 30 GiB until 2026-12-06) | `df` shows the storage pool size (44 GiB loop device), **not** the 30 GiB quota |
 | Compose memory limits | 7.0 GiB summed (ai 2 G, backend 1.5 G, redis 768 M, postgres/mongo/prometheus/grafana/worker 512 M, gateway 128 M) | more than the container's 5 GB: the limits only hold while services stay far under them (about 1.3 GB used at idle), and swap absorbs the rest |
+| Compose memory reservations | ai 512 M, backend 256 M, postgres 128 M (2026-12-25) | soft floors below measured use (ai ~700 MiB, backend ~390 MiB, postgres ~52 MiB): the kernel reclaims from unreserved containers first under host pressure; they never cap anything |
+| Container logs | every service `json-file`, 5 x 10 MB (`x-logging` anchor in `docker-compose.yml`) | mongodb, redis, prometheus and grafana had no cap until 2026-12-25, so their logs grew without bound; mongodb's healthcheck runs every 30 s (was 15 s, each one a `mongosh` process) |
 | Postgres | `max_connections=100`, `shared_buffers=128MB` | about 38 client connections at idle |
 
 ### Where the memory goes (measured 2026-12-16)
@@ -87,6 +89,8 @@ snapshot and a quiet window**, and look at the quota first (`sudo lxc storage in
 | Check | Warn | Crit | Notes |
 |---|---|---|---|
 | Root fs free | < 20% | < 10% | against `min(df total, DISK_QUOTA_GIB)`; the unit sets 40 |
+| VPS disk free | < 15% | < 8% | the LXD disk is a sparse file on the VPS disk, so the VPS can fill while the container looks fine; read from `/var/lib/lexilingo/host-disk`, warns when that is over an hour old, skipped when absent |
+| Redis evictions | `evicted_keys` went up | | Celery queues live in the same Redis |
 | Host swap-in | > 100 pages/s on 2 runs in a row | | `pswpin` from `/proc/vmstat`; not judged for 15 min after an auto-deploy starts (`SWAPIN_DEPLOY_GRACE_SECONDS`) |
 | Container memory | >= 90% of its limit | | one check per container, `docker stats` |
 | Restarts, OOM | `RestartCount` up, or `OOMKilled` turned true | | event, reported once; a recreated container is not an alert |
@@ -136,6 +140,19 @@ sudo lxc exec lexilingo -- systemctl list-timers lexilingo-capacity-watch.timer
 
 Optional push: `systemctl edit lexilingo-capacity-watch.service` and add `[Service]` /
 `Environment=ALERT_WEBHOOK_URL=...`.
+
+VPS disk reading, on the VPS itself (not in the container):
+
+```bash
+for unit in service timer; do
+  sudo lxc exec lexilingo -- cat /opt/lexilingo/deploy/systemd/lexilingo-host-disk.$unit |
+    sudo tee /etc/systemd/system/lexilingo-host-disk.$unit >/dev/null
+done
+sudo systemctl daemon-reload && sudo systemctl enable --now lexilingo-host-disk.timer
+```
+
+Checks from outside the VPS: `.github/workflows/uptime.yml` probes the API and both web apps every 15 minutes; GitHub
+mails a failed run. It is the only check that survives losing the VPS.
 
 ### Test an alert
 

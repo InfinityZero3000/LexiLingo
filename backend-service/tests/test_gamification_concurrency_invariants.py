@@ -39,7 +39,7 @@ def test_gamification_updates_lock_rows_and_claim_is_idempotent() -> None:
         "app/services/streak_service.py", "record_weekly_leaderboard_activity"
     )
     # Seats are counted under a per-(week, tier) advisory lock.
-    assert "execute" in _function_calls("app/services/streak_service.py", "open_cohort")
+    assert "execute" in _function_calls("app/services/streak_service.py", "_open_cohort")
     assert "pg_advisory_xact_lock" in (ROOT / "app/services/streak_service.py").read_text()
     claim_calls = _function_calls(
         "app/routes/challenges.py", "claim_challenge_reward"

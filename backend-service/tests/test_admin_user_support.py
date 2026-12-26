@@ -16,6 +16,7 @@ from app.models.entitlement import UserEntitlement
 from app.models.app_setting import AdminGemGrant, AppSetting
 from app.models.gamification import ShopItem, UserInventory, UserWallet, WalletTransaction
 from app.models.games import XPTransaction
+from app.models.proficiency import LevelExamAttempt
 from app.models.rbac import AuditLog
 from app.models.user import User
 from app.routes import admin_user_support as support
@@ -23,7 +24,7 @@ from app.services.entitlement_service import EntitlementService
 
 TABLES = [
     User, UserWallet, WalletTransaction, XPTransaction, UserEntitlement, ShopItem, UserInventory, AuditLog,
-    AppSetting, AdminGemGrant,
+    AppSetting, AdminGemGrant, LevelExamAttempt,
 ]
 
 
@@ -232,3 +233,99 @@ async def test_xp_history_is_newest_first_and_paged(db, learner):
 
     assert page.data["total"] == 3
     assert [t["amount"] for t in page.data["transactions"]] == [30, 20]
+
+
+# ── level exam ────────────────────────────────────────────────────────────
+
+REASON = "App crashed mid-exam, ticket #4821"
+
+
+async def _sitting(db, learner, *, status: str, hours_ago: float, result=None):
+    started = datetime.now(timezone.utc) - timedelta(hours=hours_ago)
+    row = LevelExamAttempt(
+        user_id=learner.id, from_level="A1", status=status, answers={}, result_level=result,
+        sections=[{"level": "A2", "question_ids": ["q1"], "pass_percent": 70, "engine": "fixed-sections-v1"}],
+        started_at=started, expires_at=started + timedelta(minutes=10),
+    )
+    db.add(row)
+    await db.commit()
+    return row
+
+
+@pytest.mark.asyncio
+async def test_excusing_a_lapsed_sitting_lifts_the_cooldown_and_audits_the_reason(db, learner):
+    sitting = await _sitting(db, learner, status="expired", hours_ago=2)
+    before = (await support.get_user_level_exam(learner.id, ADMIN, db)).data
+    assert before["retry_at"] and before["sittings"][0]["excusable"] is True
+    assert "question_ids" not in str(before)
+
+    resp = await support.excuse_level_exam_sitting(
+        learner.id, sitting.id, support.ExcuseSittingRequest(reason=REASON), _request(), ADMIN, db
+    )
+
+    assert resp.data["retry_at"] is None
+    assert resp.data["sittings"][0]["status"] == "excused"
+    (audit,) = await _audits(db)
+    assert (audit.action, audit.resource_type, audit.user_id) == ("level_exam_excuse", "level_exam_attempt", ADMIN.id)
+    assert REASON in audit.details
+
+
+@pytest.mark.asyncio
+async def test_only_a_failed_sitting_of_that_learner_can_be_excused(db, learner):
+    passed = await _sitting(db, learner, status="submitted", hours_ago=2, result="A2")
+    with pytest.raises(HTTPException) as raised:
+        await support.excuse_level_exam_sitting(
+            learner.id, passed.id, support.ExcuseSittingRequest(reason=REASON), _request(), ADMIN, db
+        )
+    assert raised.value.status_code == 409 and raised.value.details["reason"] == "not_a_failure"
+
+    with pytest.raises(HTTPException) as raised:
+        await support.excuse_level_exam_sitting(
+            learner.id, uuid4(), support.ExcuseSittingRequest(reason=REASON), _request(), ADMIN, db
+        )
+    assert raised.value.status_code == 404
+    assert await _audits(db) == []
+
+
+def test_an_excuse_needs_a_twenty_character_reason():
+    for bad in ("too short", " " * 25, "x" * 19):
+        with pytest.raises(ValidationError):
+            support.ExcuseSittingRequest(reason=bad)
+
+
+@pytest.mark.asyncio
+async def test_an_admin_cannot_excuse_their_own_sitting(db):
+    me = User(id=ADMIN.id, email="boss@x.io", username="boss", hashed_password="x", is_active=True)
+    db.add(me)
+    await db.commit()
+    sitting = await _sitting(db, me, status="expired", hours_ago=2)
+    with pytest.raises(HTTPException) as raised:
+        await support.excuse_level_exam_sitting(
+            me.id, sitting.id, support.ExcuseSittingRequest(reason=REASON), _request(), ADMIN, db
+        )
+    assert raised.value.status_code == 403 and raised.value.details["reason"] == "self"
+    assert sitting.status == "expired" and await _audits(db) == []
+
+
+@pytest.mark.asyncio
+async def test_a_sitting_of_another_learner_is_not_found_under_this_one(db, learner):
+    other = User(id=uuid4(), email="o@x.io", username="other", hashed_password="x", is_active=True)
+    db.add(other)
+    await db.commit()
+    theirs = await _sitting(db, other, status="expired", hours_ago=2)
+    with pytest.raises(HTTPException) as raised:
+        await support.excuse_level_exam_sitting(
+            learner.id, theirs.id, support.ExcuseSittingRequest(reason=REASON), _request(), ADMIN, db
+        )
+    assert raised.value.status_code == 404
+    assert theirs.status == "expired" and await _audits(db) == []
+
+
+@pytest.mark.asyncio
+async def test_excusing_a_lapsed_open_sitting_leaves_it_unsubmitted(db, learner):
+    lapsed = await _sitting(db, learner, status="in_progress", hours_ago=2)
+    resp = await support.excuse_level_exam_sitting(
+        learner.id, lapsed.id, support.ExcuseSittingRequest(reason=REASON), _request(), ADMIN, db
+    )
+    assert resp.data["sittings"][0]["status"] == "excused"
+    assert lapsed.submitted_at is None

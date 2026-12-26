@@ -278,6 +278,11 @@
     "verifyEmailFailedMessage": "Ya se usó o ha caducado. Escribe tu correo para recibir uno nuevo. ¿Ya verificaste? Inicia sesión.",
     "googleLoginFailed": "Falló el inicio de sesión con Google. Inténtalo de nuevo.",
     "facebookLoginFailed": "Falló el inicio de sesión con Facebook. Inténtalo de nuevo.",
+    "continueWithApple": "Continuar con Apple",
+    "appleLoginFailed": "No se pudo iniciar sesión con Apple. Inténtalo de nuevo.",
+    "appleAccountExists": "Ya existe una cuenta con este correo. Inicia sesión con tu método habitual.",
+    "appleEmailMissing": "Apple no compartió una dirección de correo. En Ajustes, quita LexiLingo de las apps que usan tu ID de Apple e inténtalo de nuevo.",
+    "appleUnavailable": "Iniciar sesión con Apple no está disponible ahora. Usa otro método.",
     "fbLinkMessageNoEmail": "El correo de tu Facebook ya tiene una cuenta de LexiLingo. Confirma con esa misma cuenta de Google para unirlas; después podrás entrar con cualquiera.",
     "fbLinkFinishTitle": "Un paso más",
     "fbLinkFinishMessage": "Tu cuenta está confirmada. Inicia sesión con Facebook una vez más para terminar.",
@@ -740,7 +745,54 @@
     "noHintsMessage": "Cada lección incluye 3 pistas gratis. Un paquete de pistas añade más a esta lección.",
     "useHintPack": "Usar un paquete de pistas (tienes {count})",
     "buyHintPack": "Comprar paquete de pistas · {price} gemas",
-    "hintPackFailed": "No se pudieron añadir pistas. Inténtalo de nuevo."
+    "hintPackFailed": "No se pudieron añadir pistas. Inténtalo de nuevo.",
+    "feedback": {
+      "titleWriting": "Notas de Lexi sobre tu escritura",
+      "titleReadAloud": "Notas de Lexi sobre tu lectura en voz alta",
+      "disclaimer": "Comentarios de IA, pueden no ser exactos. No cambian tu puntuación ni tu nivel.",
+      "pending": "Lexi está leyendo tu respuesta…",
+      "ownWords": "Escríbelo con tus propias palabras para recibir notas",
+      "unavailable": "No hay notas disponibles para esta respuesta",
+      "heard": "Lexi escuchó: \"{text}\"",
+      "band": {
+        "strong": "Fuerte",
+        "partly": "Vas bien",
+        "focus": "A mejorar"
+      },
+      "criterion": {
+        "task_fulfilment": "Tarea",
+        "coherence": "Fluidez de ideas",
+        "grammar": "Gramática",
+        "vocabulary": "Vocabulario"
+      },
+      "tip": {
+        "task_fulfilment": {
+          "strong": "Respondiste lo que se pedía. Sigue incluyendo los detalles que pide la tarea.",
+          "partly": "Cubriste parte de la tarea. Comprueba que respondes a todas las partes de la pregunta.",
+          "focus": "Vuelve a leer la tarea y asegúrate de que tu respuesta dice lo que se pide."
+        },
+        "coherence": {
+          "strong": "Tus ideas se conectan bien. Los conectores cumplen su función.",
+          "partly": "Añade un conector como because, but o then para unir tus ideas.",
+          "focus": "Ordena tus ideas y únelas con palabras como and, but o because."
+        },
+        "grammar": {
+          "strong": "Tus oraciones están bien construidas para este nivel.",
+          "partly": "Revisa las formas verbales y el orden de las palabras en la oración citada arriba.",
+          "focus": "Lee despacio la oración citada y revisa el tiempo verbal y el orden de las palabras."
+        },
+        "vocabulary": {
+          "strong": "Buena elección de palabras para este nivel.",
+          "partly": "Prueba a cambiar una palabra común por otra más precisa.",
+          "focus": "Usa más palabras de esta lección en tu respuesta."
+        }
+      },
+      "readAloudTip": {
+        "strong": "Lectura clara. Lexi entendió casi todas las palabras.",
+        "partly": "Bastante clara. Ve más despacio en las palabras que faltaron e inténtalo de nuevo.",
+        "focus": "Varias palabras costaron de oír. Escucha la frase otra vez y léela más despacio."
+      }
+    }
   },
   "flashcard": {
     "reviewSessionTitle": "Sesión de revisión",
@@ -1619,6 +1671,8 @@
     "notFoundContent": "No se encontró el contenido solicitado.",
     "alreadyExists": "Esto ya existe.",
     "rateLimited": "Demasiadas solicitudes. Espera un momento.",
+    "freeChatLimit": "Has usado tus mensajes de IA gratuitos por ahora. Se recargan en unas horas, o hazte Premium para chatear sin límites.",
+    "freeChatLimitInHours": "Has usado tus mensajes de IA gratuitos por ahora. Habrá más en unas {hours} h, o hazte Premium para chatear sin límites.",
     "permissionDenied": "No tienes permiso para hacer eso.",
     "somethingWrong": "Algo salió mal",
     "timeoutRetry": "La solicitud tardó demasiado. Inténtalo de nuevo.",
@@ -1908,7 +1962,9 @@
     "rank": "Rango",
     "loadFailed": "No se pudo cargar la prueba",
     "noQuestions": "No hay preguntas disponibles",
-    "noQuestionsSubtitle": "Inténtalo de nuevo en un momento."
+    "noQuestionsSubtitle": "Inténtalo de nuevo en un momento.",
+    "studyLevelNote": "Este es tu nivel de estudio. Aprueba el examen de nivel para certificarlo.",
+    "takeLevelExam": "Hacer el examen de nivel"
   },
   "premium": {
     "title": "Pásate a Premium",
@@ -3209,7 +3265,7 @@
   "levelExam": {
     "title": "Examen de nivel",
     "introTitle": "Examen de nivel desde {level}",
-    "introBody": "Una sección corta por cada nivel por encima de tu nivel certificado. Aprueba secciones seguidas para subir: una sola sesión puede certificar varios niveles. Si no apruebas, podrás intentarlo de nuevo en 24 horas. El tiempo empieza cuando comienzas.",
+    "introBody": "Una sección corta por cada nivel por encima de tu nivel certificado. Aprueba secciones seguidas para subir: una sola sesión puede certificar varios niveles. Si no apruebas, la espera antes del siguiente intento aumenta: 1 día, luego 3 días y luego una semana. El tiempo empieza cuando comienzas.",
     "start": "Empezar el examen",
     "resume": "Reanudar el examen",
     "questionOf": "{current}/{total}",
@@ -3221,12 +3277,19 @@
     "passedTitle": "¡Has alcanzado {level}!",
     "failedTitle": "Esta vez no",
     "sectionRow": "{level}: {correct}/{total} correctas",
+    "sectionHidden": "{level}: oculto hasta que apruebes el nivel anterior",
+    "sectionFailedHidden": "{level}: no aprobado. Las respuestas siguen ocultas para que tu próximo intento sea justo",
+    "sectionUngraded": "{level}: no se pudo calificar",
+    "voidTitle": "Este intento no cuenta",
+    "voidBody": "Se retiraron algunas preguntas mientras lo hacías, así que no se pudo calificar. Puedes empezar de nuevo ahora.",
+    "excusedBody": "Soporte anuló este intento, así que no cuenta para tu espera. Puedes empezar de nuevo ahora.",
     "certifiedNow": "Tu nivel certificado ahora es {level}.",
     "retryAt": "Podrás intentarlo de nuevo desde {time}.",
     "done": "Hecho",
     "gateCooldown": "Podrás volver a hacer el examen desde {time}.",
     "gateExpired": "Se acabó el tiempo. Podrás intentarlo de nuevo desde {time}.",
     "gateNoQuestions": "El examen del siguiente nivel aún no está disponible.",
+    "gatePoolExhausted": "Has visto hace poco todas nuestras preguntas de tu siguiente nivel. Habrá preguntas nuevas desde {time}.",
     "gateMaxLevel": "Estás certificado en el nivel más alto.",
     "gateError": "No se pudo cargar el examen. Inténtalo de nuevo."
   },

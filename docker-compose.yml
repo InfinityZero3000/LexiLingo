@@ -1,3 +1,10 @@
+# Every container's json-file log is capped at 5 x 10 MB; without it docker keeps the log forever.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   gateway:
     image: nginx:1.27-alpine
@@ -42,11 +49,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
+    logging: *default-logging
     networks:
       lexilingo-prod:
         # Fixed so TRUSTED_PROXIES (exact match in the backend rate limiter) never drifts.
@@ -56,11 +59,19 @@ services:
     image: postgres:16-alpine
     container_name: lexilingo-postgres
     restart: unless-stopped
-    command: postgres -c shared_buffers=128MB -c work_mem=4MB -c max_connections=100
+    # Slow statements and spilled sorts go to the container log, never the bound values (learner data).
+    command: >
+      postgres -c shared_buffers=128MB -c work_mem=4MB -c max_connections=100
+      -c log_min_duration_statement=500 -c log_temp_files=1024
+      -c log_parameter_max_length=0
+    logging: *default-logging
     deploy:
       resources:
         limits:
           memory: 512M
+        # Soft floor (uses ~52 MiB): under host pressure the kernel reclaims from others first.
+        reservations:
+          memory: 128M
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-lexilingo}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env.production.secrets}
@@ -95,10 +106,11 @@ services:
       - mongodb_config:/data/configdb
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 15s
+      interval: 30s
       timeout: 10s
       retries: 5
       start_period: 30s
+    logging: *default-logging
     networks:
       - lexilingo-prod
 
@@ -121,6 +133,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    logging: *default-logging
     networks:
       - lexilingo-prod
 
@@ -191,11 +204,7 @@ services:
       timeout: 12s
       retries: 5
       start_period: 60s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
+    logging: *default-logging
     networks:
       - lexilingo-prod
 
@@ -238,11 +247,7 @@ services:
       # Private reference corpus (never in the repo): written daily by export_reference_corpus.
       # The host dir must be writable by uid 1000 (appuser).
       - /var/lib/lexilingo/reference-content/live:/data/reference-corpus
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
+    logging: *default-logging
     networks:
       - lexilingo-prod
     healthcheck:
@@ -326,11 +331,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 90s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
+    logging: *default-logging
     networks:
       - lexilingo-prod
 
@@ -357,6 +358,7 @@ services:
       # Recruitment + each learner's 10-day follow-up exceeds the old 15-day retention.
       - "--storage.tsdb.retention.time=30d"
       - "--web.enable-lifecycle"
+    logging: *default-logging
     networks:
       - lexilingo-prod
 
@@ -383,6 +385,7 @@ services:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
     depends_on:
       - prometheus
+    logging: *default-logging
     networks:
       - lexilingo-prod
 

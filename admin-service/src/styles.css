@@ -5993,7 +5993,6 @@ td.table-meta {
 .gift-preview strong { font-size: 13px; }
 .gift-preview p { margin: 0; font-size: 13px; color: var(--muted); word-break: break-word; }
 
-
 /* Shared mobile targets for operations launched from the Flutter directory. */
 @media (max-width: 768px) {
   .sidebar {
@@ -6035,4 +6034,62 @@ td.table-meta {
     transition: none;
     animation: none;
   }
+}
+
+.label-text {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.5;
+}
+
+.label-criterion {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.label-criterion legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.label-scale {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.label-scale label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-align: center;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.label-scale label:hover { border-color: var(--accent); }
+.label-scale label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft, transparent); font-weight: 600; }
+.label-scale label:has(input:focus-visible) { outline: 2px solid var(--accent); }
+.label-scale input { accent-color: var(--accent); }
+.label-criterion:disabled { opacity: 0.5; }
+
+@media (max-width: 480px) {
+  .label-scale { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

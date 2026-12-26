@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from fastapi import HTTPException, status
 from redis.exceptions import RedisError
 
+from api.clients.entitlement_client import is_premium
 from api.core.redis_client import get_redis
 
 
@@ -124,7 +125,40 @@ class UserQuotaGuard:
         )
 
 
+    async def peek_daily_used(self, user_id: str, endpoint_key: str) -> int | None:
+        """Today's request count for endpoint_key without consuming one; None when
+        the backend is unavailable."""
+        try:
+            redis_client = await get_redis()
+        except Exception as exc:
+            logger.warning("Quota backend unavailable: %s", type(exc).__name__)
+            return None
+        if redis_client is None:
+            return None
+        day_bucket = int(time.time()) // 86400
+        try:
+            raw = await redis_client.get(f"ai:quota:rpd:{endpoint_key}:{user_id}:{day_bucket}")
+        except (RedisError, RuntimeError, OSError) as exc:
+            logger.warning("Quota backend failed: %s", type(exc).__name__)
+            return None
+        return int(raw or 0)
+
+
 _guard = UserQuotaGuard()
+
+_REFUND = """
+if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then return redis.call('DECR', KEYS[1]) end
+return 0
+"""
+
+
+async def refund_daily_request(user_id: str, endpoint_key: str, charged_at: float) -> None:
+    """Give back one request of the day it was charged on; a user who was never charged is untouched."""
+    key = f"ai:quota:rpd:{endpoint_key}:{user_id}:{int(charged_at) // 86400}"
+    try:
+        await (await get_redis()).eval(_REFUND, 1, key)
+    except Exception as exc:
+        logger.warning("Quota refund failed: %s", type(exc).__name__)
 
 
 def estimate_text_tokens(text: str) -> int:
@@ -143,7 +177,7 @@ def default_token_cost_for_endpoint(endpoint_key: str, text: str | None = None) 
         "topic.send_message": int(os.getenv("AI_TOKEN_COST_TOPIC_SEND", "1000")),
         "stt.transcribe": int(os.getenv("AI_TOKEN_COST_STT", "500")),
         "tts.synthesize": int(os.getenv("AI_TOKEN_COST_TTS", "64")),
-        "ai.analyze": int(os.getenv("AI_TOKEN_COST_ANALYZE", "800")),
+        "voice.turn": int(os.getenv("AI_TOKEN_COST_VOICE_TURN", "160")),
     }
     base = base_defaults.get(endpoint_key, int(os.getenv("AI_TOKEN_COST_DEFAULT", "300")))
     if text is None:
@@ -192,3 +226,86 @@ async def enforce_user_quota(
             },
         )
     return decision
+
+
+# Premium's pitch is "unlimited AI chat", so the Free cap is one daily budget
+# shared by every user-facing LLM chat endpoint. Per-endpoint keys let a free
+# learner move to another chat surface once Lexi said no.
+LLM_FREE_TIER_KEY = "llm.free_tier"
+LLM_FREE_DAILY_LIMIT = int(
+    os.getenv("LLM_FREE_DAILY_LIMIT", os.getenv("LEXI_CHAT_FREE_DAILY_LIMIT", "30"))
+)
+# Reply chips and visual cards decorate a message already sent, so they do not
+# take a Free turn; this smaller daily limit keeps them from being a free LLM proxy.
+LLM_FREE_AUX_DAILY_LIMIT = int(os.getenv("LLM_FREE_AUX_DAILY_LIMIT", "60"))
+
+
+def seconds_until_quota_reset(now: float | None = None) -> int:
+    """Daily counters are UTC-day buckets, so they reset at the next UTC midnight."""
+    current = int(time.time() if now is None else now)
+    return 86400 - current % 86400
+
+
+def _free_limit_reached() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail={
+            "message": "Free daily AI chat limit reached",
+            "reason": "free_daily_limit",
+            "endpoint": LLM_FREE_TIER_KEY,
+            "rpd_limit": LLM_FREE_DAILY_LIMIT,
+            "retry_after": seconds_until_quota_reset(),
+        },
+    )
+
+
+async def _enforce_free_tier_cap(user_id: str) -> None:
+    if await is_premium(user_id):
+        return
+    try:
+        await enforce_user_quota(
+            user_id,
+            LLM_FREE_TIER_KEY,
+            fail_closed=True,
+            rpd_limit=LLM_FREE_DAILY_LIMIT,
+        )
+    except HTTPException as exc:
+        if exc.status_code != status.HTTP_429_TOO_MANY_REQUESTS:
+            raise
+        raise _free_limit_reached() from exc
+
+
+async def enforce_llm_quota(user_id: str, endpoint_key: str, *, text: str = "") -> QuotaDecision:
+    """The one quota check before a user-facing LLM call. The endpoint's abuse
+    ceiling first, then the shared Free cap, so a ceiling refusal never spends a
+    Free turn and a Free-cap refusal keeps its own reason."""
+    decision = await enforce_user_quota(
+        user_id,
+        endpoint_key,
+        token_cost=default_token_cost_for_endpoint(endpoint_key, text=text),
+        fail_closed=True,
+    )
+    await _enforce_free_tier_cap(user_id)
+    return decision
+
+
+async def ensure_free_cap_available(user_id: str) -> None:
+    """Refuse a free learner with no Free turn left, without spending one (a
+    voice ticket: the turns are charged, a reconnect must not be)."""
+    if await is_premium(user_id):
+        return
+    used = await _guard.peek_daily_used(user_id, LLM_FREE_TIER_KEY)
+    if used is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"message": "AI quota backend unavailable", "endpoint": LLM_FREE_TIER_KEY},
+        )
+    if used >= LLM_FREE_DAILY_LIMIT:
+        raise _free_limit_reached()
+
+
+async def enforce_llm_aux_quota(user_id: str, endpoint_key: str) -> QuotaDecision:
+    """Abuse ceiling for an LLM call that is not a chat turn; free learners get
+    LLM_FREE_AUX_DAILY_LIMIT a day on it."""
+    rpd_limit = None if await is_premium(user_id) else LLM_FREE_AUX_DAILY_LIMIT
+    return await enforce_user_quota(user_id, endpoint_key, rpd_limit=rpd_limit)

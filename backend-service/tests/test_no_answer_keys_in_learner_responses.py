@@ -73,3 +73,71 @@ async def test_lesson_content_and_context_are_clean(
     for body in (content.text, context.text):
         for needle in ("secret-model", "job-secret", "provenance", "generation_mode", "prompt_version", "verified"):
             assert needle not in body, f"evidence leaked to the learner: {needle}"
+
+
+@pytest.mark.asyncio
+async def test_productive_feedback_route_is_clean_with_a_filled_grade(
+    async_client: AsyncClient, auth_headers, db_session: AsyncSession, test_user, test_lesson: Lesson
+):
+    from datetime import UTC, datetime
+    from unittest.mock import patch
+
+    from app.models.progress import LessonAttempt, QuestionAttempt
+    from app.services import lesson_productive_grading as grading
+
+    test_lesson.content = {"exercises": [
+        {"id": "w1", "type": "short_answer", "ui_type": "short_writing_answer", "question": "Write about your day.",
+         "correct_answer": "I woke up early.", "accepted_answers": ["I got up early."]},
+    ]}
+    attempt = LessonAttempt(
+        user_id=test_user.id, lesson_id=test_lesson.id, started_at=datetime.now(UTC), total_questions=1,
+        lives_remaining=3, hints_used=0, passed=False, score=0, xp_earned=0, time_spent_ms=0, correct_answers=0,
+    )
+    db_session.add(attempt)
+    await db_session.flush()
+    db_session.add(QuestionAttempt(
+        lesson_attempt_id=attempt.id, question_id="w1", question_type="short_answer", user_answer="I like cycling.",
+        productive_grade={
+            "score": 75.0, "pass": True, "model": "secret-model", "grader_version": "lesson-grader-v2",
+            "reference_variants": ["I woke up early."], "skill": "writing",
+            "subscores": {"task_fulfilment": 3, "coherence": 2, "grammar": 2, "vocabulary": 2},
+            "evidence": {"task_fulfilment": "I like cycling", "coherence": "I like cycling",
+                         "grammar": "I like cycling", "vocabulary": "I like cycling"},
+        },
+    ))
+    await db_session.commit()
+    with patch.object(grading.settings, "LESSON_PRODUCTIVE_GRADING_MODE", "feedback"):
+        resp = await async_client.get(
+            f"/api/v1/learning/attempts/{attempt.id}/feedback", headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["data"]["items"][0]["status"] == "ready"
+    _assert_clean(resp.json())
+    for needle in ("secret-model", "lesson-grader", "75.0", "subscores", "reference_variants", "woke up early"):
+        assert needle not in resp.text, f"grading material leaked to the learner: {needle}"
+
+
+@pytest.mark.asyncio
+async def test_level_exam_start_resume_and_open_result_are_clean(
+    async_client: AsyncClient, auth_headers, db_session: AsyncSession, test_user
+):
+    from app.models.content import QuestionItem
+    from app.services import level_exam_service as exam
+
+    test_user.level = test_user.certified_level = "A1"
+    for i in range(exam.MIN_SECTION_POOL):
+        db_session.add(QuestionItem(
+            prompt=f"A2 question {i}", question_type="mcq", options=["right", "wrong one", "wrong two"],
+            answer={"correct": "right"}, explanation=f"why {i}", difficulty_level="A2", is_active=True,
+        ))
+    await db_session.commit()
+
+    start = await async_client.post("/api/v1/proficiency/level-exam/start", headers=auth_headers)
+    assert start.status_code == 200, start.text
+    resume = await async_client.post("/api/v1/proficiency/level-exam/start", headers=auth_headers)
+    assert resume.json()["attempt_id"] == start.json()["attempt_id"]
+    result = await async_client.get(
+        f"/api/v1/proficiency/level-exam/{start.json()['attempt_id']}/result", headers=auth_headers)
+    assert result.status_code == 409
+    for resp in (start, resume, result):
+        _assert_clean(resp.json())
+        assert "why " not in resp.text

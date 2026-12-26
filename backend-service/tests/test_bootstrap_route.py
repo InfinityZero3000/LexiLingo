@@ -2,6 +2,8 @@
 import pytest
 from httpx import AsyncClient
 
+from app.routes import bootstrap
+
 API = "/api/v1"
 SECTIONS = {
     "user",
@@ -49,3 +51,19 @@ async def test_sections_match_their_standalone_endpoints(async_client: AsyncClie
 @pytest.mark.asyncio
 async def test_bootstrap_requires_authentication(async_client: AsyncClient):
     assert (await async_client.get(f"{API}/users/me/bootstrap")).status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+async def test_a_broken_section_leaves_the_later_ones_working(async_client, auth_headers, monkeypatch):
+    """The rollback after a failure expired the user, and every section after it answered 500 too."""
+    from sqlalchemy import text
+
+    async def broken(*, current_user, db):
+        await db.execute(text("select * from no_such_table"))
+
+    monkeypatch.setattr(bootstrap.users, "get_user_level_full", broken)
+    response = await async_client.get("/api/v1/users/me/bootstrap", headers=auth_headers)
+
+    statuses = {key: s["status"] for key, s in response.json()["data"]["sections"].items()}
+    assert statuses.pop("level_full") == 500
+    assert set(statuses.values()) == {200}, statuses

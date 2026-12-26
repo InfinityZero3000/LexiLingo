@@ -117,6 +117,32 @@
       }
     },
     {
+      "id": "lib/features/learning/presentation/widgets/productive_feedback_card.dart::_FeedbackGroup::Card::0",
+      "path": "lib/features/learning/presentation/widgets/productive_feedback_card.dart",
+      "entryPoint": "surface",
+      "symbol": "_FeedbackGroup",
+      "callKind": "Card",
+      "ordinal": 0,
+      "line": 55,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
       "id": "lib/core/widgets/animated_components.dart::_BouncingDotsLoaderState::BoxDecoration::0",
       "path": "lib/core/widgets/animated_components.dart",
       "entryPoint": "surface",
@@ -972,6 +998,18 @@
           "intermediateFill": null
         }
       }
+    },
+    {
+      "id": "lib/core/widgets/chat_limit_notice.dart::ChatLimitNotice::MaterialPageRoute::0",
+      "path": "lib/core/widgets/chat_limit_notice.dart",
+      "entryPoint": "imperativeRoute",
+      "symbol": "ChatLimitNotice",
+      "callKind": "MaterialPageRoute",
+      "ordinal": 0,
+      "line": 44,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried"
     },
     {
       "id": "lib/core/widgets/premium_gate.dart::_PremiumGateState::MaterialPageRoute::0",
@@ -13403,7 +13441,19 @@
       "symbol": "ProficiencyCard",
       "callKind": "Navigator.pushNamed",
       "ordinal": 0,
-      "line": 168,
+      "line": 198,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/features/level/presentation/widgets/proficiency_card.dart::ProficiencyCard::Navigator.pushNamed::1",
+      "path": "lib/features/level/presentation/widgets/proficiency_card.dart",
+      "entryPoint": "imperativeRoute",
+      "symbol": "ProficiencyCard",
+      "callKind": "Navigator.pushNamed",
+      "ordinal": 1,
+      "line": 204,
       "category": "eligible",
       "group": 2,
       "status": "inventoried"
@@ -30358,6 +30408,30 @@
       "callKind": "namedRoute",
       "ordinal": 27,
       "line": 583,
+      "category": "eligible",
+      "group": 1,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/main.dart::_LexiLingoAppState::namedRoute::28",
+      "path": "lib/main.dart",
+      "entryPoint": "namedRoute",
+      "symbol": "_LexiLingoAppState",
+      "callKind": "namedRoute",
+      "ordinal": 28,
+      "line": 588,
+      "category": "eligible",
+      "group": 1,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/main.dart::_LexiLingoAppState::namedRoute::29",
+      "path": "lib/main.dart",
+      "entryPoint": "namedRoute",
+      "symbol": "_LexiLingoAppState",
+      "callKind": "namedRoute",
+      "ordinal": 29,
+      "line": 595,
       "category": "eligible",
       "group": 1,
       "status": "inventoried"

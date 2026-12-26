@@ -25,10 +25,11 @@ from api.utils.cursor import (
 
 from api.core.database import get_database
 from api.core.auth import AuthenticatedUser, assert_session_owner, enforce_user_scope, get_current_user
+from api.routes.admin import optional_admin_api_key
 from api.repositories.topic_chat_repository import TopicChatRepository
 from api.core.audit_emitter import emit_ai_audit_event
 from api.core.config import settings
-from api.core.quota_guard import default_token_cost_for_endpoint, enforce_user_quota
+from api.core.quota_guard import default_token_cost_for_endpoint, enforce_llm_quota, enforce_user_quota
 from api.services.subgraph_hot_cache import warm_subgraph
 from api.models.story_schemas import (
     StartTopicSessionRequest,
@@ -438,18 +439,16 @@ async def send_topic_message(
         auth_user_id = enforce_user_scope(current_user, request.user_id)
         request = request.model_copy(update={"user_id": auth_user_id})
 
-        quota = await enforce_user_quota(
-            current_user.user_id,
-            "topic.send_message",
-            token_cost=default_token_cost_for_endpoint("topic.send_message", text=request.message),
-            fail_closed=True,
-        )
-        
         repo = TopicChatRepository(db)
         session = await _ensure_topic_session_owner(session_id, current_user, repo)
 
         if session.get("session_type") != "topic_based":
             raise HTTPException(status_code=400, detail="This endpoint is only for topic-based sessions")
+
+        # Charged only once the turn is valid: a wrong session costs nothing.
+        quota = await enforce_llm_quota(
+            current_user.user_id, "topic.send_message", text=request.message
+        )
 
         history = await repo.get_history(session_id, limit=10)
         
@@ -594,15 +593,16 @@ async def send_topic_message_stream(
     auth_user_id = enforce_user_scope(current_user, request.user_id)
     request = request.model_copy(update={"user_id": auth_user_id})
 
+    repo = TopicChatRepository(db)
+    session = await _ensure_topic_session_owner(session_id, current_user, repo)
+    if session.get("session_type") != "topic_based":
+        raise HTTPException(status_code=400, detail="This endpoint is only for topic-based sessions")
+
+    # Charged only once the turn is valid: a wrong session costs nothing.
     try:
         quota = await asyncio.wait_for(
-            enforce_user_quota(
-                current_user.user_id,
-                "topic.send_message",
-                token_cost=default_token_cost_for_endpoint(
-                    "topic.send_message", text=request.message
-                ),
-                fail_closed=True,
+            enforce_llm_quota(
+                current_user.user_id, "topic.send_message", text=request.message
             ),
             timeout=TOPIC_STREAM_QUOTA_TIMEOUT_SEC,
         )
@@ -615,11 +615,6 @@ async def send_topic_message_stream(
             status_code=503,
             detail="AI quota service is temporarily unavailable",
         ) from exc
-
-    repo = TopicChatRepository(db)
-    session = await _ensure_topic_session_owner(session_id, current_user, repo)
-    if session.get("session_type") != "topic_based":
-        raise HTTPException(status_code=400, detail="This endpoint is only for topic-based sessions")
 
     history = await repo.get_history(session_id, limit=10)
     kg_seeds = await resolve_kg_seeds(session, redis_client)
@@ -796,25 +791,26 @@ async def get_topic_messages_metadata(
     "/llm/health",
     summary="Check LLM service health"
 )
-async def check_llm_health():
-    """Check TraceCAG and route orchestration health."""
-    health = {
-        "status": "ok",
+async def check_llm_health(is_admin: bool = Depends(optional_admin_api_key)):
+    """Status only for anyone; provider config, stats and the error string only with the admin key."""
+    health: Dict[str, Any] = {"status": "ok"}
+    details: Dict[str, Any] = {
         "trace-cag_mode": "enforced",
         "gemini_configured": bool(settings.GEMINI_API_KEY),
-        "ollama_url": getattr(settings, 'OLLAMA_BASE_URL', None),
+        "ollama_enabled": bool(settings.OLLAMA_ENABLED),
     }
-    
-    # Check TraceCAG orchestrator
     try:
         from api.services.orchestrator import get_orchestrator
 
         orchestrator = await get_orchestrator()
         health["trace-cag_ready"] = orchestrator.is_healthy()
-        health["orchestrator_stats"] = orchestrator.get_stats()
+        details["orchestrator_stats"] = orchestrator.get_stats()
     except Exception as e:
+        logger.warning("LLM health check failed: %s", e)
         health["status"] = "degraded"
         health["trace-cag_ready"] = False
-        health["trace-cag_error"] = str(e)
-    
+        details["trace-cag_error"] = str(e)
+
+    if is_admin:
+        health.update(details)
     return health

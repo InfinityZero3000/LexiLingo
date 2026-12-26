@@ -11,12 +11,12 @@ from datetime import datetime, timezone
 import httpx
 
 from app.clients import ai_service_client
+from app.core.llm_endpoints import GROQ_URL
 from app.models.course import arrange_bank_matches, base_type_for, exercise_shape_problems
 from app.services.vocabulary_translation import groq_keys
 
 logger = logging.getLogger(__name__)
 
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 # llama-3.3-70b-versatile and openai/gpt-oss-120b are gone/quota-bound on Groq.
 GROQ_MODEL = os.getenv("EXERCISE_GEN_MODEL", "qwen/qwen3.8-27b")
 # Bump when _build_prompt or the verification prompt changes: lessons record which one wrote them.

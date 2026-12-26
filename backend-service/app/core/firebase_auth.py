@@ -127,8 +127,14 @@ class AccountLinkRequired(ValueError):
         ] or ["password"]
 
 
-async def get_or_create_user_from_claims(db: AsyncSession, claims: Dict[str, Any]) -> User:
-    """Map Firebase claims to local User. Create user if missing."""
+async def get_or_create_user_from_claims(
+    db: AsyncSession, claims: Dict[str, Any], *, provider_tag: Optional[str] = None
+) -> User:
+    """Map Firebase claims to local User. Create user if missing.
+
+    provider_tag is for a provider whose token the caller verified itself (Apple): a Firebase
+    apple.com token stays unsupported, because Apple accounts are matched by `sub`, not email.
+    """
     email = claims.get("email")
     uid = claims.get("uid") or claims.get("sub")
     display_name = claims.get("name") or (email or "user")
@@ -138,8 +144,9 @@ async def get_or_create_user_from_claims(db: AsyncSession, claims: Dict[str, Any
     if not email:
         raise ValueError("Firebase token missing email")
 
-    sign_in_provider = (claims.get("firebase") or {}).get("sign_in_provider")
-    provider_tag = _PROVIDER_TAGS.get(sign_in_provider)
+    if provider_tag is None:
+        sign_in_provider = (claims.get("firebase") or {}).get("sign_in_provider")
+        provider_tag = _PROVIDER_TAGS.get(sign_in_provider)
     if provider_tag is None:
         raise ValueError("This sign-in method is not supported.")
     user = await find_user_by_email(db, email)

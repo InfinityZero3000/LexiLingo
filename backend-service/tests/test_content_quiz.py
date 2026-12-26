@@ -94,26 +94,34 @@ class TestContentQuiz:
         ))).scalars().all()
         assert unpaid == [0]
 
-    async def test_a_paid_quiz_uses_a_slot_of_the_reading_budget(
+    async def test_a_paid_quiz_uses_its_xp_of_the_reading_budget(
         self, async_client, auth_headers, db_session: AsyncSession, test_user: User
     ):
         from datetime import datetime, timezone
-        for i in range(3):
-            db_session.add(XPTransaction(
-                user_id=test_user.id, source="book", source_id=f"read:b:{i}", amount=5,
-                base_amount=5, created_at=datetime.now(timezone.utc),
-            ))
+        # A 25 XP book quiz this window; the news quiz's XP comes out of the same 45.
+        db_session.add(XPTransaction(
+            user_id=test_user.id, source="book", source_id="quiz:b", amount=25,
+            base_amount=25, created_at=datetime.now(timezone.utc),
+        ))
         await db_session.commit()
         quiz = await _news_quiz(async_client, auth_headers)
         key = await _right_answers(async_client, auth_headers, quiz)
         done = await async_client.post("/api/v1/content-quiz/complete", headers=auth_headers, json={
             "quiz_key": quiz["quiz_key"], "answers": key,
         })
-        assert done.json()["xp_awarded"] > 0
-        chunk = await async_client.post("/api/v1/xp/award", headers=auth_headers, json={
-            "source": "news", "source_id": "read:after-quiz:0", "base_xp": 5,
-        })
-        assert chunk.status_code == 429, chunk.text
+        paid = done.json()["xp_awarded"]
+        assert paid > 0
+        accepted = 0
+        for i in range(6):
+            chunk = await async_client.post("/api/v1/xp/award", headers=auth_headers, json={
+                "source": "news", "source_id": f"read:after-quiz:{i}", "base_xp": 5,
+            })
+            if chunk.status_code == 429:
+                break
+            assert chunk.status_code == 200, chunk.text
+            accepted += 1
+        # Two award slots remain; XP allows (45 - 25 - paid) // 5 chunks.
+        assert accepted == min(2, (45 - 25 - paid) // 5)
 
     async def test_completing_pays_once_and_counts_for_the_quest(
         self, async_client, auth_headers, db_session: AsyncSession, test_user: User
@@ -181,3 +189,65 @@ class TestContentQuiz:
             "quiz_key": "games:anything", "question_id": "1", "selected_index": 0,
         })
         assert resp.status_code == 404
+
+
+class TestContentQuizIsActivityNotEvidence:
+    """Template quizzes are not calibrated items: attempts count, scores do not move."""
+
+    def test_quiz_types_are_not_objective_evidence(self):
+        from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
+        from app.services.proficiency_service import is_objective_evidence
+
+        for exercise_type in ("news_quiz", "book_quiz"):
+            result = ExerciseResult(
+                exercise_type=exercise_type, skill=SkillType.READING,
+                difficulty_level=ProficiencyLevel.C2, is_correct=True, score=100.0,
+            )
+            assert not is_objective_evidence(result)
+
+    @pytest.mark.asyncio
+    async def test_completion_is_activity_only_and_ignores_a_client_level(
+        self, async_client, auth_headers, db_session: AsyncSession, test_user: User
+    ):
+        from datetime import datetime, timezone
+
+        from app.models.learner_error import LearnerError
+        from app.models.learner_state import LearnerConceptState
+        from app.models.proficiency import (
+            ExerciseAttempt, SkillDailyStat, UserProficiencyProfile, UserSkillScore,
+        )
+        from app.routes.challenges import calculate_challenge_progress
+
+        quiz = await _news_quiz(async_client, auth_headers)
+        done = await async_client.post("/api/v1/content-quiz/complete", headers=auth_headers, json={
+            "quiz_key": quiz["quiz_key"],
+            "answers": {str(q["id"]): 0 for q in quiz["questions"]},
+            "cefr_level": "C2",
+        })
+        assert done.status_code == 200, done.text
+        results = done.json()["results"]
+        # A wrong answer is what evidence would file as a learner_error.
+        assert any(r["correct"] for r in results) and not all(r["correct"] for r in results)
+
+        async def rows(model):
+            return (await db_session.execute(
+                select(model).where(model.user_id == test_user.id)
+            )).scalars().all()
+
+        profiles = await rows(UserProficiencyProfile)
+        assert all((p.total_exercises_completed or 0) == 0 for p in profiles)
+        scores = (await db_session.execute(
+            select(UserSkillScore).join(UserProficiencyProfile)
+            .where(UserProficiencyProfile.user_id == test_user.id)
+        )).scalars().all()
+        assert all((s.exercises_completed or 0) == 0 for s in scores)
+        assert await rows(LearnerError) == []
+        assert await rows(LearnerConceptState) == []
+        assert await rows(ExerciseAttempt) == []
+        stats = await rows(SkillDailyStat)
+        assert sum(s.attempts for s in stats) == len(quiz["questions"])
+        assert all(s.correct == 0 and s.score_sum == 0 for s in stats)
+
+        today = datetime.now(timezone.utc).date()
+        quest = {"id": "read_news", "category": "content", "target": 1}
+        assert await calculate_challenge_progress(db_session, test_user.id, quest, today) == 1

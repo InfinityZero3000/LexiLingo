@@ -1,0 +1,11 @@
+{t_intro}
+
+{t_linked_on}: {linked_at}
+
+{t_if_you}
+
+{t_if_not}
+
+{t_write_to}
+
+{t_team}

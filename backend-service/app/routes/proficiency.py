@@ -42,8 +42,9 @@ from app.services.rank_service import (
     rank_proficiency_level,
 )
 from app.services.achievement_checker_service import unlock_after_activity
+from app.services.xp_service import lock_reward_user
 from app.services.lessons_completed import count_completed_lessons
-from app.services.streak_state import effective_streak_days
+from app.core.learner_time import learner_clock
 from app.services.cefr_level_service import (
     apply_level_change,
     get_or_create_profile,
@@ -331,7 +332,7 @@ async def get_proficiency_profile(
     streak_result = await db.execute(select(Streak).where(Streak.user_id == current_user.id))
     streak_row = streak_result.scalar_one_or_none()
     streak_days = (
-        effective_streak_days(streak_row.current_streak, streak_row.last_activity_date)
+        learner_clock(current_user).streak_days(streak_row.current_streak, streak_row.last_activity_date)
         if streak_row else 0
     )
 
@@ -378,8 +379,9 @@ async def get_proficiency_profile(
     }
 
 
-# Everything this route receives is a client claim (news/book quizzes and
-# pronunciation are graded on the device), so it records activity only: no skill
+# Everything this route receives is a client claim (voice and pronunciation are
+# graded on the device; news/book quiz results arrive through /content-quiz and
+# are dropped here), so it records activity only: no skill
 # score, no concept schedule, no XP (POST /xp/award caps per source and dedups).
 MAX_CLIENT_REPORTED_RESULTS = 50
 SERVER_GRADED_EXERCISE_TYPES = frozenset({"news_quiz", "book_quiz"})
@@ -584,14 +586,25 @@ async def submit_placement_test(
             assessed_level = level
             break
 
-    # The first sitting sets both levels outright. A retake is self-assessment:
-    # it may only raise the working level and never touches the certified one,
-    # which the level exam alone raises (readiness gate, 24h cooldown). With
-    # retakes certifying, a fixed 20-question paper was C2 in four tries.
+    # Placement sets the working level only. The paper is 20 fixed questions
+    # whose key is public, so letting it certify made C2 (and the Master rank
+    # cap) one sitting away; the level exam alone raises the certified level.
+    # A retake may only raise the working level.
+    # User before profile, the order reward writers lock in: two simultaneous
+    # submits must not both see "no sitting yet".
+    current_user = await lock_reward_user(db, current_user)
     profile = await get_or_create_profile(db, current_user)
-    # placement_level is only written when the certified level moves, so a
-    # first sitting that matched the backfilled level left it NULL and every
-    # retake looked like a first one. The sitting record is what counts.
+    profile = (
+        await db.execute(
+            select(UserProficiencyProfile)
+            .where(UserProficiencyProfile.id == profile.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    # The sitting record is what counts: a first sitting that matched a
+    # backfilled level once left placement_level NULL, so every retake looked
+    # like a first one.
     sat_before = await db.scalar(
         select(LevelAssessmentTest.id)
         .where(
@@ -600,7 +613,7 @@ async def submit_placement_test(
         )
         .limit(1)
     )
-    first_test = profile.placement_level is None and sat_before is None
+    first_test = sat_before is None
     now = datetime.now(timezone.utc)
     old_level = profile.assessed_level or "A1"
     profile.last_assessment_at = now
@@ -614,7 +627,7 @@ async def submit_placement_test(
         profile,
         source="placement",
         working=working,
-        certified=assessed_level if first_test else None,
+        certified=None,
         score=pct,
         initial=first_test,
     )
@@ -650,7 +663,8 @@ async def submit_placement_test(
 
     return {
         "assessed_level": current_user.level,
-        "certified_level": current_user.certified_level,
+        "certified_level": rank_proficiency_level(current_user),
+        "level_verified": level_verified(current_user),
         "total_score": total_score,
         "max_score": MAX_PLACEMENT_SCORE,
         "score_percentage": round(pct, 1),

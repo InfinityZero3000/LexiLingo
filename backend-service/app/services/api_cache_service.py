@@ -22,6 +22,7 @@ from typing import Any, Callable, Optional
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database import release_read_transaction
 from app.core.redis import RedisClient
 from app.models.api_cache import APICacheEntry
 from app.services.quota_manager import Priority, QuotaManager, QuotaStatus
@@ -99,6 +100,7 @@ class APICacheService:
         db_ttl: int = 86400,
         before_fetch: Optional[Callable] = None,
         max_stale_age: Optional[int] = None,
+        worth_caching: Optional[Callable[[Any], bool]] = None,
     ) -> CacheResult:
         """
         Attempt to retrieve data from cache layers, falling through to API.
@@ -113,6 +115,7 @@ class APICacheService:
             db_ttl: PostgreSQL "freshness" TTL in seconds
             before_fetch: Optional async availability guard run before a billable call
             max_stale_age: Optional maximum age of a persistent fallback in seconds
+            worth_caching: Optional check of a fetched value; one that fails it is returned but not stored
             
         Returns:
             CacheResult with data and provenance info
@@ -201,6 +204,9 @@ class APICacheService:
                 # No cache at all → allow even LOW (user should see something)
         
         # ──── Layer 3: Fetch from external API ────
+        # Nothing below needs the database until the result is stored, and the lease wait or the
+        # upstream call can take many seconds: waiters on one slow item used to drain the pool.
+        await release_read_transaction(self.db)
         # Acquire a short lease so concurrent requests/replicas for the same
         # cache_key don't all call the upstream API at once. If another
         # request holds the lease, poll the cache briefly for its result
@@ -254,6 +260,11 @@ class APICacheService:
             # Record quota usage only for calls that consume upstream quota.
             if cost > 0 and api_name not in ("youtube", "youtube_search"):
                 await QuotaManager.record_request(api_name, cost=cost)
+
+            if worth_caching is not None and not worth_caching(result):
+                if db_entry is not None:
+                    return CacheResult(data=json.loads(db_entry.data), source="db_stale", is_stale=True)
+                return CacheResult(data=result, source="api", is_stale=False)
 
             # ──── Store in both cache layers ────
             data_json = json.dumps(result, ensure_ascii=False, default=str)

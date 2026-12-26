@@ -47,7 +47,10 @@ def version(root, archive=None, previous=None):
             manifest.pop(name, None)
         manifest.update(resources)
         manifest["main.dart.js"] = digest(main)
-        worker.write_text(js[:match.start(1)] + json.dumps(manifest) + js[match.end(1):])
+        js = js[:match.start(1)] + json.dumps(manifest) + js[match.end(1):]
+        # Installing after the first frame must not download the app a second time:
+        # "no-cache" still asks the server, and gets a 304 for what the page just loaded.
+        worker.write_text(js.replace("{'cache': 'reload'}", "{'cache': 'no-cache'}"))
 
     # Never include old generations in the next archive or offline downloads.
     if previous:

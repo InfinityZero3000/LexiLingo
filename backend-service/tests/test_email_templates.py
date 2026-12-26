@@ -32,7 +32,7 @@ SENDERS = {
         streak_days=6,
         words_learned=42,
         suggestion_title="IELTS Foundation",
-        suggestion_link="https://lexilingo.me/courses/ielts",
+        suggestion_link="https://www.lexilingo.me/courses/ielts",
     ),
     "streak_at_risk_email": lambda: EmailService.send_streak_at_risk_email(
         to_email=TO, display_name="Minh Anh", user_id=UID, streak_days=6
@@ -159,18 +159,18 @@ async def test_the_hero_headline_is_text_in_the_learners_language(sent, lang, he
 @pytest.mark.parametrize("day,subject", [(1, "Your first LexiLingo lesson takes five minutes"), (3, "Still want to start with LexiLingo?")])
 async def test_activation_nudge_links_to_the_start_route_and_shares_the_hero(sent, day, subject):
     assert await EmailService.send_activation_nudge_email(
-        to_email=TO, display_name="Minh Anh", user_id=UID, day=day, start_link="https://lexilingo.me/courses"
+        to_email=TO, display_name="Minh Anh", user_id=UID, day=day, start_link="https://www.lexilingo.me/courses"
     )
 
     message = sent.call_args.args[0]
     html = _html(message)
     assert message["Subject"] == subject
     assert "/email/unsubscribe?token=" in message["List-Unsubscribe"]
-    assert 'href="https://lexilingo.me/courses"' in html
+    assert 'href="https://www.lexilingo.me/courses"' in html
     base = settings.EMAIL_ASSET_BASE_URL.rstrip("/")
     assert f"url('{base}/hero.jpg')" in html
     assert not re.findall(r"\{[a-z_]+\}", html)
-    assert "https://lexilingo.me/courses" in message.get_body(("plain",)).get_content()
+    assert "https://www.lexilingo.me/courses" in message.get_body(("plain",)).get_content()
 
 
 LANGS = ["vi", "en", "es", "fr", "ja", "ko", "zh"]
@@ -194,18 +194,18 @@ def _localized_senders(lang):
         "weekly_summary_email": lambda: EmailService.send_weekly_summary_email(
             to_email=TO, display_name="Minh Anh", user_id=UID, xp=1280, streak_days=6,
             words_learned=42, suggestion_title="IELTS Foundation",
-            suggestion_link="https://lexilingo.me/courses/ielts", lang=lang,
+            suggestion_link="https://www.lexilingo.me/courses/ielts", lang=lang,
         ),
         "streak_at_risk_email": lambda: EmailService.send_streak_at_risk_email(
             to_email=TO, display_name="Minh Anh", user_id=UID, streak_days=6, lang=lang
         ),
         "activation_d1": lambda: EmailService.send_activation_nudge_email(
             to_email=TO, display_name="Minh Anh", user_id=UID, day=1,
-            start_link="https://lexilingo.me/courses", lang=lang,
+            start_link="https://www.lexilingo.me/courses", lang=lang,
         ),
         "activation_d3": lambda: EmailService.send_activation_nudge_email(
             to_email=TO, display_name="Minh Anh", user_id=UID, day=3,
-            start_link="https://lexilingo.me/courses", lang=lang,
+            start_link="https://www.lexilingo.me/courses", lang=lang,
         ),
     }
 

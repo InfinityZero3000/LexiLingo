@@ -43,9 +43,9 @@ class UserProficiencyProfile(Base):
     assessed_level = Column(String(5), default="A1", nullable=False)
     overall_score = Column(Float, default=0.0)
 
-    # Lowest level the evidence-based recalculation may report: set by a formal
-    # test, lowered only by a newer one. Without it the next lesson recomputes
-    # the level from activity counts alone and erases the test result.
+    # What the first placement sitting scored, a record only: nothing reads it
+    # to certify, and the level exam no longer writes it (rows from before
+    # 2026-12-25 may hold an exam result).
     placement_level = Column(String(5), nullable=True)
     placement_at = Column(TZDateTime, nullable=True)
     
@@ -264,7 +264,8 @@ class LevelExamAttempt(Base):
     resumes the same questions, and graded on the server so answers never
     travel to the client before submission. An expired sitting counts as a
     failed one for the cooldown — otherwise a learner could start, read the
-    paper, let it lapse and start again at once.
+    paper, let it lapse and start again at once. `excused` is a failed or lapsed
+    sitting an admin voided: it counts toward no cooldown, its questions stay seen.
     """
 
     __tablename__ = "level_exam_attempts"
@@ -285,7 +286,7 @@ class LevelExamAttempt(Base):
     __table_args__ = (
         Index("ix_level_exam_attempts_user_started", "user_id", "started_at"),
         CheckConstraint(
-            "status IN ('in_progress', 'submitted', 'expired')",
+            "status IN ('in_progress', 'submitted', 'expired', 'excused')",
             name="ck_level_exam_attempts_status",
         ),
     )

@@ -5,11 +5,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, exists, or_, select, update
+from sqlalchemy import and_, exists, or_, select, text, update
 from sqlalchemy.orm import aliased
 
 from app.core.database import AsyncSessionLocal
@@ -227,31 +229,167 @@ class LearnerStateOutboxWorker:
             self._task = None
 
 
+# Every uvicorn worker runs the lifespan, and each one used to poll the outbox. Only chat
+# observations and retries reach it (graded evidence is applied inline by
+# record_concept_observation), so one poller per deployment is enough: the API worker that
+# holds this session-level advisory lock runs it, the others only retry for the lock.
+# Two-int form: the xact locks elsewhere (streak, referral, league) take one bigint from
+# hashtext(), which lives in the one-key space (objsubid 1), so the two can never collide.
+OUTBOX_LEADER_LOCK = (0x4C58_4F42, 1)  # ("LXOB", outbox poller)
+LEADER_RETRY_SECONDS = 30.0
+
+
+class OutboxLeader:
+    """Run the outbox worker only in the process that holds a Postgres advisory lock.
+
+    The leader checks its connection every `retry_seconds` (30 s). If that connection dies the
+    server has already released the lock, so for up to one window this process may still poll
+    while another takes over; claims use SKIP LOCKED and leases, so two pollers are safe, only
+    wasteful. Followers retry for the lock on the same period.
+    """
+
+    def __init__(
+        self,
+        *,
+        engine: Any,
+        worker_factory: Callable[[], LearnerStateOutboxWorker],
+        lock: tuple[int, int] = OUTBOX_LEADER_LOCK,
+        retry_seconds: float = LEADER_RETRY_SECONDS,
+    ) -> None:
+        self._engine = engine
+        self._worker_factory = worker_factory
+        self._lock = {"classid": lock[0], "objid": lock[1]}
+        self._retry_seconds = max(0.01, retry_seconds)
+        self._stop = asyncio.Event()
+        self._task: asyncio.Task[None] | None = None
+        self.worker: LearnerStateOutboxWorker | None = None
+
+    @property
+    def is_leader(self) -> bool:
+        return self.worker is not None
+
+    async def _sleep(self) -> None:
+        with suppress(TimeoutError):
+            await asyncio.wait_for(self._stop.wait(), self._retry_seconds)
+
+    async def _lead(self, conn: Any) -> None:
+        worker = self._worker_factory()
+        self.worker = worker
+        worker.start()
+        logger.info("learner outbox poller started in this process (advisory lock held)")
+        try:
+            while not self._stop.is_set():
+                await self._sleep()
+                # A dead connection has lost the lock; leave so another process can take it.
+                await conn.execute(text("SELECT 1"))
+                await conn.commit()
+        finally:
+            self.worker = None
+            await worker.stop()
+
+    async def _attempt(self) -> None:
+        async with self._engine.connect() as conn:
+            got = False
+            try:
+                got = bool(
+                    await conn.scalar(
+                        text("SELECT pg_try_advisory_lock(:classid, :objid)"), self._lock
+                    )
+                )
+                await conn.commit()
+                if got:
+                    await self._lead(conn)
+                    await conn.execute(
+                        text("SELECT pg_advisory_unlock(:classid, :objid)"), self._lock
+                    )
+                    await conn.commit()
+            except BaseException:
+                # Cancelled or failed somewhere after (maybe) taking the lock: a pooled
+                # connection must never go back holding it. Dropping the connection ends the
+                # server session, which releases the lock.
+                with suppress(Exception):
+                    await conn.invalidate()
+                raise
+
+    async def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                await self._attempt()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("learner outbox leader election degraded error=%s", type(exc).__name__)
+            if not self._stop.is_set():
+                await self._sleep()
+
+    def start(self) -> None:
+        if self._task is None or self._task.done():
+            self._stop.clear()
+            self._task = asyncio.create_task(self._run(), name="learner-state-outbox-leader")
+
+    async def stop(self, *, timeout_seconds: float = 15.0) -> None:
+        self._stop.set()
+        if self._task is None:
+            return
+        try:
+            await asyncio.wait_for(self._task, max(0.1, timeout_seconds))
+        except TimeoutError:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+        finally:
+            self._task = None
+
+
 _WORKER: LearnerStateOutboxWorker | None = None
+_LEADER: OutboxLeader | None = None
+
+
+def _build_worker() -> LearnerStateOutboxWorker:
+    from app.core.config import settings
+
+    return LearnerStateOutboxWorker(
+        batch_size=settings.LEARNER_STATE_OUTBOX_BATCH_SIZE,
+        poll_seconds=settings.LEARNER_STATE_OUTBOX_POLL_MS / 1000.0,
+        idle_max_seconds=settings.LEARNER_STATE_OUTBOX_IDLE_MAX_MS / 1000.0,
+        lease_seconds=settings.LEARNER_STATE_OUTBOX_LEASE_SECONDS,
+        max_attempts=settings.LEARNER_STATE_OUTBOX_MAX_ATTEMPTS,
+    )
 
 
 def start_learner_state_outbox_worker() -> None:
-    global _WORKER
-    if _WORKER is None:
-        from app.core.config import settings
+    global _WORKER, _LEADER
+    from app.core.database import engine
 
-        _WORKER = LearnerStateOutboxWorker(
-            batch_size=settings.LEARNER_STATE_OUTBOX_BATCH_SIZE,
-            poll_seconds=settings.LEARNER_STATE_OUTBOX_POLL_MS / 1000.0,
-            idle_max_seconds=settings.LEARNER_STATE_OUTBOX_IDLE_MAX_MS / 1000.0,
-            lease_seconds=settings.LEARNER_STATE_OUTBOX_LEASE_SECONDS,
-            max_attempts=settings.LEARNER_STATE_OUTBOX_MAX_ATTEMPTS,
-        )
-    _WORKER.start()
+    if engine.dialect.name != "postgresql":
+        # SQLite (dev, tests) has no advisory locks and runs one process.
+        if _WORKER is None:
+            _WORKER = _build_worker()
+        _WORKER.start()
+        return
+    if _LEADER is None:
+        _LEADER = OutboxLeader(engine=engine, worker_factory=_build_worker)
+    _LEADER.start()
 
 
 async def stop_learner_state_outbox_worker() -> None:
-    global _WORKER
+    global _WORKER, _LEADER
+    if _LEADER is not None:
+        await _LEADER.stop()
     if _WORKER is not None:
         await _WORKER.stop()
     _WORKER = None
+    _LEADER = None
+
+
+def _active_worker() -> LearnerStateOutboxWorker | None:
+    if _LEADER is not None:
+        return _LEADER.worker
+    return _WORKER
 
 
 def wake_learner_state_outbox_worker() -> None:
-    if _WORKER is not None:
-        _WORKER.wake()
+    # In a process that is not the leader there is nothing to wake; the leader's idle poll
+    # (LEARNER_STATE_OUTBOX_IDLE_MAX_MS) picks the event up.
+    worker = _active_worker()
+    if worker is not None:
+        worker.wake()

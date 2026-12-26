@@ -449,9 +449,7 @@ class _PodcastExploreScreenState extends State<PodcastExploreScreen> {
       MaterialPageRoute(
         builder: (_) => PodcastPlayerScreen(
           episode: episode,
-          artworkUrl: history.artworkUrl.isNotEmpty
-              ? history.artworkUrl
-              : episode.imageUrl ?? '',
+          artworkUrl: history.artworkUrl,
           podcastTitle: history.podcastTitle,
         ),
       ),
@@ -496,9 +494,9 @@ class _ContinueTile extends StatelessWidget {
     final muted = contentMuted(context);
     final left = history.minutesLeft;
     final title = history.episode?.title ?? '';
-    final artwork = history.artworkUrl.isNotEmpty
-        ? history.artworkUrl
-        : history.episode?.imageUrl ?? '';
+    final artwork =
+        history.episode?.artworkOr(history.artworkUrl) ??
+        history.artworkUrl.trim();
 
     return MergeSemantics(
       child: Semantics(

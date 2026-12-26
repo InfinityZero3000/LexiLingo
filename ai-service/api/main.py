@@ -8,7 +8,7 @@ Initializes resources and includes modular routers.
 import sentry_sdk
 import asyncio
 from sentry_sdk.integrations.fastapi import FastApiIntegration
-from fastapi import FastAPI, BackgroundTasks, Request
+from fastapi import FastAPI, BackgroundTasks, Depends, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -363,6 +363,24 @@ async def lifespan(app: FastAPI):
                 exc_info=True,
             )
 
+    if settings.MINILM_VECTOR_CACHE_PATH:
+        # Degraded, not fatal: without the file the vectors fill from requests, as before.
+        try:
+            from api.core.background import spawn
+            from api.services.handlers.minilm_handler import warm_vector_cache
+
+            spawn(
+                warm_vector_cache(settings.MINILM_VECTOR_CACHE_PATH),
+                name="minilm_vector_warmup",
+            )
+        except Exception as e:
+            logger.error(
+                "MiniLM vector warm-up failed to start; the first recommendation request "
+                "will encode the catalog: %s",
+                e,
+                exc_info=True,
+            )
+
     if USE_GATEWAY:
         try:
             from api.services.gateway_setup import setup_gateway
@@ -444,6 +462,14 @@ async def lifespan(app: FastAPI):
         logger.warning(f"Failed to stop ops error reporter cleanly: {e}")
     if _http_client:
         await _http_client.aclose()
+    if settings.MINILM_VECTOR_CACHE_PATH:
+        try:
+            from api.services.handlers.minilm_handler import persist_vector_cache
+
+            saved = await persist_vector_cache(settings.MINILM_VECTOR_CACHE_PATH)
+            logger.info("MiniLM candidate vectors saved: %d", saved)
+        except Exception as e:
+            logger.warning(f"Failed to save MiniLM candidate vectors: {e}")
     if _kg_prereq_task is not None:
         _kg_prereq_task.cancel()
     try:
@@ -566,6 +592,7 @@ from api.routes import (  # noqa: E402
     tts,
     voice,
 )
+from api.routes.admin import verify_admin_api_key  # noqa: E402
 
 app.include_router(chat.router, prefix="/api/v1/chat", tags=["Chat"])
 app.include_router(stt.router, prefix="/api/v1/stt", tags=["STT"])
@@ -646,12 +673,8 @@ async def _run_model_warmup() -> None:
 @app.get("/warmup")
 @app.post("/api/v1/warmup")
 @app.get("/api/v1/warmup")
-async def warmup(background_tasks: BackgroundTasks):
-    """
-    Trigger background model warmup.
-
-    Supports legacy and versioned paths/methods for compatibility.
-    """
+async def warmup(background_tasks: BackgroundTasks, _key: str = Depends(verify_admin_api_key)):
+    """Admin key only: startup already warms the models, and an open trigger let anyone reload them."""
     background_tasks.add_task(_run_model_warmup)
     return {"status": "warming_up", "message": "Model preload started in background"}
 

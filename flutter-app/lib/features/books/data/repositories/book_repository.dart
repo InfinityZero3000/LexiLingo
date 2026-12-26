@@ -11,6 +11,7 @@ import 'package:lexilingo_app/core/services/user_scope_service.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_config.dart';
+import '../../../../core/network/response_models.dart';
 import '../../../../core/services/local_cache_service.dart';
 import '../../../../core/services/ram_cache.dart';
 import '../../domain/entities/book_entities.dart';
@@ -539,6 +540,43 @@ class BookRepository {
       );
     } catch (e) {
       debugPrint('BookRepository.awardXP: $e');
+    }
+  }
+
+  /// Refusals that mean "not yet": keep reading and the milestone pays later.
+  static const milestoneRetryReasons = {
+    'milestone_not_reached',
+    'content_budget',
+  };
+
+  /// Claim a reading milestone; false when the server asked to try again later.
+  ///
+  /// Silent like [awardXP]: a refusal never reaches the reader as an error.
+  Future<bool> awardMilestone({
+    required int baseXp,
+    required String sourceId,
+    required String sourceDetail,
+  }) async {
+    final client = _apiClient;
+    if (client == null) return true;
+    try {
+      await client.post(
+        '/xp/award',
+        body: {
+          'source': 'book',
+          'base_xp': baseXp,
+          'source_id': sourceId,
+          'source_detail': sourceDetail,
+        },
+      );
+      return true;
+    } on ApiErrorException catch (e) {
+      final reason = e.details?['reason'];
+      debugPrint('BookRepository.awardMilestone: ${e.code} $reason');
+      return !milestoneRetryReasons.contains(reason);
+    } catch (e) {
+      debugPrint('BookRepository.awardMilestone: $e');
+      return false;
     }
   }
 

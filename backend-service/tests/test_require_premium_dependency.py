@@ -29,14 +29,15 @@ async def test_active_entitlement_passes_the_user_through():
 
 
 @pytest.mark.asyncio
-async def test_missing_entitlement_is_rejected_with_402():
+async def test_missing_entitlement_is_refused_403_premium_required():
     with patch(
         "app.services.entitlement_service.EntitlementService.is_active",
         new=AsyncMock(return_value=False),
     ):
         with pytest.raises(HTTPException) as exc:
             await require_premium(current_user=_User(), db=AsyncMock())
-    assert exc.value.status_code == 402
+    assert exc.value.status_code == 403
+    assert exc.value.details == {"reason": "premium_required"}
 
 
 @pytest.mark.asyncio
