@@ -113,7 +113,7 @@ _Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this k
 ### Backup & Restore
 
 User data lives in exactly two stores: **postgres** (accounts, progress, XP,
-vocab, courses) and **mongodb** (chat, AI artifacts). Redis is `allkeys-lru`
+vocab, courses) and **mongodb** (chat, AI artifacts). Redis is a `volatile-lru`
 cache and is deliberately not backed up; `ai_models`/`content_etl_data` are
 re-downloadable.
 

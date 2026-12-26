@@ -36,7 +36,7 @@ services:
   redis:
     mem_limit: 256m
     memswap_limit: 512m
-    command: /bin/sh -c 'redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru --requirepass "$$REDIS_PASSWORD"'
+    command: /bin/sh -c 'redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy volatile-lru --requirepass "$$REDIS_PASSWORD"'
     ports: !override []
 
   backend-service:

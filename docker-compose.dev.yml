@@ -135,7 +135,7 @@ services:
           memory: 128M
     mem_limit: 256m
     memswap_limit: 256m
-    command: redis-server --appendonly yes --maxmemory 200mb --maxmemory-policy allkeys-lru
+    command: redis-server --appendonly yes --maxmemory 200mb --maxmemory-policy volatile-lru
     ports:
       - "6379:6379"
     volumes:

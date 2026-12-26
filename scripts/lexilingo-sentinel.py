@@ -47,6 +47,7 @@ CONTAINERS = [
     "lexilingo-mongodb",
     "lexilingo-redis",
     "lexilingo-backend-service",
+    "lexilingo-backend-service-b",
     "lexilingo-reminder-worker",
     "lexilingo-ai-service",
     "lexilingo-grafana",
