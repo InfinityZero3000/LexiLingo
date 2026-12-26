@@ -95,21 +95,21 @@ async def test_a_week_settles_once(db_session):
 
 
 async def test_small_cohorts_and_held_weeks_are_not_paid(db_session):
-    small = [await _member(db_session, 300 + i, cohort=2) for i in range(4)]
+    small = [await _member(db_session, 300 + i, cohort=2) for i in range(2)]
     held = await _member(db_session, league_settlement.HELD_ABOVE_XP + 1)
-    paid = [await _member(db_session, 200 + i) for i in range(5)]
+    paid = [await _member(db_session, 200 + i) for i in range(3)]
     await db_session.commit()
 
     (result,) = await settle_due_weeks(db_session, NOW)
     await db_session.commit()
 
-    assert [await _gems(db_session, user) for user in small] == [0, 0, 0, 0]
+    assert [await _gems(db_session, user) for user in small] == [0, 0]
     assert await _gems(db_session, held) == 0
     assert result["held"] == [
         {"user_id": str(held.id), "league": "bronze", "cohort": 1,
          "xp": league_settlement.HELD_ABOVE_XP + 1}
     ]
-    assert await _gems(db_session, paid[-1]) == 50
+    assert [await _gems(db_session, user) for user in paid] == [20, 30, 50]
 
 
 async def test_catches_up_missed_weeks_but_never_the_current_one(db_session, monkeypatch):
