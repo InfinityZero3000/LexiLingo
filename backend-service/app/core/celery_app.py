@@ -25,6 +25,7 @@ if Celery is not None:
         broker=settings.effective_celery_broker_url,
         backend=settings.effective_celery_result_backend,
         include=[
+            "app.tasks.account_purge",
             "app.tasks.auth_tokens",
             "app.tasks.content_agent",
             "app.tasks.content_prefetch_schedule",
@@ -142,6 +143,11 @@ if Celery is not None:
         "prune-refresh-tokens": {
             "task": "app.tasks.auth_tokens.prune_refresh_tokens",
             "schedule": crontab(hour=2, minute=15),
+        },
+        # Catches purge jobs that were lost, and chat turns that finished after the account was deleted.
+        "sweep-deleted-accounts": {
+            "task": "app.tasks.account_purge.sweep_deleted_accounts",
+            "schedule": crontab(hour=4, minute=10),
         },
         # Answer-level rows are only kept while they can still explain a
         # recent score; skill_daily_stats carries the long term.
