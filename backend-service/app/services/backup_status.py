@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-BACKUP_STALE_AFTER = 8 * 3600  # the timer fires every 6 hours
+BACKUP_STALE_AFTER = 3 * 3600  # the timer fires every hour
 VERIFY_STALE_AFTER = 8 * 24 * 3600  # the verify timer is weekly
 
 

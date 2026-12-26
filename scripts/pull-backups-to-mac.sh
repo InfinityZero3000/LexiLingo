@@ -7,13 +7,18 @@
 #   scripts/pull-backups-to-mac.sh --install  install a LaunchAgent that pulls after each server backup
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/lib-backup-common.sh
+source "${SCRIPT_DIR}/lib-backup-common.sh"
+
 DEST="${LEXILINGO_BACKUP_DEST:-${HOME}/Backups/lexilingo}"
 SSH_HOST="${SSH_HOST:-ovh-vps}"
 REMOTE_ROOT="${REMOTE_ROOT:-/opt/lexilingo}"
 KEEP_DAYS="${KEEP_DAYS:-60}"
-MIN_KEEP_SETS="${MIN_KEEP_SETS:-20}"
-# Server backups run every 6h; older than this means the server side has stopped.
-STALE_HOURS="${STALE_HOURS:-8}"
+KEEP_ALL_HOURS="${KEEP_ALL_HOURS:-48}"
+MIN_KEEP_SETS="${MIN_KEEP_SETS:-28}"
+# Server backups run hourly; older than this means the server side has stopped.
+STALE_HOURS="${STALE_HOURS:-3}"
 LABEL="me.lexilingo.backup-pull"
 
 log() { printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
@@ -27,6 +32,16 @@ fail() {
   printf 'status=failed\ntime=%s\nreason=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" > "${DEST}/LAST_RUN"
   notify "Backup pull failed: $*"
   exit 1
+}
+
+# launchd starts a missed slot as the Mac wakes, often before the network is back.
+wait_for_server() {
+  local _
+  for _ in 1 2 3 4 5 6; do
+    ssh -o BatchMode=yes -o ConnectTimeout=10 "${SSH_HOST}" true 2>/dev/null && return 0
+    sleep 20
+  done
+  return 1
 }
 
 # rsync runs inside the LXD container through lxc exec; there is no SSH into the container itself.
@@ -46,16 +61,10 @@ verify_manifest() {
   done < "${manifest}"
 }
 
-# Sets are named by UTC stamp (manifest_YYYYMMDDTHHMMSSZ.txt), so string order is time order.
+# The same rule as the server, so a set it still has is not deleted here and copied again.
 prune_old_sets() {
-  local cutoff stamp i=0
-  cutoff="$(date -u -v-"${KEEP_DAYS}"d +%Y%m%dT%H%M%SZ)"
-  for manifest in $(ls -1 "${DEST}/db"/manifest_*.txt 2>/dev/null | sort -r); do
-    i=$((i + 1))
-    (( i <= MIN_KEEP_SETS )) && continue
-    stamp="$(basename "${manifest}" .txt)"; stamp="${stamp#manifest_}"
-    [[ "${stamp}" < "${cutoff}" ]] || continue
-    rm -f "${DEST}/db/postgres_${stamp}.sql.gz" "${DEST}/db/mongodb_${stamp}.archive.gz" "${manifest}"
+  local stamp
+  prune_backup_sets "${DEST}/db" "${KEEP_ALL_HOURS}" "${KEEP_DAYS}" "${MIN_KEEP_SETS}" | while read -r stamp; do
     sed -i '' "/^manifest_${stamp}.txt$/d" "${DEST}/db/.verified" 2>/dev/null || true
   done
 }
@@ -64,6 +73,7 @@ run_pull() {
   mkdir -p "${DEST}/db" "${DEST}/files"
   touch "${DEST}/db/.verified"
   log "pulling into ${DEST}"
+  wait_for_server || fail "could not reach ${SSH_HOST}"
 
   # Never --delete: a wiped or pruned server must not be able to empty the copy.
   pull --include='manifest_*.txt' --include='postgres_*.sql.gz' --include='mongodb_*.archive.gz' --exclude='*' \
@@ -105,7 +115,8 @@ install_agent() {
   mkdir -p "$(dirname "${bin}")" "$(dirname "${plist}")" "${HOME}/Library/Logs"
   # A copy, not a link into the repo: switching branches must not change or remove the scheduled job.
   cp "$0" "${bin}" && chmod 755 "${bin}"
-  # Server backups land at 00/06/12/18:30 UTC; pull 20 minutes later. launchd runs a missed slot on wake.
+  cp "${SCRIPT_DIR}/lib-backup-common.sh" "$(dirname "${bin}")/"
+  # Four pulls a day, 20 minutes after the server's :30 backup; each brings every hourly set since the last. launchd runs a missed slot on wake.
   cat > "${plist}" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

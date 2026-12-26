@@ -1,10 +1,9 @@
 [Unit]
-Description=Run LexiLingo production backup daily
+Description=Run LexiLingo production backup hourly
 
 [Timer]
-# Every 6h instead of daily: cuts worst-case data loss from 24h to 6h of
-# learner progress, for ~6MB/day and a few seconds of CPU.
-OnCalendar=*-*-* 00,06,12,18:30:00
+# Hourly: at most 1 hour of learner progress is lost, for ~7 MB a set and a few seconds of CPU.
+OnCalendar=*-*-* *:30:00
 Persistent=true
 RandomizedDelaySec=120
 Unit=lexilingo-backup.service

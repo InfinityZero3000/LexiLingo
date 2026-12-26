@@ -57,6 +57,37 @@ assert_not_shrunk() {
   log "${label}: size sane vs previous ($(basename "${prev}"): ${prev_size} bytes)"
 }
 
+# Sets are named by UTC stamp (YYYYMMDDTHHMMSSZ), so string order is time order.
+stamp_before() {
+  local at=$(( ${NOW_EPOCH:-$(date +%s)} - $1 ))
+  date -u -d "@${at}" +%Y%m%dT%H%M%SZ 2>/dev/null || date -u -r "${at}" +%Y%m%dT%H%M%SZ
+}
+
+# Which sets to delete. stdin: stamps; stdout: the stamps to remove.
+# Everything from the last <hours> stays, then the first set of each 6-hour slot until <days>.
+# The newest <floor> sets always stay, so an outage cannot age out the last good copies.
+sets_to_prune() {
+  local hours="$1" days="$2" floor="$3"
+  sort -r | awk -v all="$(stamp_before $((hours * 3600)))" -v old="$(stamp_before $((days * 86400)))" -v floor="${floor}" '
+    { stamp[NR] = $1; slot[NR] = substr($1, 1, 9) int(substr($1, 10, 2) / 6); first[slot[NR]] = $1 }
+    END {
+      for (i = floor + 1; i <= NR; i++) {
+        if (stamp[i] >= all) continue
+        if (stamp[i] < old || first[slot[i]] != stamp[i]) print stamp[i]
+      }
+    }'
+}
+
+prune_backup_sets() {
+  local dir="$1" stamp
+  shift
+  find "${dir}" -maxdepth 1 -name 'manifest_*.txt' | sed -E 's/.*manifest_([0-9TZ]+)\.txt$/\1/' | sets_to_prune "$@" \
+    | while read -r stamp; do
+        rm -f "${dir}/postgres_${stamp}.sql.gz" "${dir}/mongodb_${stamp}.archive.gz" "${dir}/manifest_${stamp}.txt"
+        echo "${stamp}"
+      done
+}
+
 # Verify against the manifest written at backup time, when one exists.
 verify_against_manifest() {
   local file="$1"
