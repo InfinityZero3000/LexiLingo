@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
 from datetime import datetime, timezone
 from typing import Any
 
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
 LAST_RUN_KEY = "lexilingo:celery:last_run"
 LAST_RUN_TTL_SECONDS = 14 * 24 * 3600
 BEAT_HEARTBEAT_TASK = "app.tasks.event_worker.drain_content_interaction_stream"
+BEAT_TICK_KEY_PREFIX = "lexilingo:celery:beat_tick"
 
 _sync_client: Any = None
 
@@ -110,14 +112,34 @@ def build_task_report(entries: dict[str, dict], beat_schedule: dict[str, dict], 
     return {"tasks": tasks, "beat_alive": beat_alive}
 
 
-def healthcheck_beat(max_age: int = 120) -> None:
-    """Container healthcheck: exit 0 only while the 10s heartbeat task keeps being recorded."""
+def beat_tick_key() -> str:
+    return f"{BEAT_TICK_KEY_PREFIX}:{socket.gethostname()}"
+
+
+def record_beat_tick() -> None:
+    """Called by the scheduler itself on every tick; the key expires soon after beat stops."""
+    ttl = max(60, 6 * settings.EVENT_WORKER_DRAIN_INTERVAL_SECONDS)
+    try:
+        _client().set(beat_tick_key(), datetime.now(timezone.utc).isoformat(), ex=ttl)
+    except Exception as exc:  # noqa: BLE001 - observability must not stop the schedule
+        logger.debug("Could not record the beat tick: %s", exc)
+
+
+def healthcheck_beat(max_task_age: int | None = None) -> None:
+    """Container healthcheck: exit 0 only while THIS container's beat ticks.
+
+    `max_task_age` also requires the heartbeat task to have run that recently, which finds a worker
+    that answers pings but runs nothing. That record is shared by all containers, so alone it let a
+    dead beat pass on the runs of the container it had replaced.
+    """
     import sys
 
     try:
-        raw = _client().hget(LAST_RUN_KEY, BEAT_HEARTBEAT_TASK)
-        at = datetime.fromisoformat(json.loads(raw)["at"])
-        ok = (datetime.now(timezone.utc) - at).total_seconds() <= max_age
+        client = _client()
+        ok = bool(client.exists(beat_tick_key()))
+        if ok and max_task_age is not None:
+            at = datetime.fromisoformat(json.loads(client.hget(LAST_RUN_KEY, BEAT_HEARTBEAT_TASK))["at"])
+            ok = (datetime.now(timezone.utc) - at).total_seconds() <= max_task_age
     except Exception:  # noqa: BLE001
         ok = False
     sys.exit(0 if ok else 1)

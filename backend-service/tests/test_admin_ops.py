@@ -168,22 +168,69 @@ async def test_celery_overview_reports_an_unreachable_worker_instead_of_failing(
     assert {t["status"] for t in result["tasks"]} <= {"never", "ok", "stale", "failed"}
 
 
-@pytest.mark.parametrize("age_seconds,exit_code", [(20, 0), (900, 1)])
-def test_beat_healthcheck_exits_nonzero_when_the_heartbeat_is_stale(monkeypatch, age_seconds, exit_code):
-    import json
+class _BeatRedis:
+    def __init__(self, task_age: int = 0):
+        self.keys: dict[str, int] = {}
+        self.task_at = (datetime.now(timezone.utc) - timedelta(seconds=task_age)).isoformat()
 
+    def set(self, key, _value, ex):
+        self.keys[key] = ex
+
+    def exists(self, key):
+        return int(key in self.keys)
+
+    def hget(self, *_):
+        import json
+
+        return json.dumps({"state": "SUCCESS", "at": self.task_at})
+
+
+def _beat_exit_code(*args) -> int:
     from app.core import celery_status
 
-    at = (datetime.now(timezone.utc) - timedelta(seconds=age_seconds)).isoformat()
-
-    class Fake:
-        def hget(self, *_):
-            return json.dumps({"state": "SUCCESS", "at": at})
-
-    monkeypatch.setattr(celery_status, "_client", lambda: Fake())
     with pytest.raises(SystemExit) as exit_:
-        celery_status.healthcheck_beat()
-    assert exit_.value.code == exit_code
+        celery_status.healthcheck_beat(*args)
+    return exit_.value.code
+
+
+def test_beat_healthcheck_needs_a_tick_from_this_container(monkeypatch):
+    """A fresh heartbeat task from the replaced container must not hide a beat that died at start."""
+    from app.core import celery_status
+
+    redis = _BeatRedis(task_age=5)
+    monkeypatch.setattr(celery_status, "_client", lambda: redis)
+    monkeypatch.setattr(celery_status.socket, "gethostname", lambda: "old")
+    celery_status.record_beat_tick()
+    assert _beat_exit_code(900) == 0
+
+    monkeypatch.setattr(celery_status.socket, "gethostname", lambda: "new")
+    assert _beat_exit_code() == 1
+    assert _beat_exit_code(900) == 1
+
+    celery_status.record_beat_tick()
+    assert _beat_exit_code(900) == 0
+    assert set(redis.keys.values()) == {60}
+
+
+def test_beat_healthcheck_still_finds_a_worker_that_runs_nothing(monkeypatch):
+    from app.core import celery_status
+
+    redis = _BeatRedis(task_age=1000)
+    monkeypatch.setattr(celery_status, "_client", lambda: redis)
+    celery_status.record_beat_tick()
+    assert _beat_exit_code() == 0
+    assert _beat_exit_code(900) == 1
+
+
+def test_beat_healthcheck_fails_when_redis_is_down(monkeypatch):
+    from app.core import celery_status
+
+    def down():
+        raise ConnectionError("redis down")
+
+    monkeypatch.setattr(celery_status, "_client", down)
+    celery_status.record_beat_tick()  # must not raise
+    assert _beat_exit_code() == 1
 
 
 # ── backups ───────────────────────────────────────────────────────────────

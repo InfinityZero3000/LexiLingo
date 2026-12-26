@@ -57,7 +57,7 @@ if Celery is not None:
     # In memory, not the default SQLite file: `worker --beat` forks and closes inherited
     # descriptors, then a leftover object closes one again. When that number had gone to the
     # schedule file, beat died at start with "locking protocol". The file was lost on every deploy anyway.
-    celery_app.conf.beat_scheduler = "celery.beat:Scheduler"
+    celery_app.conf.beat_scheduler = "app.core.beat_scheduler:HeartbeatScheduler"
 
     @worker_ready.connect
     def _warm_video_pool(**_kwargs) -> None:

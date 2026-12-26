@@ -58,20 +58,40 @@ expect "app change needs none" "no" "$(migrates $'backend-service/app/main.py\nb
 # deploy() with every outside effect stubbed: what runs, and in which order.
 deploy_trace() {
   (
-    STATE_DIR="$(mktemp -d)"; BACKUP_RC="$2"
+    STATE_DIR="$(mktemp -d)"; BACKUP_RC="$2"; SETTLED_RC="${3:-0}"
     printf 'BACKEND_TAG=sha-old\nAI_TAG=sha-old\n' > "${STATE_DIR}/image-tags.env"
     compose_img() { shift; echo "$1"; }
     backup_before_migration() { echo backup; return "${BACKUP_RC}"; }
     verify_stack() { echo verify; }
+    verify_settled() { echo settled; return "${SETTLED_RC}"; }
+    git() { :; }
     prune_images() { :; }
     alert() { echo "alert ${1%%:*}"; }
     rc=0; deploy new "backend-service" old "$1" || rc=$?
     echo "rc=${rc} $(head -n1 "${STATE_DIR}/image-tags.env")"
   ) | tr '\n' ' '
 }
-expect "no migration, no backup" "pull up verify rc=0 BACKEND_TAG=sha-new " "$(deploy_trace false 0)"
-expect "backup comes before the swap" "pull backup up verify rc=0 BACKEND_TAG=sha-new " "$(deploy_trace true 0)"
+expect "no migration, no backup" "pull up verify settled rc=0 BACKEND_TAG=sha-new " "$(deploy_trace false 0)"
+expect "backup comes before the swap" "pull backup up verify settled rc=0 BACKEND_TAG=sha-new " "$(deploy_trace true 0)"
+expect "a container that dies after the checks rolls back" \
+  "pull up verify settled [auto-deploy] verification failed for new; rolling back backend-service up verify alert rolled-back rc=1 BACKEND_TAG=sha-old " \
+  "$(deploy_trace false 0 1)"
 expect "failed backup changes nothing" "pull backup alert backup rc=2 BACKEND_TAG=sha-old " "$(deploy_trace true 1)"
+
+# The second look: one container's state after the wait, and whether the deploy stands.
+settled() {
+  (
+    CORE_CONTAINERS="lexilingo-reminder-worker"; SETTLE_SEC=0; SETTLE_RETRY_SEC=0; SETTLE_POLL_SEC=0
+    has_replica() { return 1; }
+    docker() { echo "${STATE}"; }
+    STATE="$1"
+    if verify_settled tags >/dev/null; then echo stands; else echo "rolls back"; fi
+  )
+}
+expect "still healthy after the wait" "stands" "$(settled "running healthy 0")"
+expect "healthy but its last probes fail" "rolls back" "$(settled "running healthy 2")"
+expect "unhealthy after the wait" "rolls back" "$(settled "running unhealthy 5")"
+expect "exited after the wait" "rolls back" "$(settled "exited unhealthy 1")"
 
 ALL="backend-service backend-reminder-worker ai-service"
 expect "first switch pins both images" $'BACKEND_TAG=sha-s1\nAI_TAG=sha-s1' "$(next_tags "${ALL}" s1 </dev/null)"
