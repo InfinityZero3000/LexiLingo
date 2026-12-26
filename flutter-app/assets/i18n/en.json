@@ -51,6 +51,11 @@
     "name": "LexiLingo",
     "tagline": "Learn English Smartly"
   },
+  "appUpdate": {
+    "title": "Update LexiLingo to continue",
+    "message": "This version is no longer supported. Install the latest version from the store; your progress is saved to your account.",
+    "action": "Update now"
+  },
   "common": {
     "loading": "Loading...",
     "error": "An error occurred",

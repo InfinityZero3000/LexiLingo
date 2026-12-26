@@ -1798,4 +1798,7 @@ abstract class LocaleKeys {
   static const auth_appleAccountExists = 'auth.appleAccountExists';
   static const auth_appleEmailMissing = 'auth.appleEmailMissing';
   static const auth_appleUnavailable = 'auth.appleUnavailable';
+  static const appUpdate_title = 'appUpdate.title';
+  static const appUpdate_message = 'appUpdate.message';
+  static const appUpdate_action = 'appUpdate.action';
 }

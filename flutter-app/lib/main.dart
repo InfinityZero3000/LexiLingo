@@ -6,6 +6,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/startup/auth_emulator.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
+import 'package:lexilingo_app/core/services/app_version_service.dart';
+import 'package:lexilingo_app/core/widgets/app_update_gate.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode, debugPrint;
 import 'package:easy_localization/easy_localization.dart';
@@ -645,9 +647,12 @@ class _LexiLingoAppState extends State<LexiLingoApp>
                 child: KeyboardDismisser(
                   child: _TouchTargets(
                     child: LocaleRefresher(
-                      child: ProgressRefreshGate(
-                        coordinator: di.sl<ProgressRefreshCoordinator>(),
-                        child: child ?? const SizedBox.shrink(),
+                      child: AppUpdateGate(
+                        loadRequirement: di.sl<AppVersionService>().fetch,
+                        child: ProgressRefreshGate(
+                          coordinator: di.sl<ProgressRefreshCoordinator>(),
+                          child: child ?? const SizedBox.shrink(),
+                        ),
                       ),
                     ),
                   ),

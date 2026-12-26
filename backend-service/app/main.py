@@ -100,6 +100,7 @@ from app.routes.notifications import router as notifications_router
 from app.routes.reminders import router as reminders_router
 from app.routes.email_unsubscribe import router as email_unsubscribe_router
 from app.routes.referral import router as referral_router
+from app.routes.app_version import router as app_version_router
 from app.routes.public_stats import router as public_stats_router
 from app.routes.learner_card import router as learner_card_router
 from app.routes.learner_state import router as learner_state_router
@@ -460,6 +461,7 @@ app.include_router(content_quiz_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(ai_audit_router, prefix=f"{settings.API_V1_PREFIX}", tags=["AI Audit"])
 app.include_router(monitoring_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin Monitoring"])
 app.include_router(public_stats_router, prefix=f"{settings.API_V1_PREFIX}/public", tags=["Public"])
+app.include_router(app_version_router, prefix=f"{settings.API_V1_PREFIX}/public", tags=["Public"])
 app.include_router(referral_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Referral"])
 app.include_router(learner_state_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(learner_card_router, prefix=f"{settings.API_V1_PREFIX}")
