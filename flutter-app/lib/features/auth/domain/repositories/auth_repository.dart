@@ -24,6 +24,15 @@ abstract class AuthRepository {
   /// Login with Google OAuth
   Future<Either<Failure, UserEntity>> loginWithGoogle(String idToken);
 
+  /// Login with a Sign in with Apple identity token and the raw nonce whose
+  /// sha256 was sent to Apple.
+  Future<Either<Failure, UserEntity>> loginWithApple({
+    required String identityToken,
+    required String rawNonce,
+    String? givenName,
+    String? familyName,
+  });
+
   /// Login with Facebook OAuth (via Firebase)
   Future<Either<Failure, UserEntity>> loginWithFacebook(String firebaseIdToken);
 

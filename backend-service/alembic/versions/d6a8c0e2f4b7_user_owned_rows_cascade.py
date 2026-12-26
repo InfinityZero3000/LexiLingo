@@ -1,7 +1,7 @@
 """user_devices and refresh_tokens belong to a user: remove orphans, add the foreign keys
 
 Revision ID: d6a8c0e2f4b7
-Revises: e7a9c1d3f5b7
+Revises: c1e3a5b7d9f2
 Create Date: 2026-12-25
 
 add_rbac_system creates these keys, but production was built from the models, which did not declare
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "d6a8c0e2f4b7"
-down_revision: str | None = "e7a9c1d3f5b7"
+down_revision: str | None = "c1e3a5b7d9f2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

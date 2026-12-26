@@ -54,6 +54,10 @@ out of the checkout (a data move, done separately with a fresh backup), then a s
   restarted (its cold start rebuilds the embedding index).
 - **Backup before a migration.** Putting the old image back does not undo a schema change, so a diff that touches
   `backend-service/alembic/versions/` runs `backup-prod.sh` first; if that fails, nothing is deployed.
+- **Two backend containers change one at a time.** When the compose file defines `backend-service-b`, a deploy runs the
+  migration once in a throwaway container (`MIGRATE_MODE=only`), replaces `-b`, waits until it is healthy, and only
+  then replaces the first. A failed migration or a sick `-b` stops there, with the first container still on the old
+  image. With one container in the compose file the swap is a plain `up`, as before. `deploy-one-shot.sh` rolls the same way.
 - **An older image starts on a newer schema.** `entrypoint.sh` skips `alembic upgrade` when the database is at a
   revision the image does not know. Before 2026-12-25 it exited 255 there, so every rollback past a migration would
   have crash-looped; images built before that date still do. This only works because migrations are expand-only

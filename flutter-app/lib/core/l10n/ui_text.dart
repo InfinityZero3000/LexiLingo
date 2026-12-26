@@ -19,6 +19,15 @@ class UiText {
   /// A failure's own message when it carries one; its type's translated
   /// message when it only has the English default.
   factory UiText.failure(Failure failure) {
+    if (failure is FreeChatLimitFailure) {
+      final wait = failure.retryAfter;
+      if (wait == null) return const UiText.key('errors.freeChatLimit');
+      final hours = (wait.inMinutes / 60).ceil().clamp(1, 24);
+      return UiText.key(
+        'errors.freeChatLimitInHours',
+        namedArgs: {'hours': '$hours'},
+      );
+    }
     final (fallback, key) = switch (failure) {
       NetworkFailure() => ('No Internet Connection', 'errors.networkRetry'),
       ServerFailure() => ('Server Failure', 'errors.serverRetry'),

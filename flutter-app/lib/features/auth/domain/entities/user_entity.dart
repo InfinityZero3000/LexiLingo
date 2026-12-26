@@ -38,6 +38,12 @@ class UserEntity {
   final DateTime createdAt;
   final DateTime? updatedAt;
 
+  /// The IANA zone the learner's day follows (streak, quests, daily reward).
+  final String? timezone;
+
+  /// When the server will accept another zone change; null means now.
+  final DateTime? timezoneChangeAvailableAt;
+
   UserEntity({
     required this.id,
     required this.email,
@@ -63,6 +69,8 @@ class UserEntity {
     this.lastLoginIp,
     required this.createdAt,
     this.updatedAt,
+    this.timezone,
+    this.timezoneChangeAvailableAt,
   });
 
   UserEntity copyWith({
@@ -90,6 +98,8 @@ class UserEntity {
     String? lastLoginIp,
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? timezone,
+    DateTime? timezoneChangeAvailableAt,
   }) {
     return UserEntity(
       id: id ?? this.id,
@@ -117,6 +127,9 @@ class UserEntity {
       lastLoginIp: lastLoginIp ?? this.lastLoginIp,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      timezone: timezone ?? this.timezone,
+      timezoneChangeAvailableAt:
+          timezoneChangeAvailableAt ?? this.timezoneChangeAvailableAt,
     );
   }
 

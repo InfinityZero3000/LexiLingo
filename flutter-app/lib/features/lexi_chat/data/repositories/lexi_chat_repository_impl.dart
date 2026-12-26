@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/core/error/exceptions.dart';
+import 'package:lexilingo_app/core/error/failure_mapper.dart';
 import 'package:lexilingo_app/features/lexi_chat/data/datasources/lexi_chat_data_source.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_messages_page.dart';
@@ -28,19 +30,23 @@ class LexiChatRepositoryImpl implements LexiChatRepository {
     String nativeLanguage = 'vi',
     String? storyContext,
     String? idempotencyKey,
-  }) {
-    return dataSource.sendMessage(
-      userId: userId,
-      sessionId: sessionId,
-      message: message,
-      inputType: inputType,
-      audioBase64: audioBase64,
-      enableTts: enableTts,
-      learnerLevel: learnerLevel,
-      nativeLanguage: nativeLanguage,
-      storyContext: storyContext,
-      idempotencyKey: idempotencyKey,
-    );
+  }) async {
+    try {
+      return await dataSource.sendMessage(
+        userId: userId,
+        sessionId: sessionId,
+        message: message,
+        inputType: inputType,
+        audioBase64: audioBase64,
+        enableTts: enableTts,
+        learnerLevel: learnerLevel,
+        nativeLanguage: nativeLanguage,
+        storyContext: storyContext,
+        idempotencyKey: idempotencyKey,
+      );
+    } on RateLimitedException catch (e) {
+      throw mapFailure(e);
+    }
   }
 
   @override
@@ -103,18 +109,25 @@ class LexiChatRepositoryImpl implements LexiChatRepository {
     String nativeLanguage = 'vi',
     String? storyContext,
     String? idempotencyKey,
-  }) {
-    return dataSource.sendMessageStream(
-      userId: userId,
-      sessionId: sessionId,
-      message: message,
-      inputType: inputType,
-      audioBase64: audioBase64,
-      enableTts: enableTts,
-      learnerLevel: learnerLevel,
-      nativeLanguage: nativeLanguage,
-      storyContext: storyContext,
-      idempotencyKey: idempotencyKey,
-    );
+  }) async* {
+    // A 429 becomes a RateLimitFailure, which the provider neither retries nor queues.
+    try {
+      await for (final event in dataSource.sendMessageStream(
+        userId: userId,
+        sessionId: sessionId,
+        message: message,
+        inputType: inputType,
+        audioBase64: audioBase64,
+        enableTts: enableTts,
+        learnerLevel: learnerLevel,
+        nativeLanguage: nativeLanguage,
+        storyContext: storyContext,
+        idempotencyKey: idempotencyKey,
+      )) {
+        yield event;
+      }
+    } on RateLimitedException catch (e) {
+      throw mapFailure(e);
+    }
   }
 }

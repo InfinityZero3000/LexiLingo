@@ -4,7 +4,7 @@ import csv
 from datetime import date, datetime, time, timedelta, timezone
 import io
 import json
-import os
+import uuid
 from pathlib import Path
 from typing import List, Literal, Optional
 from uuid import UUID
@@ -23,8 +23,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clients import ai_service_client
 from app.core.learner_view_cache import bump_learner_views
 from app.services.image_optimizer import optimize_image
+from app.services.media_storage import save_media
 from app.core.cache import invalidate_cache
-from app.core.media_paths import MEDIA_DIR as _MEDIA_DIR
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import require_permission, require_resource
@@ -1716,18 +1716,8 @@ async def _save_uploaded_image(file: UploadFile, subdir: str) -> tuple[str, str]
 
     contents, extension = await anyio.to_thread.run_sync(optimize_image, contents, extension)
 
-    if os.path.isdir(_MEDIA_DIR):
-        target_dir = _MEDIA_DIR / subdir
-        url_prefix = f"/media/{subdir}"
-    else:
-        target_dir = Path(__file__).resolve().parent.parent.parent / "static" / subdir
-        url_prefix = f"/static/{subdir}"
-    target_dir.mkdir(parents=True, exist_ok=True)
-
-    import uuid
-    filepath = target_dir / f"{uuid.uuid4().hex}{extension}"
-    filepath.write_bytes(contents)
-    return f"{url_prefix}/{filepath.name}", filepath.name
+    filename = f"{uuid.uuid4().hex}{extension}"
+    return await save_media(subdir, filename, contents), filename
 
 
 def _public_media_url(request: Request, path: str) -> str:
@@ -2208,12 +2198,22 @@ async def bulk_import_questions(
         except Exception as e:
             errors.append(f"Row {row_num}: {str(e)}")
 
+    # A file can carry anything, model output included, so an imported question goes
+    # through the same review gate as an AI draft before the level exam may draw it.
+    imported_at = datetime.now(timezone.utc).isoformat()
+    for parsed_row in rows:
+        parsed_row.update(
+            is_active=False,
+            review_state=question_review.NEEDS_REVIEW,
+            provenance={"origin": "csv_import", "imported_by": str(admin_user.id),
+                        "imported_at": imported_at, "source_file": file.filename},
+        )
     created = await _bulk_insert_rows(db, QuestionItem, rows)
     await db.commit()
 
     return ApiResponse(
         success=True,
-        message=f"Imported {created} questions, skipped {skipped} blank rows",
+        message=f"Imported {created} questions for review, skipped {skipped} blank rows",
         data={"created": created, "skipped": skipped, "errors": errors[:10]}
     )
 

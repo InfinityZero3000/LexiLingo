@@ -126,6 +126,19 @@ void main() {
     expect(provider.sessionError, 'errors.rateLimited');
   });
 
+  test('a Free-cap 429 says so, offers Premium and never re-sends', () async {
+    final (provider, repo, before, sent) = await send();
+    repo.streams.single.addError(const FreeChatLimitFailure());
+    await repo.streams.single.close();
+
+    expect(await sent, isFalse);
+    expect(repo.streams, hasLength(1));
+    expect(provider.messages, hasLength(before));
+    expect(provider.sessionError, 'errors.freeChatLimit');
+    expect(provider.sendLimitText, 'errors.freeChatLimit');
+    expect(provider.sendLimitOffersPremium, isTrue);
+  });
+
   test('a stream cut after content keeps the reply and reports it', () async {
     final (provider, repo, before, sent) = await send();
     repo.streams.single.add(const TopicStreamChunk('Partial reply'));

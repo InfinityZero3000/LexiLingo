@@ -7,7 +7,7 @@ deletion and the admin permanent-delete action.
 from sqlalchemy import delete as sa_delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.user import User, UserDevice, RefreshToken
+from app.models.user import User, UserAuthIdentity, UserDevice, RefreshToken
 from app.models.progress import (
     UserProgress, LessonAttempt, Streak, UserCourseProgress, LessonCompletion,
     UserVocabKnowledge, DailyReviewSession, DailyActivity,
@@ -56,6 +56,7 @@ _USER_ID_SCOPED_MODELS = (
     Streak,
     RefreshToken,
     UserDevice,
+    UserAuthIdentity,
 )
 
 

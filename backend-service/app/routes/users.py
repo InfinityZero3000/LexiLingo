@@ -2,7 +2,6 @@
 User Routes
 """
 
-import uuid as uuid_lib
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +10,7 @@ from typing import List
 from datetime import UTC, datetime
 
 from app.core.config import settings
+from app.core.refusal import refusal
 from app.core.database import get_db
 from app.core.single_flight import coalesce_per_user
 from app.core.dependencies import get_current_user, has_google_admin_session
@@ -26,7 +26,7 @@ from app.services.cefr_level_service import (
     normalise_level,
     publish_level_change,
 )
-from app.core.media_paths import MEDIA_DIR as _AVATAR_MEDIA_DIR
+from app.core.learner_time import set_learner_timezone, timezone_fields
 from app.schemas.user import UserResponse, UserUpdate, lexi_reply_language_of
 from app.schemas.start_learning import StartLearningRequest, StartLearningResponse
 from app.crud.course import CourseCRUD
@@ -51,6 +51,7 @@ from app.services.user_stats_service import (
     get_weekly_activity,
 )
 from app.services.ai_data_purge import queue_ai_data_purge
+from app.services.media_storage import delete_avatars, save_avatar
 from app.services.user_deletion_service import permanently_delete_user
 
 router = APIRouter()
@@ -118,6 +119,7 @@ def _serialize_user_response(user: User, lessons_completed: int = 0, rank_info=N
         rank_proficiency_score=float(
             rank_info.proficiency_score if rank_info else getattr(user, "rank_proficiency_score", 0) or 0,
         ),
+        **timezone_fields(user),
         role_id=getattr(user, "role_id", None),
         role_slug=role_slug,
         role_level=role_level,
@@ -148,7 +150,8 @@ async def get_current_user_profile(
 async def update_current_user_profile(
     update_data: UserUpdate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    request: Request = None,  # type: ignore[assignment]  # FastAPI injects it
 ):
     """
     Update current user profile.
@@ -165,6 +168,9 @@ async def update_current_user_profile(
         update_dict.pop("level", None) or update_dict.pop("cefr_level", None)
     )
     update_dict.pop("cefr_level", None)
+    # The zone moves the learner's day, so it goes through the one writer (no day lived
+    # twice, 72 h between changes). Inside the cooldown the rest of the update still applies.
+    requested_zone = update_dict.pop("timezone", None)
     level_change = None
     if reported_level is not None:
         profile = await get_or_create_profile(db, current_user)
@@ -181,9 +187,11 @@ async def update_current_user_profile(
     from app.services.xp_service import lock_reward_user
 
     current_user = await lock_reward_user(db, current_user)
+    if requested_zone is not None:
+        await set_learner_timezone(db, current_user, requested_zone, request=request)
     rank_info = rank_for_user(current_user)
     apply_rank_info_to_user(current_user, rank_info)
-    
+
     await db.commit()
     await db.refresh(current_user)
     await publish_level_change(level_change)
@@ -222,16 +230,9 @@ async def upload_current_user_avatar(
     if extension is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Avatar must be a JPEG, PNG or WebP image.")
 
-    target_dir = _AVATAR_MEDIA_DIR / "avatars"
-    target_dir.mkdir(parents=True, exist_ok=True)
-    name = f"{current_user.id}-{uuid_lib.uuid4().hex[:12]}{extension}"
-    (target_dir / name).write_bytes(contents)
-    for old in target_dir.glob(f"{current_user.id}-*"):
-        if old.name != name:
-            old.unlink(missing_ok=True)
-
+    path = await save_avatar(current_user.id, extension, contents)
     origin = settings.MEDIA_PUBLIC_BASE_URL.rstrip("/") or str(request.base_url).rstrip("/")
-    current_user.avatar_url = f"{origin}/media/avatars/{name}"
+    current_user.avatar_url = f"{origin}{path}"
     await db.commit()
     await db.refresh(current_user)
     return _serialize_user_response(
@@ -240,6 +241,7 @@ async def upload_current_user_avatar(
 
 
 _DELETE_NEEDS_SIGN_IN = "For your security, sign in again before deleting your account."
+_UNLINK_NEEDS_SIGN_IN = "For your security, sign in again before removing a sign-in method."
 
 
 @router.delete("/me", response_model=MessageResponse)
@@ -276,12 +278,38 @@ async def permanently_delete_current_user(
     user_id = current_user.id
     await permanently_delete_user(db, current_user)
     await db.commit()
+    await delete_avatars(user_id)
     await InactiveUserFlag.sync(user_id, False)
     queue_ai_data_purge(user_id)
     return MessageResponse(
         message="Account permanently deleted",
         detail="All user data has been permanently removed.",
     )
+
+
+@router.delete("/me/auth-identities/apple", response_model=MessageResponse)
+async def unlink_apple_sign_in(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    """Remove Sign in with Apple; refused when it is the account's only way in."""
+    from app.services.apple_sign_in import AppleSignInRefused, unlink_apple
+
+    ensure_recent_sign_in(current_user, _UNLINK_NEEDS_SIGN_IN)
+    try:
+        await unlink_apple(db, current_user, request=request)
+    except AppleSignInRefused as exc:
+        if exc.reason == "not_linked":
+            raise refusal(
+                status.HTTP_404_NOT_FOUND, "Sign in with Apple is not linked.", {"reason": exc.reason}
+            )
+        raise refusal(
+            status.HTTP_409_CONFLICT,
+            "Apple is this account's only way to sign in. Set a password or link Google first.",
+            {"reason": exc.reason},
+        )
+    return MessageResponse(message="Sign in with Apple was removed from this account.")
 
 
 @router.get("/search", response_model=List[dict])

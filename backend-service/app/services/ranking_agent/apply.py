@@ -10,6 +10,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.learner_time import learner_clock
 from app.models.games import XPTransaction
 from app.models.gamification import (
     Achievement,
@@ -249,6 +250,7 @@ async def _grant_achievement_rewards(
                 "level_after": new_level,
                 "leveled_up": new_level > old_level,
                 "created_at": now,
+                "learner_day": learner_clock(user, now).today,
             }
         )
         running_xp[user_id] = new_xp
@@ -280,12 +282,12 @@ async def _grant_achievement_rewards(
         )
 
     if xp_by_user:
-        today = now.date()
+        # Each learner's own day, as record_daily_activity would count it.
         daily_rows = [
             {
                 "id": uuid.uuid4(),
                 "user_id": user_id,
-                "activity_date": today,
+                "activity_date": learner_clock(users_by_id[user_id], now).today,
                 "xp_earned": xp,
             }
             for user_id, xp in xp_by_user.items()

@@ -136,12 +136,19 @@ class StoryRepositoryImpl implements StoryRepository {
     required String sessionId,
     required String userId,
     required String message,
-  }) {
-    return apiDataSource.sendTopicMessageStream(
-      sessionId: sessionId,
-      userId: userId,
-      message: message,
-    );
+  }) async* {
+    // A 429 becomes a RateLimitFailure so the provider can say why.
+    try {
+      await for (final event in apiDataSource.sendTopicMessageStream(
+        sessionId: sessionId,
+        userId: userId,
+        message: message,
+      )) {
+        yield event;
+      }
+    } on RateLimitedException catch (e) {
+      throw mapFailure(e);
+    }
   }
 
   @override

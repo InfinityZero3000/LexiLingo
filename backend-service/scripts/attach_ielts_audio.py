@@ -30,18 +30,10 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.database import AsyncSessionLocal
 from app.models.ielts import IeltsTest
-from app.routes.admin_ielts import _MEDIA_DIR, validate_test_content
+from app.routes.admin_ielts import validate_test_content
+from app.services.media_storage import media_target
 
 TITLE = "IELTS Academic Practice Test 1"
-
-
-def _media_target() -> tuple[Path, str]:
-    """Mirror the admin upload endpoint: the volume in the container, static
-    outside it, so a URL produced here resolves the same way."""
-    if _MEDIA_DIR.is_dir():
-        return _MEDIA_DIR / "ielts", "/media/ielts"
-    fallback = Path(__file__).resolve().parent.parent / "static" / "ielts"
-    return fallback, "/static/ielts"
 
 
 def _listening_parts(content: dict) -> list[dict]:
@@ -76,7 +68,7 @@ async def dump(path: Path) -> int:
 
 
 async def attach(source: Path) -> int:
-    target_dir, url_prefix = _media_target()
+    target_dir, url_prefix = media_target("ielts")
     target_dir.mkdir(parents=True, exist_ok=True)
 
     async with AsyncSessionLocal() as db:

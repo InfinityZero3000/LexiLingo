@@ -76,15 +76,20 @@ async def test_ticket_route_requires_auth_and_voice_router_mounts_stream(monkeyp
         user_id="u1", token_type="access", claims={}
     )
     monkeypatch.setattr(voice.settings, "VOICE_DUPLEX_ENABLED", True)
-    quota = AsyncMock(return_value=None)
+    from unittest.mock import create_autospec
+
+    from api.core import quota_guard
+
+    quota = create_autospec(quota_guard.enforce_user_quota)
+    free_cap = create_autospec(quota_guard.ensure_free_cap_available)
     monkeypatch.setattr(voice, "enforce_user_quota", quota)
+    monkeypatch.setattr(voice, "ensure_free_cap_available", free_cap)
     monkeypatch.setattr(voice, "issue_voice_ticket", AsyncMock(return_value=("ticket", 30)))
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post("/api/v1/voice/ticket")
     assert response.json() == {"ticket": "ticket", "expires_in": 30}
-    quota.assert_awaited_once_with(
-        "u1", "voice.ticket", token_cost=1, fail_closed=True
-    )
+    quota.assert_awaited_once_with("u1", "voice.ticket", token_cost=1, fail_closed=True)
+    free_cap.assert_awaited_once_with("u1")
 
 
 @pytest.mark.asyncio
@@ -139,3 +144,36 @@ async def test_voice_readiness_checks_all_enabled_dependencies(monkeypatch):
     assert response.status_code == 200
     assert response.body == b'{"ready":true,"status":"ready"}'
     redis.ping.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
+async def test_a_free_learner_with_no_turn_left_gets_no_ticket(monkeypatch):
+    """The ticket checks the Free cap without spending it: each turn is charged."""
+    from unittest.mock import create_autospec
+
+    from fastapi import HTTPException
+
+    from api.core import quota_guard
+
+    monkeypatch.setattr(voice.settings, "VOICE_DUPLEX_ENABLED", True)
+    monkeypatch.setattr(
+        voice, "enforce_user_quota", create_autospec(quota_guard.enforce_user_quota)
+    )
+    monkeypatch.setattr(
+        voice,
+        "ensure_free_cap_available",
+        create_autospec(
+            quota_guard.ensure_free_cap_available,
+            side_effect=HTTPException(status_code=429, detail={"reason": "free_daily_limit"}),
+        ),
+    )
+    issue = create_autospec(voice_ticket.issue_voice_ticket)
+    monkeypatch.setattr(voice, "issue_voice_ticket", issue)
+
+    with pytest.raises(HTTPException) as exc:
+        await voice.create_voice_ticket(
+            current_user=AuthenticatedUser(user_id="u1", token_type="access", claims={})
+        )
+
+    assert exc.value.status_code == 429
+    issue.assert_not_awaited()

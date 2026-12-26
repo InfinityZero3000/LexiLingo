@@ -9,7 +9,7 @@ from api.core.auth import AuthenticatedUser, get_current_user
 from api.core.config import settings
 from api.core.database import mongodb_manager
 from api.core.groq_key_pool import get_configured_key_count
-from api.core.quota_guard import enforce_user_quota
+from api.core.quota_guard import ensure_free_cap_available, enforce_user_quota
 from api.core.redis_client import get_redis
 from api.routes.stt import stream_audio
 from api.services.stt.runtime import get_stt_registry
@@ -71,5 +71,8 @@ async def create_voice_ticket(
         token_cost=1,
         fail_closed=True,
     )
+    # Each duplex turn is charged (stt.py); a ticket only checks a Free turn is
+    # left, so a reconnect costs nothing.
+    await ensure_free_cap_available(current_user.user_id)
     ticket, expires_in = await issue_voice_ticket(current_user.user_id)
     return {"ticket": ticket, "expires_in": expires_in}

@@ -20,7 +20,11 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from httpx import AsyncClient, ASGITransport
 from app.models.progress import DailyActivity, Streak
-from app.services.streak_state import utc_today
+from app.core.learner_time import clock_from_columns
+
+
+def utc_today():
+    return clock_from_columns(None, None, None).today
 
 BASE = "/api/v1/progress"
 COURSE_ID = "00000000-0000-0000-0000-000000000010"

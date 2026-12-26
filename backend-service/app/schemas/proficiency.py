@@ -14,8 +14,10 @@ CEFR Level Progression Requirements:
 
 from typing import Optional, List, Dict
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from enum import Enum
+
+from app.core.client_time import MAX_ATTEMPT_SECONDS, clamp_duration
 
 
 class SkillType(str, Enum):
@@ -218,7 +220,7 @@ class ExerciseResult(BaseModel):
     difficulty_level: ProficiencyLevel = Field(..., description="CEFR level of the exercise")
     is_correct: bool
     score: float = Field(..., ge=0, le=100, description="Score 0-100")
-    time_spent_seconds: int = Field(default=0)
+    time_spent_seconds: int = Field(default=0, ge=0, le=MAX_ATTEMPT_SECONDS)
     
     # Optional context
     lesson_id: Optional[str] = None
@@ -229,6 +231,13 @@ class ExerciseResult(BaseModel):
     # Discounts guessable formats when the answer reaches the FSRS schedule
     # (FORMAT_CONFIDENCE); omit when unknown.
     question_format: Optional[str] = None
+
+    # Clamped, not refused: every builder (lesson, game, client claim) passes
+    # through here, so an oversize duration can never 500 a completion.
+    @field_validator("time_spent_seconds", mode="before")
+    @classmethod
+    def _clamp_time(cls, v):
+        return clamp_duration(v, MAX_ATTEMPT_SECONDS)
 
 
 class GradedBatch(ExerciseResult):

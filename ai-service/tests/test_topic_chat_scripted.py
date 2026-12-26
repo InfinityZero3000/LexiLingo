@@ -11,6 +11,15 @@ import api.services.topic_chat_service as svc
 from api.routes import topic_chat as topic_route
 from api.services.topic_chat_service import TracecagResult, stream_tracecag_topic_message
 
+
+def _llm_quota_mock(**kwargs):
+    """enforce_llm_quota mocked with its real signature (autospec)."""
+    from unittest.mock import create_autospec
+
+    from api.core import quota_guard
+
+    return create_autospec(quota_guard.enforce_llm_quota, **kwargs)
+
 PROMPTS = ["I need help with a toothache.", "Can you tell me about the cleaning?"]
 GOOD = {"span": "I has", "type": "subject_verb_agreement", "correction": "I have", "explanation": "x"}
 UNGROUNDED = {"span": "went", "type": "verb_tense", "correction": "go", "explanation": "x"}
@@ -107,7 +116,7 @@ async def _send_json_turn(monkeypatch, message, session_extra, diagnosis_errors)
             trace_result={"concept_ids": []},
         )
     )
-    monkeypatch.setattr(topic_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(topic_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
     monkeypatch.setattr(topic_route, "emit_ai_audit_event", AsyncMock())
     monkeypatch.setattr(topic_route, "persist_topic_turn", AsyncMock(return_value="ai-1"))
     monkeypatch.setattr(topic_route, "call_tracecag_with_retry", tracecag)
@@ -159,7 +168,7 @@ async def test_stream_route_passes_scripted_flag(monkeypatch):
         yield "event: thinking\ndata: {}\n\n"
 
     stream_mock = MagicMock(side_effect=fake_stream)
-    monkeypatch.setattr(topic_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(topic_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
     monkeypatch.setattr(topic_route, "stream_tracecag_topic_message", stream_mock)
 
     await topic_route.send_topic_message_stream(

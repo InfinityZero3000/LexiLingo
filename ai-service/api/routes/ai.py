@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field
 
 from api.core.database import get_database
 from api.core.auth import AuthenticatedUser, enforce_user_scope, get_current_user
-from api.core.quota_guard import default_token_cost_for_endpoint, enforce_user_quota
 from api.models.schemas import (
     LogInteractionRequest,
     LogInteractionResponse
@@ -24,6 +23,7 @@ from api.models.schemas import (
 from api.models.schemas import MAX_CHAT_MESSAGE_CHARS
 from api.models.ai_repository import AIRepository
 from api.services.trace_cag import get_trace_cag
+from api.services.learner_card import backend_profile
 from api.routes.admin import verify_admin_api_key
 from api.core.groq_key_pool import get_configured_key_count, get_groq_key_pool
 from api.services.ai_monitoring import chat_report, llm_key_report, spool_report
@@ -42,7 +42,12 @@ class AnalyzeRequest(BaseModel):
     user_id: Optional[str] = Field(None, description="User ID for tracking")
     session_id: str = Field(..., description="Conversation session ID")
     input_type: str = Field("text", description="Input type: 'text' or 'voice'")
-    learner_profile: Optional[Dict[str, Any]] = Field(None, description="User's learning profile")
+    learner_profile: Optional[Dict[str, Any]] = Field(
+        None, description="Ignored unless use_supplied_profile; the profile comes from the backend learner card"
+    )
+    use_supplied_profile: bool = Field(
+        False, description="Test only: run on learner_profile with no user id, history, cache or turn metrics"
+    )
 
 
 # ============================================================
@@ -71,27 +76,34 @@ class AnalyzeRequest(BaseModel):
 )
 async def analyze_with_trace_cag(
     request: AnalyzeRequest,
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    _key: str = Depends(verify_admin_api_key),
 ):
+    """Admin-key only: no client calls it, and a learner token here would reach
+    the chat pipeline without the Free-tier cap (`enforce_llm_quota`).
+
+    The profile is the backend learner card for `user_id`. A supplied profile is used only with
+    `use_supplied_profile`, and then the turn runs with no user id, no session history, no cache
+    and no turn metrics, so a made-up profile never touches a real learner's data or the RQ metrics.
     """
-    Main endpoint for TraceCAG-powered text analysis.
-    """
-    user_id = enforce_user_scope(current_user, request.user_id)
-    request = request.model_copy(update={"user_id": user_id})
-    await enforce_user_quota(
-        current_user.user_id,
-        "ai.analyze",
-        token_cost=default_token_cost_for_endpoint("ai.analyze", text=request.text),
-        fail_closed=True,
-    )
     try:
         pipeline = await get_trace_cag()
+        if request.use_supplied_profile:
+            return await pipeline.analyze(
+                user_input=request.text,
+                session_id=request.session_id,
+                user_id=None,
+                input_type=request.input_type,
+                learner_profile=dict(request.learner_profile or {}) or None,
+                conversation_history=[],
+                cache_policy="off",
+                defer_turn_metrics=True,
+            )
         return await pipeline.analyze(
             user_input=request.text,
             session_id=request.session_id,
             user_id=request.user_id,
             input_type=request.input_type,
-            learner_profile=request.learner_profile,
+            learner_profile=await backend_profile(request.user_id),
         )
 
     except HTTPException:
@@ -124,10 +136,8 @@ async def trace_cag_health():
         }
         
     except Exception as e:
-        raise HTTPException(
-            status_code=503,
-            detail=f"TraceCAG unhealthy: {str(e)}"
-        )
+        logger.warning("TraceCAG health check failed: %s", e)
+        raise HTTPException(status_code=503, detail="TraceCAG unhealthy")
 
 
 @router.post(
@@ -140,8 +150,8 @@ async def trace_cag_health():
     summary="Trigger AI model warmup",
     description="Warm up chat/STT/TTS models in the background.",
 )
-async def warmup_models(background_tasks: BackgroundTasks):
-    """Gateway-compatible warmup endpoint under /api/v1/ai/warmup."""
+async def warmup_models(background_tasks: BackgroundTasks, _key: str = Depends(verify_admin_api_key)):
+    """Admin key only, like /warmup: startup already warms the models."""
 
     async def _do_warmup() -> None:
         try:

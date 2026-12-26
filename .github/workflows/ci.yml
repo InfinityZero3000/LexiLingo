@@ -118,6 +118,21 @@ jobs:
               sys.exit(1)
           "
 
+      # Released apps keep calling the API for months. Both documents are generated here, so there is
+      # no snapshot file for parallel pull requests to conflict on.
+      - name: No API change that breaks released apps
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --quiet --depth=1 origin "$BASE_REF"
+          git worktree add --quiet --detach "$RUNNER_TEMP/base" FETCH_HEAD
+          python -m scripts.api_contract dump "$RUNNER_TEMP/new.json"
+          # This branch's script reads the base branch's app: the base may not have the script yet.
+          cp scripts/api_contract.py "$RUNNER_TEMP/base/backend-service/scripts/api_contract.py"
+          (cd "$RUNNER_TEMP/base/backend-service" && python -m scripts.api_contract dump "$RUNNER_TEMP/old.json")
+          python -m scripts.api_contract compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"
+
       - name: Run proficiency integration tests
         run: |
           pytest tests/test_proficiency_api_integration.py \
@@ -566,7 +581,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The ai-service image is ~4 GB (torch CPU, llama-cpp-python); a stock runner runs out of disk without this.
+      # The ai-service image is several GB (torch CPU, ML stack); a stock runner runs out of disk without this.
       - name: Free runner disk
         if: matrix.image == 'ai-service'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL

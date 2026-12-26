@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.client_time import MAX_ANSWER_MS, clamp_duration
 from app.services.vocabulary_catalog_policy import normalize_all_tags
 
 
@@ -198,8 +199,14 @@ class ReviewSubmission(BaseModel):
     """Schema for submitting a vocabulary review"""
     review_id: Optional[uuid.UUID] = Field(default=None, description="Stable review event ID for safe retries")
     quality: int = Field(..., ge=0, le=5, description="Quality rating (0-5)")
-    time_spent_ms: int = Field(default=0, ge=0, description="Time spent in milliseconds")
-    
+    # Diagnostic only; review time for rewards is bounded by the server's own clock.
+    time_spent_ms: int = Field(default=0, ge=0, le=MAX_ANSWER_MS, description="Time spent in milliseconds")
+
+    @field_validator("time_spent_ms", mode="before")
+    @classmethod
+    def _clamp_time(cls, v):
+        return clamp_duration(v, MAX_ANSWER_MS)
+
     @field_validator("quality")
     @classmethod
     def validate_quality(cls, v):

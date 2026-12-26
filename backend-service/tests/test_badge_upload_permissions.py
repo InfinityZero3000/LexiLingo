@@ -8,6 +8,7 @@ from sqlalchemy import delete, select
 
 from app.models.rbac import Permission, RolePermission
 from app.routes import admin_courses
+from app.services import media_storage
 
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg=="
@@ -43,7 +44,7 @@ async def test_badge_upload_allows_achievement_writers_without_content_permissio
     grant,
 ):
     await grant_only(db_session, admin_user, grant)
-    monkeypatch.setattr(admin_courses, "_MEDIA_DIR", tmp_path)
+    monkeypatch.setattr(media_storage, "MEDIA_DIR", tmp_path)
     response = await async_client.post(
         "/api/v1/admin/upload/badge",
         headers=admin_headers,
@@ -68,7 +69,7 @@ async def test_badge_upload_denies_unrelated_or_read_only_permission(
     grant,
 ):
     await grant_only(db_session, admin_user, grant)
-    monkeypatch.setattr(admin_courses, "_MEDIA_DIR", tmp_path)
+    monkeypatch.setattr(media_storage, "MEDIA_DIR", tmp_path)
     response = await async_client.post(
         "/api/v1/admin/upload/badge",
         headers=admin_headers,
@@ -88,7 +89,7 @@ async def test_badge_upload_validates_image_bytes_for_an_authorized_editor(
     tmp_path,
 ):
     await grant_only(db_session, admin_user, "achievements:update")
-    monkeypatch.setattr(admin_courses, "_MEDIA_DIR", tmp_path)
+    monkeypatch.setattr(media_storage, "MEDIA_DIR", tmp_path)
     response = await async_client.post(
         "/api/v1/admin/upload/badge",
         headers=admin_headers,
@@ -101,7 +102,7 @@ async def test_badge_upload_validates_image_bytes_for_an_authorized_editor(
 
 @pytest.mark.asyncio
 async def test_regular_user_cannot_upload_badges(async_client, auth_headers, monkeypatch, tmp_path):
-    monkeypatch.setattr(admin_courses, "_MEDIA_DIR", tmp_path)
+    monkeypatch.setattr(media_storage, "MEDIA_DIR", tmp_path)
     response = await async_client.post(
         "/api/v1/admin/upload/badge",
         headers=auth_headers,

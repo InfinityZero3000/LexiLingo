@@ -17,12 +17,15 @@ from app.services.email_service import EmailService
 from app.services.push_notification_service import PushNotificationService
 from app.tasks import streak_reminders
 
-# 13:30 UTC is 20:30 in Asia/Ho_Chi_Minh, the default reminder timezone.
+# 13:30 UTC is 20:30 in Asia/Ho_Chi_Minh, the default learner zone.
 NOW = datetime(2026, 11, 16, 13, 30, tzinfo=timezone.utc)
+# Learners here have been on their zone since well before NOW (not waiting for the cutover).
+ZONE_SINCE = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
 @pytest.fixture(autouse=True)
 def _no_delay(monkeypatch):
+    monkeypatch.setattr(settings, "LEARNER_DEFAULT_TIMEZONE", "Asia/Ho_Chi_Minh")
     monkeypatch.setattr(settings, "NURTURE_SEND_DELAY_SECONDS", 0)
     monkeypatch.setattr(settings, "NURTURE_STREAK_LOCAL_HOUR", 20)
 
@@ -43,8 +46,11 @@ def senders():
         yield type("S", (), {"activation": activation, "streak": streak, "weekly": weekly, "push": push})
 
 
-async def make_user(db, name, *, email=None, age_hours=30, verified=True, active=True) -> User:
+async def make_user(db, name, *, email=None, age_hours=30, verified=True, active=True, tz=None) -> User:
     user = User(
+        timezone=tz,
+        previous_timezone="UTC",
+        timezone_effective_at=ZONE_SINCE,
         email=email or f"{name}@gmail.com",
         username=name,
         hashed_password="x",
@@ -207,10 +213,9 @@ async def test_a_push_alone_counts_as_delivered(db_session, live, senders):
 
 
 async def _streaker(db, name, *, last=date(2026, 11, 15), streak=5, tz=None, **kw) -> User:
-    user = await make_user(db, name, **kw)
+    user = await make_user(db, name, tz=tz, **kw)
     db.add(Streak(user_id=user.id, current_streak=streak, last_activity_date=last))
-    if tz:
-        db.add(UserReminderPreference(user_id=user.id, timezone=tz))
+    db.add(UserReminderPreference(user_id=user.id))
     await db.commit()
     return user
 
@@ -250,19 +255,17 @@ async def test_streak_risk_waits_for_the_learners_own_evening(db_session):
     bad_tz = await _streaker(db_session, "badtz", tz="Not/AZone")
 
     at_1330 = {r.user_id for r in await nurture.select_streak_risk(db_session, NOW)}
-    # 01:30 UTC next day is 20:30 in New York (UTC-5 in November).
+    # 01:30 UTC next day is 20:30 Nov 16 in New York (UTC-5 in November).
     ny_evening = datetime(2026, 11, 17, 1, 30, tzinfo=timezone.utc)
-    ny_row = await db_session.get(Streak, (await db_session.scalar(select(Streak.id).where(Streak.user_id == ny.id))))
-    ny_row.last_activity_date = date(2026, 11, 16)
-    await db_session.commit()
     at_0130 = {r.user_id for r in await nurture.select_streak_risk(db_session, ny_evening)}
 
     assert at_1330 == {ict.id, bad_tz.id}, "an unknown zone falls back to the default zone"
-    # Streaks run on UTC dates: it is already the 17th, so the 16th keeps this one alive.
+    # The learner's own day: still the 16th in New York, fed last on the 15th.
     assert at_0130 == {ny.id}
-    ny_row.last_activity_date = date(2026, 11, 15)
+    ny_row = await db_session.get(Streak, (await db_session.scalar(select(Streak.id).where(Streak.user_id == ny.id))))
+    ny_row.last_activity_date = date(2026, 11, 16)
     await db_session.commit()
-    assert not await nurture.select_streak_risk(db_session, ny_evening), "ended at 00:00 UTC"
+    assert not await nurture.select_streak_risk(db_session, ny_evening), "already fed on the 16th, New York time"
     assert not await nurture.select_streak_risk(db_session, NOW - timedelta(hours=1))
 
 

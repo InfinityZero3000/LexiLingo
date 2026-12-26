@@ -9,10 +9,11 @@ from typing import Any, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, and_, desc, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_time import MAX_RESUMABLE_SECONDS, clamp_duration
 from app.core.content_licenses import find_passage_entry, license_url
 from app.core.database import AsyncSessionLocal, get_db
 from app.core.dependencies import get_current_user
@@ -56,14 +57,23 @@ class StartAttemptRequest(BaseModel):
     skill_scope: str = Field(default="full")
 
 
-class SaveAnswersRequest(BaseModel):
+class _ResumableTime(BaseModel):
+    # Wall-clock time since a resumable attempt started: clamped, never refused,
+    # so a learner who resumes after days keeps their answers (D-019).
+    time_spent_seconds: int = Field(0, ge=0, le=MAX_RESUMABLE_SECONDS)
+
+    @field_validator("time_spent_seconds", mode="before")
+    @classmethod
+    def _clamp_time(cls, v: Any) -> Any:
+        return clamp_duration(v, MAX_RESUMABLE_SECONDS)
+
+
+class SaveAnswersRequest(_ResumableTime):
     answers: dict[str, Any]
-    time_spent_seconds: int = 0
 
 
-class SubmitAttemptRequest(BaseModel):
+class SubmitAttemptRequest(_ResumableTime):
     answers: dict[str, Any] = Field(default_factory=dict)
-    time_spent_seconds: int = 0
 
 
 def _strip_answers(content: dict | None) -> dict:

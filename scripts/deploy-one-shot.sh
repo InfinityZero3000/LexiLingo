@@ -250,6 +250,23 @@ snapshot_image_tags() {
   fi
 }
 
+# compose recreates both backend containers at once in a plain `up`. Change them one at a time first;
+# the full `up` that follows then finds them already as they should be. The image tags are the ones
+# auto-deploy already ran, so there is no migration to apply here.
+roll_backend() {
+  local first="backend-service-b" second="backend-service"
+  if ! ${DOCKER_COMPOSE_CMD} config --services 2>/dev/null | grep -qx "${first}"; then return 0; fi
+  if [[ -z "$(${DOCKER_COMPOSE_CMD} ps -q "${second}" 2>/dev/null)" ]]; then return 0; fi
+  log "Changing the backend containers one at a time"
+  run "${DOCKER_COMPOSE_CMD} up -d --no-deps --no-build ${first}"
+  if [[ "${DRY_RUN}" == false ]]; then
+    wait_for_service "${first}" 300
+    sleep "${UPSTREAM_SETTLE_SEC:-10}"
+  fi
+  run "${DOCKER_COMPOSE_CMD} up -d --no-deps --no-build ${second}"
+  if [[ "${DRY_RUN}" == false ]]; then wait_for_service "${second}" 300; fi
+}
+
 bootstrap_up() {
   run "${BOOTSTRAP_COMPOSE_CMD} up -d --build --remove-orphans"
 }
@@ -341,6 +358,7 @@ main() {
   else
     snapshot_image_tags
     preflight_plan
+    roll_backend
     run "${DOCKER_COMPOSE_CMD} up -d --no-build --remove-orphans"
   fi
 

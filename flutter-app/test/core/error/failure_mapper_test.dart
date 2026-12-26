@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/exceptions.dart';
 import 'package:lexilingo_app/core/error/failure_mapper.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
+import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'package:lexilingo_app/core/network/response_models.dart';
 
 ApiErrorException _apiError(String code, String message) {
@@ -63,5 +64,25 @@ void main() {
   test('an existing failure passes through unchanged', () {
     const original = ValidationFailure('already mapped');
     expect(identical(mapFailure(original), original), isTrue);
+  });
+
+  test('the Free cap carries its reset time into the notice', () {
+    final failure = mapFailure(
+      const RateLimitedException(
+        'status 429',
+        reason: kFreeChatLimitReason,
+        retryAfterSeconds: 7000,
+      ),
+    );
+    expect(failure, isA<FreeChatLimitFailure>());
+    expect(
+      (failure as FreeChatLimitFailure).retryAfter,
+      const Duration(seconds: 7000),
+    );
+    expect(UiText.failure(failure).resolve(), 'errors.freeChatLimitInHours');
+    expect(
+      UiText.failure(const FreeChatLimitFailure()).resolve(),
+      'errors.freeChatLimit',
+    );
   });
 }

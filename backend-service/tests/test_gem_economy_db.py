@@ -21,7 +21,11 @@ from app.main import app
 from app.models.course import Lesson
 from app.models.gamification import ShopItem, UserInventory, UserWallet
 from app.models.progress import DailyActivity, LessonAttempt, Streak
-from app.services.streak_state import utc_today
+from app.core.learner_time import clock_from_columns
+
+
+def utc_today():
+    return clock_from_columns(None, None, None).today
 
 
 def _auth(user_id):

@@ -451,6 +451,11 @@ class Settings(BaseSettings):
         "sentence-transformers/all-MiniLM-L6-v2"
     )
     EMBEDDING_DEVICE: str = os.getenv("EMBEDDING_DEVICE", "cpu")
+    # Candidate vectors (catalog, KG descriptions) saved at shutdown and loaded at startup, so the
+    # first /recommendations after a deploy does not re-encode the catalog (~1.5 s). Empty = off.
+    MINILM_VECTOR_CACHE_PATH: str = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "..", "data", "cache", "minilm_candidate_vectors.npz")
+    )
     
     # ============================================================
     # Rate Limiting

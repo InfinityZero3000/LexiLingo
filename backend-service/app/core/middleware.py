@@ -3,6 +3,7 @@ Middleware for Rate Limiting, Error Handling, and Request Logging
 Phase 1 & 5: System Reliability & Security
 """
 
+import hashlib
 import re
 import time
 import math
@@ -12,6 +13,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Request, Response, status
+from redis.exceptions import NoScriptError
 from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -38,6 +40,7 @@ def _build_strict_limits(is_dev: bool) -> Dict[str, int]:
             "/api/v1/auth/admin/login": 100,
             "/api/v1/auth/admin/request-otp": 50,
             "/api/v1/auth/admin/verify-otp": 100,
+            "/api/v1/auth/apple": 100,
             "/api/v1/proficiency/record-exercises": 120,
             "/api/v1/news/full-content": 300,
             "/api/v1/youtube/search": 300,
@@ -54,6 +57,8 @@ def _build_strict_limits(is_dev: bool) -> Dict[str, int]:
         "/api/v1/auth/admin/login": 5,
         "/api/v1/auth/admin/request-otp": 3,
         "/api/v1/auth/admin/verify-otp": 5,
+        # Sign in with Apple; an unknown key id may refetch Apple's keys.
+        "/api/v1/auth/apple": 20,
         # Client-graded quiz results. A news quiz posts one batch and a book
         # quiz one result per answer, so a real learner stays far under this.
         "/api/v1/proficiency/record-exercises": 20,
@@ -132,6 +137,9 @@ local s = 0
 if KEYS[3] and m <= tonumber(ARGV[1]) and h <= tonumber(ARGV[2]) then s = hit(KEYS[3], 60) end
 return {m, h, s}
 """
+# EVAL ships and hashes the script on every request (prod: 457k calls, avg 80 us, 11-15 ms slowlog
+# entries). EVALSHA sends 40 bytes; the server only needs the body after a restart or SCRIPT FLUSH.
+_COUNT_SCRIPT_SHA = hashlib.sha1(_COUNT_SCRIPT.encode()).hexdigest()
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
@@ -216,12 +224,19 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         hr_key: str,
         strict_key: str | None,
     ) -> tuple[int, int, int]:
-        """One Redis call: bump the minute and hour counters, and the strict one only while both pass."""
+        """One Redis round trip: bump the minute and hour counters, and the strict one only while both pass."""
         keys = [min_key, hr_key] + ([strict_key] if strict_key else [])
         try:
-            result = await redis_client.eval(
-                _COUNT_SCRIPT, len(keys), *keys, self.requests_per_minute, self.requests_per_hour
-            )
+            args = (len(keys), *keys, self.requests_per_minute, self.requests_per_hour)
+            evalsha = getattr(redis_client, "evalsha", None)
+            if evalsha is None:  # minimal clients (the test doubles) speak EVAL only
+                result = await redis_client.eval(_COUNT_SCRIPT, *args)
+            else:
+                try:
+                    result = await evalsha(_COUNT_SCRIPT_SHA, *args)
+                except NoScriptError:
+                    # EVAL runs it and puts it back in the script cache for the next request.
+                    result = await redis_client.eval(_COUNT_SCRIPT, *args)
             return int(result[0]), int(result[1]), int(result[2])
         except Exception as exc:
             raise _RedisUnavailable(str(exc)) from exc

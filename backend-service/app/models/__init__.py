@@ -6,7 +6,7 @@ Extended with Phase 1-4 models + RBAC
 """
 
 # User models (Phase 1)
-from app.models.user import User, UserDevice, RefreshToken
+from app.models.user import User, UserAuthIdentity, UserDevice, RefreshToken
 
 # Course models (Phase 2)
 from app.models.course import (
@@ -150,7 +150,7 @@ from app.models.partner import PartnerApiKey
 from app.models.product_event import ProductEvent
 
 # Entitlement models (server-verified premium state)
-from app.models.entitlement import UserEntitlement
+from app.models.entitlement import RevenueCatWebhookEvent, UserEntitlement
 
 __all__ = [
     "Banner",
@@ -164,6 +164,7 @@ __all__ = [
     "ProductEvent",
     # User (Phase 1)
     "User",
+    "UserAuthIdentity",
     "UserDevice",
     "RefreshToken",
     "UserRewardGrant",
@@ -262,4 +263,5 @@ __all__ = [
     "LearningEvalEnrollment",
     # Entitlements
     "UserEntitlement",
+    "RevenueCatWebhookEvent",
 ]

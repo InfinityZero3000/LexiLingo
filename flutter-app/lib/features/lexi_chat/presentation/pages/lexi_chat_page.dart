@@ -1,4 +1,7 @@
+import 'package:lexilingo_app/core/error/failures.dart';
+import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
+import 'package:lexilingo_app/core/widgets/chat_limit_notice.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
@@ -310,6 +313,7 @@ class _LexiChatPageState extends State<LexiChatPage>
       if (epoch != _voiceEpoch) await client.stop();
     } catch (error) {
       debugPrint('duplex voice start failed: $error');
+      _noteVoiceFreeLimit();
       if (_duplexVoice?.phase.value == DuplexVoicePhase.unavailable) {
         _showSnack('lexiChat.voice.errorUnavailable'.tr());
       }
@@ -328,6 +332,7 @@ class _LexiChatPageState extends State<LexiChatPage>
     } else if (type == 'voice.error' && event['code'] == 'SERVER_BUSY') {
       _showSnack('lexiChat.voice.busyBanner'.tr());
     }
+    if (type == 'voice.error') _noteVoiceFreeLimit();
     _chat.handleDuplexVoiceEvent(event);
   }
 
@@ -359,8 +364,21 @@ class _LexiChatPageState extends State<LexiChatPage>
     _showSnack('lexiChat.voice.misheardEditHint'.tr());
   }
 
+  /// A voice turn spends the same Free cap as typing: show the same notice.
+  void _noteVoiceFreeLimit() {
+    final client = _duplexVoice;
+    if (client == null || !client.refusedForFreeLimit) return;
+    _chat.showFreeChatLimit(retryAfter: client.lastRetryAfter);
+  }
+
   String _voiceErrorText() {
-    return switch (_duplexVoice?.lastErrorCode) {
+    final client = _duplexVoice;
+    if (client != null && client.refusedForFreeLimit) {
+      return UiText.failure(
+        FreeChatLimitFailure(retryAfter: client.lastRetryAfter),
+      ).resolve();
+    }
+    return switch (client?.lastErrorCode) {
       'MIC_PERMISSION' => 'lexiChat.voice.errorPermission'.tr(),
       'QUOTA_EXCEEDED' => 'lexiChat.voice.errorQuota'.tr(),
       'UNAVAILABLE' => 'lexiChat.voice.errorUnavailable'.tr(),
@@ -1470,6 +1488,21 @@ class _LexiChatPageState extends State<LexiChatPage>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          Selector<LexiChatProvider, (String?, bool)>(
+            selector: (_, p) => (p.sendNoticeText, p.sendNoticeOffersPremium),
+            builder: (context, limit, _) {
+              final text = limit.$1;
+              if (text == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: ChatLimitNotice(
+                  text: text,
+                  offersPremium: limit.$2,
+                  onDismiss: context.read<LexiChatProvider>().dismissSendNotice,
+                ),
+              );
+            },
+          ),
           if (_isVoiceActive)
             Container(
               width: double.infinity,

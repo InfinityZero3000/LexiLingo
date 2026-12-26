@@ -114,7 +114,7 @@ async def test_concurrent_first_xp_never_overfills_a_cohort(db_engine, monkeypat
     async def first_xp(user_id):
         async with make_session() as session:
             await streak_service.record_daily_activity(
-                session, user_id, xp_earned=5, league="bronze"
+                session, user_id, xp_earned=5, league="bronze", today=_utc_day()
             )
             await session.commit()
 
@@ -149,11 +149,11 @@ async def test_a_first_award_does_not_lock_its_tier_until_it_commits(db_engine):
         slow_id, quick_id = (user.id for user in users)
 
     async with make_session() as slow, make_session() as quick:
-        await streak_service.record_daily_activity(slow, slow_id, xp_earned=5, league="bronze")
+        await streak_service.record_daily_activity(slow, slow_id, xp_earned=5, league="bronze", today=_utc_day())
         await slow.flush()
         async with slow.begin_nested():
             pass  # a savepoint is not the end of the transaction
-        await streak_service.record_daily_activity(quick, quick_id, xp_earned=5, league="bronze")
+        await streak_service.record_daily_activity(quick, quick_id, xp_earned=5, league="bronze", today=_utc_day())
         await asyncio.wait_for(quick.commit(), timeout=5)
         await slow.commit()
 
@@ -171,9 +171,15 @@ async def test_a_rolled_back_award_takes_no_seat(db_engine):
         session.add(user)
         await session.commit()
         savepoint = await session.begin_nested()
-        await streak_service.record_daily_activity(session, user.id, xp_earned=5, league="bronze")
+        await streak_service.record_daily_activity(session, user.id, xp_earned=5, league="bronze", today=_utc_day())
         await session.flush()
         await savepoint.rollback()
         await session.commit()
         assert (await session.scalars(select(LeaderboardEntry))).all() == []
 
+
+
+def _utc_day():
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).date()

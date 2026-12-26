@@ -91,8 +91,34 @@ expect "refs from tags file" "${R}/backend:sha-b ${R}/ai-service:sha-a" "$(refs_
 rm -f "${tags_file}"
 expect "refs from missing file" "" "$(refs_from_tags /nonexistent/image-tags.env)"
 
+# The rolling swap: the second container first, and the first only after the second is healthy.
+swap() {  # $1: services in the compose file, $2: container that never gets healthy, rest: services to swap
+  local defined="$1" sick="$2"; shift 2
+  (
+    compose_img() {
+      shift
+      if [[ "$1" == config ]]; then tr ' ' '\n' <<<"${defined}"; return; fi
+      shift 4; printf 'up:%s ' "$*"
+    }
+    wait_healthy() { printf 'wait:%s ' "$1"; [[ "$1" != "${sick}" ]]; }
+    UPSTREAM_SETTLE_SEC=0
+    if swap_services tags "$*"; then printf 'ok'; else printf 'failed'; fi
+  )
+}
+B=lexilingo-backend-service
+expect "one container: one plain up" "up:backend-service backend-reminder-worker ok" \
+  "$(swap "backend-service ai-service" "" backend-service backend-reminder-worker)"
+expect "two containers: one at a time" \
+  "up:backend-service-b wait:${B}-b up:backend-service wait:${B} up:backend-reminder-worker ai-service ok" \
+  "$(swap "backend-service backend-service-b" "" backend-service backend-reminder-worker ai-service)"
+expect "a sick second container leaves the first alone" "up:backend-service-b wait:${B}-b failed" \
+  "$(swap "backend-service backend-service-b" "${B}-b" backend-service backend-reminder-worker)"
+expect "ai-only change does not touch the backend" "up:ai-service ok" \
+  "$(swap "backend-service backend-service-b" "" ai-service)"
+
 # Data lives in named volumes and bind mounts; nothing in the deploy path may be able to remove it.
-banned="$(grep -nE '(compose[a-z_]*|docker) [^#]*(down|rm)( |$)| -v( |$)|--volumes|volume rm|system prune|--force-recreate|--remove-orphans|rm -rf' "${HERE}/../auto-deploy.sh" | grep -v '^[0-9]*:\s*#' || true)"
+# `run --rm` is exempt: it removes only the one-off container it created itself.
+banned="$(sed 's/ run --rm / run /' "${HERE}/../auto-deploy.sh" | grep -nE '(compose[a-z_]*|docker) [^#]*(down|rm)( |$)| -v( |$)|--volumes|volume rm|system prune|--force-recreate|--remove-orphans|rm -rf' | grep -v '^[0-9]*:\s*#' || true)"
 expect "no data-destroying commands in auto-deploy.sh" "" "${banned}"
 
 exit "${fail}"

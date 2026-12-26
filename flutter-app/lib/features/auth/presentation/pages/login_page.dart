@@ -12,6 +12,8 @@ import 'forgot_password_page.dart';
 import 'register_page.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/services/apple_sign_in_service.dart';
+import 'package:lexilingo_app/features/auth/presentation/widgets/apple_sign_in_button.dart';
 import 'package:lexilingo_app/features/auth/presentation/widgets/facebook_sign_in.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
@@ -672,6 +674,14 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ],
                           ),
+                          if (AppleSignInService.isSupported) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            AppleSignInButton(
+                              height: gap(56, 44),
+                              enabled: !authProvider.isLoading,
+                              onPressed: authProvider.signInWithApple,
+                            ),
+                          ],
 
                           SizedBox(height: gap(24, 12)),
                           Wrap(

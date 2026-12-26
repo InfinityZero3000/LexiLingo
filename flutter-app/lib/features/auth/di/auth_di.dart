@@ -1,5 +1,6 @@
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
+import 'package:lexilingo_app/core/services/apple_sign_in_service.dart';
 import 'package:lexilingo_app/core/services/google_sign_in_service.dart';
 import 'package:lexilingo_app/features/auth/data/datasources/auth_backend_datasource.dart';
 import 'package:lexilingo_app/features/auth/data/datasources/token_storage.dart';
@@ -8,6 +9,7 @@ import 'package:lexilingo_app/features/auth/data/repositories/auth_repository_im
 import 'package:lexilingo_app/features/auth/domain/repositories/auth_repository.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/get_current_user_usecase.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_email_password_usecase.dart';
+import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_apple_usecase.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_google_usecase.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/sign_out_usecase.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/register_usecase.dart';
@@ -34,11 +36,16 @@ void registerAuthModule() {
   );
 
   sl.registerLazySingleton(() => SignInWithGoogleUseCase(sl()));
+  sl.registerLazySingleton(() => SignInWithAppleUseCase(sl()));
   sl.registerLazySingleton(() => SignInWithFacebookUseCase(sl()));
   sl.registerLazySingleton(() => SignInWithEmailPasswordUseCase(sl()));
   sl.registerLazySingleton(() => SignOutUseCase(sl()));
   sl.registerLazySingleton(() => GetCurrentUserUseCase(sl()));
   sl.registerLazySingleton(() => RegisterUseCase(sl()));
+
+  if (!sl.isRegistered<AppleSignInService>()) {
+    sl.registerLazySingleton<AppleSignInService>(() => AppleSignInService());
+  }
 
   // Google Sign In Service
   if (!sl.isRegistered<GoogleSignInService>()) {
@@ -63,6 +70,8 @@ void registerAuthModule() {
       authRepository: sl(),
       googleSignInService: sl(),
       facebookSignInService: sl(),
+      signInWithAppleUseCase: sl(),
+      appleSignInService: sl(),
       loadCachedUser: () => sl<AuthBackendDataSource>().getCachedUser(),
     ),
   );

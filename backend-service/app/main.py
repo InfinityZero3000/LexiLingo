@@ -144,6 +144,9 @@ async def lifespan(app: FastAPI):
     logger.info(f"Starting {settings.APP_NAME}...")
     logger.info(f"Environment: {settings.APP_ENV}")
     logger.info(f"Debug mode: {settings.DEBUG}")
+    from app.core.learner_time import log_cutover
+
+    log_cutover()
     
     # Initialize database (for development)
     # In production, use Alembic migrations
@@ -271,7 +274,8 @@ app = FastAPI(
 if settings.is_production:
     app.add_middleware(
         TrustedHostMiddleware,
-        allowed_hosts=settings.ALLOWED_HOSTS
+        # Prometheus reads each backend container by its own name; the shared name would mix their counters.
+        allowed_hosts=[*settings.ALLOWED_HOSTS, "lexilingo-backend-service", "lexilingo-backend-service-b"],
     )
 
 # 1b. Admin audit - one generic row per successful admin write (innermost custom layer)
@@ -500,7 +504,8 @@ app.mount(
 # Serve uploaded/imported media files
 import os
 import re as _re
-_media_dir = "/app/data/media"
+from app.core.media_paths import MEDIA_DIR as _media_dir
+
 _CONTENT_ADDRESSED_NAME = _re.compile(
     r"^(?:[0-9a-f]{32}|[0-9a-f-]{36}-[0-9a-f]{12})\.[a-z0-9]+$"
 )

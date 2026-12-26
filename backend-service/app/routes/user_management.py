@@ -30,6 +30,7 @@ from app.services.admin_receipts import IdempotencyKey, queue_receipt, replayed_
 from app.services.gem_limits import get_gem_limits, reserve_gems
 from app.services.role_guard import ensure_may_change_privileged_account
 from app.services.ai_data_purge import queue_ai_data_purge
+from app.services.media_storage import delete_avatars
 from app.services.user_deletion_service import permanently_delete_user
 
 
@@ -678,6 +679,7 @@ async def permanently_delete_user_account(
     deleted_user_id = user.id
     await permanently_delete_user(db, user)
     await db.commit()
+    await delete_avatars(deleted_user_id)
     await InactiveUserFlag.sync(deleted_user_id, False)
     queue_ai_data_purge(deleted_user_id)
 

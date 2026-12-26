@@ -45,6 +45,7 @@ Never re-implement one of these. Extend it, or call it.
 | Shop item types and effects | `ITEM_TYPE_REGISTRY` (`app/core/shop_catalog.py`) | `tests/test_shop_item_registry.py` |
 | Admin hand-outs (gifts, wallet adjust) | `lock_users` + `replayed_response` (`app/services/admin_receipts.py`) | none — convention |
 | Exclude seed/test accounts from metrics | `analytics_user_clause` / `role_test_account_ids` (`app/core/real_users.py`) | `tests/test_architecture_guards.py` (`test_test_accounts_are_filtered_in_one_place`) |
+| Is this user premium now (read or write an entitlement) | `EntitlementService.is_active` / `require_premium` (`app/services/entitlement_service.py`, `app/core/dependencies.py`) | `tests/test_architecture_guards.py` (`test_premium_is_decided_in_one_place`) |
 | API refusals with a reason | `refusal` (`app/core/refusal.py`) | none — convention |
 | Row lock for read-check-write (user row first, then the child row) | `lock_users` / `lock_row` (`app/core/db_locks.py`) | `tests/test_architecture_guards.py` (`SITTING_LOCKS`, sitting paths only) |
 | Daily quest counters | `DAILY_CHALLENGE_TEMPLATES` + `CONTENT_QUEST_SOURCES` (`app/routes/challenges.py`) | `tests/test_challenges_routes.py` |
@@ -52,6 +53,7 @@ Never re-implement one of these. Extend it, or call it.
 | Client-claimed durations (`*_ms`, `*_seconds`, `duration*`, `time_spent*`) | declare `le=`/`lt=` on the request field (`app/schemas`, request models in `app/routes`) | `tests/test_architecture_guards.py` (`test_client_claimed_durations_are_bounded`) |
 | Module constants (CEFR levels, endpoints, paths) | define once and import (`app/core/cefr.py`, `app/core/llm_endpoints.py`, `app/core/media_paths.py`) | `tests/test_architecture_guards.py` (`test_module_constants_are_defined_once`) |
 | Live DB vs models | `app/services/schema_drift.py` | `tests/test_schema_drift.py` |
+| LLM quota (abuse ceiling + Free cap) | `enforce_llm_quota` (`ai-service/api/core/quota_guard.py`); one shared counter `llm.free_tier`, charged per chat turn and per duplex voice turn (ticket only checks). A route reaching an `LLM_ENTRYPOINTS` name charges it or is classified in `LLM_QUOTA_EXEMPT` (admin/internal, or abuse ceiling only by design); add a new LLM service to `LLM_ENTRYPOINTS` | `ai-service/tests/test_architecture_guards.py` (`test_every_route_reaching_an_llm_is_classified`) |
 | Groq request options | `_qwen_reasoning_overrides` / `_throttled_post_json` (`ai-service/api/services/trace_cag/llm_client.py`) | `ai-service/tests/test_architecture_guards.py` |
 | Optional ai-service subsystem at boot | `lifespan` (`ai-service/api/main.py`) | `ai-service/tests/test_main_lifespan.py` |
 | Observation payload allowlist | `app/schemas/learner_state.py` **and** `ai-service/api/services/learner_observation_spool.py` | none — change both by hand |

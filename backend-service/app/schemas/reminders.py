@@ -1,7 +1,6 @@
 """Schemas for user reminder preferences."""
 
 from datetime import datetime
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -50,11 +49,6 @@ class ReminderPreferenceUpdate(BaseModel):
     @field_validator("timezone")
     @classmethod
     def validate_timezone(cls, value: str | None) -> str | None:
-        if value is None:
-            return value
+        from app.core.learner_time import validate_zone
 
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError):
-            raise ValueError("timezone must be an IANA name such as Asia/Ho_Chi_Minh")
-        return value
+        return None if value is None else validate_zone(value)

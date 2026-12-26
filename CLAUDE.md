@@ -12,9 +12,7 @@ Language learning app (Duolingo-style). Stack:
 - `backend-service/` — FastAPI + SQLAlchemy async (PostgreSQL)
 - `ai-service/` — Python AI/ML (sentence-transformers, Whisper STT, TRACE-CAG pipeline)
 - `admin-service/` — React admin dashboard
-- `gateway/` — API gateway. **nginx** is what actually runs: `docker-compose.yml`
-  mounts `gateway/nginx/`. The `gateway/kong/` and `gateway/apim/` configs are
-  not referenced by any compose file or deploy script.
+- `gateway/` — API gateway: nginx, mounted by `docker-compose.yml` from `gateway/nginx/`.
 - `mcp-server/` — Custom MCP server for LexiLingo tools
 
 ## Architecture Rules
@@ -53,6 +51,9 @@ Language learning app (Duolingo-style). Stack:
   on prod also goes into `scripts/vocabulary_exclusions.json`; a deck row fixes a DB sense only through `replaces`; run
   `sync_vocabulary --apply` on prod after each merged sense round, before the next. Details: `docs/vocabulary-live.md`.
 - bcrypt: use `import bcrypt; bcrypt.hashpw(...)` directly — passlib has a 4.x bug
+- **Apple accounts are found by `sub`** (`user_auth_identities`; Apple sends the email once); a first sign-in joins an
+  existing account only for an Apple-verified, non-relay email (`services/apple_sign_in.py`, `tests/test_apple_sign_in.py`).
+  Token checks: `core/apple_auth.py`; unset `APPLE_CLIENT_IDS` = 503 `apple_not_configured`; no revoke on deletion (D-023).
 
 ## Learner evidence — where practice becomes data
 
@@ -192,6 +193,11 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
 - The streak is credited where activity is recorded (`award_xp_transaction` → `update_user_streak`);
   `POST /progress/streak/update` credits only a day with XP, a passed lesson or a review (`test_streak_update_guard.py`).
   A failed lesson records nothing and runs no achievement checks.
+- **The learner's day is their own zone** (`users.timezone`, default `LEARNER_DEFAULT_TIMEZONE` Asia/Ho_Chi_Minh, UTC before
+  `CUTOVER`): streak, quests, daily reward and `DailyActivity` read `app/core/learner_time.py` (`LearnerClock`), never a UTC
+  date; the league week stays UTC. Zone changes go through `set_learner_timezone` (72 h cooldown); `test_learner_day_guard.py`.
+  After `CUTOVER`: never roll back past the image that shipped it (older code reads a later "last day" as a broken
+  streak), and never change `LEARNER_DEFAULT_TIMEZONE` (move learners with `set_learner_timezone`; UTC is a kill switch before it only).
 - Content XP is priced by the server (`services/content_xp_policy.py`): `source_id` must be a chunk, a book milestone or
   a legacy podcast guid; the server sets amount, `source_detail` and duration; all content awards (quizzes too) share
   `CONTENT_BUDGET` under the user lock, limited in awards **and** base XP: 4 awards / 45 XP per 15 min, 16 / 120 per
@@ -204,6 +210,9 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   within the app session; a re-claim after that is deduped by the server (409).
 - `XPTransaction.duration_seconds` is a client claim: totals cap each award with `capped_duration_seconds()`
   (a CASE, never `least()`, which SQLite lacks).
+- Rewards and study totals use server time (`app/core/client_time.py`): lesson = answer gaps (10 min each), `server_attempt_ms` (≤ wall clock, 2 h);
+  review = min(claim, gap since the user's last review; a first-ever review is the claim, ≤ 10 min). Lesson and review clocks are separate, so
+  overlapping sessions can both count. Fast bonus: claim < 10 s **and** server gap < 30 s. Client time is clamped, never 422 (`test_client_time_bounds.py`).
 - One client tracker for content time: `ContentTimeTracker` (idempotent 5-minute chunks, part chunks dropped;
   foreground + recent scroll; video and podcast count position advances only).
 - Game XP is bounded by play time and word pool (`game_completion_service.py`, `game_play_service`): `MAX_RETRY_MISSES`,
@@ -215,6 +224,7 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   `content` quest a day, and quests on one source differ by `source_detail` (`test_challenges_routes.py`).
 - `GET /xp/content-activity` lists every content source even at zero; `tracks_minutes` follows what clients send.
 - Level milestone gems (`services/level_rewards.py`): one `UserRewardGrant` `level_reward:<n>` under the user lock; GET never pays.
+- Referral farm checks compare `canonical_email` (`app/core/email_identity.py`); storage and login match the address as typed. Links use `APP_PUBLIC_URL` (default `https://www.lexilingo.me`: the apex redirects to www, and app links do not verify behind a redirect).
 - Admin gifts and wallet adjustments apply once per `X-Idempotency-Key` (`services/admin_receipts.py`): lock item →
   learner → admin (`lock_users`) → `replayed_response`; one commit. New hand-out routes follow the same order.
 - Flutter refreshes built providers after a progress mutation through `ProgressRefreshCoordinator` (`docs/xp-progress-sync.md`).
@@ -233,6 +243,10 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   Never prune `xp_transactions` with a plain DELETE: it is the dedup guard and the balance ledger.
 - `ExerciseAttempt` is write-only, pruned after 90 days (`prune_exercise_attempts`); read history from `SkillDailyStat`
   (one UPSERT row per user, day, skill).
+- Celery stores no task results (`task_ignore_result=True`, `result_expires=3600`): unread `celery-task-meta-*` keys were
+  95% of prod Redis. A task whose result is read needs `ignore_result=False` (`test_celery_task_registration.py`).
+- One backend process polls the learner-state outbox: the API worker holding a Postgres advisory lock (`OutboxLeader`,
+  `learner_state_outbox.py`); only chat observations and retries reach it (graded evidence applies inline), idle ceiling 5 s.
 - `UserSkillScore.trend` reads `score_7d_ago`/`score_30d_ago`, written weekly by `snapshot_skill_scores`.
 - `WalletTransaction` is history, pruned after 365 days (`wallet_retention_service`); balances live on `UserWallet`.
   Before a feature dedups on old wallet rows, move that dedup to its own table.
@@ -278,6 +292,18 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
 - `LESSON_PRODUCTIVE_GRADING_DAILY_CAP` (300) protects chat's Groq quota.
 - Benchmarks (`benchmark_writing_grader.py`, `benchmark_speaking_grader.py`) spend quota: `--run` required. They are
   sanity checks, never the promotion gate. Do not blend `writing_features.py` into the lesson score. Numbers: glossary §10.
+
+## Premium entitlement
+
+- **"Premium now" is `EntitlementService.is_active`** (`row_is_active` for a row in hand): status `active` and not past
+  `expires_at`. Only the service names `UserEntitlement` or compares its status/expiry
+  (`test_premium_is_decided_in_one_place`); admin grant/revoke, sync and the webhook write through it.
+- **`POST /entitlements/revenuecat/webhook`** keeps it current: Authorization header == `REVENUECAT_WEBHOOK_SECRET`
+  (unset: 503 `revenuecat_not_configured`), one `revenuecat_webhook_events` row per event id (replay = no-op, pruned 90 d),
+  an older event never undoes a newer one (`last_event_at`), refund revokes now, cancellation runs to expiry.
+  An ending event touches only the product it names (a lifetime outlives a monthly expiry); a transient failure
+  (RevenueCat REST down on TRANSFER, failed commit) writes nothing and answers 503 so RevenueCat redelivers.
+- `require_premium` refuses 403 `premium_required`. No route uses it yet; the book text proxy stays open (free reading uses it).
 
 ## Schema drift
 
@@ -380,10 +406,26 @@ Reasons and incident numbers: `docs/TRACE_CAG_PIPELINE.md` §31.
   (`test_main_lifespan.py::test_every_optional_subsystem_catches_its_own_failure`, `test_mongo_remains_the_one_fatal_dependency`).
 - `MAX_MEMORY_MB` is the model budget (sum of `estimated_memory_mb`), `process_limit_mb` the process guard; one MiniLM per
   process (`get_shared_sentence_transformer`); cache candidate vectors, never queries; texts over 2000 chars are not kept.
+  Those vectors are saved at shutdown and loaded at startup (`MINILM_VECTOR_CACHE_PATH`, `data/cache/`, empty = off;
+  refused for another model id/path, never unpickled), so the first `/recommendations` after a deploy does not re-encode.
 - Spool delivery (`SpoolForwarder`): 401/403/404 park and hand the attempt back; 400/422 `dead` at once; 5xx/429/timeout
   back off, `dead` after `MAX_DELIVERY_ATTEMPTS`. Only `delivered_at` and `dead_at` carry a TTL.
 - Learner state needs `LEARNER_STATE_MODE` (ai) and `LEARNER_STATE_ENABLED` (backend) agreeing, plus a byte-identical
   `LEARNER_STATE_INTERNAL_TOKEN` and audience.
+- Every chat turn (Lexi chat/stream, `/chat/messages`, topic messages/stream, each duplex voice turn in `stt.py`)
+  charges `enforce_llm_quota` (`api/core/quota_guard.py`): the endpoint's abuse ceiling first, then the Free cap, one
+  shared counter `llm.free_tier` (premium skips it; a Free-cap 429 carries `detail.reason = "free_daily_limit"` and
+  `retry_after`, seconds to the UTC reset). `/voice/ticket` only checks the cap (`ensure_free_cap_available`); suggest
+  replies and visualize have their own small Free limit (`enforce_llm_aux_quota`). Charge after ownership and validation.
+  **A chat turn is never resent**: no `ApiClient` retry for those POSTs (`isNonRepeatablePost`), no queue on a 429, and
+  the stream's non-stream fallback only when no response arrived (`LexiStreamAccepted` marks the 200). A route reaching
+  an LLM without the guard needs an `LLM_QUOTA_EXEMPT` reason (`test_every_route_reaching_an_llm_is_classified`).
+- Ollama is a fallback only with `OLLAMA_ENABLED` (default off, prod off): `generate_node` and `/ai/translate` go Groq →
+  Gemini / empty, never dial an Ollama URL (`test_ollama_is_never_dialled_when_disabled`). `llama-cpp-python` lives in
+  `requirements-local-llm.txt`, never the lockfile, and is imported only inside functions (`test_llama_cpp_is_only_imported_lazily`).
+- Warm-up triggers (`/warmup`, `/api/v1/warmup`, `/api/v1/ai/warmup`) need `verify_admin_api_key`
+  (`test_warmup_routes_require_the_admin_key`); health routes give anonymous callers status only, details with `X-Admin-Key`.
+  `/ai/trace-cag/analyze` takes the profile from the backend learner card; a supplied one only with `use_supplied_profile`, run with no user id, uncached.
 - Run the ai-service suite in slices: `tests/` minus big dirs, then `tests/stt`, `tests/trace_cag`, `tests/benchmark`,
   `tests/load`, `tests/content_etl`. Pin any setting a startup branch keys off (`Settings` reads `ai-service/.env`).
 

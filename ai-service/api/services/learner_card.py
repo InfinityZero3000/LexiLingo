@@ -22,6 +22,7 @@ import json
 import logging
 import re
 import unicodedata
+from urllib.parse import quote
 from typing import Any
 
 import httpx
@@ -151,7 +152,7 @@ async def get_learner_card(user_id: str, *, refresh: bool = False) -> dict[str, 
     try:
         async with httpx.AsyncClient(timeout=_FETCH_TIMEOUT_SECONDS) as client:
             response = await client.get(
-                f"{base_url}/learner-card/{user_id}",
+                f"{base_url}/learner-card/{quote(str(user_id), safe='')}",
                 headers={
                     "X-LexiLingo-Service-Token": settings.LEARNER_STATE_INTERNAL_TOKEN,
                     "X-LexiLingo-Audience": settings.LEARNER_STATE_INTERNAL_AUDIENCE,
@@ -359,6 +360,13 @@ def profile_defaults(card: dict[str, Any] | None) -> dict[str, str]:
         "interest": str(card.get("interest") or "").strip(),
     }
     return {key: value for key, value in found.items() if value}
+
+
+async def backend_profile(user_id: str | None) -> dict[str, str] | None:
+    """Learner-profile keys from the backend's learner card, or None without a user or a card."""
+    if not user_id:
+        return None
+    return profile_defaults(await get_learner_card(user_id)) or None
 
 
 def render_profile_brief(card: dict[str, Any] | None, native_language_name: str) -> str:

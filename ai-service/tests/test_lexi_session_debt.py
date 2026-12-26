@@ -155,7 +155,7 @@ async def test_idempotent_replay_does_not_charge_the_quota(store, idem):
         session_id="s1", message_id="m1", lexi_response="Cached!"
     ).model_dump()
     with patch.object(lexi_route, "enforce_user_scope", autospec=True, side_effect=lambda cu, uid: uid), \
-            patch.object(lexi_route, "_enforce_chat_quota", autospec=True) as quota, \
+            patch.object(lexi_route, "enforce_llm_quota", autospec=True) as quota, \
             patch.object(svc, "run_lexi_pipeline", autospec=True) as pipeline:
         result = await lexi_route.lexi_chat(**_chat_kwargs("s1"))
 
@@ -172,7 +172,7 @@ async def test_new_turn_still_charges_the_quota_once(store, idem):
         metadata={"pipeline_steps": [], "latency_ms": 1, "quota": {}},
     )
     with patch.object(lexi_route, "enforce_user_scope", autospec=True, side_effect=lambda cu, uid: uid), \
-            patch.object(lexi_route, "_enforce_chat_quota", autospec=True) as quota, \
+            patch.object(lexi_route, "enforce_llm_quota", autospec=True) as quota, \
             patch.object(lexi_route, "emit_ai_audit_event", autospec=True) as audit, \
             patch.object(svc, "run_lexi_pipeline", autospec=True, return_value=result):
         await lexi_route.lexi_chat(**_chat_kwargs("s1"))
@@ -185,7 +185,7 @@ async def test_new_turn_still_charges_the_quota_once(store, idem):
 async def test_over_quota_new_chat_does_not_create_a_session(store, idem):
     kwargs = _chat_kwargs(None)
     with patch.object(lexi_route, "enforce_user_scope", autospec=True, side_effect=lambda cu, uid: uid), \
-            patch.object(lexi_route, "_enforce_chat_quota", autospec=True,
+            patch.object(lexi_route, "enforce_llm_quota", autospec=True,
                          side_effect=HTTPException(status_code=429, detail="quota")), \
             patch.object(svc, "create_lexi_session_for_user", autospec=True) as create:
         with pytest.raises(HTTPException) as exc:
@@ -353,7 +353,7 @@ async def test_chat_route_audits_the_canned_apology_as_degraded(store, idem):
         metadata={"pipeline_steps": [], "latency_ms": 1, "quota": {}},
     )
     with patch.object(lexi_route, "enforce_user_scope", autospec=True, side_effect=lambda cu, uid: uid), \
-            patch.object(lexi_route, "_enforce_chat_quota", autospec=True), \
+            patch.object(lexi_route, "enforce_llm_quota", autospec=True), \
             patch.object(lexi_route, "emit_ai_audit_event", autospec=True) as audit, \
             patch.object(svc, "run_lexi_pipeline", autospec=True, return_value=result):
         await lexi_route.lexi_chat(**_chat_kwargs("s1"))

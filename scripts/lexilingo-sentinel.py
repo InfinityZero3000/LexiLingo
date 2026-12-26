@@ -49,11 +49,8 @@ CONTAINERS = [
     "lexilingo-backend-service",
     "lexilingo-reminder-worker",
     "lexilingo-ai-service",
-    "lexilingo-kong",
     "lexilingo-grafana",
     "lexilingo-prometheus",
-    "lexilingo-jaeger",
-    "lexilingo-otel-collector",
 ]
 
 DISK_MOUNT = "/"

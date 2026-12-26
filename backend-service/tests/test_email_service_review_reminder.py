@@ -8,8 +8,8 @@ def test_review_reminder_templates_render():
         "display_name": "Learner",
         "due_count": "5",
         "due_noun": "words",
-        "review_link": "https://lexilingo.me/vocabulary/review",
-        "settings_link": "https://lexilingo.me/settings",
+        "review_link": "https://www.lexilingo.me/vocabulary/review",
+        "settings_link": "https://www.lexilingo.me/settings",
         "support_email": "nhthang2077@gmail.com",
     }
 
@@ -18,7 +18,7 @@ def test_review_reminder_templates_render():
 
     assert "Learner" in html
     assert "5" in text
-    assert "https://lexilingo.me/vocabulary/review" in text
+    assert "https://www.lexilingo.me/vocabulary/review" in text
 
 
 @pytest.mark.asyncio
