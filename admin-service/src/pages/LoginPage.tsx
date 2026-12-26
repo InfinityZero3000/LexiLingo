@@ -1,5 +1,6 @@
+import { adminReturnPath } from "../lib/adminReturn";
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../components/AuthProvider";
 import { NoAdminRoleError } from "../lib/api";
 import { ENV } from "../lib/env";
@@ -21,6 +22,7 @@ export const loginErrorMessage = (err: unknown, text: LoginText): string => {
 export const LoginPage = () => {
   const { signInWithGoogle, loading } = useAuth();
   const navigate = useNavigate();
+  const returnTo = useLocation().state?.returnTo;
   const [error, setError] = useState<string | null>(null);
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const isGsiInitialized = useRef(false);
@@ -34,12 +36,12 @@ export const LoginPage = () => {
       setError(null);
       try {
         const role = await signInWithGoogle(response.credential);
-        navigate(role === "super_admin" ? "/super" : "/admin", { replace: true });
+        navigate(adminReturnPath(role, returnTo), { replace: true });
       } catch (err) {
         setError(loginErrorMessage(err, t.login));
       }
     },
-    [signInWithGoogle, navigate, t.login]
+    [signInWithGoogle, navigate, returnTo, t.login]
   );
 
   useEffect(() => {

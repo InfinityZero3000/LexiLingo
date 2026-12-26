@@ -82,7 +82,8 @@ class AdminPagedList<T> extends StatelessWidget {
     this.header,
     this.emptyTitle,
     this.emptyIcon,
-    this.padding = const EdgeInsets.all(16),
+    // The bottom leaves the last row clear of the floating button.
+    this.padding = const EdgeInsets.fromLTRB(16, 16, 16, 96),
   });
 
   final AdminPager<T> pager;

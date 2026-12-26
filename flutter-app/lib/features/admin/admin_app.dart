@@ -30,7 +30,7 @@ class _AdminAppState extends State<AdminApp> {
   late final AdminPermissions _permissions = AdminPermissions();
   late final AdminThemeController _themeController = AdminThemeController();
   late final _router = createRouter(_authProvider, _permissions);
-  AuthState? _lastAuthState;
+  (AuthState, String?)? _lastSession;
   StreamSubscription<void>? _expiredSub;
   bool _exited = false;
 
@@ -54,8 +54,9 @@ class _AdminAppState extends State<AdminApp> {
 
   void _syncPermissions() {
     final state = _authProvider.state;
-    if (state == _lastAuthState) return;
-    _lastAuthState = state;
+    final session = (state, _authProvider.user?.id);
+    if (session == _lastSession) return;
+    _lastSession = session;
     if (state == AuthState.authenticated) {
       _permissions.load();
     } else {

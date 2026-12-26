@@ -35,10 +35,11 @@ ResponseBody jsonResponse(int status, Object body) => ResponseBody.fromString(
 
 /// What an admin screen sent the server.
 class SentRequest {
-  SentRequest(this.method, this.path, this.query, this.body);
+  SentRequest(this.method, this.path, this.query, this.body, this.headers);
   final String method, path;
   final Map<String, dynamic> query;
   final dynamic body;
+  final Map<String, dynamic> headers;
 }
 
 /// An [ApiClient] whose server is [handler]: it gets the method, path and
@@ -49,7 +50,9 @@ class FakeAdminApi {
       store: _Store(),
       dio: Dio(BaseOptions(baseUrl: 'http://api.test'))
         ..httpClientAdapter = _Adapter((o) async {
-          sent.add(SentRequest(o.method, o.path, o.queryParameters, o.data));
+          sent.add(
+            SentRequest(o.method, o.path, o.queryParameters, o.data, o.headers),
+          );
           final (status, body) = await handler(
             o.method,
             o.path,

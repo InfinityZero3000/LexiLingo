@@ -6,6 +6,10 @@ import 'package:provider/provider.dart';
 import '../../../core/constants/api_endpoints.dart';
 import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/navigation/admin_nav.dart';
+import '../../../core/navigation/admin_access.dart';
+import '../../../core/permissions/admin_permissions.dart';
+import '../../../shared/widgets/admin_metric_grid.dart';
 import '../../../shared/widgets/admin_shell.dart';
 import '../../../shared/widgets/admin_theme_toggle.dart';
 import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
@@ -15,7 +19,8 @@ import '../../auth/presentation/auth_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, this.api});
+  final ApiClient? api;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -29,28 +34,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _loading = true;
   String? _error;
 
+  bool? _analytics;
+  int _request = 0;
+
   @override
-  void initState() {
-    super.initState();
-    _load();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final permissions = context.watch<AdminPermissions>();
+    if (permissions.isLoading) return;
+    final allowed = permissions.can('analytics:read');
+    if (_analytics == allowed) return;
+    _analytics = allowed;
+    _request++;
+    _kpis = null;
+    _dauSeries = [];
+    _growthSeries = [];
+    _languages = [];
+    if (allowed) _load();
+  }
+
+  Future<void> _refresh() async {
+    await context.read<AdminPermissions>().load();
+    if (mounted) await _load();
   }
 
   Future<void> _load() async {
+    if (_analytics != true ||
+        !context.read<AdminPermissions>().can('analytics:read')) {
+      return;
+    }
+    final request = ++_request;
     setState(() {
       _error = null;
       _loading = true;
     });
     try {
+      final api = widget.api ?? ApiClient.instance;
       final results = await Future.wait([
-        ApiClient.instance.get(ApiEndpoints.analyticsKpis),
-        ApiClient.instance.get(
-          ApiEndpoints.analyticsEngagement,
-          params: {'weeks': 10},
-        ),
-        ApiClient.instance.get(
-          ApiEndpoints.analyticsUserGrowth,
-          params: {'days': 30},
-        ),
+        api.get(ApiEndpoints.analyticsKpis),
+        api.get(ApiEndpoints.analyticsEngagement, params: {'weeks': 10}),
+        api.get(ApiEndpoints.analyticsUserGrowth, params: {'days': 30}),
       ]);
       final kpisRaw = results[0];
       final engagementRaw = results[1];
@@ -80,7 +103,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             .toList();
       }
 
-      if (mounted) {
+      if (mounted && request == _request) {
         setState(() {
           _kpis = kpisMap;
           _dauSeries = dau;
@@ -90,7 +113,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && request == _request) {
         setState(() {
           _loading = false;
           _error = 'adminUi.dashboard.loadError'.tr();
@@ -110,7 +133,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       backgroundColor: context.ac.background,
       body: RefreshIndicator(
         color: context.ac.primary,
-        onRefresh: _load,
+        onRefresh: _refresh,
         child: CustomScrollView(
           slivers: [
             SliverAppBar(
@@ -119,67 +142,73 @@ class _DashboardScreenState extends State<DashboardScreen> {
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               scrolledUnderElevation: 0.5,
-              leading: MediaQuery.sizeOf(context).width >= adminWideBreakpoint
-                  ? null
-                  : IconButton(
-                      icon: Icon(
-                        Icons.menu_rounded,
-                        color: context.ac.onSurface,
-                      ),
-                      onPressed: AdminShell.openDrawer,
-                    ),
-              title: Row(
-                children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: context.ac.primary,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      'L',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: context.ac.onPrimary,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Flexible(
-                    child: Text(
-                      'LexiLingo',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: context.ac.onSurface,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: context.ac.primaryContainer,
-                      borderRadius: AppRadius.smAll,
-                    ),
-                    child: Text(
+              leading: AdminShell.menuButton(context),
+              title:
+                  MediaQuery.sizeOf(context).width < 365 ||
+                      MediaQuery.textScalerOf(context).scale(16) > 20
+                  ? Text(
                       'ADMIN',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: context.ac.primary,
-                        fontSize: 10,
+                      maxLines: 1,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
-                        letterSpacing: 0.6,
+                        color: context.ac.primary,
                       ),
+                    )
+                  : Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: context.ac.primary,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            'L',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  color: context.ac.onPrimary,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Flexible(
+                          child: Text(
+                            'LexiLingo',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: context.ac.onSurface,
+                                ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: context.ac.primaryContainer,
+                            borderRadius: AppRadius.smAll,
+                          ),
+                          child: Text(
+                            'ADMIN',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: context.ac.primary,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.6,
+                                ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
               actions: [
                 const AdminThemeToggleButton(),
                 Padding(
@@ -193,7 +222,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 80),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               sliver: SliverList(
                 delegate: SliverChildListDelegate(_buildBody(context)),
               ),
@@ -205,21 +234,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   List<Widget> _buildBody(BuildContext context) {
-    if (_loading) {
+    final permissions = context.watch<AdminPermissions>();
+    if (permissions.status == AdminPermissionsStatus.failed) {
       return [
-        _buildQuickActions(context),
-        const SizedBox(height: AppSpacing.xl),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            mainAxisExtent: 128,
-          ),
-          itemCount: 4,
-          itemBuilder: (_, __) => const StatCardSkeleton(),
+        _ErrorBanner(
+          message: permissions.error!.message.resolve(),
+          onRetry: _refresh,
+        ),
+      ];
+    }
+    final pending = !permissions.isReady;
+    if (!pending && _analytics != true) return [_buildQuickActions(context)];
+    if (pending || _loading) {
+      return [
+        if (!pending) ...[
+          _buildQuickActions(context),
+          const SizedBox(height: AppSpacing.xl),
+        ],
+        AdminMetricGrid(
+          children: List.generate(4, (_) => const StatCardSkeleton()),
         ),
         const SizedBox(height: 14),
         const SectionCardSkeleton(contentHeight: 140),
@@ -261,15 +294,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        GridView(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            mainAxisExtent: 132,
-          ),
+        AdminMetricGrid(
           children: [
             StaggeredEntrance(
               index: 1,
@@ -383,43 +408,97 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildQuickActions(BuildContext context) {
+    final permissions = context.watch<AdminPermissions>();
+    final superAdmin = context.watch<AuthProvider>().isSuperAdmin;
+    final links = [
+      for (final path in [
+        '/users',
+        '/curriculum',
+        '/content-qa',
+        '/analytics',
+        '/shop',
+        '/ops',
+        '/logs',
+        '/super/admins',
+        '/settings',
+      ])
+        if (adminMayOpen(
+          path,
+          isSuperAdmin: superAdmin,
+          permissions: permissions,
+        ))
+          adminNavItemFor(path)!,
+    ].take(4);
+    final colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           'adminUi.dashboard.quickActions'.tr(),
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: context.ac.onSurface,
-          ),
+          style: Theme.of(context).textTheme.titleMedium,
         ),
-        const SizedBox(height: AppSpacing.sm),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _QuickAction(
-                icon: Icons.add_circle_outline,
-                label: 'adminUi.dashboard.newLesson'.tr(),
-                filled: true,
-                onTap: () => context.push('/curriculum'),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              _QuickAction(
-                icon: Icons.group_outlined,
-                label: 'adminUi.dashboard.users'.tr(),
-                filled: false,
-                onTap: () => context.push('/users'),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              _QuickAction(
-                icon: Icons.bar_chart_outlined,
-                label: 'adminUi.dashboard.analytics'.tr(),
-                filled: false,
-                onTap: () => context.push('/analytics'),
-              ),
-            ],
-          ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, c) {
+            final count = c.maxWidth > 620
+                ? 4
+                : c.maxWidth >= 290 &&
+                      MediaQuery.textScalerOf(context).scale(14) < 21
+                ? 2
+                : 1;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final link in links)
+                  SizedBox(
+                    width: (c.maxWidth - 10 * (count - 1)) / count,
+                    child: Material(
+                      color: colors.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: colors.outlineVariant),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => context.go(link.route),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Row(
+                            children: [
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: colors.primaryContainer,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(7),
+                                  child: Icon(
+                                    link.icon,
+                                    size: 20,
+                                    color: colors.onPrimaryContainer,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Text(
+                                  (link.route == '/content-qa'
+                                          ? 'adminDesk.qa'
+                                          : link.labelKey)
+                                      .tr(),
+                                  style: Theme.of(context).textTheme.labelLarge,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -446,7 +525,12 @@ class _PrimaryKpiCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: context.ac.primary,
+        color: Theme.of(context).brightness == Brightness.light
+            ? Color.alphaBlend(
+                Colors.black.withValues(alpha: 0.23),
+                context.ac.primary,
+              )
+            : context.ac.primary,
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Row(
@@ -459,7 +543,7 @@ class _PrimaryKpiCard extends StatelessWidget {
                   'adminUi.dashboard.totalUsers'.tr(),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: context.ac.surface.withValues(alpha: 0.75),
+                    color: context.ac.onPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -467,7 +551,7 @@ class _PrimaryKpiCard extends StatelessWidget {
                   _format(value),
                   style: Theme.of(context).textTheme.headlineLarge?.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: context.ac.surface,
+                    color: context.ac.onPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -475,14 +559,14 @@ class _PrimaryKpiCard extends StatelessWidget {
                   'adminUi.dashboard.nActiveInTheLast'.tr(
                     args: [_format(activeUsers)],
                   ),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: context.ac.surface.withValues(alpha: 0.75),
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: context.ac.onPrimary),
                 ),
               ],
             ),
           ),
-          Icon(Icons.group_outlined, color: context.ac.surface, size: 32),
+          Icon(Icons.group_outlined, color: context.ac.onPrimary, size: 32),
         ],
       ),
     );
@@ -656,57 +740,6 @@ class _DauLineChart extends StatelessWidget {
   String _formatY(double v) {
     if (v >= 1000) return '${(v / 1000).toStringAsFixed(1)}K';
     return v.toInt().toString();
-  }
-}
-
-class _QuickAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool filled;
-  final VoidCallback onTap;
-
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.filled,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: filled
-              ? context.ac.primaryBright
-              : context.ac.surface.withValues(alpha: 0),
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: filled ? null : Border.all(color: context.ac.outline),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              color: filled ? context.ac.surface : context.ac.primary,
-              size: 16,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.2,
-                color: filled ? context.ac.surface : context.ac.primary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 

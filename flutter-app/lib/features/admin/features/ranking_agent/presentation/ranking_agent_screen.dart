@@ -1,11 +1,11 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' as intl;
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import 'package:provider/provider.dart';
 import '../../../core/network/admin_api_error.dart';
 import '../../../core/permissions/admin_permissions.dart';
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_shell.dart';
 import '../../../shared/widgets/growth_form.dart';
 import '../../../shared/widgets/growth_job_actions.dart';
@@ -127,11 +127,7 @@ class _RankingAgentScreenState extends State<RankingAgentScreen> {
     final canWrite = perms.can('ranking:create');
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          tooltip: MaterialLocalizations.of(context).openAppDrawerTooltip,
-          icon: const Icon(Icons.menu_rounded),
-          onPressed: AdminShell.openDrawer,
-        ),
+        leading: AdminShell.menuButton(context),
         title: Text('adminGrowth.ranking.title'.tr()),
         actions: [
           IconButton(
@@ -199,11 +195,6 @@ String rankingTypeLabel(String value) => switch (value) {
   _ => value,
 };
 
-String _date(String value) {
-  final date = DateTime.tryParse(value)?.toLocal();
-  return date == null ? '—' : intl.DateFormat('dd/MM/yyyy HH:mm').format(date);
-}
-
 class RankingJobCard extends StatelessWidget {
   const RankingJobCard({
     super.key,
@@ -261,7 +252,7 @@ class RankingJobCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      _date(job.createdAt),
+                      formatAdminDateTime(job.createdAt),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -270,7 +261,7 @@ class RankingJobCard extends StatelessWidget {
                 ),
               ),
               StatusPill(
-                label: job.status.replaceAll('_', ' '),
+                label: adminLabel(job.status),
                 tone: jobStatusTone(job.status),
               ),
             ],
@@ -280,7 +271,7 @@ class RankingJobCard extends StatelessWidget {
             LinearProgressIndicator(value: job.progressPercent / 100),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              '${job.progress['stage'] ?? ''} • ${job.progressPercent}%',
+              '${adminValue(job.progress['stage'] ?? job.status)} • ${job.progressPercent}%',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),

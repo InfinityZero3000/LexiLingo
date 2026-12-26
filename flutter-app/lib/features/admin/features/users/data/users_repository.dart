@@ -1,3 +1,4 @@
+import 'package:uuid/uuid.dart';
 import 'package:lexilingo_app/core/state/paginated_list_controller.dart';
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/network/api_client.dart';
@@ -28,10 +29,7 @@ List<T> _list<T>(dynamic body, T Function(Map<String, dynamic>) parse) =>
           .toList()
     : <T>[];
 
-/// Reads learners for support. Writes are limited to what a plain admin may do
-/// from a phone: switch one account on or off, and gift gems. Deleting an
-/// account, changing a role, bulk actions and anything that moves money or
-/// premium stay on the web admin.
+/// Learner support operations. API access is also enforced by the backend.
 class UsersRepository {
   UsersRepository({ApiClient? api}) : _api = api ?? ApiClient.instance;
 
@@ -118,14 +116,32 @@ class UsersRepository {
     data: {'is_active': isActive},
   );
 
-  /// Gems only; course, avatar and item gifts stay on the web admin. The
-  /// backend checks the per-action cap and today's budget.
+  /// One key per distinct gift until it succeeds, kept across sheets: a resend
+  /// after a timeout must not give the gems twice.
+  static final _giftKeys = <String, String>{};
+
+  /// The backend checks the per-action cap and today's budget.
   Future<void> giftGems(
     String id, {
     required int amount,
     required String reason,
-  }) => _api.post(
-    '${ApiEndpoints.adminUsers}/$id/gift',
-    data: {'gift_type': 'gems', 'amount': amount, 'reason': reason},
-  );
+  }) async {
+    final gift = '$id|$amount|$reason';
+    await _api.post(
+      '${ApiEndpoints.adminUsers}/$id/gift',
+      data: {'gift_type': 'gems', 'amount': amount, 'reason': reason},
+      headers: {
+        'X-Idempotency-Key': _giftKeys.putIfAbsent(gift, const Uuid().v4),
+      },
+    );
+    _giftKeys.remove(gift);
+  }
+
+  String _path(String id) =>
+      '${ApiEndpoints.adminUsers}/${Uri.encodeComponent(id)}';
+
+  Future<void> rename(String id, String displayName) =>
+      _api.put(_path(id), data: {'display_name': displayName});
+  Future<Map<String, dynamic>> grading(String id) async =>
+      _asMap(await _api.getData('${_path(id)}/productive-grading'));
 }

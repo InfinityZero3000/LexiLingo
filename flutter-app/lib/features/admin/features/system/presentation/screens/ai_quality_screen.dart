@@ -20,7 +20,6 @@ class AiQualityScreen extends StatelessWidget {
       body: AdminAsyncBody<JsonSnapshot>(
         load: repository.aiQuality,
         isEmpty: (s) => s.isEmpty,
-        empty: Center(child: Text('common.noData'.tr())),
         builder: (_, s) =>
             SnapshotView(snapshot: s, title: 'admin.sys.ai.summary'.tr()),
       ),

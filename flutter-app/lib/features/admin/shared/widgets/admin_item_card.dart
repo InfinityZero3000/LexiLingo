@@ -68,6 +68,7 @@ class AdminItemCard extends StatelessWidget {
                         Wrap(
                           spacing: AppSpacing.sm,
                           runSpacing: AppSpacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: badges,
                         ),
                       ],

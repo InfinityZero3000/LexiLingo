@@ -111,14 +111,16 @@ class SegmentedTabs<T> extends StatelessWidget {
                           : Colors.transparent,
                       borderRadius: AppRadius.smAll,
                     ),
-                    child: Text(
-                      option.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: option.value == selected
-                            ? scheme.onSurface
-                            : scheme.onSurfaceVariant,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        option.label,
+                        maxLines: 1,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: option.value == selected
+                              ? scheme.onSurface
+                              : scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),

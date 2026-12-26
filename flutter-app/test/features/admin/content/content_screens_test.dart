@@ -32,6 +32,12 @@ class _Courses implements CurriculumRepository {
   _Courses(this.result);
   final Future<PageResult<Course>> Function(Map<String, Object?>) result;
   final filters = <Map<String, Object?>>[];
+  Map<String, dynamic>? updated;
+
+  @override
+  Future<void> updateCourse(String id, Map<String, dynamic> data) async =>
+      updated = data;
+
   @override
   Future<PageResult<Course>> listCourses(
     PageRequest request,
@@ -259,6 +265,46 @@ void main() {
       await tester.tap(find.widgetWithText(ChoiceChip, 'B1'));
       await tester.pumpAndSettle();
       expect(repo.filters.last, {'level': 'B1'});
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'B1'));
+      await tester.pumpAndSettle();
+      expect(repo.filters.last['level'], isNull);
+    });
+
+    testWidgets('saving keeps a language and skill the form does not list', (
+      tester,
+    ) async {
+      final repo = _Courses(
+        (_) async => const PageResult(
+          items: [
+            Course(
+              id: 'c1',
+              title: 'Intro',
+              level: 'B1',
+              isPublished: false,
+              language: 'de',
+              skill: 'pronunciation',
+            ),
+          ],
+        ),
+      );
+      await pump(
+        tester,
+        CurriculumScreen(repository: repo),
+        slugs: ['courses:update'],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('common.edit'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('common.save'));
+      await tester.tap(find.text('common.save'));
+      await tester.pumpAndSettle();
+      expect(repo.updated, containsPair('language', 'de'));
+      expect(repo.updated, containsPair('skill', 'pronunciation'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('a course row only offers its menu to who may update', (

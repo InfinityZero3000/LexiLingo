@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +42,8 @@ void main() {
     bool superAdmin = false,
     ThemeMode themeMode = ThemeMode.light,
     VoidCallback? onExit,
+    AdminPermissions? permissions,
+    String location = '/dashboard',
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -48,11 +52,12 @@ void main() {
 
     final auth = AuthProvider(repository: _Repo(_user(superAdmin: superAdmin)));
     await auth.init();
-    final perms = AdminPermissions()
-      ..apply({'all': superAdmin, 'permissions': slugs});
+    final perms =
+        permissions ??
+        (AdminPermissions()..apply({'all': superAdmin, 'permissions': slugs}));
 
     final router = GoRouter(
-      initialLocation: '/dashboard',
+      initialLocation: location,
       routes: [
         ShellRoute(
           builder: (_, __, child) => AdminShell(child: child),
@@ -60,6 +65,10 @@ void main() {
             GoRoute(
               path: '/dashboard',
               builder: (_, __) => const Center(child: Text('dashboard body')),
+            ),
+            GoRoute(
+              path: '/shop',
+              builder: (_, __) => const Center(child: Text('shop body')),
             ),
           ],
         ),
@@ -82,8 +91,52 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    // Permissions on their way show a loader that never settles.
+    permissions == null ? await tester.pumpAndSettle() : await tester.pump();
   }
+
+  testWidgets(
+    '320 px dark drawer searches only allowed destinations at large text scale',
+    (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pump(
+        tester,
+        size: const Size(320, 640),
+        slugs: ['users:read', 'shop:read'],
+        themeMode: ThemeMode.dark,
+      );
+      await tester.tap(find.byIcon(Icons.grid_view_rounded));
+      await tester.pumpAndSettle();
+      final search = find.byType(TextField);
+      await tester.enterText(search, '  /SHOP  ');
+      await tester.pumpAndSettle();
+      expect(find.text('adminDesk.shop'), findsOneWidget);
+      expect(find.text('admin.nav.users'), findsNothing);
+      await tester.enterText(search, '/super/partner-keys');
+      await tester.pumpAndSettle();
+      expect(find.text('common.noData'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(find.text('admin.nav.users'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'submitting a single drawer result opens it and dismisses the drawer',
+    (tester) async {
+      await pump(tester, size: const Size(320, 568), slugs: ['shop:read']);
+      await tester.tap(find.byIcon(Icons.grid_view_rounded));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'shop');
+      await tester.pumpAndSettle();
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(find.text('shop body'), findsOneWidget);
+      expect(find.byType(Drawer), findsNothing);
+    },
+  );
 
   testWidgets('phone: no sidebar, the drawer holds the navigation', (
     tester,
@@ -124,6 +177,14 @@ void main() {
       superAdmin: true,
     );
     expect(find.text('admin.nav.courses'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('admin.nav.superDashboard'),
+      240,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
+    );
     expect(find.text('admin.nav.superDashboard'), findsOneWidget);
     expect(find.text('admin.nav.group.superAdmin'), findsOneWidget);
   });
@@ -166,5 +227,27 @@ void main() {
     await tester.tap(find.text('admin.shell.exit'));
     await tester.pumpAndSettle();
     expect(exited, 1);
+  });
+
+  testWidgets('a protected screen is built only once permissions are known', (
+    tester,
+  ) async {
+    final answer = Completer<dynamic>();
+    final perms = AdminPermissions(fetch: () => answer.future);
+    final load = perms.load();
+    await pump(
+      tester,
+      size: const Size(390, 844),
+      slugs: const [],
+      permissions: perms,
+      location: '/shop',
+    );
+    expect(find.text('shop body'), findsNothing);
+    answer.complete({
+      'permissions': ['shop:read'],
+    });
+    await load;
+    await tester.pumpAndSettle();
+    expect(find.text('shop body'), findsOneWidget);
   });
 }

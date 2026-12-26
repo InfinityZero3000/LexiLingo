@@ -78,7 +78,9 @@ class ShopItem {
 }
 
 class GamificationRepository {
-  ApiClient get _api => ApiClient.instance;
+  GamificationRepository({ApiClient? api}) : _client = api;
+  final ApiClient? _client;
+  ApiClient get _api => _client ?? ApiClient.instance;
 
   static List<Map<String, dynamic>> _maps(dynamic body, String fallbackKey) {
     final value = body is Map

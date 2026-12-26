@@ -48,7 +48,7 @@ class AuditFacets {
   final List<String> resourceTypes;
 }
 
-/// Audit log reads only; the CSV export stays on the web admin.
+/// Audit rows and the matching server-generated CSV export.
 class LogsRepository {
   LogsRepository({ApiClient? api}) : _api = api ?? ApiClient.instance;
 
@@ -76,6 +76,29 @@ class LogsRepository {
       ],
       total: (map['total'] as num?)?.toInt(),
     );
+  }
+
+  Future<String> exportCsv(Map<String, Object?> filters) async {
+    final csv = await _api.getData(
+      '/admin/rbac/audit-logs/export',
+      params: {
+        for (final key in [
+          'action',
+          'resource_type',
+          'resource_id',
+          'user_id',
+          'date_from',
+          'date_to',
+          'q',
+        ])
+          if (filters[key] != null && filters[key] != '') key: filters[key],
+      },
+    );
+    if (csv is! String ||
+        !csv.replaceFirst('\uFEFF', '').startsWith('created_at,actor,')) {
+      throw const FormatException('Invalid audit CSV');
+    }
+    return csv;
   }
 
   Future<AuditFacets> facets() async =>

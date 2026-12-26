@@ -20,6 +20,7 @@ Future<bool> showAdminFormSheet(
   final saved = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     isDismissible: false,
     enableDrag: false,
     builder: (_) => _AdminFormSheet(

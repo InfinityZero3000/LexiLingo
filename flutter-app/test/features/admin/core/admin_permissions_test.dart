@@ -1,8 +1,53 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/admin/core/network/admin_api_error.dart';
 import 'package:lexilingo_app/features/admin/core/permissions/admin_permissions.dart';
 
 void main() {
+  test('clear prevents an old session restoring privileges', () async {
+    final response = Completer<dynamic>();
+    final p = AdminPermissions(fetch: () => response.future)
+      ..apply({'all': true});
+    final request = p.load();
+    expect(p.isLoading, isTrue);
+    expect(p.can('users:read'), isFalse);
+    p.clear();
+    response.complete({'all': true});
+    await request;
+    expect(p.status, AdminPermissionsStatus.idle);
+    expect(p.hasAll, isFalse);
+    expect(p.can('users:read'), isFalse);
+  });
+
+  for (final fails in [false, true]) {
+    test(
+      'latest load wins over a stale ${fails ? "error" : "success"}',
+      () async {
+        final old = Completer<dynamic>();
+        final current = Completer<dynamic>();
+        final requests = [old, current];
+        final p = AdminPermissions(fetch: () => requests.removeAt(0).future);
+        final first = p.load();
+        final second = p.load();
+        current.complete({
+          'permissions': ['shop:read'],
+        });
+        await second;
+        if (fails) {
+          old.completeError(StateError('expired'));
+        } else {
+          old.complete({'all': true});
+        }
+        await first;
+        expect(p.isReady, isTrue);
+        expect(p.error, isNull);
+        expect(p.can('shop:read'), isTrue);
+        expect(p.can('users:read'), isFalse);
+      },
+    );
+  }
+
   test('can() matches exact slugs and the resource:manage wildcard', () {
     final p = AdminPermissions()
       ..apply({
@@ -23,7 +68,7 @@ void main() {
     expect(p.hasAll, isTrue);
   });
 
-  test('reads a {data} envelope and tolerates a missing list', () {
+  test('reads a {data} envelope', () {
     final p = AdminPermissions()
       ..apply({
         'data': {
@@ -32,10 +77,23 @@ void main() {
         },
       });
     expect(p.can('ops:read'), isTrue);
-    p.apply({'all': false});
-    expect(p.can('ops:read'), isFalse);
-    expect(p.isReady, isTrue);
   });
+
+  for (final bad in [
+    null,
+    'oops',
+    <String, dynamic>{},
+    {'all': false},
+    {'permissions': 'users:read'},
+  ]) {
+    test('an unreadable answer ($bad) is a failure, not no access', () async {
+      final p = AdminPermissions(fetch: () async => bad);
+      await p.load();
+      expect(p.status, AdminPermissionsStatus.failed);
+      expect(p.error, isNotNull);
+      expect(p.can('users:read'), isFalse);
+    });
+  }
 
   test('load() fetches and notifies; a failure fails closed', () async {
     var calls = 0;

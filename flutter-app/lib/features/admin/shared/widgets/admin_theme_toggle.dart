@@ -54,6 +54,8 @@ class AdminThemeModeSelector extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final current = controller.mode;
+    final iconOnly = MediaQuery.textScalerOf(context).scale(12) > 15;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     final options = <(ThemeMode, IconData, String)>[
       (
@@ -87,51 +89,66 @@ class AdminThemeModeSelector extends StatelessWidget {
           children: [
             for (final (mode, icon, label) in options)
               Expanded(
-                child: InkWell(
-                  borderRadius: AppRadius.smAll,
-                  onTap: () => controller.setMode(mode),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 6,
-                      horizontal: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: current == mode
-                          ? scheme.surface
-                          : Colors.transparent,
+                child: Semantics(
+                  button: true,
+                  selected: current == mode,
+                  child: Tooltip(
+                    message: label,
+                    child: InkWell(
                       borderRadius: AppRadius.smAll,
-                      border: current == mode
-                          ? Border.all(color: scheme.outlineVariant)
-                          : null,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          icon,
-                          size: 14,
-                          color: current == mode
-                              ? scheme.primary
-                              : scheme.onSurfaceVariant,
+                      onTap: () => controller.setMode(mode),
+                      child: AnimatedContainer(
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 160),
+                        constraints: const BoxConstraints(minHeight: 48),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 4,
                         ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
+                        decoration: BoxDecoration(
+                          color: current == mode
+                              ? scheme.surface
+                              : Colors.transparent,
+                          borderRadius: AppRadius.smAll,
+                          border: Border.all(
+                            color: current == mode
+                                ? scheme.outlineVariant
+                                : Colors.transparent,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              icon,
+                              size: iconOnly ? 22 : 16,
                               color: current == mode
                                   ? scheme.primary
                                   : scheme.onSurfaceVariant,
-                              fontWeight: current == mode
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
                             ),
-                          ),
+                            if (!iconOnly) ...[
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  label,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: current == mode
+                                        ? scheme.onSurface
+                                        : scheme.onSurfaceVariant,
+                                    fontWeight: current == mode
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

@@ -1,7 +1,7 @@
 import '../../../core/network/api_client.dart';
 import 'system_models.dart';
 
-/// Read-only calls behind the system screens. Nothing here writes.
+/// Server snapshots, plus the error-report settings, the one thing written here.
 class SystemRepository {
   SystemRepository({ApiClient? api}) : _api = api ?? ApiClient.instance;
 
@@ -67,6 +67,14 @@ class SystemRepository {
 
   Future<RolePermissions> rolePermissions(String slug) async =>
       RolePermissions.fromJson(await _api.getData('/admin/rbac/roles/$slug'));
+
+  static const _reports = '/admin/ops/error-report';
+
+  Future<Map<String, dynamic>> reportSettings() async =>
+      Map<String, dynamic>.from(await _api.getData('$_reports/settings'));
+  Future<void> saveReportSettings(Map<String, dynamic> patch) =>
+      _api.put('$_reports/settings', data: patch);
+  Future<void> testReport() => _api.post('$_reports/test');
 
   /// Users holding admin (1) and super admin (2) roles, read only.
   Future<List<Map<String, dynamic>>> admins() async {

@@ -280,7 +280,15 @@ class UserTile extends StatelessWidget {
                           ),
                           if (user.roleLevel > 0)
                             StatusPill(
-                              label: adminRoleLabelKey(user.roleLevel).tr(),
+                              label:
+                                  const {
+                                    'admin',
+                                    'user',
+                                    'super_admin',
+                                    'test',
+                                  }.contains(user.roleSlug)
+                                  ? adminRoleLabelKey(user.roleLevel).tr()
+                                  : user.roleSlug,
                               tone: StatusTone.info,
                             ),
                         ],

@@ -80,6 +80,9 @@ class _Repo implements SystemRepository {
 }
 
 class _Logs implements LogsRepository {
+  @override
+  Future<String> exportCsv(Map<String, Object?> filters) async =>
+      'created_at,actor,actor_email';
   _Logs({this.empty = false, this.facetError});
   final bool empty;
   final Object? facetError;
@@ -190,12 +193,11 @@ void main() {
           body: AdminAsyncBody<List<int>>(
             load: () async => [],
             isEmpty: (l) => l.isEmpty,
-            empty: const Text('nothing'),
             builder: (_, v) => Text('$v'),
           ),
         ),
       );
-      expect(find.text('nothing'), findsOneWidget);
+      expect(find.text('common.noData'), findsOneWidget);
     });
   });
 
@@ -237,6 +239,8 @@ void main() {
     await _pump(tester, AnalyticsScreen(repository: _Repo()));
     expect(find.text('Total users'), findsOneWidget);
     expect(find.text('1.5K'), findsOneWidget);
+    await tester.ensureVisible(find.text('admin.sys.analytics.funnels'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('admin.sys.analytics.funnels'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Signed up'), findsOneWidget);
@@ -247,7 +251,7 @@ void main() {
     expect(find.text('Admin'), findsOneWidget);
     await tester.tap(find.text('Admin'));
     await tester.pumpAndSettle();
-    expect(find.text('read, update'), findsOneWidget);
+    expect(find.text('Read, Update'), findsOneWidget);
     expect(find.byType(Switch), findsNothing);
   });
 
@@ -268,8 +272,8 @@ void main() {
         LogsScreen(repository: _Logs()),
         size: const Size(375, 700),
       );
-      expect(find.text('login'), findsWidgets);
-      expect(find.text('user'), findsWidgets);
+      expect(find.textContaining('Login'), findsWidgets);
+      expect(find.textContaining('User'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
 

@@ -7,8 +7,8 @@ import '../../system/data/system_models.dart';
 import '../../system/data/system_repository.dart';
 import '../../system/presentation/widgets/system_widgets.dart';
 
-/// Server configuration as the backend reports it. Changing it is done on the
-/// web admin, where the change is reviewed; this screen never writes.
+import '../../system/presentation/widgets/system_actions.dart';
+
 class SystemSettingsScreen extends StatelessWidget {
   SystemSettingsScreen({super.key, SystemRepository? repository})
     : repository = repository ?? SystemRepository();
@@ -22,15 +22,11 @@ class SystemSettingsScreen extends StatelessWidget {
       body: AdminAsyncBody<JsonSnapshot>(
         load: repository.systemInfo,
         isEmpty: (s) => s.isEmpty,
-        empty: Center(child: Text('common.noData'.tr())),
         builder: (context, s) => ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: systemPagePadding,
           children: [
-            Text(
-              'admin.sys.webOnly'.tr(),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            ReportActions(repository: repository),
             const SizedBox(height: AppSpacing.md),
             SystemSection(
               title: 'admin.sys.config.info'.tr(),

@@ -3,18 +3,9 @@
 /// [JsonSnapshot] instead of one class per field.
 library;
 
-String formatNumber(num value) {
-  if (value >= 1000000) return '${(value / 1000000).toStringAsFixed(1)}M';
-  if (value >= 1000) return '${(value / 1000).toStringAsFixed(1)}K';
-  return value == value.truncate()
-      ? value.toInt().toString()
-      : value.toStringAsFixed(1);
-}
+import '../../../shared/admin_labels.dart';
 
-String humanizeKey(String key) {
-  final spaced = key.replaceAll('_', ' ').replaceAll('.', ' · ');
-  return spaced.isEmpty ? key : spaced[0].toUpperCase() + spaced.substring(1);
-}
+export '../../../shared/admin_labels.dart' show formatNumber, humanizeKey;
 
 class JsonSnapshot {
   JsonSnapshot(this.raw);
@@ -29,7 +20,8 @@ class JsonSnapshot {
 
   bool get isEmpty => scalars.isEmpty && tables.isEmpty;
 
-  /// Numbers, booleans and short strings, nested maps flattened to two levels.
+  /// Numbers, booleans and short strings by dotted path, nested maps flattened
+  /// to two levels. The path is a server key: show it with [adminPathLabel].
   late final List<MapEntry<String, String>> scalars = _flatten(raw, '', 0);
 
   /// Lists of maps, by key.
@@ -51,39 +43,17 @@ class JsonSnapshot {
     for (final e in map.entries) {
       final key = prefix.isEmpty ? e.key : '$prefix.${e.key}';
       final v = e.value;
-      if (v is num) {
-        out.add(MapEntry(humanizeKey(key), formatNumber(v)));
-      } else if (v is bool) {
-        out.add(MapEntry(humanizeKey(key), v ? '✓' : '✗'));
-      } else if (v is String && v.isNotEmpty && v.length <= 80) {
-        out.add(MapEntry(humanizeKey(key), v));
+      if (v is num ||
+          v is bool ||
+          (v is String && v.isNotEmpty && v.length <= 80)) {
+        out.add(MapEntry(key, adminValue(v)));
       } else if (v is Map && depth < 1) {
         out.addAll(_flatten(Map<String, dynamic>.from(v), key, depth + 1));
       } else if (v is List && !v.any((x) => x is Map) && v.isNotEmpty) {
-        out.add(MapEntry(humanizeKey(key), v.take(6).join(', ')));
+        out.add(MapEntry(key, v.take(6).map(adminValue).join(', ')));
       }
     }
     return out;
-  }
-
-  static String rowTitle(Map<String, dynamic> row) {
-    for (final k in const ['name', 'title', 'slug', 'id', 'task', 'event']) {
-      final v = row[k];
-      if (v != null && '$v'.isNotEmpty) return '$v';
-    }
-    return row.values.isEmpty ? '' : '${row.values.first}';
-  }
-
-  static String rowCaption(Map<String, dynamic> row) {
-    final parts = <String>[];
-    for (final e in row.entries) {
-      final v = e.value;
-      if (v is num || v is bool || (v is String && v.length <= 40)) {
-        parts.add('${humanizeKey(e.key)}: ${v is num ? formatNumber(v) : v}');
-      }
-      if (parts.length == 4) break;
-    }
-    return parts.join(' · ');
   }
 }
 
