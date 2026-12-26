@@ -20,6 +20,7 @@ VPS (container lexilingo)
          compose pull  ─► fails? nothing was touched, retry next tick
          compose up -d --no-deps --no-build <services>
          verify: 8 containers healthy and networked, backend reaches postgres/mongodb/redis, smoke test
+         look again 150 s later: every container still healthy, last probe passed
            ok   ─► image-tags.env updated, older images pruned (current + previous kept)
            fail ─► previous tags (or, on the first switch, the images built on the box) back up, alert
 ```
@@ -68,6 +69,10 @@ out of the checkout (a data move, done separately with a fresh backup), then a s
   (`app/core/migration_ops.py`): for the build only they raise that limit to 15 min (statement 60 min), because
   CONCURRENTLY waits for every older transaction and 5 s aborted it half-built. Bounded, not 0: an idle-in-transaction
   session then fails the migration and auto-deploy rolls back instead of hanging. The next run replaces the INVALID leftover.
+- **Healthy once is not enough.** On 2026-12-22 beat died right after a deploy had passed its checks, and the health
+  check read the heartbeat the previous container had left. Now beat writes its own key per container
+  (`HeartbeatScheduler`, `healthcheck_beat`), which expires about a minute after it stops, and a deploy looks at every
+  container again after `SETTLE_SEC` (150 s): one that is not healthy, or whose last probe failed for 90 s more, rolls back.
 - **Pull before swap.** A failed download leaves the running containers as they were.
 - **Free disk is checked first.** The LXD pool is btrfs; at ~97% even `docker rmi` failed (2026-11-13).
 - **A failed SHA is not retried** (`failed_sha`) until a newer green commit arrives.

@@ -37,9 +37,10 @@ class _PremiumGateState extends State<PremiumGate> {
   ///
   /// The local RevenueCat SDK is only consulted when the backend cannot be
   /// reached: it lives in the app, so a patched build can claim anything, and
-  /// it was the sole source here. Backend routes enforce the same entitlement
-  /// through `require_premium`, so lying to this widget no longer buys access
-  /// to a premium-gated endpoint — only to the UI around it.
+  /// it was the sole source here. This gate is UI only: what it wraps (offline
+  /// book download) calls no premium-gated route, so a patched build can still
+  /// reach it. Server-side premium checks go through `require_premium` /
+  /// `EntitlementService.is_active` in backend-service.
   Future<void> _check() async {
     final value = await resolvePremium();
     if (mounted) setState(() => _isPremium = value);

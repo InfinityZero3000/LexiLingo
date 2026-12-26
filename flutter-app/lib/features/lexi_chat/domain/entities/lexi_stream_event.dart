@@ -4,6 +4,12 @@ sealed class LexiStreamEvent {
   const LexiStreamEvent();
 }
 
+/// The server answered 200: the turn is accepted and charged, so a failure
+/// after this must not be resent as a second (charged) request.
+class LexiStreamAccepted extends LexiStreamEvent {
+  const LexiStreamAccepted();
+}
+
 /// Sent immediately: the AI pipeline has started processing.
 class LexiStreamThinking extends LexiStreamEvent {
   const LexiStreamThinking();

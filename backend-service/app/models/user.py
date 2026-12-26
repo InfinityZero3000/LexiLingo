@@ -5,7 +5,7 @@ Extended for Phase 1: Authentication & Secure User Foundation
 
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import String, Boolean, Integer, Float, ForeignKey, Index, CheckConstraint, func
+from sqlalchemy import String, Boolean, Integer, Float, ForeignKey, Index, CheckConstraint, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -155,6 +155,13 @@ class User(Base):
         GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
 
+    # The learner's day (streak, quests, daily reward) follows this IANA zone; NULL is the
+    # default learner zone. Read it only through app/core/learner_time.py, which also uses
+    # the zone before the last change and when that change took effect.
+    timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    previous_timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    timezone_effective_at: Mapped[datetime | None] = mapped_column(TZDateTime, nullable=True)
+
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(
@@ -177,6 +184,26 @@ Index("idx_users_active_rank", User.is_active, User.rank)
 Index("uq_users_email_lower", func.lower(User.email), unique=True)
 
 
+class UserAuthIdentity(Base):
+    """A sign-in provider's stable subject id linked to an account (Apple sends the email only once)."""
+
+    __tablename__ = "user_auth_identities"
+    __table_args__ = (
+        UniqueConstraint("provider", "subject", name="uq_user_auth_identities_provider_subject"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    provider: Mapped[str] = mapped_column(String(20), nullable=False)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    email_at_link: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        TZDateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+
 class UserDevice(Base):
     """User devices for FCM push notifications."""
     
@@ -190,6 +217,7 @@ class UserDevice(Base):
     
     user_id: Mapped[uuid.UUID] = mapped_column(
         GUID(),
+        ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
         index=True
     )
@@ -219,6 +247,7 @@ class RefreshToken(Base):
     
     user_id: Mapped[uuid.UUID] = mapped_column(
         GUID(),
+        ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
         index=True
     )

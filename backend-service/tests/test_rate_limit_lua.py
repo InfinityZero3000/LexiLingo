@@ -61,3 +61,21 @@ async def test_a_counter_left_without_expiry_gets_one(server):
     await limiter._redis_count(server, "m", "h", None)
 
     assert 0 < await server.ttl("m") <= 60
+
+
+async def _calls(server, command: str) -> int:
+    stats = await server.info("commandstats")
+    return int(stats.get(f"cmdstat_{command}", {}).get("calls", 0))
+
+
+async def test_script_is_sent_once_then_called_by_sha(server):
+    limiter = RateLimitMiddleware(None, requests_per_minute=5, requests_per_hour=10)
+    await server.script_flush()
+
+    assert await limiter._redis_count(server, "m", "h", None) == (1, 1, 0)  # NOSCRIPT, then EVAL
+    evals = await _calls(server, "eval")
+    assert await limiter._redis_count(server, "m", "h", None) == (2, 2, 0)
+    assert await limiter._redis_count(server, "m", "h", None) == (3, 3, 0)
+
+    assert await _calls(server, "eval") == evals
+    assert await _calls(server, "evalsha") == 3

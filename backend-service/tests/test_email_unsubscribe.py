@@ -165,6 +165,9 @@ async def test_every_nurture_email_carries_working_one_click_headers_and_a_foote
     from tests.test_nurture_service import _streaker
 
     monkeypatch.setattr(settings, "EMAIL_REPLY_TO", "support@lexilingo.me")
+    # Streak risk fires in the learner's evening, read in their zone (users.timezone, else this
+    # default): the production default puts NOW (13:30Z) at 20:30; the suite-wide UTC would not.
+    monkeypatch.setattr(settings, "LEARNER_DEFAULT_TIMEZONE", "Asia/Ho_Chi_Minh")
     monkeypatch.setattr(PushNotificationService, "send_nurture", _no_push, raising=True)
     new = await make_user(db_session, "newbie")
     streaker = await _streaker(db_session, "streaker")

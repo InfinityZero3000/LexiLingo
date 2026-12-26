@@ -29,10 +29,14 @@ GATEWAY_LOG="${GATEWAY_LOG:-/opt/lexilingo/gateway/nginx/logs/access.log}"
 PSQL_CMD="${PSQL_CMD:-}"
 OPS_PUSH_CMD="${OPS_PUSH_CMD:-}"
 OPS_PUSH="${OPS_PUSH:-1}"
+OPS_MAIL="${OPS_MAIL:-1}"
 PG_CONTAINER="${PG_CONTAINER:-lexilingo-postgres}"
 PG_USER="${PG_USER:-lexilingo}"
 PG_DB="${PG_DB:-lexilingo}"
 BACKEND_CONTAINER="${BACKEND_CONTAINER:-lexilingo-backend-service}"
+# Containers whose image can send mail, first one that answers.
+MAIL_CONTAINERS="${MAIL_CONTAINERS:-lexilingo-backend-service lexilingo-backend-service-b lexilingo-reminder-worker}"
+HEALTH_CONSECUTIVE="${HEALTH_CONSECUTIVE:-2}"
 NOW_EPOCH="${NOW_EPOCH:-}"
 
 DISK_PATH="${DISK_PATH:-/}"
@@ -205,6 +209,25 @@ check_restarts() {
   done <<< "${out}"
 }
 
+# A container that is meant to stay up (it has a restart policy) but is stopped or failing its healthcheck.
+check_health() {
+  local ids out name status health policy hits level
+  ids="$($DOCKER ps -aq 2>/dev/null)"
+  [[ -n "${ids}" ]] || { record health skip "no containers listed"; return; }
+  # shellcheck disable=SC2086
+  out="$($DOCKER inspect --format '{{.Name}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.HostConfig.RestartPolicy.Name}}' ${ids} 2>/dev/null)"
+  while read -r name status health policy; do
+    [[ -n "${policy}" && "${policy}" != "no" ]] || continue
+    name="${name#/}"; hits=0; level=ok
+    if [[ "${status}" != "running" || "${health}" == "unhealthy" ]]; then
+      hits="$(state_get "health.${name}")"; hits=$(( ${hits:-0} + 1 ))
+    fi
+    state_put "health.${name}" "${hits}"
+    (( hits >= HEALTH_CONSECUTIVE )) && level=crit
+    record "health.${name}" "${level}" "${name} is ${status}/${health} (${hits}/${HEALTH_CONSECUTIVE} runs in a row)"
+  done <<< "${out}"
+}
+
 check_pg() {
   local out used max pct
   if [[ -n "${PSQL_CMD}" ]]; then
@@ -264,6 +287,19 @@ ops_push() {
   fi
 }
 
+# The ops pipeline mails from a beat task, so a dead worker, beat or redis would silence it. This mails directly.
+mail_now() {
+  local text="$1" c
+  [[ "${OPS_MAIL}" == "1" && -n "${text}" ]] || return 0
+  for c in ${MAIL_CONTAINERS}; do
+    if printf '%s\n%s\n' "$(hostname) at ${STAMP}" "${text}" \
+      | "${DOCKER}" exec -i "${c}" timeout 60 python scripts/send_ops_alert.py "LexiLingo: a container is down" >/dev/null 2>&1; then
+      return 0
+    fi
+  done
+  echo "WARNING: no container could send the alert mail"
+}
+
 # check, level, text -> ops event (status 503 so it groups as an error and is mailed)
 ops_event() {
   local check="$1" level="$2" text="$3"
@@ -290,10 +326,11 @@ notify() {
     echo "WARNING: ALERT_WEBHOOK_URL unset - alert logged to the journal only"
   fi
   ops_push "${events}"
+  mail_now "$(grep -F '] health.' <<<"${breaches}")"
 }
 
 run_checks() {
-  check_disk; check_host_disk; check_redis; check_swap; check_memory; check_restarts; check_pg; check_5xx
+  check_disk; check_host_disk; check_redis; check_swap; check_memory; check_restarts; check_health; check_pg; check_5xx
 }
 
 if [[ "${MODE}" == "test" ]]; then

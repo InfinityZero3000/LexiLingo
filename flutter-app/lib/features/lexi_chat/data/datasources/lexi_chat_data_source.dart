@@ -535,7 +535,13 @@ class LexiChatDataSource {
     String? currentEvent;
     final buffer = StringBuffer();
 
+    var accepted = false;
     await for (final chunk in rawStream.transform(utf8.decoder)) {
+      if (!accepted) {
+        // postStream throws on a non-2xx status, so the first bytes mean a 200.
+        accepted = true;
+        yield const LexiStreamAccepted();
+      }
       buffer.write(chunk);
       // Process all complete lines in the buffer
       while (true) {

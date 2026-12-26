@@ -10,11 +10,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, get_current_verified_user
+from app.core.email_identity import canonical_email
 from app.crud.gamification import WalletCRUD
 from app.models.gamification import WalletTransaction
 from app.models.user import User
@@ -26,12 +28,11 @@ _REFERRAL_REWARD_GEMS = 50
 # A referral rewards bringing someone new. Without a window, two established
 # accounts could each claim the other's code for 100 gems apiece.
 _CLAIM_WINDOW = timedelta(days=7)
-# Each new account needs a verified email, but plus-addressing makes those free
-# (a+1@gmail.com, a+2@…), so one person can mint referrals for their own main
-# account. Past this many a day the claimer still gets their welcome bonus and
-# the link is still recorded; only the referrer stops being paid.
-# ponytail: per-referrer daily count; normalise plus-addressed emails at
-# registration if farming shows up past the cap.
+# Each new account needs a verified email, but plus-addressing and Gmail dots make
+# those free (a+1@gmail.com, a.b@gmail.com…). canonical_email catches the referrer's
+# own inbox and repeats of one inbox; this cap bounds farming with distinct inboxes.
+# Past it the claimer still gets their welcome bonus and the link is still recorded;
+# only the referrer stops being paid.
 _MAX_REWARDED_REFERRALS_PER_DAY = 10
 _REFERRER_REWARD_SOURCE = "referral_reward"
 _ALPHABET = string.ascii_uppercase + string.digits
@@ -39,6 +40,45 @@ _ALPHABET = string.ascii_uppercase + string.digits
 
 def _generate_code() -> str:
     return "".join(secrets.choice(_ALPHABET) for _ in range(8))
+
+
+def referral_link(code: str) -> str:
+    """The web app and the app links (Android, iOS) both route /referral/<code>."""
+    return f"{settings.APP_PUBLIC_URL.rstrip('/')}/referral/{code}"
+
+
+async def _inbox_already_referred(db: AsyncSession, user: User) -> bool:
+    """Has another account on this user's inbox (canonical_email) already claimed a referral?
+
+    An inbox brings one new learner; its plus-tags and Gmail dots are the same person.
+    SQL narrows by domain and first letter, canonical_email decides.
+    """
+    inbox = canonical_email(user.email)
+    if db.get_bind().dialect.name == "postgresql":
+        # Two accounts on one inbox claiming different referrers lock different
+        # rows; this serialises them so the second sees the first.
+        await db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+            {"key": f"referral_inbox:{inbox}"},
+        )
+    local, _, domain = inbox.rpartition("@")
+    lowered = func.lower(User.email)
+    if local:
+        domains = ["gmail.com", "googlemail.com"] if domain == "gmail.com" else [domain]
+        narrow = and_(
+            lowered.startswith(local[:1], autoescape=True),
+            or_(*(lowered.endswith(f"@{d}", autoescape=True) for d in domains)),
+        )
+    else:
+        narrow = lowered == inbox
+    emails = (
+        await db.execute(
+            select(User.email).where(
+                User.referred_by.is_not(None), User.id != user.id, narrow
+            )
+        )
+    ).scalars().all()
+    return any(canonical_email(email) == inbox for email in emails)
 
 
 class ReferralInfoResponse(BaseModel):
@@ -80,7 +120,7 @@ async def get_my_referral_code(
 
     return ReferralInfoResponse(
         referral_code=current_user.referral_code,
-        referral_link=f"https://lexilingo.app/referral/{current_user.referral_code}",
+        referral_link=referral_link(current_user.referral_code),
         referred_by=current_user.referred_by,
         total_referrals=count,
     )
@@ -122,7 +162,8 @@ async def claim_referral_code(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Invalid referral code.",
         )
-    if referrer.id == locked_user.id:
+    claimer_inbox = canonical_email(locked_user.email)
+    if referrer.id == locked_user.id or canonical_email(referrer.email) == claimer_inbox:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You cannot use your own referral code.",
@@ -156,7 +197,12 @@ async def claim_referral_code(
             )
         )
     ).scalar() or 0
-    if rewarded_today < _MAX_REWARDED_REFERRALS_PER_DAY:
+    repeat_inbox = await _inbox_already_referred(db, locked_user)
+    if repeat_inbox:
+        logger.warning(
+            "Inbox of %s was already referred; claim recorded, nobody paid", locked_user.id
+        )
+    elif rewarded_today < _MAX_REWARDED_REFERRALS_PER_DAY:
         await WalletCRUD.add_gems(
             db,
             referrer.id,
@@ -171,21 +217,27 @@ async def claim_referral_code(
             referrer.id, locked_user.id,
         )
 
-    await WalletCRUD.add_gems(
-        db,
-        locked_user.id,
-        _REFERRAL_REWARD_GEMS,
-        source="referral_bonus",
-        description=f"Welcome bonus for using referral code {code.upper()}",
-        commit=False,
-    )
-    gems_awarded = _REFERRAL_REWARD_GEMS
+    gems_awarded = 0
+    if not repeat_inbox:
+        await WalletCRUD.add_gems(
+            db,
+            locked_user.id,
+            _REFERRAL_REWARD_GEMS,
+            source="referral_bonus",
+            description=f"Welcome bonus for using referral code {code.upper()}",
+            commit=False,
+        )
+        gems_awarded = _REFERRAL_REWARD_GEMS
 
     locked_user.referred_by = referrer.id
     await db.commit()
     logger.info("Referral claimed: %s referred %s", referrer.id, locked_user.id)
 
     return ClaimResponse(
-        message=f"Referral code applied! You both received {_REFERRAL_REWARD_GEMS} gems.",
+        message=(
+            f"Referral code applied! You both received {_REFERRAL_REWARD_GEMS} gems."
+            if gems_awarded
+            else "Referral code applied. This email was already welcomed, so no gems this time."
+        ),
         gems_awarded=gems_awarded,
     )

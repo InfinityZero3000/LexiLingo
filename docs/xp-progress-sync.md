@@ -171,7 +171,7 @@ _Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this k
   `/leaderboard` shows the viewer's cohort (`scope: "cohort"`) or a tier's best weeks
   (`"tier"`). `settle_weekly_leagues` (beat, minute 5 hourly, catches up from
   `FIRST_SETTLED_WEEK`, 15 min after a week ends so late commits land) ranks each cohort and pays 50/30/20 gems to places 1-3 and 10 to
-  4-10 (ties share the higher prize) in cohorts with 5+ eligible members: verified, not
+  4-10 (ties share the higher prize) in cohorts with 3+ eligible members: verified, not
   `test`/seed, 100+ XP, 2+ days with league XP (an achievement day does not count), at most
   `HELD_ABOVE_XP` (above it held for an admin).
   One `UserRewardGrant` `league_week:<monday>` per payout, one completed `weekly_settlement`

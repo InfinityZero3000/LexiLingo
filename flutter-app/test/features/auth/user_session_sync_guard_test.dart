@@ -89,6 +89,7 @@ void main() {
     // reset it in UserSessionSync._resetServices.
     const holdLearnerData = [
       'KnownWordsService',
+      'LearnerTimezoneSync',
       'ListeningHistoryRecorder',
       'PodcastAudioHandler',
     ];

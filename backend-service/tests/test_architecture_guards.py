@@ -523,19 +523,7 @@ ALLOWED_UNBOUNDED_DURATIONS: dict[str, str] = {
     "LessonUpdate.estimated_minutes": "admin-authored lesson metadata, not a learner claim (same rule as LessonCreate)",
     "OnboardingProfile.daily_minutes": "bounded by its validator: one of ALLOWED_DAILY_MINUTES (5-60)",
     "TestExamBase.duration_minutes": "response base; TestExamCreate/TestExamUpdate re-declare it with bounds",
-    "AnswerSubmitRequest.time_spent_ms": "bounded by fix/learning-time-bounds (PR-6)",
-    "ReviewSubmission.time_spent_ms": "bounded by fix/learning-time-bounds (PR-6)",
-    "ExerciseResult.time_spent_seconds": (
-        "also built on the server from lesson time_spent_ms; a bound before PR-6 bounds that source "
-        "would turn an oversize claim into a 500 at lesson completion; bounded by fix/learning-time-bounds (PR-6)"
-    ),
     "XPAwardRequest.duration_seconds": "ignored: price_content_award sets the duration on the server",
-    "SaveAnswersRequest.time_spent_seconds": (
-        "IELTS wall-clock time since a resumable attempt started; a 422 would lose the saved answers (D-019)"
-    ),
-    "SubmitAttemptRequest.time_spent_seconds": (
-        "IELTS wall-clock time since a resumable attempt started; a 422 would lose the submission (D-019)"
-    ),
 }
 
 
@@ -683,3 +671,50 @@ def test_sitting_routes_use_the_locked_entry_points():
     for (path, name), entry in SITTING_ROUTES.items():
         names = {call for _, call in _calls(_function(path, name))}
         assert entry in names, f"{path}:{name} must open/close the sitting through {entry}"
+
+
+ENTITLEMENT_OWNER = "services/entitlement_service.py"
+ENTITLEMENT_MODEL_ALLOWED: dict[str, str] = {
+    ENTITLEMENT_OWNER: "the one reader and writer of UserEntitlement",
+}
+ENTITLEMENT_DECISION = re.compile(
+    r"""\.expires_at\s*(?:[<>]=?|==|!=)|(?:[<>]=?)\s*\w+\.expires_at\b|\.status\s*(?:==|!=|in\b|not\s+in\b)\s*[("'{\[]"""
+)
+
+
+def entitlement_decisions(source: str) -> list[str]:
+    return [m.group(0) for m in ENTITLEMENT_DECISION.finditer(source)]
+
+
+def test_premium_is_decided_in_one_place() -> None:
+    """`/entitlements/me` once read `status == "active"` and kept expired subscriptions premium.
+
+    Only `EntitlementService` may name `UserEntitlement`; a module that holds an entitlement
+    row (it calls `EntitlementService`) may display its fields but never compare its status or
+    expiry: that decision is `EntitlementService.is_active` / `row_is_active`.
+    """
+    sources = _app_sources()
+    model_users = sorted(
+        path for path, source in sources.items()
+        if re.search(r"\bUserEntitlement\b", source) and path not in ENTITLEMENT_MODEL_ALLOWED
+    )
+    assert not model_users, f"go through EntitlementService, not UserEntitlement: {model_users}"
+    deciders = sorted(
+        f"{path}: {hit}"
+        for path, source in sources.items()
+        if path != ENTITLEMENT_OWNER and "EntitlementService" in source
+        for hit in entitlement_decisions(source)
+    )
+    assert not deciders, f"use EntitlementService.is_active/row_is_active: {deciders}"
+    for path in ENTITLEMENT_MODEL_ALLOWED:
+        assert "UserEntitlement" in sources[path], f"{path} no longer uses UserEntitlement: drop it"
+
+
+def test_the_entitlement_decision_detector_sees_each_form() -> None:
+    assert entitlement_decisions('row.status == "active"')
+    assert entitlement_decisions("row.status != 'expired'")
+    assert entitlement_decisions('row.status in ("active",)')
+    assert entitlement_decisions("row.expires_at > now")
+    assert entitlement_decisions("now < row.expires_at")
+    assert not entitlement_decisions('"status": row.status if row else "none"')
+    assert not entitlement_decisions('"expires_at": _iso(row.expires_at)')

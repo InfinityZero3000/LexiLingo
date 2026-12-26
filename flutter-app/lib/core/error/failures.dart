@@ -60,6 +60,17 @@ class RateLimitFailure extends Failure {
   const RateLimitFailure([super.message = 'Rate Limit Exceeded']);
 }
 
+/// A free learner used the day's AI chat; premium has no such cap.
+class FreeChatLimitFailure extends RateLimitFailure {
+  const FreeChatLimitFailure({
+    this.retryAfter,
+    String message = 'Free Chat Limit Reached',
+  }) : super(message);
+
+  /// How long until the cap resets, when the server said.
+  final Duration? retryAfter;
+}
+
 class PermissionFailure extends Failure {
   const PermissionFailure([super.message = 'Permission Denied']);
 }

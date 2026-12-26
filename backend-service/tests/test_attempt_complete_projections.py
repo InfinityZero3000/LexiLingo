@@ -153,9 +153,7 @@ async def test_reward_cache_deletes_user_keys_once_and_clears_fallback(monkeypat
     from app.core import learner_view_cache
 
     user_id = uuid.uuid4()
-    day = datetime.now(timezone.utc).date().isoformat()
-    keys = [cache.build_cache_key(namespace, user_id=str(user_id)) for namespace in ("progress_me", "progress_xp", "progress_streak", "progress_weekly", "vocab_stats", "wallet")]
-    keys.append(cache.build_cache_key("challenges_daily", user_id=str(user_id), day=day))
+    keys = [cache.build_cache_key(namespace, user_id=str(user_id)) for namespace in ("progress_me", "progress_xp", "progress_streak", "progress_weekly", "vocab_stats", "wallet", "challenges_daily")]
     for key in keys:
         cache._memory_cache.set(key, b'{"stale": true}', 60)
     redis = AsyncMock()

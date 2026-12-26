@@ -868,7 +868,7 @@ async def generate_node(state: TraceCAGState) -> Dict[str, Any]:
 
         if not response:
             # Groq, then Gemini only when Groq gave nothing (racing them spent Gemini quota on every turn),
-            # then Ollama as last resort with a tighter 15s timeout.
+            # then Ollama (only with OLLAMA_ENABLED) as last resort with a tighter 15s timeout.
             from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage
 
             # The pool debits this against each key's per-minute budget, so it
@@ -953,9 +953,9 @@ async def generate_node(state: TraceCAGState) -> Dict[str, Any]:
                     response, model_used = _text, _model
                     break
 
-            # Ollama — last resort, tight 15s timeout.
-            if not response:
-                from api.core.config import settings
+            # Ollama — last resort, tight 15s timeout, only where it is deployed (each try costs a timeout).
+            from api.core.config import settings
+            if not response and settings.OLLAMA_ENABLED:
                 ollama_url = settings.OLLAMA_BASE_URL
                 ollama_model = os.getenv("OLLAMA_MODEL", "lexilingo-qwen3-1.7b")
                 try:

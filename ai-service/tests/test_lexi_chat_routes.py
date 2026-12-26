@@ -12,6 +12,15 @@ from api.services import lexi_chat_service as svc
 from api.core.auth import AuthenticatedUser
 
 
+def _llm_quota_mock(**kwargs):
+    """enforce_llm_quota mocked with its real signature (autospec)."""
+    from unittest.mock import create_autospec
+
+    from api.core import quota_guard
+
+    return create_autospec(quota_guard.enforce_llm_quota, **kwargs)
+
+
 # ─── Shared fixtures ──────────────────────────────────────────────────────────
 
 def _user(user_id: str = "u1") -> AuthenticatedUser:
@@ -132,7 +141,7 @@ async def test_create_lexi_session_writes_to_mongo(mock_store, monkeypatch):
 async def test_lexi_chat_returns_response(mock_store, mock_idempotency, monkeypatch):
     """Happy path: pipeline succeeds, response contains lexi_response."""
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: uid)
-    monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(lexi_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
     monkeypatch.setattr(lexi_route, "emit_ai_audit_event", AsyncMock())
 
     pipeline_result = svc.PipelineResult(
@@ -166,8 +175,8 @@ async def test_lexi_chat_returns_response(mock_store, mock_idempotency, monkeypa
 async def test_lexi_chat_returns_cached_idempotency_response(mock_store, mock_idempotency, monkeypatch):
     """When idempotency key matches, cached response is returned without running pipeline."""
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: uid)
-    enforce_quota = create_autospec(lexi_route.enforce_user_quota, return_value=_quota())
-    monkeypatch.setattr(lexi_route, "enforce_user_quota", enforce_quota)
+    enforce_quota = create_autospec(lexi_route.enforce_llm_quota, return_value=_quota())
+    monkeypatch.setattr(lexi_route, "enforce_llm_quota", enforce_quota)
     # A replay needs a session id: a request without one gets a fresh uuid, so
     # its key can never match anything stored.
     mock_store.get_session.return_value = {"session_id": "s1", "user_id": "u1"}
@@ -222,7 +231,7 @@ async def test_lexi_chat_passes_native_language_into_learner_profile(
     """native_language="ja" must reach orchestrator.process as a mapped
     learner_profile["native_language"] = "Japanese", not the Vietnamese default."""
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: uid)
-    monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(lexi_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
     monkeypatch.setattr(lexi_route, "emit_ai_audit_event", AsyncMock())
 
     orchestrator = MagicMock()
@@ -260,7 +269,7 @@ async def test_lexi_chat_uses_hot_cached_session_without_mongo_lookup(
 ):
     """Hot cache path should avoid Mongo session ownership lookup before pipeline."""
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: cu.user_id)
-    monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(lexi_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
     monkeypatch.setattr(lexi_route, "emit_ai_audit_event", AsyncMock())
 
     cached_history = [{"role": "user", "content": "previous turn"}]
@@ -307,8 +316,8 @@ async def test_lexi_chat_quota_exceeded_raises_429(mock_store, monkeypatch):
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: uid)
     monkeypatch.setattr(
         lexi_route,
-        "enforce_user_quota",
-        AsyncMock(side_effect=HTTPException(status_code=429, detail="quota exceeded")),
+        "enforce_llm_quota",
+        _llm_quota_mock(side_effect=HTTPException(status_code=429, detail="quota exceeded")),
     )
     run_pipeline = AsyncMock()
     monkeypatch.setattr(svc, "run_lexi_pipeline", run_pipeline)
@@ -340,7 +349,7 @@ async def test_lexi_chat_rejects_session_owned_by_another_user(
     from fastapi import HTTPException
 
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: cu.user_id)
-    monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(lexi_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
 
     mock_store.has_session = AsyncMock(return_value=False)
     mock_store.get_messages = AsyncMock(return_value=[])
@@ -380,7 +389,7 @@ async def test_lexi_chat_rejects_unknown_supplied_session_id(
     from fastapi import HTTPException
 
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: cu.user_id)
-    monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(lexi_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
 
     mock_store.has_session = AsyncMock(return_value=False)
     mock_store.get_session = AsyncMock(return_value=None)
@@ -420,7 +429,7 @@ async def test_lexi_stream_rejects_session_owned_by_another_user(
     from fastapi import HTTPException
 
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: cu.user_id)
-    monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(lexi_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
 
     db = _make_db(session_doc={"session_id": "sess-other", "user_id": "owner-1"})
     request_ctx = MagicMock()
@@ -450,7 +459,7 @@ async def test_lexi_stream_rejects_unknown_supplied_session_id(
     from fastapi import HTTPException
 
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: cu.user_id)
-    monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(lexi_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
     mock_store.get_session = AsyncMock(return_value=None)
 
     db = _make_db(session_doc=None)
@@ -480,8 +489,7 @@ async def test_lexi_stream_hands_the_service_the_wait_before_the_handler(mock_st
     from fastapi import Request
 
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: cu.user_id)
-    monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
-    monkeypatch.setattr(lexi_route, "is_premium", create_autospec(lexi_route.is_premium, return_value=True))
+    monkeypatch.setattr(lexi_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
     stream = create_autospec(svc.stream_lexi_chat, return_value=iter(()))
     monkeypatch.setattr(svc, "stream_lexi_chat", stream)
 
@@ -504,8 +512,7 @@ async def test_lexi_stream_without_a_stamp_reports_no_wait(mock_store, monkeypat
     from fastapi import Request
 
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: cu.user_id)
-    monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
-    monkeypatch.setattr(lexi_route, "is_premium", create_autospec(lexi_route.is_premium, return_value=True))
+    monkeypatch.setattr(lexi_route, "enforce_llm_quota", _llm_quota_mock(return_value=_quota()))
     stream = create_autospec(svc.stream_lexi_chat, return_value=iter(()))
     monkeypatch.setattr(svc, "stream_lexi_chat", stream)
 

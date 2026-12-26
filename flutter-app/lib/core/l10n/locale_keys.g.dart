@@ -1791,4 +1791,14 @@ abstract class LocaleKeys {
   static const levelExam_voidTitle = 'levelExam.voidTitle';
   static const levelExam_voidBody = 'levelExam.voidBody';
   static const levelExam_excusedBody = 'levelExam.excusedBody';
+  static const errors_freeChatLimit = 'errors.freeChatLimit';
+  static const errors_freeChatLimitInHours = 'errors.freeChatLimitInHours';
+  static const auth_continueWithApple = 'auth.continueWithApple';
+  static const auth_appleLoginFailed = 'auth.appleLoginFailed';
+  static const auth_appleAccountExists = 'auth.appleAccountExists';
+  static const auth_appleEmailMissing = 'auth.appleEmailMissing';
+  static const auth_appleUnavailable = 'auth.appleUnavailable';
+  static const appUpdate_title = 'appUpdate.title';
+  static const appUpdate_message = 'appUpdate.message';
+  static const appUpdate_action = 'appUpdate.action';
 }

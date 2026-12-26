@@ -23,6 +23,9 @@ if os.getenv("APP_ENV", "").lower() == "production":
     # Do not use override=True here because it overwrites real container environment variables!
     load_dotenv(PROJECT_ROOT / ".env.production", override=False)
 
+# Empty or exactly MAJOR.MINOR.PATCH.
+AppVersionStr = Annotated[str, Field(pattern=r"^(\d+\.\d+\.\d+)?$")]
+
 
 class Settings(BaseSettings):
     """Application settings."""
@@ -322,7 +325,9 @@ class Settings(BaseSettings):
     LEARNER_STATE_MAX_BODY_BYTES: int = 512 * 1024
     LEARNER_STATE_OUTBOX_BATCH_SIZE: int = 100
     LEARNER_STATE_OUTBOX_POLL_MS: int = 100
-    LEARNER_STATE_OUTBOX_IDLE_MAX_MS: int = 1000
+    # Only chat observations and retries reach the outbox (graded evidence applies inline), and one
+    # process polls it (OutboxLeader), so a 5 s idle ceiling costs nothing a learner can see.
+    LEARNER_STATE_OUTBOX_IDLE_MAX_MS: int = 5000
     LEARNER_STATE_OUTBOX_LEASE_SECONDS: int = 30
     LEARNER_STATE_OUTBOX_MAX_ATTEMPTS: int = 10
     LEARNER_STATE_STATEMENT_TIMEOUT_MS: int = 100
@@ -350,9 +355,26 @@ class Settings(BaseSettings):
     ADMIN_EMAIL_WHITELIST: str = ""
     SUPER_ADMIN_EMAIL_WHITELIST: str = ""
 
+    # Sign in with Apple: identity tokens are verified against Apple's JWKS. CLIENT_IDS is the
+    # accepted `aud` list (iOS bundle id, web Service ID); unset means Apple sign-in answers 503.
+    # TEAM_ID / KEY_ID are only for the authorization-code exchange, which is not implemented.
+    APPLE_CLIENT_IDS: str = ""
+    APPLE_TEAM_ID: str | None = None
+    APPLE_KEY_ID: str | None = None
+
+    @property
+    def apple_client_ids(self) -> list[str]:
+        return [item.strip() for item in self.APPLE_CLIENT_IDS.split(",") if item.strip()]
+
     # RevenueCat (server-side entitlement verification)
     REVENUECAT_SECRET_API_KEY: str | None = None
     REVENUECAT_TIMEOUT_SECONDS: float = 5.0
+    # The exact Authorization header value set on the RevenueCat webhook. Unset: the
+    # webhook refuses every call (503 revenuecat_not_configured).
+    REVENUECAT_WEBHOOK_SECRET: str | None = None
+    # Sandbox purchases (store review, TestFlight) grant premium. Set false once real
+    # products are live if sandbox events must not reach production users.
+    REVENUECAT_ACCEPT_SANDBOX: bool = True
 
     @staticmethod
     def _parse_email_list(raw_value: str) -> list[str]:
@@ -416,6 +438,11 @@ class Settings(BaseSettings):
     REMINDER_SCAN_INTERVAL_SECONDS: int = 300
     REMINDER_MAX_LATENESS_MINUTES: int = 180
     REMINDER_DEFAULT_TIMEZONE: str = "Asia/Ho_Chi_Minh"
+    # The zone of a learner who never sent one (users.timezone NULL); see app/core/learner_time.py.
+    # Never change it after CUTOVER: every such learner's day would jump with no rule keeping it
+    # monotonic. Move learners with set_learner_timezone instead. Setting it to UTC is a kill
+    # switch only before CUTOVER.
+    LEARNER_DEFAULT_TIMEZONE: str = "Asia/Ho_Chi_Minh"
 
     # Comma-separated default recipients of error reports; the admin setting overrides it.
     OPS_ERROR_REPORT_RECIPIENTS: str = "support@lexilingo.me"
@@ -451,7 +478,18 @@ class Settings(BaseSettings):
     ADMIN_GIFT_MAX_ITEM_QTY: int = 100
     # Where scripts/backup-prod.sh and verify-backup.sh leave their status files (mounted read-only).
     BACKUP_STATE_DIR: str = "/var/lib/lexilingo"
-    APP_PUBLIC_URL: str = "https://lexilingo.me"
+    # Host of links a learner follows (referral, emails). www, not the apex: Vercel redirects the
+    # apex to www, and App Links / Universal Links fail verification behind a redirect.
+    APP_PUBLIC_URL: str = "https://www.lexilingo.me"
+    # Oldest app version allowed to run, per platform ("1.19.0"). Empty blocks nobody. Installed builds
+    # below it show only an update screen, so raise it after that version is live in the store.
+    APP_MIN_VERSION_IOS: AppVersionStr = ""
+    APP_MIN_VERSION_ANDROID: AppVersionStr = ""
+    APP_LATEST_VERSION_IOS: AppVersionStr = ""
+    APP_LATEST_VERSION_ANDROID: AppVersionStr = ""
+    # Where the update button goes; empty hides it.
+    APP_STORE_URL_IOS: str = ""
+    APP_STORE_URL_ANDROID: str = "https://play.google.com/store/apps/details?id=com.lexilingo.lexilingo_app"
     # Origin of this API as a mail client reaches it; the one-click unsubscribe link is built on it.
     API_PUBLIC_URL: str = "https://api.lexilingo.me"
     # Signs unsubscribe links. Empty derives a key from SECRET_KEY; changing it revokes every link already sent.

@@ -28,6 +28,15 @@ class SyncQueueItem {
   final DateTime nextRetryAt;
 }
 
+/// Thrown by a processor when the server refused an item for good: it leaves
+/// the queue (a retry cannot succeed) and is reported on `onItemRejected`.
+class SyncItemRejectedException implements Exception {
+  const SyncItemRejectedException(this.reason);
+  final String reason;
+  @override
+  String toString() => 'SyncItemRejectedException: $reason';
+}
+
 class SyncQueueSummary {
   const SyncQueueSummary({
     required this.persistentQueueAvailable,
@@ -63,6 +72,13 @@ class BackgroundSyncQueueService {
       StreamController<SyncQueueItem>.broadcast();
 
   Stream<SyncQueueItem> get onItemProcessed => _processedController.stream;
+
+  final StreamController<(SyncQueueItem, String)> _rejectedController =
+      StreamController<(SyncQueueItem, String)>.broadcast();
+
+  /// Items the server refused for good, with the processor's reason.
+  Stream<(SyncQueueItem, String)> get onItemRejected =>
+      _rejectedController.stream;
 
   bool get _supportsPersistentQueue => !kIsWeb;
 
@@ -165,6 +181,9 @@ WHERE user_scope = ?
         await processor(item);
         await _markDone(item.id);
         _processedController.add(item);
+      } on SyncItemRejectedException catch (e) {
+        await _markDone(item.id);
+        _rejectedController.add((item, e.reason));
       } on UnauthorizedException {
         // The owner's session is no longer available. Leave this batch
         // untouched until they return, without penalising their retry budget.

@@ -9,7 +9,7 @@ from sqlalchemy import select, func, and_, desc, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.lessons_completed import count_completed_lessons
-from app.services.streak_state import effective_streak_days
+from app.core.learner_time import clock_from_columns
 from app.services.lesson_unlock import playable_lesson_ids
 
 from app.core.learner_view_cache import bump_learner_views
@@ -350,6 +350,15 @@ class ProgressCRUD:
                     of_user(Streak.current_streak, Streak).label("current_streak"),
                     of_user(Streak.longest_streak, Streak).label("longest_streak"),
                     of_user(Streak.last_activity_date, Streak).label("last_activity_date"),
+                    select(User.timezone).where(User.id == user_id).scalar_subquery().label("tz"),
+                    select(User.previous_timezone)
+                    .where(User.id == user_id)
+                    .scalar_subquery()
+                    .label("previous_tz"),
+                    select(User.timezone_effective_at)
+                    .where(User.id == user_id)
+                    .scalar_subquery()
+                    .label("tz_effective_at"),
                     of_user(func.count(UserAchievement.id), UserAchievement).label(
                         "achievements"
                     ),
@@ -362,7 +371,9 @@ class ProgressCRUD:
             'courses_enrolled': int(row.courses_enrolled or 0),
             'courses_completed': int(row.courses_completed or 0),
             'lessons_completed': lessons_completed,
-            'current_streak': effective_streak_days(account.current_streak, account.last_activity_date),
+            'current_streak': clock_from_columns(
+                account.tz, account.previous_tz, account.tz_effective_at
+            ).streak_days(account.current_streak, account.last_activity_date),
             'longest_streak': int(account.longest_streak or 0),
             'achievements_unlocked': int(account.achievements or 0),
         }

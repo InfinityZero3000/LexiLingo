@@ -6,7 +6,7 @@ Following agent-skills/language-learning-patterns:
 - progress-learning-streaks: Robust streak system with protections (3-5x engagement)
 - gamification-achievement-badges: Meaningful achievements (25-40% engagement boost)
 """
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 import logging
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -34,7 +34,7 @@ from app.models.user import User
 from app.models.progress import Streak, DailyActivity, LessonCompletion
 from app.models.course import Lesson, Unit
 from app.services.streak_service import ensure_streak_row, has_activity_today, update_user_streak
-from app.services.streak_state import effective_streak_days, utc_today
+from app.core.learner_time import LearnerClock, learner_clock
 from app.services.xp_service import lock_reward_user
 from app.crud.gamification import WalletCRUD
 
@@ -42,18 +42,35 @@ router = APIRouter(prefix="/progress", tags=["Progress"])
 logger = logging.getLogger(__name__)
 
 
-def _restores_used(streak: Streak, today: date) -> int:
+def _restores_used(streak: Streak, clock: LearnerClock) -> int:
     """Restores spent this month. Read-only: the stored counter resets inside a restore."""
-    last = streak.last_restore_date
+    last = clock.as_day(streak.last_restore_date)
+    today = clock.today
     if last is not None and (last.year, last.month) != (today.year, today.month):
         return 0
     return streak.restores_used_this_month or 0
 
 
-def _can_restore(streak: Streak, today: date) -> bool:
+def _can_restore(streak: Streak, clock: LearnerClock) -> bool:
     """Whether POST /streak/restore would accept: a live streak, shorter than the one it replaces."""
-    current = effective_streak_days(streak.current_streak, streak.last_activity_date, today=today)
-    return 0 < current <= (streak.previous_streak or 0) and _restores_used(streak, today) < 3
+    current = clock.streak_days(streak.current_streak, streak.last_activity_date)
+    return 0 < current <= (streak.previous_streak or 0) and _restores_used(streak, clock) < 3
+
+
+def _active_today(streak: Streak | None, clock: LearnerClock) -> bool:
+    return bool(streak and streak.last_activity_date and clock.as_day(streak.last_activity_date) == clock.today)
+
+
+def _reward_available(streak: Streak, clock: LearnerClock, learned_today: bool = True) -> bool:
+    return (
+        _active_today(streak, clock)
+        and learned_today
+        and clock.as_day(streak.last_reward_claim_date) != clock.today
+    )
+
+
+def _day_fields(clock: LearnerClock) -> dict:
+    return {"day": clock.today.isoformat(), "day_ends_at": clock.day_ends_at().isoformat()}
 
 
 async def _activity_and_streak(
@@ -92,11 +109,12 @@ async def get_my_progress(
     - Course progress: Progress for all enrolled courses
     """
     uid = str(current_user.id)
-    today = utc_today()
+    clock = learner_clock(current_user)
+    today = clock.today
     cache_key = build_cache_key("progress_me", user_id=uid)
     # Keep the payload compatible with previous workers and rollback. The
-    # date marker alone is never sufficient after a normal cache invalidation.
-    cached_day = await get_cached(f"{cache_key}:utc_date")
+    # day marker alone is never sufficient after a normal cache invalidation.
+    cached_day = await get_cached(f"{cache_key}:day")
     cached = await get_cached(cache_key) if cached_day == today.isoformat() else None
     if cached is not None:
         response.headers["X-Cache-Version"] = compute_cache_version(cached)
@@ -143,7 +161,7 @@ async def get_my_progress(
             'last_activity_at': progress.last_activity_at,
         })
     
-    seven_days_ago = datetime.now(timezone.utc).date() - timedelta(days=7)
+    seven_days_ago = today - timedelta(days=7)
     activity_rows = await db.execute(
         select(DailyActivity)
         .where(
@@ -173,7 +191,7 @@ async def get_my_progress(
 
     await release_read_transaction(db)
     await set_cached(cache_key, response_data, ttl=30)
-    await set_cached(f"{cache_key}:utc_date", today.isoformat(), ttl=30)
+    await set_cached(f"{cache_key}:day", today.isoformat(), ttl=30)
     response.headers["X-Cache-Version"] = compute_cache_version(response_data)
     response.headers["X-Cache-Source"] = "origin"
 
@@ -253,7 +271,8 @@ async def get_weekly_progress(
     
     Used for weekly progress visualization in Flutter app.
     """
-    today = datetime.now(timezone.utc).date()
+    clock = learner_clock(current_user)
+    today = clock.today
     week_start = today - timedelta(days=6)  # Last 7 days including today
     cache_key = build_cache_key("progress_weekly", user_id=str(current_user.id))
     cached = await get_cached(cache_key)
@@ -319,7 +338,7 @@ async def get_weekly_progress(
         'total_lessons': total_lessons,
         'total_study_time': total_study_time,
         'week_goal_progress': round(goals_met_count / 7, 2),
-        'current_streak': effective_streak_days(streak.current_streak if streak else 0, streak.last_activity_date if streak else None),
+        'current_streak': clock.streak_days(streak.current_streak, streak.last_activity_date) if streak else 0,
         'longest_streak': streak.longest_streak if streak else 0,
     }
     
@@ -355,14 +374,15 @@ async def get_my_streak(
     - streak_at_risk: Whether streak will be lost if no activity today
     """
     uid = str(current_user.id)
-    today = utc_today()
+    clock = learner_clock(current_user)
+    today = clock.today
     cache_key = build_cache_key("progress_streak", user_id=uid)
     # Keep the payload compatible with previous workers and rollback. The
-    # date marker alone is never sufficient after a normal cache invalidation.
-    cached_day = await get_cached(f"{cache_key}:utc_date")
+    # day marker alone is never sufficient after a normal cache invalidation.
+    cached_day = await get_cached(f"{cache_key}:day")
     cached = await get_cached(cache_key) if cached_day == today.isoformat() else None
     if cached is not None:
-        if all(k in cached for k in ['previous_streak', 'restores_used_this_month', 'restores_remaining', 'can_restore', 'is_daily_reward_available']):
+        if all(k in cached for k in ['previous_streak', 'restores_used_this_month', 'restores_remaining', 'can_restore', 'is_daily_reward_available', 'day_ends_at']):
             return ApiResponse(success=True, message="Streak retrieved successfully", data=cached)
 
     monday = today - timedelta(days=today.weekday())
@@ -378,13 +398,11 @@ async def get_my_streak(
         streak = result.scalar_one()
 
     # Determine if active today and if streak is at risk
-    is_active_today = streak.last_activity_date == today if streak.last_activity_date else False
-    
+    is_active_today = _active_today(streak, clock)
+    last_day = clock.as_day(streak.last_activity_date)
+
     # Streak is at risk if last activity was yesterday and no activity today
-    streak_at_risk = False
-    if streak.last_activity_date and not is_active_today:
-        yesterday = today - timedelta(days=1)
-        streak_at_risk = streak.last_activity_date == yesterday
+    streak_at_risk = bool(last_day and not is_active_today and last_day == today - timedelta(days=1))
 
     # Build weekly_activity: 7 booleans Mon–Sun for the current ISO week
     # today.weekday(): 0=Mon, 6=Sun
@@ -404,24 +422,25 @@ async def get_my_streak(
         weekly_activity[i] = day in active_dates
 
     response_data = {
-        'current_streak': effective_streak_days(streak.current_streak, streak.last_activity_date, today=today),
+        'current_streak': clock.streak_days(streak.current_streak, streak.last_activity_date),
         'longest_streak': streak.longest_streak,
         'total_days_active': streak.total_days_active,
-        'last_activity_date': streak.last_activity_date.isoformat() if streak.last_activity_date else None,
+        'last_activity_date': last_day.isoformat() if last_day else None,
         'freeze_count': streak.freeze_count,
         'is_active_today': is_active_today,
         'streak_at_risk': streak_at_risk and streak.current_streak > 0,
         'weekly_activity': weekly_activity,
         'previous_streak': streak.previous_streak if isinstance(streak.previous_streak, int) else 0,
-        'restores_used_this_month': _restores_used(streak, today),
-        'restores_remaining': max(0, 3 - _restores_used(streak, today)),
-        'can_restore': _can_restore(streak, today),
-        'is_daily_reward_available': is_active_today and learned_today and (streak.last_reward_claim_date != today or streak.last_reward_claim_date is None),
+        'restores_used_this_month': _restores_used(streak, clock),
+        'restores_remaining': max(0, 3 - _restores_used(streak, clock)),
+        'can_restore': _can_restore(streak, clock),
+        'is_daily_reward_available': _reward_available(streak, clock, learned_today),
+        **_day_fields(clock),
     }
 
     await release_read_transaction(db)
     await set_cached(cache_key, response_data, ttl=30)
-    await set_cached(f"{cache_key}:utc_date", today.isoformat(), ttl=30)
+    await set_cached(f"{cache_key}:day", today.isoformat(), ttl=30)
 
     return ApiResponse(
         success=True,
@@ -451,7 +470,8 @@ async def update_streak(
     - streak_increased: Whether streak went up
     - streak_saved: Whether freeze was used
     """
-    if not await has_activity_today(db, current_user.id):
+    clock = learner_clock(current_user)
+    if not await has_activity_today(db, current_user.id, clock):
         existing = (
             await db.execute(select(Streak).where(Streak.user_id == current_user.id))
         ).scalar_one_or_none()
@@ -459,7 +479,7 @@ async def update_streak(
             success=True,
             message="Streak unchanged: no activity today",
             data={
-                "current_streak": effective_streak_days(existing.current_streak if existing else 0, existing.last_activity_date if existing else None),
+                "current_streak": clock.streak_days(existing.current_streak, existing.last_activity_date) if existing else 0,
                 "longest_streak": existing.longest_streak if existing else 0,
                 "total_days_active": existing.total_days_active if existing else 0,
                 "freeze_count": existing.freeze_count if existing else 0,
@@ -467,14 +487,14 @@ async def update_streak(
                 "streak_saved": False,
                 "achievements_unlocked": [],
                 "last_activity_date": existing.last_activity_date.isoformat() if existing and existing.last_activity_date else None,
-                "is_active_today": bool(existing and existing.last_activity_date == datetime.now(timezone.utc).date()),
+                "is_active_today": _active_today(existing, clock),
+                **_day_fields(clock),
             },
         )
 
-    today = utc_today()
     # XP awards lock the user first; the same order here cannot deadlock with one.
     await lock_reward_user(db, current_user)
-    streak, streak_increased, streak_saved, unlocked_achievements = await update_user_streak(db, current_user.id)
+    streak, streak_increased, streak_saved, unlocked_achievements = await update_user_streak(db, current_user.id, clock)
     await db.commit()
     await db.refresh(streak)
     
@@ -493,12 +513,13 @@ async def update_streak(
         'streak_saved': streak_saved,
         'achievements_unlocked': unlocked_achievements,
         'last_activity_date': streak.last_activity_date.isoformat() if streak.last_activity_date else None,
-        'is_active_today': streak.last_activity_date == datetime.now(timezone.utc).date(),
+        'is_active_today': _active_today(streak, clock),
         'previous_streak': streak.previous_streak if isinstance(streak.previous_streak, int) else 0,
-        'restores_used_this_month': _restores_used(streak, today),
-        'restores_remaining': max(0, 3 - _restores_used(streak, today)),
-        'can_restore': _can_restore(streak, today),
-        'is_daily_reward_available': streak.last_activity_date == datetime.now(timezone.utc).date() and (streak.last_reward_claim_date != datetime.now(timezone.utc).date() or streak.last_reward_claim_date is None),
+        'restores_used_this_month': _restores_used(streak, clock),
+        'restores_remaining': max(0, 3 - _restores_used(streak, clock)),
+        'can_restore': _can_restore(streak, clock),
+        'is_daily_reward_available': _reward_available(streak, clock),
+        **_day_fields(clock),
     }
 
     return ApiResponse(
@@ -545,10 +566,12 @@ async def use_streak_freeze(
             detail="No streak freezes available. Purchase from shop."
         )
     
-    today = datetime.now(timezone.utc).date()
-    
+    clock = learner_clock(current_user)
+    today = clock.today
+    last_day = clock.as_day(streak.last_activity_date)
+
     # Check if freeze is needed
-    if streak.last_activity_date == today:
+    if last_day is not None and last_day >= today:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Streak is already active today, no freeze needed"
@@ -557,8 +580,8 @@ async def use_streak_freeze(
     # One freeze covers one missed day, the same rule update_user_streak applies.
     if not (
         (streak.current_streak or 0) > 0
-        and streak.last_activity_date
-        and 1 <= (today - streak.last_activity_date).days <= 2
+        and last_day
+        and 1 <= (today - last_day).days <= 2
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -610,9 +633,10 @@ async def restore_streak(
             detail="No streak record found to restore"
         )
         
-    today = datetime.now(timezone.utc).date()
-    
-    streak.restores_used_this_month = _restores_used(streak, today)
+    clock = learner_clock(current_user)
+    today = clock.today
+
+    streak.restores_used_this_month = _restores_used(streak, clock)
 
     if streak.restores_used_this_month >= 3:
         raise HTTPException(
@@ -626,7 +650,7 @@ async def restore_streak(
             detail="No previous streak is available to restore"
         )
         
-    current = effective_streak_days(streak.current_streak, streak.last_activity_date, today=today)
+    current = clock.streak_days(streak.current_streak, streak.last_activity_date)
     if current == 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -667,7 +691,8 @@ async def restore_streak(
         'restores_used_this_month': streak.restores_used_this_month,
         'restores_remaining': max(0, 3 - streak.restores_used_this_month),
         'can_restore': False,
-        'is_daily_reward_available': streak.last_activity_date == today and (streak.last_reward_claim_date != today or streak.last_reward_claim_date is None),
+        'is_daily_reward_available': _reward_available(streak, clock),
+        **_day_fields(clock),
     }
     
     return ApiResponse(
@@ -701,15 +726,16 @@ async def claim_daily_reward(
             detail="No streak record found"
         )
         
-    today = datetime.now(timezone.utc).date()
-    
-    if streak.last_activity_date != today:
+    clock = learner_clock(current_user)
+    today = clock.today
+
+    if not _active_today(streak, clock):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You must complete a learning activity today before claiming your reward"
         )
-        
-    if streak.last_reward_claim_date == today:
+
+    if clock.as_day(streak.last_reward_claim_date) == today:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You have already claimed today's reward"

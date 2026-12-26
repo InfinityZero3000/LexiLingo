@@ -8,6 +8,8 @@ Used for token blacklist, caching, and session management.
 import logging
 import re
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Optional
 import redis.asyncio as redis
 
@@ -136,3 +138,24 @@ async def get_redis() -> Optional[redis.Redis]:
     connection on first use, which is worse than a clear None.
     """
     return await RedisClient.get_instance()
+
+
+@asynccontextmanager
+async def redis_for_task_run() -> AsyncIterator[None]:
+    """Give one Celery task run (one asyncio.run, one event loop) its own Redis client.
+
+    The worker never runs the API lifespan, so RedisClient is not connected there, and a client
+    made on an earlier run's loop cannot be reused on this one. Celery tasks only: it closes the
+    singleton on the way out. Without this, QuotaManager in the
+    prefetch tasks logged "Redis unavailable" and newsapi/podcastindex usage went uncounted.
+    """
+    if RedisClient.is_connected():
+        # Left by an earlier run: bound to a loop asyncio.run has already closed.
+        await RedisClient.close()
+    await RedisClient.connect()
+    try:
+        yield
+    finally:
+        # asyncio.run closes this loop on return; a client kept in the singleton would make the
+        # next task run fail with "Event loop is closed" (same rule as event_worker._run).
+        await RedisClient.close()

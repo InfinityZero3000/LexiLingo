@@ -51,6 +51,11 @@
     "name": "LexiLingo",
     "tagline": "Apprenez l'anglais intelligemment"
   },
+  "appUpdate": {
+    "title": "Mettez LexiLingo à jour pour continuer",
+    "message": "Cette version n'est plus prise en charge. Installez la dernière version depuis la boutique ; votre progression est enregistrée dans votre compte.",
+    "action": "Mettre à jour"
+  },
   "common": {
     "loading": "Chargement...",
     "error": "Une erreur s'est produite",
@@ -202,6 +207,11 @@
     "verifyEmailFailedMessage": "Il a déjà été utilisé ou a expiré. Saisissez votre e-mail pour en recevoir un nouveau. Déjà vérifié ? Connectez-vous.",
     "googleLoginFailed": "La connexion Google a échoué. Réessayez.",
     "facebookLoginFailed": "La connexion Facebook a échoué. Réessayez.",
+    "continueWithApple": "Continuer avec Apple",
+    "appleLoginFailed": "La connexion avec Apple a échoué. Veuillez réessayer.",
+    "appleAccountExists": "Un compte existe déjà avec cette adresse e-mail. Connectez-vous avec votre méthode habituelle.",
+    "appleEmailMissing": "Apple n'a pas partagé d'adresse e-mail. Dans Réglages, retirez LexiLingo des apps utilisant votre identifiant Apple, puis réessayez.",
+    "appleUnavailable": "La connexion avec Apple n'est pas disponible pour le moment. Utilisez une autre méthode.",
     "fbLinkMessageNoEmail": "L'adresse de votre Facebook a déjà un compte LexiLingo. Confirmez avec ce même compte Google pour fusionner ; vous pourrez ensuite utiliser l'un ou l'autre.",
     "fbLinkFinishTitle": "Encore une étape",
     "fbLinkFinishMessage": "Votre compte est confirmé. Connectez-vous à Facebook une dernière fois pour terminer.",
@@ -1590,6 +1600,8 @@
     "notFoundContent": "Le contenu demandé est introuvable.",
     "alreadyExists": "Cet élément existe déjà.",
     "rateLimited": "Trop de requêtes. Patientez un instant.",
+    "freeChatLimit": "Vous avez utilisé vos messages IA gratuits pour le moment. Ils se rechargent dans quelques heures, ou passez à Premium pour discuter sans limite.",
+    "freeChatLimitInHours": "Vous avez utilisé vos messages IA gratuits pour le moment. D'autres dans environ {hours} h, ou passez à Premium pour discuter sans limite.",
     "permissionDenied": "Vous n'avez pas l'autorisation de faire cela.",
     "somethingWrong": "Une erreur est survenue",
     "timeoutRetry": "La requête a pris trop de temps. Réessayez.",

@@ -25,9 +25,11 @@ if Celery is not None:
         broker=settings.effective_celery_broker_url,
         backend=settings.effective_celery_result_backend,
         include=[
+            "app.tasks.account_purge",
             "app.tasks.auth_tokens",
             "app.tasks.content_agent",
             "app.tasks.content_prefetch_schedule",
+            "app.tasks.entitlements",
             "app.tasks.event_worker",
             "app.tasks.learner_state",
             "app.tasks.notification_campaign",
@@ -47,10 +49,15 @@ if Celery is not None:
     celery_app.conf.enable_utc = True
     celery_app.conf.task_acks_late = True
     celery_app.conf.worker_prefetch_multiplier = 1
+    # Nothing reads a task's return value (routes keep only `.id`, for revoke), yet every run stored
+    # a celery-task-meta key for a day: ~11k keys, 95% of prod Redis. A task that needs its result
+    # must say so with @celery_app.task(ignore_result=False); results that are stored live an hour.
+    celery_app.conf.task_ignore_result = True
+    celery_app.conf.result_expires = 3600
     # In memory, not the default SQLite file: `worker --beat` forks and closes inherited
     # descriptors, then a leftover object closes one again. When that number had gone to the
     # schedule file, beat died at start with "locking protocol". The file was lost on every deploy anyway.
-    celery_app.conf.beat_scheduler = "celery.beat:Scheduler"
+    celery_app.conf.beat_scheduler = "app.core.beat_scheduler:HeartbeatScheduler"
 
     @worker_ready.connect
     def _warm_video_pool(**_kwargs) -> None:
@@ -137,6 +144,11 @@ if Celery is not None:
             "task": "app.tasks.auth_tokens.prune_refresh_tokens",
             "schedule": crontab(hour=2, minute=15),
         },
+        # Catches purge jobs that were lost, and chat turns that finished after the account was deleted.
+        "sweep-deleted-accounts": {
+            "task": "app.tasks.account_purge.sweep_deleted_accounts",
+            "schedule": crontab(hour=4, minute=10),
+        },
         # Answer-level rows are only kept while they can still explain a
         # recent score; skill_daily_stats carries the long term.
         "prune-exercise-attempts": {
@@ -152,6 +164,11 @@ if Celery is not None:
         "check-productive-grading-health": {
             "task": "app.tasks.productive_grading.check_productive_grading_health",
             "schedule": crontab(minute=35),
+        },
+        # RevenueCat stops retrying within hours; 90 days of event ids is ample dedup.
+        "prune-revenuecat-webhook-events": {
+            "task": "app.tasks.entitlements.prune_revenuecat_webhook_events",
+            "schedule": crontab(hour=3, minute=55),
         },
         "prune-wallet-transactions": {
             "task": "app.tasks.wallet_history.prune_wallet_transactions",

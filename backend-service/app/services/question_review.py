@@ -1,7 +1,8 @@
 """Review state of AI-drafted `question_bank` rows.
 
 A row a person wrote has no `review_state` and no AI provenance; it behaves as
-it always did. A row a model drafted lands `needs_review` and inactive, and is
+it always did. A row a model drafted, or one imported from a CSV file (which can
+carry model output), lands `needs_review` and inactive, and is
 servable (to the level exam) only while `approved` at the hash of the content it
 was approved at, so a direct edit in the database withdraws approval too.
 Pure functions; the admin route does the I/O.

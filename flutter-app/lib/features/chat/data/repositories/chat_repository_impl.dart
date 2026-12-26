@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:dartz/dartz.dart';
 import '../../../../core/error/exceptions.dart';
+import '../../../../core/error/failure_mapper.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/network/network_info.dart';
 import '../../../../core/utils/app_logger.dart';
@@ -292,6 +293,8 @@ class ChatRepositoryImpl implements ChatRepository {
       );
 
       return Right(response);
+    } on RateLimitedException catch (e) {
+      return Left(mapFailure(e));
     } on ServerException catch (e) {
       return Left(ServerFailure(e.message));
     } catch (e) {

@@ -1000,6 +1000,18 @@
       }
     },
     {
+      "id": "lib/core/widgets/chat_limit_notice.dart::ChatLimitNotice::MaterialPageRoute::0",
+      "path": "lib/core/widgets/chat_limit_notice.dart",
+      "entryPoint": "imperativeRoute",
+      "symbol": "ChatLimitNotice",
+      "callKind": "MaterialPageRoute",
+      "ordinal": 0,
+      "line": 44,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried"
+    },
+    {
       "id": "lib/core/widgets/premium_gate.dart::_PremiumGateState::MaterialPageRoute::0",
       "path": "lib/core/widgets/premium_gate.dart",
       "entryPoint": "imperativeRoute",
@@ -30396,6 +30408,30 @@
       "callKind": "namedRoute",
       "ordinal": 27,
       "line": 583,
+      "category": "eligible",
+      "group": 1,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/main.dart::_LexiLingoAppState::namedRoute::28",
+      "path": "lib/main.dart",
+      "entryPoint": "namedRoute",
+      "symbol": "_LexiLingoAppState",
+      "callKind": "namedRoute",
+      "ordinal": 28,
+      "line": 588,
+      "category": "eligible",
+      "group": 1,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/main.dart::_LexiLingoAppState::namedRoute::29",
+      "path": "lib/main.dart",
+      "entryPoint": "namedRoute",
+      "symbol": "_LexiLingoAppState",
+      "callKind": "namedRoute",
+      "ordinal": 29,
+      "line": 595,
       "category": "eligible",
       "group": 1,
       "status": "inventoried"

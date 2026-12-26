@@ -394,7 +394,9 @@ phần trượt được hiện, pool nhỏ hơn sẽ bị học thuộc sau hai
 Khi `TestExam` đã publish có danh sách `question_ids` đủ lớn, pool là các id đó **cộng mọi câu AI đã duyệt** của cấp ấy (duyệt chính
 là bước tuyển chọn); thiếu quy tắc này thì câu A2–B2 mới duyệt không bao giờ được rút trên prod. Mục tiêu số câu `is_active` mỗi cấp: A2/B1/B2 40, C1/C2 60 (A1 không bao giờ được rút vì chỉ có cấp trên cấp chứng nhận).
 
-**Hai loại hàng, một cổng.** Câu người viết (bulk import CSV, admin tạo tay, seed) có `review_state = NULL` và chạy như cũ.
+**Hai loại hàng, một cổng.** Câu admin tạo tay hoặc seed có `review_state = NULL` và chạy như cũ. Câu từ bulk import CSV
+(`POST /admin/questions/bulk-import`) vào hàng đợi như câu AI: `is_active=false`, `review_state="needs_review"`,
+`provenance.origin = "csv_import"`, vì một file có thể chứa câu do model viết mà không ai biết.
 Câu do AI soạn (`scripts/generate_question_bank.py`) mang `provenance.origin = "ai"` và `review_state`:
 
 Trước khi ghi, generator còn loại (lý do `cue`) ba lỗi mà lint và hai lần trả lời mù không thấy, tìm ra khi duyệt lô đầu

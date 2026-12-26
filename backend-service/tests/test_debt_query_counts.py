@@ -130,9 +130,9 @@ async def test_weekly_activity_shows_what_the_single_xp_writer_recorded(
     db_session, test_user
 ):
     """Vocabulary and game XP never touch LessonAttempt; they only reach DailyActivity."""
-    await record_daily_activity(db_session, test_user.id, xp_earned=5, vocabulary_reviewed=1)
+    await record_daily_activity(db_session, test_user.id, xp_earned=5, vocabulary_reviewed=1, today=_utc_day())
     await record_daily_activity(
-        db_session, test_user.id, xp_earned=15, lessons_completed=1, study_time_minutes=4
+        db_session, test_user.id, xp_earned=15, lessons_completed=1, study_time_minutes=4, today=_utc_day()
     )
     await db_session.commit()
 
@@ -140,3 +140,9 @@ async def test_weekly_activity_shows_what_the_single_xp_writer_recorded(
 
     today = result.week_data[-1]
     assert (today.xp, today.lessons, today.study_time, today.vocabulary) == (20, 1, 4, 1)
+
+
+def _utc_day():
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).date()

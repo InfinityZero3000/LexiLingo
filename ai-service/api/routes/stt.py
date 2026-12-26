@@ -29,7 +29,11 @@ from api.core.auth import AuthenticatedUser, _decode_backend_jwt, get_current_us
 from api.core.auth_revocation import revocation_reason
 from api.core.config import settings
 from api.core.audit_emitter import emit_ai_audit_event
-from api.core.quota_guard import default_token_cost_for_endpoint, enforce_user_quota
+from api.core.quota_guard import (
+    default_token_cost_for_endpoint,
+    enforce_llm_quota,
+    enforce_user_quota,
+)
 from api.services.stt.audio_ingest import (
     SequenceStatus,
     classify_sequence,
@@ -221,13 +225,16 @@ async def stream_audio(websocket: WebSocket):
                         turn_task.cancel()
                         await asyncio.gather(turn_task, return_exceptions=True)
                     try:
-                        await enforce_user_quota(
-                            user_id,
-                            "voice.turn",
-                            token_cost=160,
-                            fail_closed=True,
+                        await enforce_llm_quota(
+                            user_id, "voice.turn", text=str(event.get("text") or "")
                         )
-                    except HTTPException:
+                    except HTTPException as quota_exc:
+                        detail = quota_exc.detail if isinstance(quota_exc.detail, dict) else {}
+                        refusal = {
+                            key: detail[key]
+                            for key in ("reason", "retry_after")
+                            if detail.get(key) is not None
+                        }
                         from api.services.production_telemetry import record
 
                         record("production_voice_metrics", {
@@ -244,6 +251,7 @@ async def stream_audio(websocket: WebSocket):
                                 "turn_id": event.get("turn_id"),
                                 "code": "QUOTA_EXCEEDED",
                                 "message": "Voice turn quota unavailable or exceeded",
+                                **refusal,
                             }
                         )
                         continue

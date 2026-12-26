@@ -6,7 +6,9 @@ from typing import List, Optional, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+
+from app.core.learner_time import load_learner_clock
 
 from app.models.user import User
 from app.models.proficiency import (
@@ -47,8 +49,9 @@ async def roll_up_daily_stats(
     db: AsyncSession,
     user_id,
     results: List[ExerciseResult],
+    day: date | None = None,
 ) -> None:
-    """Fold this batch into one row per (user, day, skill).
+    """Fold this batch into one row per (user, learner day, skill).
 
     The per-answer ExerciseAttempt rows are pruned after 90 days; this is what
     survives, so anything that wants long-term history reads it instead of the
@@ -59,7 +62,7 @@ async def roll_up_daily_stats(
     if not results:
         return
 
-    today = datetime.now(timezone.utc).date()
+    today = day or (await load_learner_clock(db, user_id)).today
     buckets: dict[str, dict[str, float]] = {}
     for exercise in results:
         bucket = buckets.setdefault(

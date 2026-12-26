@@ -126,6 +126,7 @@ dependencies:
   encrypt: ^5.0.3
   phosphor_flutter: ^2.1.0
   flutter_timezone: ^5.1.1
+  sign_in_with_apple: ^7.0.1
 
 # Override to fix record_linux 0.7.2 missing startStream implementation
 # record 5.x caps record_linux at <1.0.0 but record_platform_interface

@@ -22,7 +22,7 @@ from fastapi import HTTPException
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
 
-from api.core.quota_guard import refund_daily_request
+from api.core.quota_guard import LLM_FREE_TIER_KEY, refund_daily_request
 from api.core.auth import AuthenticatedUser, assert_session_owner
 from api.models.schemas import MAX_CHAT_MESSAGE_CHARS
 from api.utils.cursor import to_iso_timestamp
@@ -46,7 +46,8 @@ SAFE_FIXED_RESPONSE = (
     "Please try again in a moment."
 )
 SAFE_RESPONSE_MODEL = "trace-cag_safe_response"
-FREE_CHAT_QUOTA_KEY = "lexi.chat.free_tier"
+# The turn an apology refunds is the one enforce_llm_quota charged.
+FREE_CHAT_QUOTA_KEY = LLM_FREE_TIER_KEY
 BUSY_RETRY_AFTER_SECONDS = 15
 
 

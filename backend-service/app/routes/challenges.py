@@ -4,11 +4,11 @@ Phase 4: Gamification - Daily challenge system for user engagement
 """
 
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from typing import List
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, and_, func
+from sqlalchemy import select, and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
@@ -17,6 +17,7 @@ from app.core.cache import build_cache_key, get_cached, set_cached
 from app.core.database import get_db, release_read_transaction
 from app.core.single_flight import coalesce_per_user
 from app.core.dependencies import get_current_user
+from app.core.learner_time import LearnerClock, learner_clock, load_learner_clock
 from app.models.user import User
 from app.models.progress import Streak, LessonCompletion, LessonAttempt, DailyActivity
 from app.models.games import GameSession, XPTransaction
@@ -26,7 +27,7 @@ from app.models.vocabulary import VocabularyReview, UserVocabulary
 from app.schemas.response import ApiResponse
 from app.crud.gamification import WalletCRUD
 from app.services.xp_service import (
-    capped_duration_seconds,
+    capped_duration_seconds, challenge_source_id,
     lock_reward_user, record_xp_reward, invalidate_reward_caches,
 )
 
@@ -57,6 +58,9 @@ class DailyChallengeResponse(BaseModel):
 
 class DailyChallengesListResponse(BaseModel):
     date: str
+    # The learner's day and when it ends (UTC, ISO): countdowns read these, not the device clock.
+    day: str = ""
+    day_ends_at: str = ""
     challenges: List[DailyChallengeResponse]
     total_completed: int
     total_challenges: int
@@ -306,9 +310,9 @@ def get_challenges_for_user(user_id: UUID, date_seed: date) -> List[dict]:
     return challenges
 
 
-# Progress numbers per learner and UTC day. Writes that go through `invalidate_reward_caches`
-# drop the entry; the TTL bounds the writers that do not (vocabulary saves, chat skill
-# evidence, streak updates).
+# Progress numbers per learner, stored as {"day", "progress"}: an entry of another learner
+# day is a miss. Writes that go through `invalidate_reward_caches` drop the entry; the TTL
+# bounds the writers that do not (vocabulary saves, chat skill evidence, streak updates).
 DAILY_CACHE_NAMESPACE = "challenges_daily"
 DAILY_CACHE_TTL_SECONDS = 15
 
@@ -318,15 +322,15 @@ DAILY_CACHE_TTL_SECONDS = 15
 # ============================================================================
 
 async def calculate_challenge_progress(
-    db: AsyncSession, 
-    user_id: UUID, 
-    challenge: dict, 
-    today: date
+    db: AsyncSession,
+    user_id: UUID,
+    challenge: dict,
+    today: date,
+    clock: LearnerClock | None = None,
 ) -> int:
-    """Calculate current progress for a challenge."""
-    
-    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
-    today_end = datetime.combine(today + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+    """Progress on a challenge within the learner's day `today`."""
+    clock = clock or await load_learner_clock(db, user_id)
+    today_start, today_end = clock.bounds(today)
     
     if challenge["category"] == "lesson":
         if challenge["id"] == "complete_lessons":
@@ -463,9 +467,9 @@ async def calculate_challenge_progress(
         return result.scalar() or 0
     
     elif challenge["category"] == "time":
-        # Real minutes at the exercise, summed from the per-answer times the
-        # lesson flow accumulates. This used to sit under the "xp" category,
-        # so "Study for 10 minutes" was satisfied by earning 10 XP.
+        # Real minutes at the exercise: the server-timed answer gaps the lesson
+        # flow accumulates, never the client's claim. This used to sit under
+        # the "xp" category, so "Study for 10 minutes" was met by 10 XP.
         result = await db.execute(
             select(func.coalesce(func.sum(LessonAttempt.time_spent_ms), 0)).where(
                 and_(
@@ -513,11 +517,20 @@ async def calculate_challenge_progress(
             select(Streak).where(Streak.user_id == user_id)
         )
         streak = result.scalar_one_or_none()
-        if streak and streak.last_activity_date == today:
+        if streak and clock.as_day(streak.last_activity_date) == today:
             return 1
         return 0
     
     return 0
+
+
+def _claimed_on(clock: LearnerClock, day: date):
+    """A claim belongs to `day` if it was made in it, or was stamped with its first instant."""
+    start, end = clock.bounds(day)
+    return or_(
+        ChallengeRewardClaim.claim_date == start,
+        and_(ChallengeRewardClaim.claimed_at >= start, ChallengeRewardClaim.claimed_at < end),
+    )
 
 
 # ============================================================================
@@ -540,18 +553,16 @@ async def get_daily_challenges(
     - XP reward upon completion
     - Expiration time (end of day)
     """
-    today = datetime.now(timezone.utc).date()
-    cache_key = build_cache_key(DAILY_CACHE_NAMESPACE, user_id=str(current_user.id), day=today.isoformat())
+    clock = learner_clock(current_user)
+    today = clock.today
+    day_ends_at = clock.bounds(today)[1].isoformat()
+    cache_key = build_cache_key(DAILY_CACHE_NAMESPACE, user_id=str(current_user.id))
     challenges = get_challenges_for_user(current_user.id, today)
-    
-    # Get claimed challenges for today
-    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
+
     claims_result = await db.execute(
         select(ChallengeRewardClaim.challenge_id).where(
-            and_(
-                ChallengeRewardClaim.user_id == current_user.id,
-                ChallengeRewardClaim.claim_date >= today_start
-            )
+            ChallengeRewardClaim.user_id == current_user.id,
+            _claimed_on(clock, today),
         )
     )
     claimed_ids = set(c for c in claims_result.scalars().all())
@@ -564,15 +575,18 @@ async def get_daily_challenges(
     # Claim state is always read fresh above. Only the progress numbers are cached: within a
     # day they only grow, and the claim endpoints recompute them from the database, so a
     # stale number can delay a "done" tick but never lets a reward through.
-    progress = await get_cached(cache_key)
+    cached = await get_cached(cache_key)
+    progress = cached.get("progress") if isinstance(cached, dict) and cached.get("day") == today.isoformat() else None
     if not isinstance(progress, dict) or any(c["id"] not in progress for c in challenges):
         progress = {}
         for challenge in challenges:
             progress[challenge["id"]] = await calculate_challenge_progress(
-                db, current_user.id, challenge, today
+                db, current_user.id, challenge, today, clock
             )
         await release_read_transaction(db)
-        await set_cached(cache_key, progress, ttl=DAILY_CACHE_TTL_SECONDS)
+        await set_cached(
+            cache_key, {"day": today.isoformat(), "progress": progress}, ttl=DAILY_CACHE_TTL_SECONDS
+        )
 
     for challenge in challenges:
         current = progress[challenge["id"]]
@@ -596,7 +610,7 @@ async def get_daily_challenges(
             gems_reward=challenge.get("gems_reward", 0),
             is_completed=is_completed,
             is_claimed=is_claimed,
-            expires_at=(datetime.combine(today + timedelta(days=1), datetime.min.time())).isoformat(),
+            expires_at=day_ends_at,
         ))
     
     # Bonus XP for completing all challenges
@@ -608,6 +622,8 @@ async def get_daily_challenges(
         message="Daily challenges retrieved",
         data=DailyChallengesListResponse(
             date=today.isoformat(),
+            day=today.isoformat(),
+            day_ends_at=day_ends_at,
             challenges=challenge_responses,
             total_completed=total_completed,
             total_challenges=len(challenges),
@@ -633,19 +649,18 @@ async def claim_daily_bonus(
     from app.services.item_effects_service import ItemEffectsService
 
     current_user = await lock_reward_user(db, current_user)
-    today = datetime.now(timezone.utc).date()
-    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
+    clock = learner_clock(current_user)
+    today = clock.today
+    today_start = clock.bounds(today)[0]
     challenges = get_challenges_for_user(current_user.id, today)
 
     # Check if bonus already claimed
     existing_claim = await db.execute(
-        select(ChallengeRewardClaim).where(
-            and_(
-                ChallengeRewardClaim.user_id == current_user.id,
-                ChallengeRewardClaim.challenge_id == "daily_bonus",
-                ChallengeRewardClaim.claim_date >= today_start
-            )
-        )
+        select(ChallengeRewardClaim.id).where(
+            ChallengeRewardClaim.user_id == current_user.id,
+            ChallengeRewardClaim.challenge_id == "daily_bonus",
+            _claimed_on(clock, today),
+        ).limit(1)
     )
     if existing_claim.scalar_one_or_none():
         raise HTTPException(
@@ -656,7 +671,7 @@ async def claim_daily_bonus(
     # Check all challenges completed
     total_completed = 0
     for challenge in challenges:
-        current = await calculate_challenge_progress(db, current_user.id, challenge, today)
+        current = await calculate_challenge_progress(db, current_user.id, challenge, today, clock)
         if current >= challenge["target"]:
             total_completed += 1
 
@@ -696,10 +711,10 @@ async def claim_daily_bonus(
 
     await record_xp_reward(
         db=db, user=current_user, source="daily_challenge",
-        source_id=f"{claim.challenge_id}:{today.isoformat()}",
+        source_id=challenge_source_id(claim.challenge_id, today),
         amount=boosted_xp, source_detail=claim.challenge_id,
         base_amount=bonus_xp,
-        multiplier=multiplier,
+        multiplier=multiplier, clock=clock,
     )
 
     # Award gems
@@ -744,10 +759,11 @@ async def claim_challenge_reward(
     from app.services.item_effects_service import ItemEffectsService
     
     current_user = await lock_reward_user(db, current_user)
-    today = datetime.now(timezone.utc).date()
-    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
+    clock = learner_clock(current_user)
+    today = clock.today
+    today_start = clock.bounds(today)[0]
     challenges = get_challenges_for_user(current_user.id, today)
-    
+
     # Find the challenge
     challenge = next((c for c in challenges if c["id"] == challenge_id), None)
     if not challenge:
@@ -758,13 +774,11 @@ async def claim_challenge_reward(
     
     # Check if already claimed
     existing_claim = await db.execute(
-        select(ChallengeRewardClaim).where(
-            and_(
-                ChallengeRewardClaim.user_id == current_user.id,
-                ChallengeRewardClaim.challenge_id == challenge_id,
-                ChallengeRewardClaim.claim_date >= today_start
-            )
-        )
+        select(ChallengeRewardClaim.id).where(
+            ChallengeRewardClaim.user_id == current_user.id,
+            ChallengeRewardClaim.challenge_id == challenge_id,
+            _claimed_on(clock, today),
+        ).limit(1)
     )
     if existing_claim.scalar_one_or_none():
         raise HTTPException(
@@ -773,7 +787,7 @@ async def claim_challenge_reward(
         )
     
     # Check progress
-    current = await calculate_challenge_progress(db, current_user.id, challenge, today)
+    current = await calculate_challenge_progress(db, current_user.id, challenge, today, clock)
     if current < challenge["target"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -807,10 +821,10 @@ async def claim_challenge_reward(
     
     await record_xp_reward(
         db=db, user=current_user, source="daily_challenge",
-        source_id=f"{claim.challenge_id}:{today.isoformat()}",
+        source_id=challenge_source_id(claim.challenge_id, today),
         amount=boosted_xp, source_detail=claim.challenge_id,
         base_amount=xp_reward,
-        multiplier=multiplier,
+        multiplier=multiplier, clock=clock,
     )
 
     # Award gems if any

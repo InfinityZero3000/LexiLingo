@@ -51,6 +51,11 @@
     "name": "LexiLingo",
     "tagline": "Aprende inglés de forma inteligente"
   },
+  "appUpdate": {
+    "title": "Actualiza LexiLingo para continuar",
+    "message": "Esta versión ya no es compatible. Instala la última versión desde la tienda; tu progreso está guardado en tu cuenta.",
+    "action": "Actualizar ahora"
+  },
   "common": {
     "loading": "Cargando...",
     "error": "Ocurrió un error",
@@ -202,6 +207,11 @@
     "verifyEmailFailedMessage": "Ya se usó o ha caducado. Escribe tu correo para recibir uno nuevo. ¿Ya verificaste? Inicia sesión.",
     "googleLoginFailed": "Falló el inicio de sesión con Google. Inténtalo de nuevo.",
     "facebookLoginFailed": "Falló el inicio de sesión con Facebook. Inténtalo de nuevo.",
+    "continueWithApple": "Continuar con Apple",
+    "appleLoginFailed": "No se pudo iniciar sesión con Apple. Inténtalo de nuevo.",
+    "appleAccountExists": "Ya existe una cuenta con este correo. Inicia sesión con tu método habitual.",
+    "appleEmailMissing": "Apple no compartió una dirección de correo. En Ajustes, quita LexiLingo de las apps que usan tu ID de Apple e inténtalo de nuevo.",
+    "appleUnavailable": "Iniciar sesión con Apple no está disponible ahora. Usa otro método.",
     "fbLinkMessageNoEmail": "El correo de tu Facebook ya tiene una cuenta de LexiLingo. Confirma con esa misma cuenta de Google para unirlas; después podrás entrar con cualquiera.",
     "fbLinkFinishTitle": "Un paso más",
     "fbLinkFinishMessage": "Tu cuenta está confirmada. Inicia sesión con Facebook una vez más para terminar.",
@@ -1590,6 +1600,8 @@
     "notFoundContent": "No se encontró el contenido solicitado.",
     "alreadyExists": "Esto ya existe.",
     "rateLimited": "Demasiadas solicitudes. Espera un momento.",
+    "freeChatLimit": "Has usado tus mensajes de IA gratuitos por ahora. Se recargan en unas horas, o hazte Premium para chatear sin límites.",
+    "freeChatLimitInHours": "Has usado tus mensajes de IA gratuitos por ahora. Habrá más en unas {hours} h, o hazte Premium para chatear sin límites.",
     "permissionDenied": "No tienes permiso para hacer eso.",
     "somethingWrong": "Algo salió mal",
     "timeoutRetry": "La solicitud tardó demasiado. Inténtalo de nuevo.",

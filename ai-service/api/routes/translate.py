@@ -4,7 +4,7 @@ Contextual Word Translation Route
 GET /api/v1/ai/translate?word=run&lang=vi&context=run+a+company
 
 Replaces MyMemory API (5k chars/day limit) with LLM-powered contextual translation.
-Fallback chain: Groq qwen3.8-27b → Ollama qwen3:1.7b → empty string.
+Fallback chain: Groq qwen3.8-27b → Ollama qwen3:1.7b (only with OLLAMA_ENABLED) → empty string.
 """
 
 from __future__ import annotations
@@ -121,7 +121,11 @@ async def _translate_via_groq(word: str, lang: str, context: str) -> Optional[di
 
 
 async def _translate_via_ollama(word: str, lang: str, context: str) -> Optional[dict]:
-    """Fallback: Ollama local model (always available, 0 cost, ~1-2s latency)."""
+    """Fallback: Ollama local model, only where OLLAMA_ENABLED says one is deployed."""
+    from api.core.config import settings
+
+    if not settings.OLLAMA_ENABLED:
+        return None
     try:
         from api.services.ollama_service import get_ollama_service
 
@@ -161,7 +165,7 @@ async def translate_word(
     """
     Contextual LLM-powered word translation.
 
-    Fallback chain: Groq qwen3.8-27b → Ollama qwen3:1.7b → empty fields.
+    Fallback chain: Groq qwen3.8-27b → Ollama (only with OLLAMA_ENABLED) → empty fields.
     Called by backend-service /youtube/translate; never hits this endpoint directly from Flutter.
     """
     clean_word = word.lower().strip()

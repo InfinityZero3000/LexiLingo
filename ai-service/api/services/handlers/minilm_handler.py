@@ -8,7 +8,10 @@ Manages sentence-transformers/all-MiniLM-L6-v2 for:
 """
 
 import asyncio
+import json
 import logging
+import os
+import zipfile
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Union
@@ -25,6 +28,115 @@ _VECTOR_CACHE_MAX = 4096
 # 100 KB description x 4096 slots would. Such texts are encoded each time and never stored.
 _VECTOR_KEY_MAX_CHARS = 2000
 _vector_cache: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
+
+
+_VECTOR_FILE_VERSION = 1
+
+
+def gateway_model_id() -> str:
+    """The model id the gateway's `minilm` registers with (see gateway_setup._register_minilm)."""
+    return os.getenv("MINILM_MODEL_ID", "sentence-transformers/all-MiniLM-L6-v2")
+
+
+def _model_tag(model_id: str) -> str:
+    # A local MINILM_MODEL_PATH loads other weights under the same id, so it is part of the tag.
+    return f"{model_id}@{os.getenv('MINILM_MODEL_PATH') or ''}"
+
+
+def snapshot_vectors(model_id: str) -> List[tuple]:
+    """The real-model (text, vector) pairs; take it on the event loop, the cache's only writer."""
+    space = (model_id, False)
+    return [(k[1], v) for k, v in list(_vector_cache.items()) if k[0] == space]
+
+
+def write_vector_file(path: str, model_id: str, items: List[tuple]) -> int:
+    """Write a snapshot to `path` atomically (safe in a thread); returns how many were written.
+
+    After a restart every catalog text missed and the first /recommendations paid ~1.5 s of
+    encoding. The file lets the next process start with the vectors this one already made.
+    An empty snapshot never overwrites a file: a process that served nothing has nothing better.
+    """
+    if not items:
+        return 0
+    texts = [t for t, _ in items]
+    vectors = np.stack([v for _, v in items]).astype(np.float32)
+    meta = json.dumps(
+        {"version": _VECTOR_FILE_VERSION, "model": _model_tag(model_id), "texts": texts}
+    ).encode("utf-8")
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = f"{path}.tmp-{os.getpid()}"
+    with open(tmp, "wb") as fh:
+        np.savez(fh, vectors=vectors, meta=np.frombuffer(meta, dtype=np.uint8))
+    os.replace(tmp, path)
+    return len(texts)
+
+
+def save_vector_cache(path: str, model_id: str) -> int:
+    return write_vector_file(path, model_id, snapshot_vectors(model_id))
+
+
+async def persist_vector_cache(path: str) -> int:
+    """Shutdown: snapshot on the loop, write in a thread."""
+    model_id = gateway_model_id()
+    return await asyncio.to_thread(write_vector_file, path, model_id, snapshot_vectors(model_id))
+
+
+def read_vector_file(path: str, model_id: str) -> List[tuple]:
+    """Parse a saved vector file into (text, vector) pairs; no shared state touched (runs in a thread).
+
+    A missing, foreign (other model), corrupt or truncated file gives []: the cache then fills from
+    requests as before. Never unpickles.
+    """
+    if not os.path.exists(path):
+        return []
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            meta = json.loads(bytes(data["meta"]).decode("utf-8"))
+            vectors = np.asarray(data["vectors"], dtype=np.float32)
+    except (zipfile.BadZipFile, KeyError, ValueError, OSError, EOFError) as exc:
+        logger.warning("MiniLM vector file %s unreadable (%s); ignored", path, type(exc).__name__)
+        return []
+    texts = meta.get("texts") if isinstance(meta, dict) else None
+    if (
+        not isinstance(texts, list)
+        or meta.get("version") != _VECTOR_FILE_VERSION
+        or meta.get("model") != _model_tag(model_id)
+        or vectors.ndim != 2
+        or vectors.shape != (len(texts), MiniLMHandler.EMBEDDING_DIM)
+        or not np.isfinite(vectors).all()
+    ):
+        logger.warning("MiniLM vector file %s does not match this model; ignored", path)
+        return []
+    return [
+        (text, np.array(vec, dtype=np.float32))
+        for text, vec in zip(texts[-_VECTOR_CACHE_MAX:], vectors[-_VECTOR_CACHE_MAX:])
+        if isinstance(text, str) and len(text) <= _VECTOR_KEY_MAX_CHARS
+    ]
+
+
+def merge_vectors(model_id: str, pairs: List[tuple]) -> int:
+    """Put loaded vectors into the cache. Call on the event loop, the cache's only writer."""
+    space = (model_id, False)
+    for text, vec in pairs:
+        # setdefault: a vector a request already computed in this process wins over the file
+        _vector_cache.setdefault((space, text), vec)
+    while len(_vector_cache) > _VECTOR_CACHE_MAX:
+        _vector_cache.popitem(last=False)
+    return len(pairs)
+
+
+def load_vector_cache(path: str, model_id: str) -> int:
+    """Synchronous read + merge, for scripts and tests that are not inside the event loop."""
+    return merge_vectors(model_id, read_vector_file(path, model_id))
+
+
+async def warm_vector_cache(path: str) -> int:
+    """Startup warm-up: parse the file in a thread, merge on the loop (no cross-thread dict writes)."""
+    model_id = gateway_model_id()
+    pairs = await asyncio.to_thread(read_vector_file, path, model_id)
+    loaded = merge_vectors(model_id, pairs)
+    logger.info("MiniLM candidate vectors warmed from %s: %d", path, loaded)
+    return loaded
 
 
 @dataclass

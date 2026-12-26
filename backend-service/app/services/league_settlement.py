@@ -33,7 +33,7 @@ FIRST_SETTLED_WEEK = datetime(2026, 12, 21, tzinfo=UTC)
 PLACE_GEMS = {1: 50, 2: 30, 3: 20}
 PAID_PLACES = 10
 OTHER_PAID_GEMS = 10
-MIN_PAID_COHORT = 5
+MIN_PAID_COHORT = 3
 MIN_WEEK_XP = 100
 MIN_ACTIVE_DAYS = 2
 # ponytail: a fixed line from 2026-12 prod data (best real week 1,118 base XP); a week

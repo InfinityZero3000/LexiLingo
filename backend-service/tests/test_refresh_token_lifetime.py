@@ -26,9 +26,9 @@ def test_the_jwt_expires_after_the_configured_days(monkeypatch, days):
 
 
 @pytest.mark.asyncio
-async def test_each_rotation_restarts_the_clock(db_session, monkeypatch):
+async def test_each_rotation_restarts_the_clock(db_session, test_user, monkeypatch):
     monkeypatch.setattr(settings, "REFRESH_TOKEN_EXPIRE_DAYS", 90)
-    user_id, family = uuid.uuid4(), uuid.uuid4()
+    user_id, family = test_user.id, uuid.uuid4()
 
     await save_refresh_token(db_session, user_id, "first")
     await save_refresh_token(db_session, user_id, "second", family)

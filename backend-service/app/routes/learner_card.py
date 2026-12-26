@@ -31,7 +31,7 @@ from app.services.lessons_completed import count_completed_lessons
 from app.services.proficiency_service import UNMEASURED_SKILLS, ProficiencyService
 from app.services.rank_service import rank_proficiency_level
 from app.services.recommendation_service import discovery_profile
-from app.services.streak_state import effective_streak_days
+from app.core.learner_time import learner_clock
 
 router = APIRouter(prefix="/internal/learner-card", tags=["Internal Learner Card"])
 
@@ -165,7 +165,7 @@ async def get_learner_card(
         "total_xp": int(user.total_xp or 0),
         "numeric_level": int(user.numeric_level or 1),
         "rank": user.rank,
-        "streak_days": effective_streak_days(streak.current_streak, streak.last_activity_date) if streak else 0,
+        "streak_days": learner_clock(user).streak_days(streak.current_streak, streak.last_activity_date) if streak else 0,
         "lessons_completed": await count_completed_lessons(db, uid),
         "exercises_completed": int(profile.total_exercises_completed or 0) if profile else 0,
         "skills": skills,

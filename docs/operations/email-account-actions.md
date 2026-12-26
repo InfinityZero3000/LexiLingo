@@ -15,7 +15,7 @@ PASSWORD_RESET_URL_BASE_PRODUCTION=https://www.lexilingo.me/#/reset-password
 EMAIL_VERIFICATION_URL_BASE_PRODUCTION=https://www.lexilingo.me/#/verify-email
 ```
 
-If the deployment sets `PASSWORD_RESET_URL_BASE` or `EMAIL_VERIFICATION_URL_BASE` instead, use the same respective HTTPS values. Keep `www` as the final host: the native apps associate `lexilingo.me`, while `www.lexilingo.me` is used for browser actions. Hash routes keep tokens out of HTTP request paths. The pages remove tokens from browser history after capture and disable referrer transmission; hosting and API responses prevent caching of account actions.
+If the deployment sets `PASSWORD_RESET_URL_BASE` or `EMAIL_VERIFICATION_URL_BASE` instead, use the same respective HTTPS values. Keep `www` as the final host (the apex redirects to it). The native apps associate `www.lexilingo.me` (iOS also the apex), but only the paths in the AASA list (`/referral/*`, `/course/*`, …; the Android intent filter claims the same list); account actions are hash routes on `/`, which neither app claims, so they open in the browser. Hash routes keep tokens out of HTTP request paths. The pages remove tokens from browser history after capture and disable referrer transmission; hosting and API responses prevent caching of account actions.
 
 After deployment, use a real test inbox to verify registration, reopening a verification link, password reset, reset replay rejection, unknown email, and return to the installed app. Confirm that a fresh mail link opens the browser on Android and iOS. Browser tabs opened by an email client cannot reliably close themselves; the completion message instructs users to close the page.
 

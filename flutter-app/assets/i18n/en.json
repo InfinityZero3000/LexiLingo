@@ -51,6 +51,11 @@
     "name": "LexiLingo",
     "tagline": "Learn English Smartly"
   },
+  "appUpdate": {
+    "title": "Update LexiLingo to continue",
+    "message": "This version is no longer supported. Install the latest version from the store; your progress is saved to your account.",
+    "action": "Update now"
+  },
   "common": {
     "loading": "Loading...",
     "error": "An error occurred",
@@ -202,6 +207,11 @@
     "verifyEmailFailedMessage": "It was already used or has expired. Enter your email to get a new one. Already verified? Just sign in.",
     "googleLoginFailed": "Google sign-in failed. Please try again.",
     "facebookLoginFailed": "Facebook sign-in failed. Please try again.",
+    "continueWithApple": "Continue with Apple",
+    "appleLoginFailed": "Apple sign-in failed. Please try again.",
+    "appleAccountExists": "An account with this email already exists. Sign in with your existing method.",
+    "appleEmailMissing": "Apple did not share an email address. In Settings, remove LexiLingo from the apps using your Apple ID, then try again.",
+    "appleUnavailable": "Sign in with Apple is not available right now. Please use another method.",
     "fbLinkMessageNoEmail": "Your Facebook email already has a LexiLingo account. Confirm with that same Google account to merge; after that you can sign in with either.",
     "fbLinkFinishTitle": "One more step",
     "fbLinkFinishMessage": "Your account is confirmed. Sign in with Facebook once more to finish merging.",
@@ -1590,6 +1600,8 @@
     "notFoundContent": "The requested content could not be found.",
     "alreadyExists": "This already exists.",
     "rateLimited": "Too many requests. Please wait a moment.",
+    "freeChatLimit": "You've used your free AI messages for now. They refill in a few hours, or go Premium for unlimited chat.",
+    "freeChatLimitInHours": "You've used your free AI messages for now. More in about {hours} h, or go Premium for unlimited chat.",
     "permissionDenied": "You don't have permission to do that.",
     "somethingWrong": "Something went wrong",
     "timeoutRetry": "The request took too long. Please try again.",

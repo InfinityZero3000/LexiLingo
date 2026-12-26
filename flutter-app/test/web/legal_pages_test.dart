@@ -77,17 +77,46 @@ void main() {
     expect(text, contains(email));
   });
 
-  test('the SPA rewrite leaves the static pages alone', () {
-    final config =
-        jsonDecode(File('../vercel.json').readAsStringSync())
-            as Map<String, dynamic>;
-    final source =
-        ((config['rewrites'] as List).first as Map<String, dynamic>)['source']
-            as String;
-    final rewritten = RegExp('^$source\$');
-    for (final page in ['privacy', 'terms', 'data-deletion']) {
-      expect(rewritten.hasMatch('/$page.html'), isFalse, reason: page);
+  // flutter-app/vercel.json is the live config (its headers are what www answers with); the
+  // root copy must agree.
+  for (final path in ['vercel.json', '../vercel.json']) {
+    test('the SPA rewrite in $path leaves the static files alone', () {
+      final config =
+          jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+      final source =
+          ((config['rewrites'] as List).first as Map<String, dynamic>)['source']
+              as String;
+      final rewritten = RegExp('^$source\$');
+      for (final file in [
+        'privacy.html',
+        'terms.html',
+        'data-deletion.html',
+        'sitemap.xml',
+        'robots.txt',
+        '.well-known/security.txt',
+      ]) {
+        expect(rewritten.hasMatch('/$file'), isFalse, reason: file);
+      }
+      expect(rewritten.hasMatch('/learn/lesson/3'), isTrue);
+      expect(rewritten.hasMatch('/referral/ABCD1234'), isTrue);
+    });
+  }
+
+  test('the sitemap lists only pages that exist, on www', () {
+    final sitemap = File('web/sitemap.xml').readAsStringSync();
+    final locs = RegExp(
+      r'<loc>([^<]+)</loc>',
+    ).allMatches(sitemap).map((m) => m.group(1)!).toList();
+    expect(locs, isNotEmpty);
+    for (final loc in locs) {
+      final uri = Uri.parse(loc);
+      expect(uri.host, 'www.lexilingo.me', reason: loc);
+      final path = uri.path == '/' ? 'index.html' : uri.path.substring(1);
+      expect(File('web/$path').existsSync(), isTrue, reason: loc);
     }
-    expect(rewritten.hasMatch('/learn/lesson/3'), isTrue);
+    expect(
+      File('web/robots.txt').readAsStringSync(),
+      contains('Sitemap: https://www.lexilingo.me/sitemap.xml'),
+    );
   });
 }

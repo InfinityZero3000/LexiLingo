@@ -14,6 +14,8 @@ import '../providers/auth_provider.dart';
 import 'email_verification_pending_page.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/services/apple_sign_in_service.dart';
+import 'package:lexilingo_app/features/auth/presentation/widgets/apple_sign_in_button.dart';
 import 'package:lexilingo_app/features/auth/presentation/widgets/facebook_sign_in.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -627,6 +629,26 @@ class _RegisterPageState extends State<RegisterPage> {
                         ),
                       ),
                     ),
+
+                    if (AppleSignInService.isSupported) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      AppleSignInButton(
+                        height: 58,
+                        enabled: !authProvider.isLoading,
+                        onPressed: () async {
+                          final nav = Navigator.of(context);
+                          await _reportName();
+                          await authProvider.signInWithApple();
+                          closeAuthPagesWhenSignedIn(
+                            nav,
+                            signedIn: authProvider.isAuthenticated,
+                          );
+                          if (!authProvider.isAuthenticated) {
+                            _surfaceAuthError(authProvider);
+                          }
+                        },
+                      ),
+                    ],
 
                     const SizedBox(height: 28),
                     Semantics(

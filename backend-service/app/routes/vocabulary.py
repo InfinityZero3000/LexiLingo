@@ -16,7 +16,7 @@ import asyncio
 import logging
 import math
 import uuid
-from datetime import UTC, date, datetime, time, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta, timezone
 from typing import Awaitable, Callable, List, Optional
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_time import MAX_ANSWER_MS, elapsed_ms
 from app.core.database import get_db, release_read_transaction
 from app.core.dependencies import get_current_user
 from app.core.cache import build_cache_key, get_cached, set_cached, delete_cached
@@ -186,7 +187,8 @@ async def get_word_of_day(
     Selection: date.toordinal() % reviewable_count, giving a stable word per calendar day.
     Cache each daily selection per catalog revision for up to 24 hours.
     """
-    today = date.today()
+    # One word per UTC day for everyone (public, cached); not a learner day.
+    today = datetime.now(UTC).date()
     total, revision = await _catalog_snapshot(db)
     cache_key = build_cache_key("word_of_day:v2", revision=revision, date=str(today))
     cached = await get_cached(cache_key)
@@ -742,9 +744,10 @@ async def get_due_vocabulary(
     # Calculate progress
     total_due = await vocabulary_crud.count_due_vocabulary(db, current_user.id)
     daily_target = 20
-    reviewed_today = await vocabulary_crud.count_reviewed_on(
-        db, current_user.id, datetime.now(UTC).date()
-    )
+    from app.core.learner_time import learner_clock
+
+    clock = learner_clock(current_user)
+    reviewed_today = await vocabulary_crud.count_reviewed_on(db, current_user.id, *clock.bounds(clock.today))
     progress = min(100.0, reviewed_today / daily_target * 100)
     
     return DueVocabularyResponse(
@@ -881,6 +884,14 @@ async def submit_review(
     else:
         reward_open = _aware(now) - _aware(last_review_at) >= REVIEW_PAY_GAP
     due = user_vocab.next_review_date is None or _aware(user_vocab.next_review_date) <= now
+    # Study time is the client's (clamped) claim, never more than the server
+    # saw pass since this learner's previous review of any card.
+    last_user_review_at = await db.scalar(
+        select(func.max(UserVocabulary.last_reviewed_at)).where(UserVocabulary.user_id == current_user.id)
+    )
+    review_ms = review.time_spent_ms or 0
+    if last_user_review_at is not None:
+        review_ms = min(review_ms, elapsed_ms(last_user_review_at, now, MAX_ANSWER_MS))
     pays = reward_open and due and not (definition or "").startswith(USER_SAVED_PLACEHOLDER)
 
     # Submit review
@@ -902,9 +913,9 @@ async def submit_review(
         base_amount=base_xp, multiplier=xp_boost,
         source_detail=FIRST_REVIEW_DETAIL if first_review else "vocabulary_review",
         counts_toward_daily_cap=True,
-        duration_seconds=(review.time_spent_ms or 0) // 1000,
+        duration_seconds=review_ms // 1000,
         vocabulary_reviewed=1,
-        study_time_minutes=(review.time_spent_ms or 0) // 60_000,
+        study_time_minutes=review_ms // 60_000,
     )
     xp_awarded = paid.amount
     updated_vocab.total_xp_earned = (updated_vocab.total_xp_earned or 0) + xp_awarded

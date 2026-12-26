@@ -324,21 +324,18 @@ async def require_premium(
 ) -> User:
     """Require an active `premium` entitlement, verified server-side.
 
-    The Flutter client also gates premium UI, but it reads the local
-    RevenueCat SDK, which a patched build can simply lie about — that check is
-    a UX hint, and this is the boundary. `EntitlementService.is_active` reads
-    the row the backend itself synced from RevenueCat, never a client claim.
-
-    Usage:
-        @router.get("/some-premium-thing")
-        async def handler(user: User = Depends(require_premium)):
-            ...
+    The Flutter client also gates premium UI from the local RevenueCat SDK, which a
+    patched build controls; this is the boundary. `EntitlementService.is_active` reads
+    the row the backend synced (REST or webhook) and honours `expires_at`. Refuses 403
+    with `error.details.reason = "premium_required"`. No route uses it yet, and the app has
+    no handler for that refusal; add one (open the paywall) with the first gated route.
     """
     from app.services.entitlement_service import EntitlementService
 
     if not await EntitlementService.is_active(db, current_user.id):
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail="An active premium subscription is required.",
+        raise refusal(
+            status.HTTP_403_FORBIDDEN,
+            "An active premium subscription is required.",
+            {"reason": "premium_required"},
         )
     return current_user

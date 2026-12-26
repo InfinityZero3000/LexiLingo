@@ -25,7 +25,7 @@ async def _verify_admin_key(provided: str | None = Security(_admin_key_header)) 
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, "AI_ADMIN_API_KEY is not configured"
         )
-    if not provided or not hmac.compare_digest(provided, expected):
+    if not provided or not hmac.compare_digest(provided.encode(), expected.encode()):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Invalid admin API key")
 
 

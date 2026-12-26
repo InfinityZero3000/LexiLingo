@@ -56,7 +56,31 @@ def required_config(env: dict[str, str]) -> dict[str, Any]:
     secret = env.get("SECRET_KEY", "")
     if len(secret) < 32:
         raise ValueError("SECRET_KEY must contain at least 32 characters")
-    return {"configured_key_count": len(keys), "keys": keys, "secret_key": secret}
+    return {
+        "configured_key_count": len(keys),
+        "keys": keys,
+        "secret_key": secret,
+        "admin_key": env.get("AI_ADMIN_API_KEY", ""),
+    }
+
+
+# Chat turns the benchmark sends as one free user (cold 14 + concurrent 35 + SSE 14).
+BENCHMARK_CHAT_TURNS = 63
+
+
+def benchmark_config_problems(env: dict[str, str]) -> list[str]:
+    """The benchmark needs the admin key (trace-cag/analyze is admin-only) and a
+    Free cap above its own turn count; its token user has no premium row."""
+    problems = []
+    if not env.get("AI_ADMIN_API_KEY"):
+        problems.append("AI_ADMIN_API_KEY is required: /ai/trace-cag/analyze is admin-only")
+    raw_limit = env.get("LLM_FREE_DAILY_LIMIT") or env.get("LEXI_CHAT_FREE_DAILY_LIMIT") or "30"
+    if not raw_limit.isdigit() or int(raw_limit) < BENCHMARK_CHAT_TURNS:
+        problems.append(
+            f"set LLM_FREE_DAILY_LIMIT >= {BENCHMARK_CHAT_TURNS} for the benchmarked service, "
+            "or the Free cap refuses its chat turns"
+        )
+    return problems
 
 
 def validate_base_url(value: str) -> str:
@@ -303,6 +327,7 @@ async def run_benchmark(base_url: str, config: dict[str, Any]) -> dict[str, Any]
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     user_id = f"e2e-{run_id}"
     headers = {"Authorization": f"Bearer {make_access_token(user_id, config['secret_key'])}"}
+    admin_headers = {"X-Admin-Key": config.get("admin_key", "")}
     health: list[float] = []
     cold: list[float] = []
     warm: list[float] = []
@@ -331,7 +356,7 @@ async def run_benchmark(base_url: str, config: dict[str, Any]) -> dict[str, Any]
         warm_session_ids = (f"cache-{run_id}-a", f"cache-{run_id}-b")
         for _ in range(5):
             try:
-                body, _ = await analyze(client, headers, user_id, warm_session_ids[0], warm_message)
+                body, _ = await analyze(client, admin_headers, user_id, warm_session_ids[0], warm_message)
                 metadata = body.get("metadata", {})
                 models.update(str(value) for value in metadata.get("models_used", []))
             except Exception:
@@ -339,7 +364,7 @@ async def run_benchmark(base_url: str, config: dict[str, Any]) -> dict[str, Any]
                 failures_by_phase["warmup"] += 1
         for index in range(30):
             try:
-                body, elapsed = await analyze(client, headers, user_id, warm_session_ids[index % 2], warm_message)
+                body, elapsed = await analyze(client, admin_headers, user_id, warm_session_ids[index % 2], warm_message)
                 metadata = body.get("metadata", {})
                 models.update(str(value) for value in metadata.get("models_used", []))
                 cache_routes.add(str(metadata.get("path", "")))
@@ -469,6 +494,8 @@ async def async_main(args: argparse.Namespace) -> int:
         print(json.dumps({"configured_key_count": 7, "passed": True}))
         return 0
     base_url = validate_base_url(args.base_url)
+    if args.command == "benchmark" and (problems := benchmark_config_problems(env)):
+        raise ValueError("; ".join(problems))
     if args.command == "verify-persistence" and not args.source_report:
         raise ValueError("--source-report is required for verify-persistence")
     try:
@@ -481,7 +508,7 @@ async def async_main(args: argparse.Namespace) -> int:
                 report = await run_benchmark(base_url, config)
     except TimeoutError:
         report = {"run_id": datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-timeout", "mode": args.command, "base_url": base_url, "error_category": "deadline_exceeded", "passed": False}
-    path = write_report(report, Path(args.report_dir), secrets=config["keys"] + [config["secret_key"]])
+    path = write_report(report, Path(args.report_dir), secrets=config["keys"] + [config["secret_key"]] + ([config["admin_key"]] if config["admin_key"] else []))
     print(json.dumps({"passed": report["passed"], "report": str(path)}))
     return 0 if report["passed"] else 1
 
