@@ -23,6 +23,9 @@ if os.getenv("APP_ENV", "").lower() == "production":
     # Do not use override=True here because it overwrites real container environment variables!
     load_dotenv(PROJECT_ROOT / ".env.production", override=False)
 
+# Empty or exactly MAJOR.MINOR.PATCH.
+AppVersionStr = Annotated[str, Field(pattern=r"^(\d+\.\d+\.\d+)?$")]
+
 
 class Settings(BaseSettings):
     """Application settings."""
@@ -478,6 +481,15 @@ class Settings(BaseSettings):
     # Host of links a learner follows (referral, emails). www, not the apex: Vercel redirects the
     # apex to www, and App Links / Universal Links fail verification behind a redirect.
     APP_PUBLIC_URL: str = "https://www.lexilingo.me"
+    # Oldest app version allowed to run, per platform ("1.19.0"). Empty blocks nobody. Installed builds
+    # below it show only an update screen, so raise it after that version is live in the store.
+    APP_MIN_VERSION_IOS: AppVersionStr = ""
+    APP_MIN_VERSION_ANDROID: AppVersionStr = ""
+    APP_LATEST_VERSION_IOS: AppVersionStr = ""
+    APP_LATEST_VERSION_ANDROID: AppVersionStr = ""
+    # Where the update button goes; empty hides it.
+    APP_STORE_URL_IOS: str = ""
+    APP_STORE_URL_ANDROID: str = "https://play.google.com/store/apps/details?id=com.lexilingo.lexilingo_app"
     # Origin of this API as a mail client reaches it; the one-click unsubscribe link is built on it.
     API_PUBLIC_URL: str = "https://api.lexilingo.me"
     # Signs unsubscribe links. Empty derives a key from SECRET_KEY; changing it revokes every link already sent.

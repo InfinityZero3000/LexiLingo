@@ -101,3 +101,13 @@ Full text in `docs/operations/WORKFLOW.md`. `dev` is the trunk **and production*
   auto-deploy and check prod health; report the result. Anything the merge does not roll out
   (compose, `gateway/`, env, `deploy-one-shot.sh`, prod data changes) still needs confirmation first.
 - Releases: `scripts/release.sh patch|minor|major` opens `chore(release): vX.Y.Z`; merging it tags, publishes the GitHub Release and tags the images. One version, five files, `scripts/check-versions.sh`. Do not bump versions by hand.
+
+## Forcing an app update
+
+The app asks `GET /api/v1/public/app-version` at start and shows only an update screen when its version is below
+`min_version` for its platform. Web, offline and any error let the learner in. Builds released before this check ignore it.
+
+1. Wait until the new version is live in the store for everyone (a staged rollout at 100%).
+2. Set `APP_MIN_VERSION_ANDROID` / `APP_MIN_VERSION_IOS` (`backend-service`, `MAJOR.MINOR.PATCH`), and `APP_STORE_URL_IOS`
+   once the App Store page exists; without a store URL the screen has no button.
+3. To undo, empty the value. A mistyped version stops the backend from starting, so the old container keeps serving.

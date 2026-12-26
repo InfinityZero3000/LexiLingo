@@ -51,6 +51,11 @@
     "name": "LexiLingo",
     "tagline": "Aprende inglés de forma inteligente"
   },
+  "appUpdate": {
+    "title": "Actualiza LexiLingo para continuar",
+    "message": "Esta versión ya no es compatible. Instala la última versión desde la tienda; tu progreso está guardado en tu cuenta.",
+    "action": "Actualizar ahora"
+  },
   "common": {
     "loading": "Cargando...",
     "error": "Ocurrió un error",
