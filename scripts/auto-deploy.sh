@@ -221,12 +221,17 @@ swap_services() {
   if [[ -n "${rest}" ]]; then compose_img "${tags}" up -d --no-deps --no-build ${rest}; fi
 }
 
+# $1: tags file. stdout: the containers that must be healthy.
+expected_containers() {
+  printf '%s' "${CORE_CONTAINERS}"
+  if has_replica "$1"; then printf ' %s' "${BACKEND_REPLICA_CONTAINER}"; fi
+}
+
 # Every core container, not just the swapped ones: on 2026-11-13 a swap of three services left
 # postgres without a network and mongodb dead, and only a probe from backend showed it.
 verify_stack() {
-  local name nets target attempt containers="${CORE_CONTAINERS}"
-  if has_replica "$1"; then containers="${containers} ${BACKEND_REPLICA_CONTAINER}"; fi
-  for name in ${containers}; do
+  local name nets target attempt
+  for name in $(expected_containers "$1"); do
     wait_healthy "${name}" || return 1
     nets="$(docker inspect -f '{{len .NetworkSettings.Networks}}' "${name}")"
     if (( nets < 1 )); then log "${name} has no network attached"; return 1; fi
@@ -240,6 +245,22 @@ verify_stack() {
   done
   log "smoke test failed"
   return 1
+}
+
+# Healthy once is not enough: a process can die just after the first good check (beat, 2026-12-22).
+# Looks again after a while, at the probe results and not only the status, which turns three failures later.
+verify_settled() {
+  local name state deadline
+  sleep "${SETTLE_SEC:-150}"
+  for name in $(expected_containers "$1"); do
+    deadline=$(( $(date +%s) + ${SETTLE_RETRY_SEC:-90} ))
+    while true; do
+      state="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}} {{.State.Health.FailingStreak}}{{else}}none{{end}}' "${name}" 2>/dev/null || echo missing)"
+      if [[ "${state}" == "running healthy 0" ]]; then break; fi
+      if (( $(date +%s) >= deadline )); then log "${name} did not stay healthy (${state})"; return 1; fi
+      sleep "${SETTLE_POLL_SEC:-10}"
+    done
+  done
 }
 
 prune_images() {
@@ -277,7 +298,7 @@ deploy() {
     return 3
   fi
 
-  if swap_services "${new}" "${services}" && verify_stack "${new}"; then
+  if swap_services "${new}" "${services}" && verify_stack "${new}" && verify_settled "${new}"; then
     if [[ "${first}" == false ]]; then cp "${tags}" "${tags}.prev"; fi
     mv "${new}" "${tags}"
     prune_images

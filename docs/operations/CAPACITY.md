@@ -94,6 +94,7 @@ snapshot and a quiet window**, and look at the quota first (`sudo lxc storage in
 | Host swap-in | > 100 pages/s on 2 runs in a row | | `pswpin` from `/proc/vmstat`; not judged for 15 min after an auto-deploy starts (`SWAPIN_DEPLOY_GRACE_SECONDS`) |
 | Container memory | >= 90% of its limit | | one check per container, `docker stats` |
 | Restarts, OOM | `RestartCount` up, or `OOMKilled` turned true | | event, reported once; a recreated container is not an alert |
+| Container health | | stopped or `unhealthy` on 2 runs in a row | only containers with a restart policy (`HEALTH_CONSECUTIVE`) |
 | Postgres connections | >= 80% of `max_connections` | >= 90% | client backends only |
 | Gateway 5xx share | >= 2% | >= 10% | last 5 min of `gateway/nginx/logs/access.log`, only with >= 50 requests |
 
@@ -114,6 +115,9 @@ Delivery, on a state change only (ok to warn/crit, and recovery):
    container's own environment, so the token is never in the script, the unit or the log. Recovery is not sent (the
    pipeline ignores status < 400). `OPS_PUSH=0` turns it off. If backend or redis is the thing that is down, this
    channel is down with it: that is why the journal and the webhook exist.
+5. A direct mail (`backend-service/scripts/send_ops_alert.py`) for a container-health breach only, to
+   `OPS_ERROR_REPORT_RECIPIENTS`. Channel 4 mails from a beat task, so it cannot report a dead worker or beat. Sent from
+   the first of `MAIL_CONTAINERS` that answers; `OPS_MAIL=0` turns it off.
 
 Why a deploy swaps (measured 2026-12-16): the container sits at its 4 GB cap with about 1.4 GB of process
 memory and the rest file cache, while the host still has about 4 GB available. A restarting `ai-service`

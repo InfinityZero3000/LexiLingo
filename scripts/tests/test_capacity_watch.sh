@@ -24,8 +24,8 @@ cat > "${WORK}/bin/docker" <<'E'
 case "$1" in
   stats)   cat "${FIX}/stats" ;;
   ps)      echo "id1 id2" ;;
-  inspect) cat "${FIX}/inspect" ;;
-  exec)    case "$*" in *redis-cli*) printf 'expired_keys:9\r\nevicted_keys:%s\r\n' "$(cat "${FIX}/evicted")" ;; *python*) cat > "${OUT}/ops_body"; echo 200 ;; esac ;;
+  inspect) case "$*" in *Health*) cat "${FIX}/health" ;; *) cat "${FIX}/inspect" ;; esac ;;
+  exec)    case "$*" in *redis-cli*) printf 'expired_keys:9\r\nevicted_keys:%s\r\n' "$(cat "${FIX}/evicted")" ;; *send_ops_alert*) [[ "$3" == "$(cat "${FIX}/mail_from")" ]] || exit 1; echo "from $3" >> "${OUT}/mail"; cat >> "${OUT}/mail" ;; *python*) cat > "${OUT}/ops_body"; echo 200 ;; esac ;;
 esac
 E
 cat > "${WORK}/bin/df" <<'E'
@@ -55,10 +55,12 @@ healthy() {
   echo "35651584 12000000" > "${FIX}/df"                 # ~66% free
   printf 'lexilingo-backend-service 23.2%%\nlexilingo-postgres 33.5%%\n' > "${FIX}/stats"
   printf '/lexilingo-backend-service 0 false\n/lexilingo-postgres 0 false\n' > "${FIX}/inspect"
+  printf '/lexilingo-backend-service running healthy unless-stopped\n/lexilingo-reminder-worker running healthy unless-stopped\n/lexilingo-verify-1 exited none no\n' > "${FIX}/health"
+  echo lexilingo-backend-service > "${FIX}/mail_from"
   echo "38 100" > "${FIX}/pg"
   echo 0 > "${FIX}/evicted"
   printf 'pswpin 1000\npswpout 5\n' > "${FIX}/vmstat"
-  : > "${OUT}/logger"; : > "${OUT}/curl"; : > "${OUT}/ops_body"
+  : > "${OUT}/logger"; : > "${OUT}/curl"; : > "${OUT}/ops_body"; : > "${OUT}/mail"
 }
 # Gateway log: $1 requests at NOW-60s, of which $2 are 502, plus old lines that must be ignored.
 write_log() {
@@ -182,6 +184,28 @@ printf '/lexilingo-backend-service 0 false\n/lexilingo-postgres 0 false\n' > "${
 : > "${OUT}/logger"; run bash "${SCRIPT}" >/dev/null
 [[ ! -s "${OUT}/logger" ]] && ok "a recreated container (count drops) is not an alert" || bad "recreated container alerts"
 
+# ---- 5b. a container that stays unhealthy or stopped: crit on the second run, mailed without beat
+sick() { printf '/lexilingo-backend-service running healthy unless-stopped\n/lexilingo-reminder-worker %s unless-stopped\n/lexilingo-verify-1 exited none no\n' "$1" > "${FIX}/health"; }
+reset; sick "running unhealthy"; run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" && ! -s "${OUT}/mail" ]] && ok "one unhealthy run alerts nothing" || bad "one unhealthy run alerts nothing"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "unhealthy twice is crit" "$(cat "${OUT}/logger")" "BREACH [crit] health.lexilingo-reminder-worker"
+expect_contains "it is mailed directly" "$(cat "${OUT}/mail")" "lexilingo-reminder-worker is running/unhealthy"
+expect_lacks "a finished one-off container is not a breach" "$(cat "${OUT}/logger")" "lexilingo-verify-1"
+: > "${OUT}/mail"; run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/mail" ]] && ok "the mail is not repeated" || bad "the mail is not repeated"
+sick "running healthy"; run bash "${SCRIPT}" >/dev/null
+expect_contains "health recovery is logged" "$(cat "${OUT}/logger")" "RECOVERED health.lexilingo-reminder-worker"
+[[ ! -s "${OUT}/mail" ]] && ok "recovery is not mailed" || bad "recovery is not mailed"
+reset; sick "exited unhealthy"; echo lexilingo-reminder-worker > "${FIX}/mail_from"
+run bash "${SCRIPT}" >/dev/null; run bash "${SCRIPT}" >/dev/null
+expect_contains "the next container mails when the first cannot" "$(cat "${OUT}/mail")" "from lexilingo-reminder-worker"
+reset; sick "exited none"; echo nobody > "${FIX}/mail_from"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "a mail nobody can send is said out loud" "$(run bash "${SCRIPT}")" "no container could send"
+reset; echo "35651584 33000000" > "${FIX}/df"; run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/mail" ]] && ok "other breaches keep to the ops pipeline" || bad "other breaches keep to the ops pipeline"
+
 # ---- 6. postgres connections
 reset; echo "85 100" > "${FIX}/pg"; run bash "${SCRIPT}" >/dev/null
 expect_contains "pg over 80% alerts" "$(cat "${OUT}/logger")" "BREACH [warn] postgres"
@@ -229,7 +253,7 @@ echo "/dev/loop3 $(cut -d' ' -f1 "${FIX}/df") $(cut -d' ' -f2 "${FIX}/df") 0 0% 
 E
 rm -rf "${STATE}"; mkdir -p "${STATE}"
 out="$(run bash "${SCRIPT}" --report)"
-for name in disk hostdisk redis swap mem.lexilingo-backend-service restarts.lexilingo-postgres postgres http5xx; do
+for name in disk hostdisk redis swap mem.lexilingo-backend-service restarts.lexilingo-postgres health.lexilingo-reminder-worker postgres http5xx; do
   expect_contains "report lists ${name}" "${out}" "${name}"
 done
 expect_contains "report shows the breach level" "${out}" "CRIT"

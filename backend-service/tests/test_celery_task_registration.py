@@ -67,6 +67,20 @@ def test_beat_keeps_its_schedule_out_of_a_file():
     assert set(celery_app.conf.beat_schedule) <= set(entries)
 
 
+def test_every_beat_tick_is_recorded(monkeypatch):
+    """The container healthcheck reads this; a scheduler that stops ticking must stop recording."""
+    from celery.utils.imports import symbol_by_name
+
+    from app.core import beat_scheduler
+
+    ticks = []
+    monkeypatch.setattr(beat_scheduler, "record_beat_tick", lambda: ticks.append(1))
+    scheduler = symbol_by_name(celery_app.conf.beat_scheduler)(app=celery_app, lazy=True)
+    scheduler.data = {}
+    assert scheduler.tick() > 0
+    assert ticks == [1]
+
+
 def test_task_results_are_not_stored_by_default():
     """Results nobody read filled Redis with celery-task-meta keys (~11k, 95% of keys)."""
     assert celery_app.conf.task_ignore_result is True
