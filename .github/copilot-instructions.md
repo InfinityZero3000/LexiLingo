@@ -33,7 +33,6 @@ LexiLingo is an English learning app with 4 services:
 - Keep all 7 locale files aligned with English: `en`, `vi`, `ja`, `ko`, `zh`, `fr`, `es`.
 - Never add new user-facing strings as hardcoded literals when a reusable i18n key is appropriate.
 - When translations are not ready for a locale, keep the English fallback string in that locale file instead of leaving the key missing.
-- Follow the detailed operating guide in `docs/i18n-global-copilot-guide.md` when touching app text, auth flows, profile, settings, onboarding, and other user-facing Flutter screens.
 
 ### Python (backend-service, ai-service)
 - Python 3.11+, FastAPI, Pydantic v2
