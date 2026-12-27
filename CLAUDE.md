@@ -307,8 +307,12 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
 
 ## Untrusted input and interrupted work
 
-- Never strip HTML with a regex: use `html_to_text` (`services/html_text.py`, linear, capped) off the event loop (`test_html_text.py`).
-- Every push goes through `push_allowed_clause` (opt-out) and `real_user_clause`; tokens FCM calls unregistered are cleared by
+- Text from a remote page or feed goes through `services/html_text.py` (`article_text`, `html_to_text`, `strip_tags`), off the
+  event loop; never `response.text` (the remote server picks the codec) and never a new tag regex (`test_html_text.py`).
+- Uploaded audio is decoded by `decode_bounded` (`ai-service/api/services/stt/bounded_decode.py`), never by a library that
+  reads the whole file first (`tests/stt/test_faster_whisper_adapter.py`).
+- Every push respects the opt-out (`push_allowed_clause`, or `preference.push_enabled` in `reminder_service`); every bulk push
+  also filters `real_user_clause`; tokens FCM calls unregistered are cleared by
   `forget_tokens` (`services/push_devices.py`, `test_push_audience.py`).
 - Work that a restart can leave half done is finished or failed by `recover_interrupted_work` (every 15 min,
   `tasks/recovery.py`, `test_interrupted_work.py`). A new background job adds its sweep there.
