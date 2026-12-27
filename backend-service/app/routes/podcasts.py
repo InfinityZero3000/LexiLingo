@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/podcasts", tags=["Podcasts"])
 
 # Parsing a feed anyone can name costs CPU.
-_FEEDS = BoundedPool(2, "feed")
+_FEED_POOL = BoundedPool(2, "feed")
 
 PODCASTINDEX_BASE = "https://api.podcastindex.org/api/1.0"
 
@@ -761,7 +761,7 @@ async def _parse_with_feedparser(feed_url: str, limit: int) -> dict:
         feed_bytes = response.content
 
     charset = response.charset_encoding
-    return await _FEEDS.run(
+    return await _FEED_POOL.run(
         lambda: _feed_result(feedparser.parse(feed_utf8(feed_bytes, charset)), limit)
     )
 
@@ -843,7 +843,7 @@ async def _parse_with_elementtree(feed_url: str, limit: int) -> dict:
         xml_content = response.content
 
     try:
-        root = await _FEEDS.run(ET.fromstring, feed_utf8(xml_content, None))
+        root = await _FEED_POOL.run(ET.fromstring, feed_utf8(xml_content, None))
     except ET.ParseError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

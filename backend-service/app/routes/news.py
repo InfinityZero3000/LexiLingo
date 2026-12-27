@@ -266,7 +266,7 @@ def _refusal(response: httpx.Response) -> dict | None:
     return {"content": "", "reason": reason}
 
 
-_ARTICLES = BoundedPool(2, "article")
+_ARTICLE_POOL = BoundedPool(2, "article")
 
 
 async def _scrape_full_article(url: str) -> dict:
@@ -281,7 +281,7 @@ async def _scrape_full_article(url: str) -> dict:
             return refused
         response.raise_for_status()
 
-    return {"content": await _ARTICLES.run(article_text, response.content, response.charset_encoding)}
+    return {"content": await _ARTICLE_POOL.run(article_text, response.content, response.charset_encoding)}
 
 
 async def _get_public_url(client: httpx.AsyncClient, url: str, **kwargs) -> httpx.Response:
