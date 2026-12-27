@@ -142,13 +142,14 @@ async def lexi_chat(
             if isinstance(claim, dict):
                 return LexiChatResponse(**claim)
 
+    saves: list = []
     try:
         return await _run_lexi_chat(
-            request, request_id, start_time, history, claim, db, current_user,
+            request, request_id, start_time, history, claim, db, current_user, saves,
         )
     finally:
         if claim is not None:
-            await svc.lexi_idempotency_store.finish(claim)
+            await svc.release_claim(claim, saves)
 
 
 async def _run_lexi_chat(
@@ -159,6 +160,7 @@ async def _run_lexi_chat(
     claim: svc.IdempotencyClaim | None,
     db: AsyncIOMotorDatabase,
     current_user: AuthenticatedUser,
+    saves: list,
 ) -> LexiChatResponse:
     session_id = request.session_id or ""
     quota = await enforce_llm_quota(current_user.user_id, "lexi.chat", text=request.message)
@@ -179,6 +181,7 @@ async def _run_lexi_chat(
         session_id=session_id,
         history=history,
         claim=claim,
+        saves=saves,
         db=db,
         quota=quota,
         start_time=start_time,
