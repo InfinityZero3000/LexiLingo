@@ -21,6 +21,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.proxy_cache import get_cached_image, put_cached_image
 from app.core.safe_http import image_proxy_response, safe_get as _safe_get, safe_stream_get as _safe_stream_get, validate_public_url
+from app.services.html_text import MAX_HTML_CHARS, html_to_text
 from app.services.content_quiz import NEWS_QUIZ_PREFIX, public_quiz, seal_quiz
 from app.services.api_cache_service import (
     APICacheService,
@@ -280,7 +281,7 @@ async def _scrape_full_article(url: str) -> dict:
             if refused is not None:
                 return refused
             response.raise_for_status()
-            html = response.text
+            html = response.text[:MAX_HTML_CHARS]
 
         # trafilatura is synchronous — run in executor
         loop = asyncio.get_event_loop()
@@ -296,7 +297,7 @@ async def _scrape_full_article(url: str) -> dict:
 
         if not content:
             # Fallback: basic HTML tag stripping
-            content = _strip_html_basic(html)
+            content = await loop.run_in_executor(None, html_to_text, html)
 
         return {"content": content or ""}
 
@@ -314,7 +315,7 @@ async def _scrape_full_article(url: str) -> dict:
             response.raise_for_status()
             html = response.text
 
-        return {"content": _strip_html_basic(html)}
+        return {"content": await asyncio.to_thread(html_to_text, html)}
 
 
 async def _get_public_url(client: httpx.AsyncClient, url: str, **kwargs) -> httpx.Response:
@@ -335,24 +336,6 @@ async def _stream_public_url(
     """Open a streaming public URL, IP-pinned and revalidated on every
     redirect hop — see _get_public_url / app.core.safe_http for why."""
     return await _safe_stream_get(client, url, max_redirects=5, **kwargs)
-
-
-def _strip_html_basic(html: str) -> str:
-    """Basic HTML to text conversion — fallback when trafilatura is unavailable."""
-    import html as html_module
-
-    # Remove script and style tags
-    html = re.sub(r'<(script|style)[^>]*>.*?</\1>', '', html, flags=re.DOTALL | re.IGNORECASE)
-    # Remove HTML tags (replace with space to preserve word boundaries)
-    text = re.sub(r'<[^>]+>', ' ', html)
-    # Decode HTML entities (&#x27; → ', &amp; → &, etc.)
-    text = html_module.unescape(text)
-    # Clean up whitespace
-    text = re.sub(r'\s+', ' ', text).strip()
-    # Take only the main content portion (skip navigation etc.)
-    if len(text) > 500:
-        return text[:10000]  # Cap at 10k chars
-    return text
 
 
 # ============================================================================
