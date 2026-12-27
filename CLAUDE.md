@@ -556,6 +556,8 @@ Incidents behind these rules: `docs/ARCHITECTURE.md` → *Flutter rules and the 
 - Every read that decides a write uses `freshPreferences()`; queues re-read after each request and remove only what was
   sent (`test/guards/multi_tab_storage_guard_test.dart`).
 - `refreshBackendToken` is the only caller of `/auth/refresh` (guarded); in admin web the one caller is `tryRefreshToken`.
+- `StartupSplash` covers the apps while they start and load underneath; it leaves after the intro **and** `markAppReady`. Start-up
+  work that navigates goes in `_startUiServices`, never a post-frame callback in `main` (no navigator yet) (`startup_splash_test.dart`).
 - Size every bundled image for where it is shown (`test/guards/bundled_asset_size_test.dart`). No endless decorative `repeat()` on a long-lived page.
 
 ## MCP Tools (use BEFORE grep/read)

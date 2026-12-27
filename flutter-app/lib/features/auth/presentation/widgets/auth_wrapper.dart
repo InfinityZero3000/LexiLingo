@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/app_splash.dart';
+import 'package:lexilingo_app/core/widgets/startup_splash.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/features/user/presentation/providers/settings_provider.dart';
@@ -169,6 +170,16 @@ class _AuthWrapperState extends State<AuthWrapper> {
       return;
     }
 
+    // Nothing to look up or send. Going through the waiting screen would
+    // unmount the main screen and run its first loads a second time.
+    if (currentUser!.isOnboardingCompleted) {
+      setState(() {
+        _showOnboarding = false;
+        _flowResolvedForUserId = userId;
+      });
+      return;
+    }
+
     setState(() {
       _isResolvingFlow = true;
     });
@@ -176,18 +187,18 @@ class _AuthWrapperState extends State<AuthWrapper> {
     final prefs = await SharedPreferences.getInstance();
     final localCompleted =
         prefs.getBool(_onboardingCompletedKey(userId)) ?? false;
-    var isCompleted = currentUser?.isOnboardingCompleted ?? false;
+    var isCompleted = false;
 
     // Onboarding finished on this device but the server never took it:
     // send what was answered. Devices from before answers were kept here have
     // only the level to send.
-    if (!isCompleted && localCompleted) {
+    if (localCompleted) {
       final unsent = prefs.getString(_unsentOnboardingKey(userId));
       final saved = unsent == null
           ? null
           : jsonDecode(unsent) as Map<String, dynamic>;
       final ok = await authProvider.submitOnboarding(
-        saved ?? {'level': currentUser?.cefrLevel ?? 'A1'},
+        saved ?? {'level': currentUser.cefrLevel},
         displayName: saved?['display_name'] as String?,
         nativeLanguage: saved?['native_language'] as String?,
       );
@@ -361,6 +372,15 @@ class _AuthWrapperState extends State<AuthWrapper> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _resolvePreAuthFlow();
       });
+    }
+
+    final settled = authProvider.isAuthenticated
+        ? _flowResolvedForUserId == authProvider.currentUser?.id
+        : _preAuthFlowResolved;
+    if (settled) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => StartupSplash.markAppReady(),
+      );
     }
 
     // Determine which page to show
