@@ -422,7 +422,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
     DictionaryLookupResult result;
     try {
       final uri = Uri.parse(
-        'https://api.dictionaryapi.dev/api/v2/entries/en/$trimmed',
+        'https://api.dictionaryapi.dev/api/v2/entries/en/${Uri.encodeComponent(trimmed)}',
       );
       final response = await http.get(uri).timeout(const Duration(seconds: 8));
       if (response.statusCode == 200) {
@@ -435,12 +435,17 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
         final phonetics = entry['phonetics'] as List<dynamic>? ?? [];
         for (final p in phonetics) {
           final pm = p as Map<String, dynamic>;
-          ipa ??= pm['text'] as String?;
-          if (audio == null) {
-            final a = pm['audio'] as String?;
-            if (a != null && a.isNotEmpty) audio = a;
+          final text = pm['text'] as String?;
+          ipa ??= text;
+          final a = pm['audio'] as String?;
+          if (a == null || a.isEmpty) continue;
+          audio ??= a;
+          // The IPA shown must be the accent heard (UK and US are separate rows).
+          if (text != null && text.isNotEmpty) {
+            ipa = text;
+            audio = a;
+            break;
           }
-          if (ipa != null && audio != null) break;
         }
 
         // Meanings

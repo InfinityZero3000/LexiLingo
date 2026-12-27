@@ -1384,7 +1384,15 @@ class _AddWordSheetState extends State<_AddWordSheet> {
   final _defController = TextEditingController();
   final _exampleController = TextEditingController();
 
+  final _wordFocus = FocusNode();
+
+  // Long enough that a pause in the middle of a word is not looked up.
+  static const _lookupDelay = Duration(milliseconds: 1200);
+
   Timer? _debounce;
+  String _word = '';
+  String _filledDef = '';
+  String _filledExample = '';
   bool _isLooking = false;
   bool? _wordFound; // null = not checked, true = found, false = not found
   String? _ipa;
@@ -1396,11 +1404,13 @@ class _AddWordSheetState extends State<_AddWordSheet> {
   void initState() {
     super.initState();
     _wordController.addListener(_onWordChanged);
+    _wordFocus.addListener(_onWordFocusChanged);
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _wordFocus.dispose();
     _wordController.dispose();
     _defController.dispose();
     _exampleController.dispose();
@@ -1409,40 +1419,58 @@ class _AddWordSheetState extends State<_AddWordSheet> {
 
   void _onWordChanged() {
     final text = _wordController.text.trim();
-    if (text.isEmpty) {
-      setState(() {
-        _wordFound = null;
-        _ipa = null;
-        _audioUrl = null;
-        _partOfSpeech = null;
-        _isLooking = false;
-      });
-      _debounce?.cancel();
-      return;
-    }
-
+    // The controller also fires when only the cursor moves.
+    if (text == _word) return;
+    _word = text;
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 700), () async {
-      setState(() => _isLooking = true);
-      final result = await widget.provider.lookupWord(text);
-      if (!mounted || _wordController.text.trim() != text) return;
-      setState(() {
-        _isLooking = false;
-        _wordFound = result.found;
-        _ipa = result.pronunciation;
-        _audioUrl = result.audioUrl;
-        _partOfSpeech = result.partOfSpeech;
-        // Auto-fill if fields are empty
-        if (result.found) {
-          if (_defController.text.isEmpty && result.definition != null) {
-            _defController.text = result.definition!;
-          }
-          if (_exampleController.text.isEmpty && result.example != null) {
-            _exampleController.text = result.example!;
-          }
-        }
-      });
+    setState(() {
+      _wordFound = null;
+      _ipa = null;
+      _audioUrl = null;
+      _partOfSpeech = null;
+      _isLooking = false;
     });
+    if (text.isEmpty) return;
+    _debounce = Timer(_lookupDelay, _lookUp);
+  }
+
+  /// Leaving the field means the word is finished: do not wait out the delay.
+  void _onWordFocusChanged() {
+    if (_wordFocus.hasFocus || !(_debounce?.isActive ?? false)) return;
+    _debounce?.cancel();
+    // Closing the sheet also drops focus; nothing is left to look up.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _lookUp();
+  }
+
+  Future<void> _lookUp() async {
+    final text = _word;
+    setState(() => _isLooking = true);
+    final result = await widget.provider.lookupWord(text);
+    if (!mounted || _word != text) return;
+    setState(() {
+      _isLooking = false;
+      _wordFound = result.found;
+      _ipa = result.pronunciation;
+      _audioUrl = result.audioUrl;
+      _partOfSpeech = result.partOfSpeech;
+      _filledDef = _autoFill(_defController, _filledDef, result.definition);
+      _filledExample = _autoFill(
+        _exampleController,
+        _filledExample,
+        result.example,
+      );
+    });
+  }
+
+  /// Replaces only an empty field or our own earlier fill, never the learner's text.
+  String _autoFill(
+    TextEditingController controller,
+    String filled,
+    String? value,
+  ) {
+    if (controller.text.isNotEmpty && controller.text != filled) return filled;
+    return controller.text = value ?? '';
   }
 
   Future<void> _save() async {
@@ -1522,6 +1550,7 @@ class _AddWordSheetState extends State<_AddWordSheet> {
           // Word field + spell-check indicator
           TextField(
             controller: _wordController,
+            focusNode: _wordFocus,
             autofocus: true,
             textCapitalization: TextCapitalization.none,
             style: Theme.of(
@@ -1540,17 +1569,32 @@ class _AddWordSheetState extends State<_AddWordSheet> {
 
           // IPA + part-of-speech row
           if (_ipa != null || _partOfSpeech != null) ...[
-            const SizedBox(height: 10),
-            Row(
+            Wrap(
+              spacing: AppSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                if (_ipa != null)
-                  _InfoChip(
-                    icon: Icons.record_voice_over_outlined,
-                    label: _ipa!,
-                    color: Theme.of(context).colorScheme.primary,
+                if (_ipa case final ipa?)
+                  SpeakIconButton(
+                    key: ValueKey(_word),
+                    text: _word,
+                    audioUrl: _audioUrl,
+                    builder:
+                        (
+                          context,
+                          onTap, {
+                          required isLoading,
+                          required isPlaying,
+                        }) => _InfoChip(
+                          icon: isPlaying
+                              ? Icons.graphic_eq_rounded
+                              : isLoading
+                              ? Icons.hourglass_empty_rounded
+                              : Icons.volume_up_rounded,
+                          label: ipa,
+                          color: cs.primary,
+                          onTap: onTap,
+                        ),
                   ),
-                if (_ipa != null && _partOfSpeech != null)
-                  const SizedBox(width: 8),
                 if (_partOfSpeech != null)
                   _InfoChip(
                     icon: Icons.label_outline,
@@ -1678,15 +1722,17 @@ class _InfoChip extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
+  final VoidCallback? onTap;
   const _InfoChip({
     required this.icon,
     required this.label,
     required this.color,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
@@ -1706,6 +1752,21 @@ class _InfoChip extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+    if (onTap == null) return chip;
+    return Tooltip(
+      message: 'voice.listen'.tr(),
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: kMinTapTarget),
+            child: Center(widthFactor: 1, heightFactor: 1, child: chip),
+          ),
+        ),
       ),
     );
   }
