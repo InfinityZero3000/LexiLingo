@@ -722,6 +722,8 @@ jobs:
         run: bash scripts/tests/test_verify_backup.sh
       - name: restore-prod accepts a real dump and refuses anything else
         run: bash scripts/tests/test_restore_prod.sh
+      - name: Mac backup pull takes the dumps first and survives a missing optional file
+        run: bash scripts/tests/test_pull_backups_to_mac.sh
       - name: server move scripts parse and lint
         run: shellcheck -S warning scripts/server-setup.sh scripts/server-push.sh scripts/server-host-lxd.sh scripts/pull-backups-to-mac.sh deploy/host/lxd-docker-fw.sh
       - name: backup retention keeps the right sets

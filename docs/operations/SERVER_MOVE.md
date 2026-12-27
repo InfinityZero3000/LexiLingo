@@ -45,6 +45,8 @@ cat ~/Backups/lexilingo/LAST_RUN           # status=ok mới tin được
 
 Đường từ Mac tới `ovh-vps` đo được khoảng 20 KB/s (2026-12-27), nên hai volume trên mặc định không kéo về. Chỉ bật `PULL_VOLUMES=1` khi đường truyền nhanh.
 
+Mỗi lần kéo lấy bản dump DB trước rồi mới tới `server-state/`. Chỉ thiếu cặp `.env.production*` hoặc `/var/lib/lexilingo` mới làm lần kéo thất bại; thiếu file khác (vhost, `ai-service/.env`, …) chỉ ghi `WARNING` vào log. Lịch sử trong `server-state-history/` được giữ `KEEP_DAYS` ngày.
+
 Thư mục `server-state/` chứa secrets: quyền 700, không đưa vào git, iCloud hay ổ dùng chung. Một file đổi giữa hai lần kéo thì bản cũ nằm ở `server-state-history/<giờ UTC>/`.
 
 ## 2. Chuẩn bị máy mới
