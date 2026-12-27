@@ -8,11 +8,10 @@ import { SectionHeader } from "../components/SectionHeader";
 import { StatusPill } from "../components/StatusPill";
 import { matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
+import { fillText } from "../lib/deletion";
 import {
-  JOB_TYPE_LABELS,
   listNotificationCampaignJobs,
   needsAttention,
-  STATUS_LABELS,
   type NotificationCampaignJob,
   type NotificationCampaignJobStatus,
 } from "../lib/notificationCampaignApi";
@@ -39,8 +38,8 @@ const STATUS_TONE: Record<
   cancelled: "neutral",
 };
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString("vi-VN", {
+function formatDate(iso: string, locale: string): string {
+  return new Date(iso).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -50,7 +49,7 @@ function formatDate(iso: string): string {
 }
 
 export function NotificationCampaignPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const nc = t.notificationCampaigns;
   const [jobs, setJobs] = useState<NotificationCampaignJob[]>([]);
   const [loading, setLoading] = useState(false);
@@ -110,7 +109,7 @@ export function NotificationCampaignPage() {
   return (
     <div className="stack">
       <SectionHeader
-        title="Notification Campaigns"
+        title={nc.title}
         description={nc.pageDescription}
         action={
           <button
@@ -135,7 +134,7 @@ export function NotificationCampaignPage() {
             onChange={(e) => setTypeFilter(e.target.value)}
           >
             <option value="">{t.shop.allTypes}</option>
-            {Object.entries(JOB_TYPE_LABELS).map(([key, label]) => (
+            {Object.entries(nc.jobType).map(([key, label]) => (
               <option key={key} value={key}>{label}</option>
             ))}
           </select>
@@ -146,7 +145,7 @@ export function NotificationCampaignPage() {
             onChange={(e) => setStatusFilter(e.target.value)}
           >
             <option value="">{t.courses.allStatus}</option>
-            {Object.entries(STATUS_LABELS).map(([key, label]) => (
+            {Object.entries(nc.jobStatus).map(([key, label]) => (
               <option key={key} value={key}>{label}</option>
             ))}
           </select>
@@ -202,7 +201,7 @@ export function NotificationCampaignPage() {
                 <th>{nc.colType}</th>
                 <th>{t.common.status}</th>
                 <th>{nc.colProgress}</th>
-                <th>Audience</th>
+                <th>{nc.colAudience}</th>
                 <th>{nc.colSent}</th>
                 <th>{nc.colCreated}</th>
                 <th></th>
@@ -235,11 +234,11 @@ export function NotificationCampaignPage() {
                         >
                           {JOB_TYPE_ICONS[job.job_type]}
                         </span>
-                        <span className="table-title">{JOB_TYPE_LABELS[job.job_type]}</span>
+                        <span className="table-title">{nc.jobType[job.job_type]}</span>
                       </span>
                     </td>
                     <td>
-                      <StatusPill tone={STATUS_TONE[job.status]} label={STATUS_LABELS[job.status]} />
+                      <StatusPill tone={STATUS_TONE[job.status]} label={nc.jobStatus[job.status]} />
                     </td>
                     <td>
                       <span
@@ -258,7 +257,7 @@ export function NotificationCampaignPage() {
                     </td>
                     <td>
                       <span className="table-meta">
-                        {art ? `${String(art.audience_size ?? "?")} users` : "—"}
+                        {art ? fillText(nc.userCount, { n: String(art.audience_size ?? "?") }) : "—"}
                       </span>
                     </td>
                     <td>
@@ -274,17 +273,17 @@ export function NotificationCampaignPage() {
                             fontSize: 12,
                           }}
                         >
-                          {String(stats.sent ?? 0)} sent
+                          {fillText(nc.sentCount, { n: String(stats.sent ?? 0) })}
                         </span>
                       ) : (
                         <span className="table-meta">—</span>
                       )}
                     </td>
-                    <td className="table-meta">{formatDate(job.created_at)}</td>
+                    <td className="table-meta">{formatDate(job.created_at, locale)}</td>
                     <td>
                       <div className="table-actions">
                       <RowAction
-                        label="Xem"
+                        label={nc.view}
                         icon={Eye}
                         onClick={(e) => {
                           e.stopPropagation();

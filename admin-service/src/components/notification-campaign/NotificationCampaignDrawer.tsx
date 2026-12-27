@@ -26,9 +26,7 @@ import {
   getNotificationCampaignJob,
   canCancelNotificationCampaignJob,
   isNotificationCampaignJobActive,
-  JOB_TYPE_LABELS,
   retryNotificationCampaignJob,
-  STATUS_LABELS,
   type NotificationCampaignJob,
 } from "../../lib/notificationCampaignApi";
 
@@ -41,6 +39,7 @@ type Props = {
 export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props) {
   const confirm = useConfirm();
   const { t } = useI18n();
+  const nc = t.notificationCampaigns;
   const [previewExpanded, setPreviewExpanded] = useState(true);
   const { runAction, pending, actionError } = useJobActions(
     job.id,
@@ -50,19 +49,18 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
   );
 
   async function handleApply() {
-    const nc = t.notificationCampaigns;
     const message = fillText(job.job_type === "in_app_broadcast" ? nc.sendInAppConfirm : nc.sendPushConfirm, {
       audience: String(job.artifact?.audience_size ?? "?"),
       fcm: String(job.artifact?.fcm_eligible ?? "?"),
     });
     if (!(await confirm({ message, confirmLabel: nc.sendAction }))) return;
-    await runAction(() => applyNotificationCampaignJob(job.id), "Apply failed.");
+    await runAction(() => applyNotificationCampaignJob(job.id), nc.applyFailed);
   }
-  const handleRetry = () => runAction(() => retryNotificationCampaignJob(job.id), "Retry failed.");
+  const handleRetry = () => runAction(() => retryNotificationCampaignJob(job.id), nc.retryFailed);
 
   async function handleCancel() {
     const ok = await confirm({ message: t.deletion.cancelJob, confirmLabel: t.deletion.cancelJobAction, danger: true });
-    if (ok) await runAction(() => cancelNotificationCampaignJob(job.id), "Cancel failed.");
+    if (ok) await runAction(() => cancelNotificationCampaignJob(job.id), nc.cancelFailed);
   }
 
   const statusTone: Record<string, string> = {
@@ -80,7 +78,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
   const content = (job.config as Record<string, Record<string, unknown>>)?.content ?? {};
 
   return (
-    <aside className="notification-drawer" aria-label="Notification campaign details" style={{ borderTopLeftRadius: 24, borderBottomLeftRadius: 24 }}>
+    <aside className="notification-drawer" aria-label={nc.detailsLabel} style={{ borderTopLeftRadius: 24, borderBottomLeftRadius: 24 }}>
       <div className="notification-drawer-header">
         <div className="notification-drawer-heading">
           <div
@@ -101,7 +99,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
           <div>
             <div className="notification-drawer-title">
               <span>
-                {JOB_TYPE_LABELS[job.job_type]}
+                {nc.jobType[job.job_type]}
               </span>
               <Bell size={16} aria-hidden="true" />
             </div>
@@ -112,13 +110,13 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
           <span
             className={`status-pill ${statusTone[job.status] ?? "neutral"}`}
           >
-            {STATUS_LABELS[job.status] ?? job.status}
+            {nc.jobStatus[job.status] ?? job.status}
           </span>
           <button
             type="button"
             onClick={onClose}
             className="icon-button"
-            aria-label="Close campaign details"
+            aria-label={nc.closeDetails}
             style={{ borderRadius: 9999 }}
           >
             <X size={18} aria-hidden="true" />
@@ -156,7 +154,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
         {(job.status === "segmenting" || job.status === "generating" || job.status === "validating") && (
           <div className="notification-job-loading">
             <Clock size={32} className="is-spinning" aria-hidden="true" />
-            <p>{job.status}…</p>
+            <p>{nc.jobStatus[job.status]}…</p>
           </div>
         )}
 
@@ -169,7 +167,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
         {job.blocking_errors.length > 0 && (
           <div className="notification-callout danger">
             <p className="notification-callout-title">
-              <XCircle size={15} aria-hidden="true" /> Blocking errors
+              <XCircle size={15} aria-hidden="true" /> {nc.blockingErrors}
             </p>
             {job.blocking_errors.map((e, i) => (
               <p key={i}>{e}</p>
@@ -180,7 +178,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
         {job.warnings.length > 0 && (
           <div className="notification-callout warning">
             <p className="notification-callout-title">
-              <AlertTriangle size={15} aria-hidden="true" /> Warnings
+              <AlertTriangle size={15} aria-hidden="true" /> {nc.warningsTitle}
             </p>
             {job.warnings.map((w, i) => (
               <p key={i}>{w}</p>
@@ -196,7 +194,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
               className="notification-preview-toggle"
               aria-expanded={previewExpanded}
             >
-              <span>Preview</span>
+              <span>{nc.preview}</span>
               {previewExpanded ? (
                 <ChevronUp size={16} aria-hidden="true" />
               ) : (
@@ -214,14 +212,14 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
         {job.status === "completed" && (
           <div className="notification-job-complete">
             <CheckCircle size={40} aria-hidden="true" />
-            <p>Campaign sent successfully</p>
+            <p>{nc.sentSuccess}</p>
             <DeliveryStats stats={job.delivery_stats} />
           </div>
         )}
 
         {job.status === "failed" && (
           <div className="notification-callout danger">
-            <p className="notification-callout-title">Job failed</p>
+            <p className="notification-callout-title">{nc.jobFailed}</p>
             {job.error_message && (
               <p>{job.error_message}</p>
             )}
@@ -243,7 +241,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
               className="ghost-button small danger"
               style={{ borderRadius: 9999 }}
             >
-              Cancel
+              {nc.cancel}
             </button>
           )}
           {job.status === "failed" && (
@@ -254,7 +252,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
               className="ghost-button small notification-action-button"
               style={{ borderRadius: 9999 }}
             >
-              <RotateCcw size={15} aria-hidden="true" /> Retry
+              <RotateCcw size={15} aria-hidden="true" /> {nc.retry}
             </button>
           )}
         </div>
@@ -266,7 +264,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
             className="primary-button"
             style={{ borderRadius: 9999 }}
           >
-            {pending ? "Sending…" : "Send Campaign"}
+            {pending ? nc.sending : nc.sendAction}
           </button>
         )}
       </div>
@@ -275,6 +273,8 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
 }
 
 function PreviewSummary({ job }: { job: NotificationCampaignJob }) {
+  const { t, locale } = useI18n();
+  const nc = t.notificationCampaigns;
   const art = job.artifact!;
   const contentPreview = art.content_preview as Record<string, unknown> | undefined;
   const aiCopy = art.ai_copy as Record<string, unknown> | undefined;
@@ -283,9 +283,9 @@ function PreviewSummary({ job }: { job: NotificationCampaignJob }) {
   return (
     <div className="notification-preview-summary">
       <div className="notification-stat-grid two-columns">
-        <Stat label="Audience size" value={String(art.audience_size ?? 0)} />
+        <Stat label={nc.audienceSize} value={String(art.audience_size ?? 0)} />
         <Stat
-          label="FCM eligible"
+          label={nc.fcmEligible}
           value={String(art.fcm_eligible ?? 0)}
           tone={Number(art.fcm_eligible ?? 0) > 0 ? "success" : "danger"}
         />
@@ -295,7 +295,7 @@ function PreviewSummary({ job }: { job: NotificationCampaignJob }) {
         <div className="notification-content-preview">
           {!!aiCopy && (
             <p className="notification-content-label">
-              <Sparkles size={15} aria-hidden="true" /> AI-generated copy
+              <Sparkles size={15} aria-hidden="true" /> {nc.aiGenerated}
             </p>
           )}
           <p className="notification-content-title">
@@ -308,14 +308,14 @@ function PreviewSummary({ job }: { job: NotificationCampaignJob }) {
       {sampleUsers.length > 0 && (
         <div className="notification-sample-users">
           <p className="notification-sample-heading">
-            <Users size={15} aria-hidden="true" /> Sample users ({sampleUsers.length})
+            <Users size={15} aria-hidden="true" /> {fillText(nc.sampleUsers, { n: sampleUsers.length })}
           </p>
           <div className="notification-sample-list">
             {sampleUsers.map((u, i) => (
               <div key={i} className="notification-sample-row">
                 <span className="mono">{String(u.username ?? "")}</span>
                 <span className="notification-sample-meta">
-                  {String(u.cefr_level ?? "")} · {u.has_fcm ? <><Check size={13} aria-hidden="true" /> FCM</> : "no FCM"}
+                  {String(u.cefr_level ?? "")} · {u.has_fcm ? <><Check size={13} aria-hidden="true" /> FCM</> : nc.noFcm}
                 </span>
               </div>
             ))}
@@ -325,7 +325,7 @@ function PreviewSummary({ job }: { job: NotificationCampaignJob }) {
 
       {!!art.scheduled_for && (
         <p className="notification-scheduled">
-          Scheduled: {new Date(String(art.scheduled_for)).toLocaleString()}
+          {fillText(nc.scheduledAt, { time: new Date(String(art.scheduled_for)).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB") })}
         </p>
       )}
     </div>
@@ -350,12 +350,13 @@ function Stat({
 }
 
 function DeliveryStats({ stats }: { stats: Record<string, unknown> }) {
+  const nc = useI18n().t.notificationCampaigns;
   if (!Object.keys(stats).length) return null;
   return (
     <div className="notification-stat-grid three-columns">
-      <Stat label="Sent" value={String(stats.sent ?? 0)} tone="success" />
-      <Stat label="Failed" value={String(stats.failed ?? 0)} tone="danger" />
-      <Stat label="Skipped" value={String(stats.skipped ?? 0)} tone="muted" />
+      <Stat label={nc.sent} value={String(stats.sent ?? 0)} tone="success" />
+      <Stat label={nc.failed} value={String(stats.failed ?? 0)} tone="danger" />
+      <Stat label={nc.skipped} value={String(stats.skipped ?? 0)} tone="muted" />
     </div>
   );
 }

@@ -20,22 +20,10 @@ type Props = {
 
 type Tab = NotificationCampaignJobType;
 
-const TAB_INFO: Record<Tab, { label: string; icon: React.ReactNode; description: string }> = {
-  targeted_push: {
-    label: "Targeted Push",
-    icon: <Bell className="w-4 h-4" />,
-    description: "Send an FCM push notification to a filtered user segment.",
-  },
-  in_app_broadcast: {
-    label: "In-App Broadcast",
-    icon: <MessageSquare className="w-4 h-4" />,
-    description: "Create persisted in-app notifications visible in the notification feed.",
-  },
-  scheduled_push: {
-    label: "Scheduled Push",
-    icon: <Calendar className="w-4 h-4" />,
-    description: "Schedule a push notification to be sent at a specific date and time.",
-  },
+const TAB_ICONS: Record<Tab, React.ReactNode> = {
+  targeted_push: <Bell className="w-4 h-4" />,
+  in_app_broadcast: <MessageSquare className="w-4 h-4" />,
+  scheduled_push: <Calendar className="w-4 h-4" />,
 };
 
 export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
@@ -77,7 +65,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || !body.trim()) {
-      setError("Title and body are required.");
+      setError(nc.contentRequired);
       return;
     }
 
@@ -119,7 +107,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
       });
       onJobCreated(job);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to create job");
+      setError(err instanceof Error ? err.message : nc.createFailed);
     } finally {
       setSubmitting(false);
     }
@@ -138,7 +126,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={nc.close}
             className="inline-flex items-center justify-center w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 border-0 bg-transparent transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -146,7 +134,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
         </div>
 
         <div className="flex items-center bg-slate-100 p-1 rounded-full mx-6 mt-4 gap-1">
-          {(Object.keys(TAB_INFO) as Tab[]).map((tab) => (
+          {(Object.keys(TAB_ICONS) as Tab[]).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -157,14 +145,14 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
                   : "bg-transparent text-slate-600 hover:text-slate-900"
               }`}
             >
-              {TAB_INFO[tab].icon}
-              {TAB_INFO[tab].label}
+              {TAB_ICONS[tab]}
+              {nc.jobType[tab]}
             </button>
           ))}
         </div>
 
         <form onSubmit={handleSubmit} className="px-6 py-5 space-y-5">
-          <p className="text-sm text-slate-500">{TAB_INFO[activeTab].description}</p>
+          <p className="text-sm text-slate-500">{nc.jobTypeHelp[activeTab]}</p>
 
           <div className="space-y-4 border border-slate-200 bg-slate-50/40 rounded-2xl p-4">
             <h3 className="text-sm font-semibold text-slate-700">{nc.contentSection}</h3>
@@ -254,7 +242,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
             {audienceType === "segment" && (
               <div className="space-y-3 pt-2">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">League</label>
+                  <label className="block text-xs font-medium text-slate-600 mb-1.5">{nc.league}</label>
                   <div className="flex flex-wrap gap-1.5">
                     {LEAGUES.map((l) => (
                       <button
@@ -274,7 +262,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">CEFR Level</label>
+                  <label className="block text-xs font-medium text-slate-600 mb-1.5">{nc.cefrLevel}</label>
                   <div className="flex gap-1.5 flex-wrap">
                     {CEFR_LEVELS.map((l) => (
                       <button

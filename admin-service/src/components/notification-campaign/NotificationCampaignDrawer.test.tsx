@@ -32,7 +32,7 @@ const mount = () =>
 describe("sending a campaign", () => {
   it("asks first, naming the audience, and sends nothing when refused", async () => {
     mount();
-    fireEvent.click(screen.getByRole("button", { name: "Send Campaign" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send campaign" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("420");
     expect(dialog.textContent).toContain("300");
@@ -44,7 +44,7 @@ describe("sending a campaign", () => {
   it("sends once after the admin agrees and stays disabled while pending", async () => {
     api.applyNotificationCampaignJob.mockReturnValue(new Promise(() => {}));
     mount();
-    fireEvent.click(screen.getByRole("button", { name: "Send Campaign" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send campaign" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Send campaign" }));
     await waitFor(() => expect(api.applyNotificationCampaignJob).toHaveBeenCalledWith(job.id));
     expect((screen.getByRole("button", { name: "Sending…" }) as HTMLButtonElement).disabled).toBe(true);
