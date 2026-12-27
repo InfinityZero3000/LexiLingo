@@ -42,18 +42,18 @@ from rank_bm25 import BM25Okapi  # noqa: E402
 bm25 = BM25Okapi(tokenised)
 print("bm25 ready", flush=True)
 
-from sentence_transformers import SentenceTransformer  # noqa: E402
+from api.services.onnx_encoder import OnnxSentenceEncoder, default_model_dir  # noqa: E402
 import numpy as np  # noqa: E402
 
-model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
-EMB_PATH = os.path.join(ROOT, "data", "eval", "concept_emb.npy")
+model = OnnxSentenceEncoder(default_model_dir())
+EMB_PATH = os.path.join(ROOT, "data", "eval", "concept_emb_onnx.npy")
 if os.path.exists(EMB_PATH):
     emb = np.load(EMB_PATH)
 else:
     # keywords blobs run to 20k chars; the encoder truncates at 256 tokens
     # anyway, so trim explicitly to keep encoding time sane
     trimmed = [" ".join(d.split()[:60]) for d in docs]
-    emb = model.encode(trimmed, batch_size=256, show_progress_bar=True, normalize_embeddings=True)
+    emb = model.encode(trimmed, batch_size=256, normalize_embeddings=True)
     np.save(EMB_PATH, emb)
 print(f"embeddings ready {emb.shape}", flush=True)
 

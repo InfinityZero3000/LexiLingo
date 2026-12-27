@@ -93,128 +93,28 @@ class ModelVerifier:
         }
     
     def verify_embeddings(self) -> Dict:
-        """Verify Sentence-Transformers embeddings"""
+        """Verify the pinned all-MiniLM-L6-v2 ONNX model."""
         print("\n" + "="*60)
-        print(" Checking Sentence-Transformers (Embeddings)")
+        print(" Checking all-MiniLM-L6-v2 ONNX (Embeddings)")
         print("="*60)
-        
-        emb_dir = self.models_dir / "embeddings" / "models--sentence-transformers--all-MiniLM-L6-v2"
-        
-        if not emb_dir.exists():
-            print(" Embeddings model directory not found")
-            return {"status": "missing", "size_mb": 0, "files": []}
-        
-        # Check for snapshot
-        snapshots = list(emb_dir.glob("snapshots/*"))
-        if not snapshots:
-            print(" No snapshot found")
-            return {"status": "incomplete", "size_mb": 0, "files": []}
-        
-        snapshot = snapshots[0]
-        required_files = [
-            ("config.json", 0),  # Small JSON file
-            ("tokenizer.json", 0.3),
-            ("vocab.txt", 0.2),
-            ("model.safetensors", 80),  # ~90MB
-        ]
-        
-        files_ok = []
-        files_missing = []
-        
-        for filename, min_size in required_files:
-            file_path = snapshot / filename
-            ok, msg = self.check_file_exists(file_path, min_size)
-            if ok:
-                print(f"   {filename}: {msg}")
-                files_ok.append(filename)
-            else:
-                print(f"   {filename}: {msg}")
-                files_missing.append(filename)
-        
-        # Calculate total size
-        total_size = sum(f.stat().st_size for f in emb_dir.rglob('*') if f.is_file()) / (1024**2)
-        
-        status = "complete" if not files_missing else "incomplete"
+
+        model_dir = self.models_dir / "all-MiniLM-L6-v2"
+        files_ok, files_missing = [], []
+        for filename, min_size in (("model.onnx", 80), ("tokenizer.json", 0.3)):
+            ok, msg = self.check_file_exists(model_dir / filename, min_size)
+            print(f"   {filename}: {msg}")
+            (files_ok if ok else files_missing).append(filename)
+
+        total_size = sum(f.stat().st_size for f in model_dir.rglob('*') if f.is_file()) / (1024**2)
+        status = "complete" if not files_missing else "missing"
         print(f"\nTotal size: {total_size:.2f}MB")
-        print(f"Status: {' Complete' if status == 'complete' else ' Incomplete'}")
-        
         return {
             "status": status,
             "size_mb": total_size,
             "files_ok": files_ok,
             "files_missing": files_missing
         }
-    
-    def verify_hubert(self) -> Dict:
-        """Verify HuBERT pronunciation model"""
-        print("\n" + "="*60)
-        print(" Checking HuBERT large-ls960-ft (Pronunciation)")
-        print("="*60)
-        
-        hubert_dir = self.models_dir / "hubert" / "models--facebook--hubert-large-ls960-ft"
-        
-        if not hubert_dir.exists():
-            print(" HuBERT model directory not found")
-            return {"status": "missing", "size_gb": 0, "files": []}
-        
-        # Check for snapshots
-        snapshots = list(hubert_dir.glob("snapshots/*"))
-        if not snapshots:
-            print(" No snapshot found")
-            return {"status": "incomplete", "size_gb": 0, "files": []}
-        
-        # Check all snapshots for safetensors (preferred) or pytorch_model.bin
-        safetensors_found = False
-        pytorch_found = False
-        
-        for snapshot in snapshots:
-            safetensors = snapshot / "model.safetensors"
-            pytorch = snapshot / "pytorch_model.bin"
-            
-            if safetensors.exists():
-                size_mb = safetensors.stat().st_size / (1024**2)
-                print(f"   model.safetensors: {size_mb:.2f}MB (SECURE)")
-                safetensors_found = True
-            
-            if pytorch.exists():
-                size_mb = pytorch.stat().st_size / (1024**2)
-                print(f"  ️  pytorch_model.bin: {size_mb:.2f}MB (INSECURE - can delete)")
-                pytorch_found = True
-            
-            # Check config files
-            config = snapshot / "config.json"
-            if config.exists():
-                print(f"   config.json: OK")
-            
-            vocab = snapshot / "vocab.json"
-            if vocab.exists():
-                print(f"   vocab.json: OK")
-        
-        # Calculate total size
-        total_size = sum(f.stat().st_size for f in hubert_dir.rglob('*') if f.is_file()) / (1024**3)
-        
-        if safetensors_found:
-            status = "complete"
-            print(f"\n Safetensors format available - READY TO USE")
-        elif pytorch_found:
-            status = "insecure"
-            print(f"\n️  Only PyTorch format found - SECURITY RISK")
-        else:
-            status = "incomplete"
-            print(f"\n No model weights found")
-        
-        if pytorch_found and safetensors_found:
-            print(f" Tip: Delete pytorch_model.bin to save ~1.2GB")
-        
-        print(f"\nTotal size: {total_size:.2f}GB")
-        
-        return {
-            "status": status,
-            "size_gb": total_size,
-            "has_safetensors": safetensors_found,
-            "has_pytorch": pytorch_found
-        }
-    
+
     def verify_piper(self) -> Dict:
         """Verify Piper TTS voice files"""
         print("\n" + "="*60)
@@ -272,7 +172,6 @@ class ModelVerifier:
         # Verify each model
         self.results['whisper'] = self.verify_whisper()
         self.results['embeddings'] = self.verify_embeddings()
-        self.results['hubert'] = self.verify_hubert()
         self.results['piper'] = self.verify_piper()
         
         # Summary
@@ -282,7 +181,7 @@ class ModelVerifier:
         
         total_size_gb = 0
         complete_count = 0
-        total_models = 4
+        total_models = 3
         
         # Whisper
         w = self.results['whisper']
@@ -301,18 +200,6 @@ class ModelVerifier:
         else:
             print(f" Embeddings: {e['status'].upper()}")
         total_size_gb += e.get('size_mb', 0) / 1024
-        
-        # HuBERT
-        h = self.results['hubert']
-        if h['status'] == 'complete':
-            print(f" HuBERT: {h['size_gb']:.2f}GB - READY")
-            complete_count += 1
-        elif h['status'] == 'insecure':
-            print(f"️  HuBERT: {h['size_gb']:.2f}GB - INSECURE (use safetensors)")
-            complete_count += 0.5
-        else:
-            print(f" HuBERT: {h['status'].upper()}")
-        total_size_gb += h.get('size_gb', 0)
         
         # Piper
         p = self.results['piper']
@@ -336,11 +223,7 @@ class ModelVerifier:
             print(" Run: ./download.sh  # To download Whisper large-v3")
         
         if self.results['embeddings']['status'] != 'complete':
-            print(" Run: ./download.sh  # To download embeddings")
-        
-        if self.results['hubert']['status'] == 'insecure':
-            print(" HuBERT pytorch_model.bin can be deleted (use safetensors)")
-            print("   rm -f models/hubert/*/snapshots/*/pytorch_model.bin")
+            print(" Run: python scripts/download_minilm.py  # To download embeddings")
         
         if self.results['piper']['status'] != 'complete':
             print(" Run: ./download.sh  # To download Piper TTS")
@@ -351,7 +234,7 @@ class ModelVerifier:
         print("\n" + "="*70)
         
         # Return exit code
-        return 0 if complete_count >= 3 else 1
+        return 0 if complete_count >= 2 else 1
 
 
 def main():

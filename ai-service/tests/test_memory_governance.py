@@ -1,8 +1,6 @@
 """Tests for AI service memory governance (ModelGateway eviction, Kuzu cap, shared embedder)."""
 
 import asyncio
-import sys
-import types
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
@@ -68,16 +66,13 @@ def test_model_gateway_frees_lowest_priority_first():
 
 def test_embedding_service_v3_shares_loaded_model(monkeypatch):
     _SHARED_MODELS.clear()
-    fake_model = MagicMock(name="SentenceTransformer")
+    fake_model = MagicMock(name="OnnxSentenceEncoder")
     ctor = MagicMock(return_value=fake_model)
-    fake_mod = types.ModuleType("sentence_transformers")
-    fake_mod.SentenceTransformer = ctor
-    monkeypatch.setitem(sys.modules, "sentence_transformers", fake_mod)
+    monkeypatch.setattr("api.services.embedding_service_v3.OnnxSentenceEncoder", ctor)
 
     svc_a = EmbeddingServiceV3()
     svc_b = EmbeddingServiceV3()
-    monkeypatch.setattr(svc_a, "_should_force_fallback", lambda: (False, None))
-    monkeypatch.setattr(svc_b, "_should_force_fallback", lambda: (False, None))
+    monkeypatch.delenv("V3_FORCE_HASH_EMBEDDINGS", raising=False)
 
     m1 = svc_a._load_model()
     m2 = svc_b._load_model()
@@ -236,14 +231,12 @@ def test_minilm_handler_reuses_the_shared_model_and_unload_keeps_it(monkeypatch)
     from api.services.handlers.minilm_handler import MiniLMConfig, MiniLMHandler
 
     _SHARED_MODELS.clear()
-    fake_model = MagicMock(name="SentenceTransformer")
+    fake_model = MagicMock(name="OnnxSentenceEncoder")
     ctor = MagicMock(return_value=fake_model)
-    fake_mod = types.ModuleType("sentence_transformers")
-    fake_mod.SentenceTransformer = ctor
-    monkeypatch.setitem(sys.modules, "sentence_transformers", fake_mod)
+    monkeypatch.setattr("api.services.embedding_service_v3.OnnxSentenceEncoder", ctor)
 
     svc = EmbeddingServiceV3()
-    monkeypatch.setattr(svc, "_should_force_fallback", lambda: (False, None))
+    monkeypatch.delenv("V3_FORCE_HASH_EMBEDDINGS", raising=False)
     assert svc._load_model() is fake_model
 
     handler = MiniLMHandler(MiniLMConfig(model_id=svc._model_name, device=svc._device))

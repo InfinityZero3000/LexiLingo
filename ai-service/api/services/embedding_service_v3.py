@@ -1,12 +1,11 @@
 """Embedding service for V3 retrieval.
 
-Uses Sentence-Transformers to encode text into embeddings.
+Encodes text with MiniLM on ONNX Runtime.
 """
 
 from __future__ import annotations
 
 import hashlib
-import importlib.metadata
 import logging
 import os
 import re
@@ -18,10 +17,11 @@ import numpy as np
 
 from api.core.config import settings
 from api.services.gemini_compat import import_generativeai
+from api.services.onnx_encoder import ENCODER_ID, MODEL_NAME, OnnxSentenceEncoder, resolve_model_dir
 
 logger = logging.getLogger(__name__)
 
-# Share loaded SentenceTransformer instances across callers (e.g. RetrievalServiceV3
+# Share loaded encoder instances across callers (e.g. RetrievalServiceV3
 # and DocumentIntelligenceService) so the same weights are not loaded multiple times.
 _SHARED_MODELS: Dict[Tuple[str, str], Any] = {}
 _SHARED_MODELS_LOCK = threading.Lock()
@@ -30,18 +30,19 @@ _DISK_CACHE_DIR = Path(__file__).resolve().parents[2] / "data" / "cache"
 
 
 def get_shared_sentence_transformer(model_name: str, device: str) -> Any:
-    """The one SentenceTransformer per (model, device) in this process."""
-    from sentence_transformers import (
-        SentenceTransformer,
-    )  # lazy import: not available on all platforms
-
+    """The one encoder per (model, device) in this process. ONNX Runtime here is CPU only."""
     with _SHARED_MODELS_LOCK:
         model = _SHARED_MODELS.get((model_name, device))
         if model is None:
-            logger.info(f"Loading embedding model: {model_name} on {device}")
-            model = SentenceTransformer(model_name, device=device)
+            logger.info(f"Loading embedding model: {model_name}")
+            model = OnnxSentenceEncoder(resolve_model_dir(model_name))
             _SHARED_MODELS[(model_name, device)] = model
         return model
+
+
+def hash_fallback_allowed() -> bool:
+    """Hash vectors are a development and test stand-in: production fails the call instead."""
+    return settings.ENVIRONMENT != "production"
 
 
 class EmbeddingServiceV3:
@@ -50,57 +51,32 @@ class EmbeddingServiceV3:
         self._fallback_mode = False
         self._fallback_reason: str | None = None
         self._fallback_dim = 384
-        self._model_name = getattr(
-            settings, "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
-        )
+        self._load_error_logged = False
+        self._model_name = getattr(settings, "EMBEDDING_MODEL", MODEL_NAME)
         self._device = getattr(settings, "EMBEDDING_DEVICE", "cpu")
 
-    def _should_force_fallback(self) -> tuple[bool, str | None]:
-        if os.getenv("V3_FORCE_HASH_EMBEDDINGS", "").strip() in {"1", "true", "yes"}:
-            return True, "forced by V3_FORCE_HASH_EMBEDDINGS"
-
-        try:
-            numpy_version = importlib.metadata.version("numpy")
-            torch_version = importlib.metadata.version("torch")
-        except importlib.metadata.PackageNotFoundError:
-            return False, None
-        except Exception:
-            return False, None
-
-        def _major_minor(version: str) -> tuple[int, int]:
-            parts = re.findall(r"\d+", version)
-            if not parts:
-                return (0, 0)
-            major = int(parts[0])
-            minor = int(parts[1]) if len(parts) > 1 else 0
-            return (major, minor)
-
-        np_major, _ = _major_minor(numpy_version)
-        torch_major, torch_minor = _major_minor(torch_version)
-        if np_major >= 2 and torch_major == 2 and torch_minor < 4:
-            return (
-                True,
-                f"incompatible torch/numpy combo detected (torch={torch_version}, numpy={numpy_version})",
-            )
-
-        return False, None
-
     def _load_model(self) -> Any:
+        """None means hash embeddings; in production a model that cannot load raises instead."""
         if self._model is None and not self._fallback_mode:
-            force_fallback, reason = self._should_force_fallback()
-            if force_fallback:
+            if os.getenv("V3_FORCE_HASH_EMBEDDINGS", "").strip() in {"1", "true", "yes"}:
                 self._fallback_mode = True
-                self._fallback_reason = reason
+                self._fallback_reason = "forced by V3_FORCE_HASH_EMBEDDINGS"
                 logger.warning(
                     "Embedding model disabled (%s). Using deterministic hash embeddings.",
-                    reason,
+                    self._fallback_reason,
                 )
                 return None
             try:
                 self._model = get_shared_sentence_transformer(
                     self._model_name, self._device
                 )
-            except Exception as exc:  # pragma: no cover - environment-dependent
+            except Exception as exc:
+                if not hash_fallback_allowed():
+                    # Every chat turn tries again: one error per service, or it floods the error digest.
+                    level = logging.WARNING if self._load_error_logged else logging.ERROR
+                    logger.log(level, "Embedding model unavailable: %s", exc)
+                    self._load_error_logged = True
+                    raise
                 self._fallback_mode = True
                 self._fallback_reason = str(exc)
                 logger.warning(
@@ -163,7 +139,7 @@ class EmbeddingServiceV3:
         model = self._load_model()
         if model is None:
             return "hash-v1", self._embed_texts_fallback(texts)
-        return f"sentence-transformers:{self._model_name}", self._encode_local(model, texts, cache=cache)
+        return f"minilm-onnx:{self._model_name}", self._encode_local(model, texts, cache=cache)
 
     def _encode_local(self, model: Any, texts: List[str], *, cache: bool = False) -> np.ndarray:
         """A catalogue batch is read back from disk, so a restart does not re-encode the whole graph.
@@ -172,8 +148,8 @@ class EmbeddingServiceV3:
         """
         if not cache:
             return np.asarray(model.encode(texts, normalize_embeddings=True))
-        # ponytail: keyed by model name and texts; new weights under the same name need the file deleted.
-        key = hashlib.sha256("\0".join([self._model_name, *texts]).encode("utf-8")).hexdigest()
+        # ponytail: keyed by encoder, model name and texts; hand-swapped weights need the file deleted.
+        key = hashlib.sha256("\0".join([ENCODER_ID, self._model_name, *texts]).encode("utf-8")).hexdigest()
         path = _DISK_CACHE_DIR / f"embeddings-{key}.npy"
         try:
             vectors = np.load(path)

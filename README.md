@@ -120,9 +120,8 @@ The system is organized into 8 architectural layers:
 | **LLM (Cloud)** | Google Gemini 2.5 Flash (primary cloud fallback), Groq (qwen3-32b) |
 | **Voice STT** | Faster-Whisper (base–small, int8, CUDA) |
 | **Voice TTS** | Piper TTS (en_US-lessac-medium.onnx) |
-| **Pronunciation** | HuBERT-large-ls960-ft (Facebook), sentence-transformers |
 | **Knowledge Graph** | KuzuDB 0.11+ (embedded graph DB) |
-| **Vector Embeddings** | all-MiniLM-L6-v2 (sentence-transformers) |
+| **Vector Embeddings** | all-MiniLM-L6-v2 (ONNX Runtime) |
 | **Primary DB** | PostgreSQL 14+ (asyncpg) |
 | **Cache / Sessions** | Redis 7 |
 | **AI Logs / History** | MongoDB (Motor async driver) |

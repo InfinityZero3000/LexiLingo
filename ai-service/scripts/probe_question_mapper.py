@@ -68,9 +68,9 @@ async def probe(questions: list[str], full: bool, out: Any = print) -> int:
     out(f"cached matrix: shape={matrix.shape} dtype={matrix.dtype} row0_norm={float(np.linalg.norm(matrix[0])):.4f}")
 
     # Same texts, a model built from scratch with no shared state.
-    from sentence_transformers import SentenceTransformer
+    from api.services.onnx_encoder import OnnxSentenceEncoder, resolve_model_dir
 
-    fresh = SentenceTransformer(settings.EMBEDDING_MODEL, device=settings.EMBEDDING_DEVICE)
+    fresh = OnnxSentenceEncoder(resolve_model_dir(settings.EMBEDDING_MODEL))
     fresh_matrix = fresh.encode([cc.description_text(i) for i in ids], normalize_embeddings=True)
     row_cos = (_unit(matrix) * _unit(fresh_matrix)).sum(axis=1)
     out(f"description rows, cached vs fresh model: min cosine={float(row_cos.min()):.4f} mean={float(row_cos.mean()):.4f}")
