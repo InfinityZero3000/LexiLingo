@@ -26,6 +26,8 @@ import {
   type IeltsValidation,
 } from "../lib/adminApi";
 import { RowAction } from "../components/RowAction";
+import { Pagination } from "../components/Pagination";
+import { usePagedList } from "../lib/usePagedList";
 
 const TEST_TYPES: IeltsTestType[] = ["academic", "general_training"];
 const SKILL_SCOPES: IeltsSkillScope[] = ["full", "listening", "reading", "writing", "speaking"];
@@ -147,8 +149,8 @@ const emptyDraft = (): Draft => ({
 export const IeltsTestsPage = () => {
   const confirm = useConfirm();
   const { t, locale } = useI18n();
-  const [tests, setTests] = useState<IeltsTest[]>([]);
-  const [loading, setLoading] = useState(true);
+  // The paper in the editor, kept when the list moves to a page without it.
+  const [opened, setOpened] = useState<IeltsTest | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft());
   const [provenance, setProvenance] = useState<IeltsTest["provenance"]>(null);
@@ -166,6 +168,11 @@ export const IeltsTestsPage = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+
+  const list = usePagedList<IeltsTest>(listIeltsTests, "ielts", (err) =>
+    setError(err instanceof Error ? err.message : t.ieltsEditor.loadFailed),
+  );
+  const { rows: tests, loading, reload } = list;
 
   const visibleTests = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();
@@ -188,27 +195,12 @@ export const IeltsTestsPage = () => {
     filterScope !== "all" || filterType !== "all" || filterStatus !== "all" || searchQuery || dateFrom || dateTo,
   );
 
-  const selected = useMemo(
-    () => tests.find((t) => t.id === selectedId) ?? null,
-    [tests, selectedId]
-  );
+  const selected = tests.find((t) => t.id === selectedId) ?? (opened?.id === selectedId ? opened : null);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await listIeltsTests();
-      setTests(response.data ?? []);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t.ieltsEditor.loadFailed);
-    } finally {
-      setLoading(false);
-    }
-  }, [t.ieltsEditor.loadFailed]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  const refresh = useCallback(() => {
+    setError(null);
+    reload();
+  }, [reload]);
 
   const { parsedContent, contentError } = useMemo(() => {
     if (!draft.contentText.trim()) return { parsedContent: {}, contentError: null };
@@ -234,6 +226,7 @@ export const IeltsTestsPage = () => {
       ]);
       const test = detail.data;
       setProvenance(test?.provenance ?? null);
+      setOpened(test ?? null);
       if (test) {
         setDraft({
           title: test.title,
@@ -275,17 +268,19 @@ export const IeltsTestsPage = () => {
       };
       if (selectedId) {
         await updateIeltsTest(selectedId, payload);
+        setOpened((prev) => prev && { ...prev, ...payload });
         setValidation(null);
         setNotice("Saved");
       } else {
         const created = await createIeltsTest(payload);
         setSelectedId(created.data?.id ?? null);
+        setOpened(created.data ?? null);
         setProvenance(created.data?.provenance ?? null);
         setValidation(null);
         setAttempts([]);
         setNotice(t.ieltsEditor.draftCreated);
       }
-      await refresh();
+      refresh();
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.ieltsEditor.saveFailed);
@@ -336,9 +331,10 @@ export const IeltsTestsPage = () => {
             is_published: false,
           };
       await updateIeltsTest(selectedId, payload);
+      setOpened((prev) => prev && { ...prev, ...payload });
       setNotice(nextPublished ? t.ieltsEditor.published : "Unpublished");
       setError(null);
-      await refresh();
+      refresh();
     } catch (err) {
       // The publish gate returns the blocking problems — surface them rather
       // than a bare 400, because the whole point is telling the author what to fix.
@@ -360,7 +356,7 @@ export const IeltsTestsPage = () => {
     try {
       await deleteIeltsTest(id);
       if (selectedId === id) startNew();
-      await refresh();
+      refresh();
     } catch (err) {
       setError(describeDeletionError(err, t));
     } finally {
@@ -443,6 +439,7 @@ export const IeltsTestsPage = () => {
         </div>
       )}
 
+      {(list.page > 1 || list.hasNext) && hasFilters && <div className="form-hint" role="note">{t.common.filtersThisPage}</div>}
       <div className="panel filter-panel">
         <div className="filter-bar">
           <input
@@ -613,6 +610,7 @@ export const IeltsTestsPage = () => {
             </tbody>
           </table>
         )}
+        <Pagination page={list.page} hasNext={list.hasNext} onChange={list.setPage} />
       </div>
 
       <div className="panel stack ielts-editor">

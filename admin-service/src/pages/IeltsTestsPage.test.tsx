@@ -101,3 +101,18 @@ describe("deleting an IELTS test", () => {
     expect(await screen.findByText("Listening part 1 has no audio_url")).toBeTruthy();
   });
 });
+
+describe("the IELTS list past the first page", () => {
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+  it("asks for the next offset", async () => {
+    api.listIeltsTests.mockResolvedValue({
+      data: Array.from({ length: 101 }, (_, i) => ({ id: `t${i}`, title: `Mock ${i}`, test_type: "academic", skill_scope: "full", question_count: 1, attempt_count: 0, is_published: false })),
+    });
+    render(<I18nProvider><ConfirmProvider><IeltsTestsPage /></ConfirmProvider></I18nProvider>);
+    await screen.findByText("Mock 0");
+    expect(screen.queryByText("Mock 100")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(api.listIeltsTests).toHaveBeenCalledWith({ limit: 101, offset: 100 }));
+  });
+});

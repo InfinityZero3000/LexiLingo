@@ -408,6 +408,7 @@ const vi = {
     retry: "Thử lại",
   },
   common: {
+    filtersThisPage: "Các bộ lọc này chỉ áp dụng cho những dòng trên trang đang xem.",
     loading: "Đang tải...",
     save: "Lưu",
     saving: "Đang lưu...",

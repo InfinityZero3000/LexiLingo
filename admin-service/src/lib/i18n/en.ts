@@ -410,6 +410,7 @@ const en: Translations = {
     retry: "Try again",
   },
   common: {
+    filtersThisPage: "These filters only look at the rows on this page.",
     loading: "Loading...",
     save: "Save",
     saving: "Saving...",
