@@ -15,22 +15,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.client_time import MAX_RESUMABLE_SECONDS, clamp_duration
 from app.core.content_licenses import find_passage_entry, license_url
-from app.core.database import AsyncSessionLocal, get_db
+from app.core.database import get_db
+from app.core.db_locks import lock_row, lock_users
 from app.core.dependencies import get_current_user
-from app.clients.ai_service_client import grade_ielts_submission
 from app.models.ielts import IeltsAttempt, IeltsGrading, IeltsTest
 from app.models.user import User
 from app.schemas.response import ApiResponse
 from app.services.achievement_checker_service import unlock_after_activity
+from app.services.ielts_grading_service import finalize_bands, grade_productive
 from app.services.ielts_service import (
     OBJECTIVE_SKILLS,
     build_result_summary,
-    compute_overall,
     grade_objective_skill,
     iter_productive_parts,
     iter_questions,
-    speaking_band_from_parts,
-    writing_band_from_tasks,
 )
 
 logger = logging.getLogger(__name__)
@@ -183,6 +181,8 @@ async def start_attempt(
     if not test or not test.is_published:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Test not found")
 
+    # Two taps must open one sitting. Papers already doubled by the old race resume the newest.
+    await lock_users(db, current_user.id)
     # Resume rather than start a second sitting of the same paper — a learner
     # who reloads mid-test must not lose what they have already answered.
     existing = await db.execute(
@@ -193,6 +193,8 @@ async def start_attempt(
                 IeltsAttempt.status == "in_progress",
             )
         )
+        .order_by(desc(IeltsAttempt.started_at))
+        .limit(1)
     )
     attempt = existing.scalar_one_or_none()
     if attempt is None:
@@ -246,94 +248,6 @@ async def save_answers(
     return ApiResponse(data={"saved": len(merged)})
 
 
-async def _grade_productive_in_background(attempt_id: UUID) -> None:
-    """Grade every pending Writing/Speaking row, then finalise the attempt.
-
-    Runs on its own session: the request that scheduled it has already
-    returned and its session is closed.
-    """
-    async with AsyncSessionLocal() as db:
-        attempt = await db.get(IeltsAttempt, attempt_id)
-        if attempt is None:
-            return
-        test = await db.get(IeltsTest, attempt.test_id)
-        content = (test.content or {}) if test else {}
-        prompts = {
-            part.get("part_key"): part for _, part in iter_productive_parts(content)
-        }
-
-        result = await db.execute(
-            select(IeltsGrading).where(
-                and_(
-                    IeltsGrading.attempt_id == attempt_id,
-                    IeltsGrading.status == "pending",
-                )
-            )
-        )
-        for grading in result.scalars().all():
-            part = prompts.get(grading.part_key) or {}
-            graded = await grade_ielts_submission(
-                skill=grading.skill,
-                part_key=grading.part_key,
-                task_prompt=str(part.get("prompt") or part.get("cue_card") or ""),
-                answer_text=grading.submission_text or "",
-                test_type=(test.test_type if test else "academic"),
-            )
-            if graded is None:
-                grading.status = "failed"
-                grading.error_detail = "Grader unavailable"
-                continue
-            grading.criteria_scores = graded.get("criteria")
-            grading.band = graded.get("band")
-            grading.feedback = graded.get("feedback")
-            grading.word_count = int(graded.get("word_count") or 0)
-            grading.grader_version = graded.get("grader_version")
-            grading.status = "graded"
-            grading.graded_at = datetime.now(timezone.utc)
-
-        await db.commit()
-        await _finalize_bands(db, attempt_id)
-
-
-async def _finalize_bands(db: AsyncSession, attempt_id: UUID) -> None:
-    attempt = await db.get(IeltsAttempt, attempt_id)
-    if attempt is None:
-        return
-    result = await db.execute(
-        select(IeltsGrading).where(IeltsGrading.attempt_id == attempt_id)
-    )
-    gradings = result.scalars().all()
-
-    writing = {
-        g.part_key: float(g.band)
-        for g in gradings
-        if g.skill == "writing" and g.band is not None
-    }
-    speaking = {
-        g.part_key: float(g.band)
-        for g in gradings
-        if g.skill == "speaking" and g.band is not None
-    }
-    attempt.writing_band = writing_band_from_tasks(writing)
-    attempt.speaking_band = speaking_band_from_parts(speaking)
-
-    bands = {
-        "listening": float(attempt.listening_band) if attempt.listening_band is not None else None,
-        "reading": float(attempt.reading_band) if attempt.reading_band is not None else None,
-        "writing": attempt.writing_band,
-        "speaking": attempt.speaking_band,
-    }
-    attempt.overall_band = compute_overall(bands, attempt.skill_scope)
-
-    still_pending = any(g.status == "pending" for g in gradings)
-    if not still_pending:
-        attempt.status = "graded"
-        attempt.graded_at = datetime.now(timezone.utc)
-    await db.commit()
-    if not still_pending:
-        await unlock_after_activity(db, attempt.user_id)
-
-
 @router.post("/attempts/{attempt_id}/submit", response_model=ApiResponse[dict])
 async def submit_attempt(
     attempt_id: UUID,
@@ -349,7 +263,12 @@ async def submit_attempt(
     call each and are graded in the background; the attempt stays `submitted`
     until they land.
     """
-    attempt = await _load_attempt(db, attempt_id, current_user)
+    await _load_attempt(db, attempt_id, current_user)
+    # A second submit waits here, then sees "submitted" and queues no second grading.
+    await lock_users(db, current_user.id)
+    attempt = await lock_row(db, IeltsAttempt, attempt_id)
+    if attempt is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
     if attempt.status == "submitted":
         # A retry of a submit whose reply was lost. Answers are not merged
         # again: the result page has shown the key by now.
@@ -418,9 +337,9 @@ async def submit_attempt(
     await unlock_after_activity(db, current_user.id)
 
     if queued:
-        background.add_task(_grade_productive_in_background, attempt.id)
+        background.add_task(grade_productive, attempt.id)
     else:
-        await _finalize_bands(db, attempt.id)
+        await finalize_bands(db, attempt.id)
         await db.refresh(attempt)
 
     return ApiResponse(
