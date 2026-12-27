@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import delete, exists, func, select
+from sqlalchemy import and_, delete, exists, func, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -24,6 +25,7 @@ from app.models.reminder import UserReminderPreference
 from app.models.user import User, UserDevice
 from app.services.email_service import EmailService, is_undeliverable
 from app.services.push_copy import nudge_copy
+from app.services.push_devices import push_allowed_clause
 from app.services.push_notification_service import PushNotificationService
 
 logger = logging.getLogger(__name__)
@@ -63,8 +65,11 @@ def _eligible_user():
     )
 
 
-def _has_device():
-    return exists().where(UserDevice.user_id == User.id, UserDevice.fcm_token.isnot(None))
+def _can_push():
+    return and_(
+        exists().where(UserDevice.user_id == User.id, UserDevice.fcm_token.isnot(None)),
+        push_allowed_clause(),
+    )
 
 
 def _zone(name: str | None) -> ZoneInfo:
@@ -126,11 +131,11 @@ async def select_streak_risk(
 ) -> list[Recipient]:
     """Live streaks that end tonight, in the learner's own evening.
 
-    Learners with a device get the push, the others the email; the email opt-out
+    Learners with a device and push on get the push, the others the email; the email opt-out
     and address rules do not apply to the push.
     """
     kind = STREAK_RISK_PUSH if push else STREAK_RISK
-    audience = (User.is_active.is_(True), _has_device()) if push else (*_eligible_user(), ~_has_device())
+    audience = (User.is_active.is_(True), real_user_clause(), _can_push()) if push else (*_eligible_user(), ~_can_push())
     # A loose prefilter on stored dates; the learner's own calendar decides below.
     utc_today = now.astimezone(timezone.utc).date()
     rows = (
@@ -244,10 +249,11 @@ async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
                     DailyActivity.activity_date >= today - timedelta(days=14),
                 ),
             )
-            .order_by(User.id)
         )
     ).all()
     rows = [r for r in rows if not is_undeliverable(r.email)]
+    # Shuffled per week: the daily budget would otherwise serve the same first ids every time.
+    rows.sort(key=lambda r: hashlib.sha256(f"{period}:{r.id}".encode()).digest())
     done = await _already_sent(db, [r.id for r in rows], WEEKLY, period)
     return [
         Recipient(
@@ -310,9 +316,9 @@ async def _release(db: AsyncSession, recipient: Recipient, kind: str) -> None:
 
 async def _tokens(db: AsyncSession, user_id: uuid.UUID) -> list[str]:
     rows = await db.execute(
-        select(UserDevice.fcm_token).where(
-            UserDevice.user_id == user_id, UserDevice.fcm_token.isnot(None)
-        )
+        select(UserDevice.fcm_token)
+        .join(User, User.id == UserDevice.user_id)
+        .where(User.id == user_id, UserDevice.fcm_token.isnot(None), push_allowed_clause())
     )
     return [t for t in rows.scalars() if t]
 

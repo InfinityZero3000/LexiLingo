@@ -9,6 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from firebase_admin import messaging
 
 from app.core.firebase_auth import _init_firebase_app
+from app.services.push_devices import forget_tokens, unregistered_tokens
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,7 @@ async def send_campaign_push(
             response = await run_in_threadpool(messaging.send_each_for_multicast, message)
             total_sent += int(getattr(response, "success_count", 0) or 0)
             total_failed += int(getattr(response, "failure_count", 0) or 0)
+            await forget_tokens(unregistered_tokens(chunk, response))
         except Exception as exc:
             logger.exception("FCM batch %d failed: %s", i // _FCM_BATCH_SIZE, exc)
             total_failed += len(chunk)

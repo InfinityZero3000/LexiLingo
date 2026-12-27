@@ -34,7 +34,7 @@ async def _with_db_cleanup(coro):
 
 
 async def _run_notification_campaign_job(job_id: uuid.UUID) -> dict:
-    from app.services.notification_campaign.segmenter import segment_users
+    from app.services.notification_campaign.segmenter import audience_filters, segment_users
     from app.services.notification_campaign_jobs import NotificationCampaignJobService
 
     async with AsyncSessionLocal() as db:
@@ -57,14 +57,10 @@ async def _run_notification_campaign_job(job_id: uuid.UUID) -> dict:
             await db.commit()
 
             audience_cfg = cfg.get("audience", {})
-            filters = dict(audience_cfg.get("filters", {}))
-            # in_app_broadcast doesn't use FCM — don't filter by token availability
-            if job.job_type == "in_app_broadcast":
-                filters["has_fcm_token"] = False
             segment = await segment_users(
                 db,
                 audience_type=audience_cfg.get("type", "all"),
-                filters=filters,
+                filters=audience_filters(job.job_type, audience_cfg),
             )
 
             # Stage 2: generating (AI copy or passthrough)
