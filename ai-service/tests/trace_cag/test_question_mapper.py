@@ -378,7 +378,7 @@ async def test_probe_script_runs_against_fakes_and_prints_every_comparison(monke
     fake = FakeEmbedder()
     fresh = mock.Mock()
     fresh.encode = mock.Mock(side_effect=lambda texts, normalize_embeddings=True: np.stack([fake._vec(t) for t in texts]))
-    monkeypatch.setitem(sys.modules, "sentence_transformers", types.SimpleNamespace(SentenceTransformer=lambda *a, **k: fresh))
+    monkeypatch.setattr("api.services.onnx_encoder.OnnxSentenceEncoder", lambda *a, **k: fresh)
     monkeypatch.setattr("api.services.embedding_service_v3.EmbeddingServiceV3", lambda: fake)
     cards.reset_question_cache()
     lines: list[str] = []

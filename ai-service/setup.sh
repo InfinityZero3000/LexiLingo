@@ -27,6 +27,9 @@ source venv/bin/activate
 echo "Installing Installing dependencies..."
 pip install -r requirements.txt
 
+# Without the model, development falls back to hash embeddings (no semantic search).
+python scripts/download_minilm.py
+
 echo ""
 echo "Setup Setup complete!"
 echo ""

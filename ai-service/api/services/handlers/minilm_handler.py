@@ -18,6 +18,8 @@ from typing import Any, Dict, List, Optional, Union
 
 import numpy as np
 
+from api.services.onnx_encoder import ENCODER_ID
+
 logger = logging.getLogger(__name__)
 
 # Candidate texts (catalog entries, KG concepts) repeat across requests while the
@@ -30,7 +32,7 @@ _VECTOR_KEY_MAX_CHARS = 2000
 _vector_cache: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
 
 
-_VECTOR_FILE_VERSION = 1
+_VECTOR_FILE_VERSION = 2
 
 
 def gateway_model_id() -> str:
@@ -40,7 +42,7 @@ def gateway_model_id() -> str:
 
 def _model_tag(model_id: str) -> str:
     # A local MINILM_MODEL_PATH loads other weights under the same id, so it is part of the tag.
-    return f"{model_id}@{os.getenv('MINILM_MODEL_PATH') or ''}"
+    return f"{model_id}@{os.getenv('MINILM_MODEL_PATH') or ''}#{ENCODER_ID}"
 
 
 def snapshot_vectors(model_id: str) -> List[tuple]:
@@ -144,9 +146,8 @@ class MiniLMConfig:
     """Configuration for MiniLM embedding model."""
 
     model_id: str = "sentence-transformers/all-MiniLM-L6-v2"
-    model_path: Optional[str] = None  # Local path override
-    device: str = "cpu"  # cpu or cuda  — 22 MB model, CPU is fine
-    max_seq_length: int = 256
+    model_path: Optional[str] = None  # Directory holding model.onnx and tokenizer.json
+    device: str = "cpu"  # ONNX Runtime here is CPU only
     normalize: bool = True
 
 
@@ -154,15 +155,14 @@ class MiniLMHandler:
     """
     Handler for all-MiniLM-L6-v2 sentence embeddings.
 
-    Uses sentence-transformers for encoding text into 384-dim vectors.
-    Extremely lightweight (~22 MB) so it can stay loaded.
+    Encodes text into 384-dim vectors with the shared ONNX encoder.
     """
 
     EMBEDDING_DIM = 384
 
     def __init__(self, config: Optional[MiniLMConfig] = None):
         self.config = config or MiniLMConfig()
-        self.model = None  # SentenceTransformer instance
+        self.model = None  # OnnxSentenceEncoder
         self._loaded = False
         self._loading = False
         self._fallback_mode = False
@@ -182,7 +182,7 @@ class MiniLMHandler:
 
     # ── Lifecycle ────────────────────────────────────────────────────────
     async def load(self) -> None:
-        """Load the SentenceTransformer model."""
+        """Load the encoder; outside production a failure falls back to hashing."""
         async with self._lock:
             if self._loaded:
                 return
@@ -197,7 +197,12 @@ class MiniLMHandler:
                     self.config.device,
                 )
             except Exception as e:
-                # Allow offline/benchmark runs to proceed without the heavy dependency.
+                from api.services.embedding_service_v3 import hash_fallback_allowed
+
+                if not hash_fallback_allowed():
+                    logger.error("MiniLM unavailable (%s): %s", self.config.model_id, e)
+                    raise
+                # Allow offline/benchmark runs to proceed without the model.
                 self._fallback_mode = True
                 self.model = None
                 self._loaded = True
@@ -211,12 +216,9 @@ class MiniLMHandler:
 
     def _load_sync(self) -> None:
         if self.config.model_path:
-            from sentence_transformers import SentenceTransformer
+            from api.services.onnx_encoder import OnnxSentenceEncoder, resolve_model_dir
 
-            self.model = SentenceTransformer(
-                self.config.model_path, device=self.config.device
-            )
-            self.model.max_seq_length = self.config.max_seq_length
+            self.model = OnnxSentenceEncoder(resolve_model_dir(self.config.model_path))
             return
         from api.services.embedding_service_v3 import get_shared_sentence_transformer
 

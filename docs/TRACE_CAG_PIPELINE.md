@@ -643,8 +643,12 @@ Không có Qdrant/FAISS/Chroma/Pinecone ở đường production này [S11].
 Embedding chain [S12]:
 
 1. Gemini `text-embedding-004` nếu `TRACECAG_PREFER_CLOUD_LLM=true` và có key;
-2. local `sentence-transformers/all-MiniLM-L6-v2`;
-3. deterministic 384-d hash embedding fallback.
+2. local `all-MiniLM-L6-v2` chạy bằng ONNX Runtime (`services/onnx_encoder.py`, 256 token, mean pooling);
+3. deterministic 384-d hash embedding fallback, chỉ ở development/test.
+
+Model được tải lúc build image với revision và sha256 cố định (`scripts/download_minilm.py`); local chạy script này một
+lần. Ở production thiếu model thì log ERROR lúc khởi động và lời gọi embedding báo lỗi (không dùng hash). Đổi runtime
+hoặc weights phải qua `scripts/compare_embeddings.py` và đổi `ENCODER_ID` (khoá của vector cache).
 
 Tất cả vector được L2-normalize; cosine similarity là dot product.
 

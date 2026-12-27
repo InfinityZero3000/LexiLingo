@@ -10,7 +10,7 @@ rule points to. Before planning, building or reviewing any change, load the skil
 Language learning app (Duolingo-style). Stack:
 - `flutter-app/` — Flutter mobile, Provider state management, Clean Architecture
 - `backend-service/` — FastAPI + SQLAlchemy async (PostgreSQL)
-- `ai-service/` — Python AI/ML (sentence-transformers, Whisper STT, TRACE-CAG pipeline)
+- `ai-service/` — Python AI/ML (MiniLM on ONNX Runtime, Whisper STT, TRACE-CAG pipeline)
 - `admin-service/` — React admin dashboard
 - `gateway/` — API gateway: nginx, mounted by `docker-compose.yml` from `gateway/nginx/`.
 - `mcp-server/` — Custom MCP server for LexiLingo tools

@@ -16,8 +16,11 @@ ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
 WORKDIR /build
 COPY requirements.lock ./
 RUN pip install --upgrade pip && \
-    pip install --no-cache-dir -r requirements.lock \
-      --extra-index-url https://download.pytorch.org/whl/cpu
+    pip install --no-cache-dir -r requirements.lock
+
+# Pinned revision and sha256s live in the script; a missing or altered file fails the build.
+COPY scripts/download_minilm.py ./
+RUN python download_minilm.py --dest /opt/models/all-MiniLM-L6-v2
 
 RUN mkdir -p /opt/voice-models/piper && \
     curl --fail --location --retry 3 \
@@ -35,6 +38,7 @@ FROM python:3.11.18-slim-bookworm@sha256:a83ba18aef0f865b1a4a611c2cf460fe446f279
 ENV ENVIRONMENT=production \
     LOG_LEVEL=INFO \
     PATH="/opt/venv/bin:${PATH}" \
+    MINILM_ONNX_DIR=/opt/models/all-MiniLM-L6-v2 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
@@ -47,6 +51,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder /opt/voice-models /opt/voice-models
+COPY --from=builder /opt/models /opt/models
 COPY api ./api
 COPY data ./data
 COPY service ./service
@@ -55,7 +60,9 @@ COPY service ./service
 # for any package api.main transitively imports (e.g. service/) fails the
 # build instead of surfacing as a crash loop in production.
 RUN SECRET_KEY=build-time-import-check-not-a-runtime-secret \
-    python -c "import defusedxml, typer; from api.services.content_etl.cli import app; import api.main"
+    python -c "import defusedxml, typer; from api.services.content_etl.cli import app; import api.main; \
+from api.services.onnx_encoder import OnnxSentenceEncoder, default_model_dir; \
+OnnxSentenceEncoder(default_model_dir()).encode(['build check'])"
 
 RUN mkdir -p /app/models /app/logs /tmp/lexilingo-stt /data/content-etl && \
     chown -R appuser:appuser /app /tmp/lexilingo-stt /data/content-etl

@@ -106,6 +106,17 @@ ai-service/
 └── Dockerfile
 ```
 
+### Embedding model
+
+MiniLM runs on ONNX Runtime. The images download the pinned model at build time; locally run it once
+(without it, development falls back to hash embeddings, which have no semantic meaning):
+
+```bash
+python scripts/download_minilm.py
+```
+
+A change of runtime or weights is checked with `scripts/compare_embeddings.py`.
+
 ---
 
 ## Data Models

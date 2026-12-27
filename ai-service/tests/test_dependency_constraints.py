@@ -18,7 +18,7 @@ def _requirements(path: Path) -> dict[str, Requirement]:
     return parsed
 
 
-def test_ai_constraints_match_supported_torch_stack():
+def test_ai_constraints_match_supported_model_stack():
     """Every pinned constraint must be installable under its requirement range.
 
     This used to carry a literal version table, which made it a copy of the two
@@ -38,9 +38,8 @@ def test_ai_constraints_match_supported_torch_stack():
     # anything here must sit inside what requirements.txt allows.
     pinned_stack = [
         "numpy",
-        "torch",
-        "transformers",
-        "sentence-transformers",
+        "onnxruntime",
+        "tokenizers",
         "faster-whisper",
         "moonshine-voice",
         "sherpa-onnx",
@@ -59,4 +58,14 @@ def test_ai_constraints_match_supported_torch_stack():
 
     # Ceilings that encode real incompatibilities rather than a current version.
     assert Version("2.0.0") not in requirements["numpy"].specifier
-    assert Version("5.0.0") not in requirements["transformers"].specifier
+    assert Version("2.0.0") not in requirements["onnxruntime"].specifier
+
+
+def test_the_lock_never_brings_the_pytorch_stack_back():
+    """torch alone was 745 MB of the image; MiniLM runs on onnxruntime."""
+    locked = {
+        line.split("==")[0].lower()
+        for line in (ROOT / "requirements.lock").read_text().splitlines()
+        if "==" in line and not line.startswith("#")
+    }
+    assert locked & {"torch", "transformers", "sentence-transformers", "scikit-learn"} == set()
