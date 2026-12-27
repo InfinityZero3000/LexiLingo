@@ -8,6 +8,7 @@ from hardcoded data (no API cost). All cacheable responses use APICacheService.
 Phase 4: Podcast Feature.
 """
 
+import asyncio
 import calendar
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -41,6 +42,7 @@ from app.services.api_cache_service import (
     QuotaExhaustedError,
     QuotaNearLimitError,
 )
+from app.services.html_text import strip_tags as _strip_html
 from app.services.quota_manager import Priority
 
 logger = logging.getLogger(__name__)
@@ -754,11 +756,11 @@ async def _parse_with_feedparser(feed_url: str, limit: int) -> dict:
         response.raise_for_status()
         feed_bytes = response.content
 
-    # feedparser is synchronous — run in executor to avoid blocking event loop
-    import asyncio
-    loop = asyncio.get_event_loop()
-    feed = await loop.run_in_executor(None, feedparser.parse, feed_bytes)
+    # Parsing and reading the entries both cost CPU on a feed anyone can choose.
+    return await asyncio.to_thread(lambda: _feed_result(feedparser.parse(feed_bytes), limit))
 
+
+def _feed_result(feed, limit: int) -> dict:
     podcast_title = feed.feed.get("title", "")
     podcast_description = _strip_html(feed.feed.get("summary", "") or feed.feed.get("description", ""))
 
@@ -832,10 +834,10 @@ async def _parse_with_elementtree(feed_url: str, limit: int) -> dict:
             headers={"User-Agent": "LexiLingo/1.0 RSS Reader"},
         )
         response.raise_for_status()
-        xml_content = response.text
+        xml_content = response.content
 
     try:
-        root = ET.fromstring(xml_content)
+        root = await asyncio.to_thread(ET.fromstring, xml_content)
     except ET.ParseError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -928,13 +930,6 @@ def _elem_text(element, tag: str, ns: Optional[dict] = None) -> str:
     if child is not None and child.text:
         return child.text.strip()
     return ""
-
-
-def _strip_html(html: str) -> str:
-    """Remove HTML tags from a string using a simple regex."""
-    if not html:
-        return ""
-    return re.sub(r"<[^>]+>", "", html).strip()
 
 
 def _parse_duration(duration_str: str) -> int:
