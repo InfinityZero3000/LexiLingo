@@ -139,6 +139,20 @@ void main() {
         ['referral', 'ABC'],
       );
     });
+
+    test('the scheme Android registers is read the same way', () {
+      final manifest = File(
+        'android/app/src/main/AndroidManifest.xml',
+      ).readAsStringSync();
+      expect(manifest, contains('android:scheme="lexilingo-app"'));
+      expect(
+        DeepLinkService.linkSegments(
+          Uri.parse('lexilingo-app://vocabulary/review'),
+          isWeb: false,
+        ),
+        ['vocabulary', 'review'],
+      );
+    });
   });
 
   group('web: the page URL is the link', () {

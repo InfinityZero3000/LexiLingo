@@ -10,7 +10,7 @@ import 'package:lexilingo_app/core/storage/fresh_preferences.dart';
 
 /// Handles incoming deep links and universal links.
 ///
-/// URL scheme: lexilingo://  or  https://www.lexilingo.me/ (`APP_PUBLIC_URL` on the
+/// URL scheme: lexilingo-app:// or lexilingo://, or  https://www.lexilingo.me/ (`APP_PUBLIC_URL` on the
 /// backend; the apex https://lexilingo.me/ is declared too, see [appLinkHosts])
 ///
 /// Supported paths:
@@ -33,6 +33,9 @@ class DeepLinkService {
   /// Runner.entitlements). Links are built on www; the apex is kept for links
   /// already sent and for when its redirect to www is removed.
   static const appLinkHosts = {'lexilingo.me', 'www.lexilingo.me'};
+
+  /// `lexilingo-app` is the one AndroidManifest registers.
+  static const customSchemes = {'lexilingo', 'lexilingo-app'};
 
   final _appLinks = AppLinks();
   StreamSubscription<Uri>? _sub;
@@ -145,7 +148,7 @@ class DeepLinkService {
       return uri.pathSegments;
     }
     return [
-      if (uri.scheme == 'lexilingo' && uri.host.isNotEmpty) uri.host,
+      if (customSchemes.contains(uri.scheme) && uri.host.isNotEmpty) uri.host,
       ...uri.pathSegments,
     ];
   }
