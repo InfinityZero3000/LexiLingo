@@ -11,7 +11,6 @@ import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy import select, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 from datetime import UTC, datetime, timezone
 from uuid import UUID
 
@@ -80,6 +79,8 @@ from app.services.lesson_unlock import (
     is_lesson_locked,
     completion_ids,
     next_playable_lesson_id,
+    playable_lesson_ids,
+    playable_lessons,
     sequence_locked_ids,
 )
 
@@ -1412,14 +1413,18 @@ async def complete_lesson(
 
     if attempt.finished_at is not None:
         # A retry after a lost response: replay the stored result, award nothing.
-        next_id = await next_playable_lesson_id(db, lesson, current_user.id) if attempt.passed else None
+        playable_ids = await playable_lesson_ids(db, lesson.course_id)
+        next_id = (
+            await next_playable_lesson_id(db, lesson, current_user.id, playable_ids)
+            if attempt.passed else None
+        )
         return ApiResponse(
             success=True,
             message="Congratulations!" if attempt.passed else "Keep practicing!",
             data=_lesson_complete_payload(
                 attempt, lesson, next_id, [],
                 course_progress=await ProgressCRUD.calculate_course_progress(
-                    db, str(current_user.id), str(lesson.course_id)
+                    db, str(current_user.id), str(lesson.course_id), playable_ids
                 ),
             ),
         )
@@ -1483,8 +1488,9 @@ async def complete_lesson(
     attempt.xp_earned = xp_to_award
 
     # Recalculate and update course progress percentage
+    playable_ids = await playable_lesson_ids(db, lesson.course_id)
     new_progress = await ProgressCRUD.calculate_course_progress(
-        db, str(current_user.id), str(lesson.course_id)
+        db, str(current_user.id), str(lesson.course_id), playable_ids
     )
     await ProgressCRUD.update_course_progress(
         db,
@@ -1574,7 +1580,7 @@ async def complete_lesson(
 
     next_lesson_id = None
     if attempt.passed:
-        next_lesson_id = await next_playable_lesson_id(db, lesson, current_user.id)
+        next_lesson_id = await next_playable_lesson_id(db, lesson, current_user.id, playable_ids)
 
     return ApiResponse(
         success=True,
@@ -1601,7 +1607,6 @@ async def get_course_roadmap(
     result = await db.execute(
         select(Course, Streak.current_streak, UserCourseProgress.total_xp_earned, Streak.last_activity_date)
         .select_from(Course)
-        .options(selectinload(Course.units).joinedload(Unit.lessons))
         .outerjoin(Streak, Streak.user_id == current_user.id)
         .outerjoin(
             UserCourseProgress,
@@ -1620,18 +1625,15 @@ async def get_course_roadmap(
     
     # Lessons whose content has no exercises are not playable (start/content
     # both reject them) — hide them so they can't dead-end the unlock chain.
-    playable_lessons = {
-        unit.id: sorted(
-            (lesson for lesson in unit.lessons if lesson.exercise_count > 0),
-            key=lambda lesson: lesson.order_index,
-        )
-        for unit in course.units
-    }
+    ordered = await playable_lessons(db, [course.id])
+    units_by_id: dict[UUID, Unit] = {}
+    lessons_by_unit: dict[UUID, list] = {}
+    for lesson in ordered:
+        units_by_id[lesson.unit_id] = lesson.Unit
+        lessons_by_unit.setdefault(lesson.unit_id, []).append(lesson)
 
     # Get progress for all lessons
-    lesson_ids = [
-        lesson.id for lessons in playable_lessons.values() for lesson in lessons
-    ]
+    lesson_ids = [lesson.id for lesson in ordered]
     result = await db.execute(
         select(UserProgress).where(
             and_(
@@ -1644,7 +1646,7 @@ async def get_course_roadmap(
     # LessonCompletion is the one record of "passed": course detail, unlock
     # prerequisites and course progress read it, so the roadmap must too.
     passed_ids = await LessonCRUD.get_completed_lesson_ids(
-        db, current_user.id, completion_ids(row for rows in playable_lessons.values() for row in rows)
+        db, current_user.id, completion_ids(ordered)
     )
     
     current_streak = learner_clock(current_user).streak_days(row[1], row[3])
@@ -1655,15 +1657,8 @@ async def get_course_roadmap(
     completed_units = 0
     completed_lessons_count = 0
 
-    sorted_units = [
-        unit
-        for unit in sorted(course.units, key=lambda unit: unit.order_index)
-        if playable_lessons[unit.id]
-    ]
-    locked_ids = sequence_locked_ids(
-        [lesson for unit in sorted_units for lesson in playable_lessons[unit.id]],
-        passed_ids,
-    )
+    sorted_units = list(units_by_id.values())
+    locked_ids = sequence_locked_ids(ordered, passed_ids)
     rewards = await unit_milestones.roadmap_rewards(
         db, current_user.id, (unit.id for unit in sorted_units)
     )
@@ -1671,7 +1666,7 @@ async def get_course_roadmap(
         lessons_items = []
         unit_completed = 0
 
-        sorted_lessons = playable_lessons[unit.id]
+        sorted_lessons = lessons_by_unit[unit.id]
         for lesson_index, lesson in enumerate(sorted_lessons):
             progress = progress_map.get(lesson.id)
 

@@ -13,12 +13,11 @@ from typing import Any
 
 from sqlalchemy import bindparam, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.redis import get_redis
 from app.crud.course import LessonCRUD
 from app.crud.vocabulary import _public_condition, _reviewable_conditions, _vocab_concept_id, vocabulary_crud
-from app.models.course import Course, Lesson, Unit
+from app.models.course import Course, Lesson
 from app.models.learner_state import LearnerConceptState, LearnerStateProfile
 from app.models.proficiency import SkillType, UserProficiencyProfile, UserSkillScore
 from app.models.progress import UserCourseProgress
@@ -35,7 +34,7 @@ from app.services.feature_processor import (
     compute_insights,
 )
 from app.services.learner_state import get_due_concepts_for_user
-from app.services.lesson_unlock import completion_ids, playable_in_order, sequence_locked_ids
+from app.services.lesson_unlock import completion_ids, playable_lessons, sequence_locked_ids
 from app.services.proficiency_service import UNMEASURED_SKILLS
 from app.services.vocabulary_catalog_policy import normalize_all_tags
 
@@ -346,31 +345,28 @@ async def _lesson_candidates(
     if not enrolled:
         return []
 
-    units = list(
-        await db.scalars(
-            select(Unit)
-            .join(Course, Course.id == Unit.course_id)
-            .options(selectinload(Unit.lessons))
-            .where(Unit.course_id.in_(list(enrolled)), Course.is_published.is_(True))
-        )
-    )
-    by_course: dict[uuid.UUID, list[Unit]] = {}
-    for unit in units:
-        by_course.setdefault(unit.course_id, []).append(unit)
-    ordered_by_course = {
-        course_id: playable_in_order(course_units) for course_id, course_units in by_course.items()
-    }
+    ordered_by_course: dict[uuid.UUID, list] = {}
+    for row in await playable_lessons(db, list(enrolled)):
+        ordered_by_course.setdefault(row.Unit.course_id, []).append(row)
     passed = await LessonCRUD.get_completed_lesson_ids(
         db,
         user_id,
         completion_ids(row for ordered in ordered_by_course.values() for row in ordered),
     )
 
-    open_lessons: list[Lesson] = []
+    open_lessons = []
     for cid in enrolled:
         ordered = ordered_by_course.get(cid, [])
         locked = sequence_locked_ids(ordered, passed)
         open_lessons.extend(row for row in ordered if row.id not in passed and row.id not in locked)
+    open_lessons = open_lessons[:CANDIDATES_PER_TYPE]
+    concepts: dict[uuid.UUID, list[str]] = {}
+    if open_lessons:
+        # Content only for the lessons shown, to read their concept ids.
+        rows = await db.execute(
+            select(Lesson.id, Lesson.content).where(Lesson.id.in_([row.id for row in open_lessons]))
+        )
+        concepts = {row.id: lesson_concept_ids(row) for row in rows}
     return [
         {
             "item_id": str(lesson.id),
@@ -381,13 +377,13 @@ async def _lesson_candidates(
             "level": enrolled[lesson.course_id][0],
             "skill": lesson.skill,
             "tags": [],
-            "concept_ids": lesson_concept_ids(lesson),
+            "concept_ids": concepts.get(lesson.id, []),
             "payload": {
                 "course_id": str(lesson.course_id),
                 "progress_fit": 1.0 if enrolled[lesson.course_id][1] > 0 else 0.5,
             },
         }
-        for lesson in open_lessons[:CANDIDATES_PER_TYPE]
+        for lesson in open_lessons
     ]
 
 

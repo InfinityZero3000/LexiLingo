@@ -64,4 +64,4 @@ async def test_lesson_completion_statement_budget(db_engine):
     finally:
         app.dependency_overrides.pop(get_db, None)
     # The first one of the day unlocks badges and opens the day; the rest are what learners repeat.
-    assert max(counts[1:]) <= 39, (counts, statements)
+    assert max(counts[1:]) <= 38, (counts, statements)

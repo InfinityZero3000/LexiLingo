@@ -21,8 +21,17 @@ from app.models.progress import LessonAttempt, LessonCompletion
 from app.models.user import User
 from app.services.achievement_checker_service import AchievementCheckerService
 from app.services.item_effects_service import ItemEffectsService
-from app.services.lesson_unlock import next_playable_lesson_id, playable_in_order, playable_lesson_ids
+from app.services.lesson_unlock import next_playable_lesson_id, playable_lesson_ids, playable_lessons
 from app.services.xp_service import invalidate_reward_caches
+
+
+def _playable_in_python(units: list[Unit]) -> list[Lesson]:
+    """The rule the SQL projection replaced: the oracle for it."""
+    return [
+        lesson
+        for unit in sorted(units, key=lambda u: u.order_index)
+        for lesson in sorted((row for row in unit.lessons if row.exercise_count > 0), key=lambda row: row.order_index)
+    ]
 
 
 async def _projection_parity(db: AsyncSession, course: Course, user: User) -> None:
@@ -41,12 +50,13 @@ async def _projection_parity(db: AsyncSession, course: Course, user: User) -> No
         await db.execute(update(Lesson).where(Lesson.id == lesson.id).values(total_exercises=999))
     await db.execute(update(Lesson).where(Lesson.id == lessons[0].id).values(content=null()))
     ordered_units = (await db.execute(select(Unit).where(Unit.course_id == course.id).options(selectinload(Unit.lessons)))).scalars().all()
-    expected = [lesson.id for lesson in playable_in_order(sorted(ordered_units, key=lambda unit: unit.id))]
+    expected = [lesson.id for lesson in _playable_in_python(sorted(ordered_units, key=lambda unit: unit.id))]
     assert len(expected) == 4
     unit_of = {lesson.id: lesson.unit_id for lesson in lessons}
     seen = [unit_of[i] for i in expected]
     assert len(set(seen)) == 4
     assert await playable_lesson_ids(db, course.id) == expected
+    assert [row.id for row in await playable_lessons(db, [course.id])] == expected
     db.add(LessonCompletion(user_id=user.id, lesson_id=expected[0], is_passed=True, best_score=80))
     db.add(LessonCompletion(user_id=user.id, lesson_id=expected[1], is_passed=False, best_score=40))
     db.add(LessonCompletion(user_id=user.id, lesson_id=lessons[0].id, is_passed=True, best_score=100))
@@ -86,8 +96,6 @@ async def test_playable_projection_matches_roadmap_on_sqlite() -> None:
 
 
 async def test_complete_has_only_its_current_lesson_content_read(async_client: AsyncClient, db_session: AsyncSession, db_engine: AsyncEngine, auth_headers: dict[str, str], test_lesson_attempt: LessonAttempt) -> None:
-    if db_engine.dialect.name != "postgresql":
-        pytest.skip("PostgreSQL excludes content from playable lesson projections")
     test_lesson_attempt.score = 100
     test_lesson_attempt.xp_earned = 24
     await db_session.commit()
