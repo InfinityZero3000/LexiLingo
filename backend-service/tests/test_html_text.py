@@ -142,8 +142,17 @@ def test_a_feed_cannot_name_a_slow_codec():
     started = time.perf_counter()
     out = feed_utf8(feed, "punycode")
     assert time.perf_counter() - started < 1
-    assert out.startswith(b'<?xml version="1.0" encoding="utf-8"?><rss>')
+    assert out.startswith(b'<?xml version="1.0" encoding="utf-8"?>\n<rss>')
     assert b"punycode" not in out
+
+
+def test_a_second_declaration_does_not_bring_the_codec_back():
+    import feedparser
+
+    feed = b'<?xml version="1.0"?><?xml version="1.0" encoding="punycode"?><rss><channel><title>' + b"abc-" * 100_000 + b"</title></channel></rss>"
+    started = time.perf_counter()
+    assert feedparser.parse(feed_utf8(feed, None)).encoding == "utf-8"
+    assert time.perf_counter() - started < 1.5
 
 
 @pytest.mark.parametrize("codec", ["utf-8", "windows-1252", "iso-8859-1", "utf-16"])

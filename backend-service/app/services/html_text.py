@@ -152,7 +152,8 @@ def feed_utf8(body: bytes, charset: str | None) -> bytes:
         # Newest entries come first; end after a whole one so the rest still parses.
         end = text.rfind("</item>", 0, MAX_FEED_CHARS)
         text = text[: end + 7] + "</channel></rss>" if end >= 0 else text[:MAX_FEED_CHARS]
-    return ('<?xml version="1.0" encoding="utf-8"?>' + text).encode("utf-8", "replace")
+    # The newline matters: feedparser takes the last encoding named on the first line.
+    return ('<?xml version="1.0" encoding="utf-8"?>\n' + text).encode("utf-8", "replace")
 
 
 def html_to_text(html: str) -> str:
