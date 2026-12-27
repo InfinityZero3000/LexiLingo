@@ -1985,7 +1985,8 @@
     "restored": "구매 내역이 복원되었어요!",
     "no_purchases": "이전 구매 내역이 없어요.",
     "unavailable": "현재 지역에서는 구독을 이용할 수 없어요.",
-    "purchaseFailed": "구매에 실패했어요. 다시 시도해 주세요."
+    "purchaseFailed": "구매에 실패했어요. 다시 시도해 주세요.",
+    "notAvailableYet": "아직 여기에서는 Premium을 구매할 수 없습니다."
   },
   "support": {
     "faq": "자주 묻는 질문",

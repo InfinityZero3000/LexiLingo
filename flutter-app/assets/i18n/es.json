@@ -1985,7 +1985,8 @@
     "restored": "¡Se han restaurado tus compras!",
     "no_purchases": "No se han encontrado compras anteriores.",
     "unavailable": "La suscripción no está disponible en tu región.",
-    "purchaseFailed": "La compra falló. Inténtalo de nuevo."
+    "purchaseFailed": "La compra falló. Inténtalo de nuevo.",
+    "notAvailableYet": "Todavía no se puede comprar Premium aquí."
   },
   "support": {
     "faq": "Preguntas frecuentes",

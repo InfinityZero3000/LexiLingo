@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/services/purchases_service.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
 import 'package:lexilingo_app/features/premium/presentation/screens/paywall_screen.dart';
@@ -39,11 +40,18 @@ class ChatLimitNotice extends StatelessWidget {
             ),
           ),
           if (offersPremium)
-            TextButton(
-              onPressed: () => Navigator.of(context).push<bool>(
-                MaterialPageRoute(builder: (_) => const PaywallScreen()),
-              ),
-              child: Text('premium.title'.tr()),
+            ValueListenableBuilder<bool>(
+              valueListenable: PurchasesService.instance.availability,
+              builder: (context, available, _) => available
+                  ? TextButton(
+                      onPressed: () => Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) => const PaywallScreen(),
+                        ),
+                      ),
+                      child: Text('premium.title'.tr()),
+                    )
+                  : const SizedBox.shrink(),
             ),
           if (onDismiss != null)
             IconButton(

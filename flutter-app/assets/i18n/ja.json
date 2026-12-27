@@ -1985,7 +1985,8 @@
     "restored": "購入を復元しました！",
     "no_purchases": "過去の購入が見つかりませんでした。",
     "unavailable": "お住まいの地域ではサブスクリプションをご利用いただけません。",
-    "purchaseFailed": "購入に失敗しました。もう一度お試しください。"
+    "purchaseFailed": "購入に失敗しました。もう一度お試しください。",
+    "notAvailableYet": "ここではまだ Premium を購入できません。"
   },
   "support": {
     "faq": "よくある質問",

@@ -1985,7 +1985,8 @@
     "restored": "Achats restaurés avec succès !",
     "no_purchases": "Aucun achat antérieur trouvé.",
     "unavailable": "L’abonnement est indisponible dans votre région.",
-    "purchaseFailed": "L'achat a échoué. Réessayez."
+    "purchaseFailed": "L'achat a échoué. Réessayez.",
+    "notAvailableYet": "Il n'est pas encore possible d'acheter Premium ici."
   },
   "support": {
     "faq": "FAQ",

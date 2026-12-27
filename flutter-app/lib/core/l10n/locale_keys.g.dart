@@ -776,6 +776,7 @@ abstract class LocaleKeys {
   static const assessment_testCompleted = 'assessment.testCompleted';
   static const assessment = 'assessment';
   static const premium_title = 'premium.title';
+  static const premium_notAvailableYet = 'premium.notAvailableYet';
   static const premium_upgrade = 'premium.upgrade';
   static const premium_proFeatures = 'premium.proFeatures';
   static const premium_subscriptionPlan = 'premium.subscriptionPlan';

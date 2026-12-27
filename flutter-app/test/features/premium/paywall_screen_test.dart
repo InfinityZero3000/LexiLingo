@@ -1,8 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/services/purchases_service.dart';
 import 'package:lexilingo_app/features/premium/presentation/screens/paywall_screen.dart';
 
 void main() {
+  setUp(() => PurchasesService.instance.debugSetAvailable(true));
+  tearDown(() => PurchasesService.instance.debugSetAvailable(false));
+
+  testWidgets('not configured says so, with nothing to retry', (tester) async {
+    PurchasesService.instance.debugSetAvailable(false);
+    await tester.pumpWidget(const MaterialApp(home: PaywallScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('premium.notAvailableYet'), findsOneWidget);
+    expect(find.byType(TextButton), findsNothing);
+  });
+
   testWidgets('short screen scrolls instead of overflowing', (tester) async {
     tester.view.physicalSize = const Size(375, 480);
     tester.view.devicePixelRatio = 1;

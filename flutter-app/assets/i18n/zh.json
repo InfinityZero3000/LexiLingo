@@ -1985,7 +1985,8 @@
     "restored": "购买已成功恢复！",
     "no_purchases": "未找到以往的购买记录。",
     "unavailable": "你所在的地区暂不支持订阅。",
-    "purchaseFailed": "购买失败，请重试。"
+    "purchaseFailed": "购买失败，请重试。",
+    "notAvailableYet": "这里暂时还无法购买 Premium。"
   },
   "support": {
     "faq": "常见问题",

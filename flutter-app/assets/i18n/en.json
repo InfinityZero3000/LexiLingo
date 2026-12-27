@@ -2121,7 +2121,8 @@
     "restored": "Purchases restored successfully!",
     "no_purchases": "No previous purchases found.",
     "unavailable": "Subscription not available in your region.",
-    "purchaseFailed": "Purchase failed. Please try again."
+    "purchaseFailed": "Purchase failed. Please try again.",
+    "notAvailableYet": "Premium can't be bought here yet."
   },
   "support": {
     "faq": "FAQ",
