@@ -176,6 +176,21 @@ class AppColors {
     Color(0xFFFF369E),
   ];
 
+  // ── Profile Quick Actions ─────────────────────────────────────────────────
+  // Shop, ranks, friends, progress. Light fills carry white, neon fills ink.
+  static const List<List<Color>> profileActionLight = [
+    [Color(0xFFDB4E00), Color(0xFFC44200)],
+    [Color(0xFF008A57), Color(0xFF00784A)],
+    [Color(0xFF2F6BFF), Color(0xFF1D4ED8)],
+    [Color(0xFF8B4DFF), Color(0xFF6D28D9)],
+  ];
+  static const List<List<Color>> profileActionNeon = [
+    [Color(0xFFFFC23D), Color(0xFFFF9A2E)],
+    [Color(0xFF4DFFA6), Color(0xFF1FE58A)],
+    [Color(0xFF5CE6FF), Color(0xFF2EC4FF)],
+    [Color(0xFFDDB3FF), Color(0xFFC08CFF)],
+  ];
+
   // ── Roadmap accents in dark mode ──────────────────────────────────────────
   static const List<Color> roadmapEarlyStepDarkPalette = [
     Color(0xFF5ED8FF),

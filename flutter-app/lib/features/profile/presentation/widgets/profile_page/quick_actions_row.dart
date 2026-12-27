@@ -13,12 +13,16 @@ class QuickActionsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final fills = dark
+        ? AppColors.profileActionNeon
+        : AppColors.profileActionLight;
+    final foreground = dark ? AppColors.slate800 : AppColors.onGradient;
     final actions = [
       _QuickActionButton(
         icon: Icons.store,
         label: 'profile.shop'.tr(),
-        gradient: AppColors.warmGradient,
-        foreground: AppColors.surfaceDarkInk,
+        gradient: fills[0],
+        foreground: foreground,
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const ShopScreen()),
@@ -27,8 +31,8 @@ class QuickActionsRow extends StatelessWidget {
       _QuickActionButton(
         icon: Icons.leaderboard,
         label: 'profile.ranks'.tr(),
-        gradient: AppColors.successGradient,
-        foreground: AppColors.surfaceDarkInk,
+        gradient: fills[1],
+        foreground: foreground,
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
@@ -37,10 +41,8 @@ class QuickActionsRow extends StatelessWidget {
       _QuickActionButton(
         icon: Icons.people,
         label: 'profile.friends'.tr(),
-        gradient: dark
-            ? AppColors.primaryGradientDark
-            : AppColors.indigoGradient,
-        foreground: dark ? AppColors.surfaceDarkInk : AppColors.onGradient,
+        gradient: fills[2],
+        foreground: foreground,
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const SocialScreen()),
@@ -49,7 +51,8 @@ class QuickActionsRow extends StatelessWidget {
       _QuickActionButton(
         icon: Icons.insights_rounded,
         label: 'profile.progress'.tr(),
-        gradient: AppColors.purpleGradient,
+        gradient: fills[3],
+        foreground: foreground,
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const MyProgressScreen()),
@@ -95,7 +98,7 @@ class _QuickActionButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.gradient,
-    this.foreground = AppColors.onGradient,
+    required this.foreground,
     required this.onTap,
   });
 
