@@ -20,7 +20,7 @@ from app.core.cache import build_cache_key, get_cached, set_cached
 from app.models.user import User
 from app.models.progress import UserCourseProgress
 from app.crud.course import CourseCRUD, LessonCRUD
-from app.services.lesson_unlock import completion_ids, playable_in_order, sequence_locked_ids
+from app.services.lesson_unlock import completion_ids, playable_lessons, sequence_locked_ids
 from app.schemas.course import (
     CourseResponse,
     CourseListItem,
@@ -233,7 +233,7 @@ async def get_course(
     - Shows lesson lock status based on prerequisites
     - Shows completion status if user is authenticated
     """
-    # Get course with all units and lessons
+    # Get course with all units
     course = await CourseCRUD.get_course_with_units(db, course_id)
     if not course:
         raise HTTPException(
@@ -257,7 +257,11 @@ async def get_course(
         )
     
     # Build units with lessons
-    ordered = playable_in_order(course.units)
+    # Only playable lessons: the learning endpoints reject the rest.
+    ordered = await playable_lessons(db, [course.id])
+    lessons_by_unit: dict[uuid.UUID, list] = {}
+    for row in ordered:
+        lessons_by_unit.setdefault(row.unit_id, []).append(row)
     completed_lesson_ids = (
         await LessonCRUD.get_completed_lesson_ids(db, current_user.id, completion_ids(ordered))
         if current_user else set()
@@ -265,13 +269,9 @@ async def get_course(
     sequence_locked = sequence_locked_ids(ordered, completed_lesson_ids) if current_user else set()
 
     units_with_lessons = []
-    for unit in sorted(course.units, key=lambda u: u.order_index):
+    for unit in sorted(course.units, key=lambda u: (u.order_index, u.id)):
         lessons = []
-        for lesson in sorted(unit.lessons, key=lambda l: l.order_index):
-            # Lessons without authored exercises are not playable — the
-            # learning endpoints reject them, so never advertise them here.
-            if lesson.exercise_count == 0:
-                continue
+        for lesson in lessons_by_unit.get(unit.id, []):
             lesson_data = LessonInUnit.model_validate(lesson)
             
             lesson_data.is_locked = (

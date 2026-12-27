@@ -3,6 +3,7 @@ Progress CRUD Operations
 Database operations for tracking user progress
 """
 import logging
+import uuid
 from typing import Optional, List
 from datetime import datetime, timezone
 from sqlalchemy import select, func, and_, desc, case
@@ -290,6 +291,7 @@ class ProgressCRUD:
         db: AsyncSession,
         user_id: str,
         course_id: str,
+        playable_ids: list[uuid.UUID] | None = None,
     ) -> float:
         """Calculate course progress percentage based on completed lessons.
 
@@ -298,7 +300,8 @@ class ProgressCRUD:
         detail only show playable lessons, so counting the rest would leave a
         learner who finishes everything below 100%.
         """
-        playable_ids = await playable_lesson_ids(db, course_id)
+        if playable_ids is None:
+            playable_ids = await playable_lesson_ids(db, course_id)
 
         if not playable_ids:
             return 0.0

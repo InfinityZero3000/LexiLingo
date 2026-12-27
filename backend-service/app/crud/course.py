@@ -41,12 +41,10 @@ class CourseCRUD:
     
     @staticmethod
     async def get_course_with_units(db: AsyncSession, course_id: uuid.UUID) -> Optional[Course]:
-        """Get a course with all its units and lessons."""
+        """Get a course with its units; lessons come from `lesson_unlock.playable_lessons`."""
         result = await db.execute(
             select(Course)
-            .options(
-                selectinload(Course.units).selectinload(Unit.lessons)
-            )
+            .options(selectinload(Course.units))
             .where(Course.id == course_id)
         )
         return result.scalar_one_or_none()
