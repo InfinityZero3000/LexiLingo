@@ -5,6 +5,7 @@ import time
 import pytest
 
 from app.services.html_text import (
+    MAX_ARTICLE_CHARS,
     MAX_HTML_CHARS,
     MAX_TEXT_CHARS,
     article_text,
@@ -68,6 +69,15 @@ def test_the_article_is_found_past_a_wall_of_scripts():
     page = f"<html><head><script>{'x=1;' * 100_000}</script></head><body><nav>Home</nav><article>{body}</article></body></html>"
     text = article_text(page.encode(), "utf-8")
     assert "Sentence number 29" in text and "x=1" not in text
+
+
+def test_heavy_attributes_do_not_cost_the_article():
+    noise = 'style="color:red" data-track="' + "x" * 9_000 + '" srcset="a.jpg 1x"'
+    body = "".join(f"<p {noise}>Sentence number {i} tells the reader something new about rivers.</p>" for i in range(40))
+    page = f"<html><body><nav><a href='/'>Skip to main content</a></nav><article>{body}</article></body></html>"
+    assert len(page) > MAX_ARTICLE_CHARS
+    text = article_text(page.encode(), "utf-8")
+    assert "Sentence number 39" in text and "Skip to main" not in text
 
 
 @pytest.mark.parametrize("unit", ["<p>word ", "x<br>", "<p><span>"])

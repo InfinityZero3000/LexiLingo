@@ -8,8 +8,10 @@ import lxml.html
 
 # News articles are well under this; a longer page is cut, never parsed whole.
 MAX_HTML_CHARS = 1_500_000
-# Article extraction costs seconds per 100 KB on a hostile page; markup without scripts is far smaller.
-MAX_ARTICLE_CHARS = 200_000
+# Article extraction costs seconds per 100 KB on a hostile page. Measured after scripts and
+# presentation attributes are gone, which real pages (The Verge, Wired) need to fit.
+MAX_ARTICLE_CHARS = 250_000
+_NOISE_ATTRIBUTES = ("style", "srcset", "sizes", "data-", "aria-", "on")
 MAX_TEXT_CHARS = 10_000
 MAX_FRAGMENT_CHARS = 20_000
 _SPACE = re.compile(r"\s+")
@@ -61,6 +63,10 @@ def article_text(body: bytes, charset: str | None) -> str:
         if script.get("type") != "application/ld+json":
             script.drop_tree()
     lxml.etree.strip_elements(root, "style", "svg", "noscript", "template", with_tail=False)
+    for element in root.iter(lxml.etree.Element):
+        for name in element.keys():
+            if name.startswith(_NOISE_ATTRIBUTES):
+                del element.attrib[name]
     markup = lxml.html.tostring(root, encoding="unicode")
     if len(markup) <= MAX_ARTICLE_CHARS:
         try:

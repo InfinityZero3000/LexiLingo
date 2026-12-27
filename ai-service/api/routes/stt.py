@@ -404,8 +404,8 @@ async def stream_audio(websocket: WebSocket):
         if session:
             await manager.close(session.start.session_id, "error")
         await websocket.close(code=4400)
-    except Exception:
-        if session and session.closed:
+    except Exception as exc:
+        if session and session.closed and isinstance(exc, RuntimeError):
             # The socket may be closed already: there is nobody left to tell.
             logger.info("Voice session %s ended while sending", session.start.session_id, exc_info=True)
             return
