@@ -1970,6 +1970,7 @@ const vi = {
 
   // ============== Topics and admin list (shared strings) ==============
   adminPages: {
+    adminDeactivateConfirm: "Vô hiệu hóa {email}? Mọi phiên đăng nhập bị thu hồi: người này bị đăng xuất khỏi mọi thiết bị và không đăng nhập lại được cho đến khi được kích hoạt.",
     topicsLoadFailed: "Không tải được danh sách chủ đề",
     topicSaveFailed: "Không lưu được chủ đề",
     topicsHideForm: "Ẩn biểu mẫu",

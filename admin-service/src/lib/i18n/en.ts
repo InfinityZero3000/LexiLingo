@@ -1972,6 +1972,7 @@ const en: Translations = {
 
   // ============== Topics and admin list (shared strings) ==============
   adminPages: {
+    adminDeactivateConfirm: "Deactivate {email}? All of their sessions are revoked, so they are signed out everywhere and cannot sign in until activated again.",
     topicsLoadFailed: "Could not load topics",
     topicSaveFailed: "Could not save the topic",
     topicsHideForm: "Hide form",
