@@ -57,6 +57,7 @@ Chép `deploy/lxd/edge-vhost.example.conf` thành `~/workplace/gateway/conf.d/le
 
 Điểm quan trọng đã được xử lý sẵn trong mẫu:
 - `Host`, `X-Forwarded-For`, `X-Forwarded-Proto` được chuyển tiếp; gateway LexiLingo tin địa chỉ 10.77.0.1 (`GATEWAY_TRUSTED_PROXY`) và lấy IP thật của người dùng từ `CF-Connecting-IP`, nên giới hạn tốc độ vẫn theo từng người dùng.
+- Chỉ dải IP của Cloudflare được vào (`geo $lexi_from_cloudflare`, còn lại `return 444`): người gọi thẳng có thể tự đặt `CF-Connecting-IP` để né giới hạn theo IP. Khi Cloudflare đổi dải IP (https://www.cloudflare.com/ips/), sửa cả file này lẫn `set_real_ip_from` trong `gateway/nginx/templates/default.conf.template`.
 - `proxy_buffering off` và `proxy_read_timeout 300s` cho các câu trả lời AI dạng streaming.
 - `client_max_body_size 25m` cho tải lên audio IELTS và content agent.
 - `Upgrade`/`Connection` cho WebSocket (giọng nói), dùng biến riêng `$lexi_connection_upgrade` do chính file vhost khai báo, nên không phụ thuộc `nginx.conf` của dự án khác.
@@ -66,7 +67,8 @@ Chép `deploy/lxd/edge-vhost.example.conf` thành `~/workplace/gateway/conf.d/le
 ```bash
 ssh ovh-vps 'docker exec api_gateway nginx -t'        # nếu lỗi: dừng, gỡ file vhost, KHÔNG reload
 ssh ovh-vps 'docker exec api_gateway nginx -s reload'
-ssh ovh-vps 'curl -sk --resolve api.lexilingo.me:443:127.0.0.1 https://api.lexilingo.me/health'
+curl -s https://api.lexilingo.me/health   # qua Cloudflare; sau khi đã trỏ DNS (bước 5) phải trả 200
+curl -sk --resolve api.lexilingo.me:443:135.125.199.46 https://api.lexilingo.me/health   # gọi thẳng: phải bị ngắt, không có phản hồi
 ```
 
 `nginx -t` kiểm tra cả cấu hình của các dự án khác; nếu chỉ vhost mới gây lỗi thì gỡ nó ra và nginx cũ không bị đụng tới (chưa reload). Một vhost trỏ tới file chứng chỉ không tồn tại sẽ làm nginx không khởi động lại được, đó là lý do chứng chỉ phải có trước.
