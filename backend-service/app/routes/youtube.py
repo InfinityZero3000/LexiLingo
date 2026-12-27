@@ -462,8 +462,12 @@ def _translate_cache_key(word: str, lang: str, context: str) -> str:
 async def _spend_translate_lookup(client_ip: str) -> None:
     """429 once this address, or everyone together, used up the lookups that cost an LLM call."""
     per_ip = await count_in_window(f"rl:translate:{client_ip}", 3600)
-    # Counted after the per-address check, so one address cannot use up everyone's day.
-    if per_ip <= settings.TRANSLATE_LOOKUPS_PER_HOUR_PER_IP:
+    # Counted after the per-address checks, so one address cannot use up everyone's day.
+    if (
+        per_ip <= settings.TRANSLATE_LOOKUPS_PER_HOUR_PER_IP
+        and await count_in_window(f"rl:translate:day:{client_ip}", 86400)
+        <= settings.TRANSLATE_LOOKUPS_PER_DAY_PER_IP
+    ):
         if await count_in_window("rl:translate:all", 86400) <= settings.TRANSLATE_LOOKUPS_PER_DAY:
             return
         logger.warning("Daily translate lookups used up (%s)", settings.TRANSLATE_LOOKUPS_PER_DAY)
