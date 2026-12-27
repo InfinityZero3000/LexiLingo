@@ -505,6 +505,19 @@ User data lives in postgres and mongodb only; Redis is cache and is not backed u
 - MongoDB runs with `--auth`; ai-service connects as `MONGO_APP_USER`; secrets live in `.env.production.secrets`.
 - Media and `ai-service/data` are not in the dumps; the off-box copy is the Mac (`scripts/pull-backups-to-mac.sh`, `~/Backups/lexilingo/LAST_RUN`).
 
+## Moving to a new server
+
+Runbook and the inventory of what a server holds outside git: `docs/operations/SERVER_MOVE.md`.
+
+- The Mac copy is the source: `scripts/pull-backups-to-mac.sh` keeps the dumps, media, `ai-service/data` and
+  `server-state/` (env, secrets, firebase key, `/var/lib/lexilingo`, alert hooks, ETL and model volumes, edge vhost,
+  owners). Trust it only when `~/Backups/lexilingo/LAST_RUN` says `status=ok`.
+- Host laid out like ovh-vps: `scripts/server-host-lxd.sh`. Then `scripts/server-push.sh <host> [--lxd lexilingo]`, then
+  on the box `server-setup.sh --rehearsal` (no reminder worker, no timers), and without the flag for the real move.
+- Anything new kept on the server outside git (a unit, a file in `/var/lib/lexilingo` or `/etc`, a volume, a bind
+  mount) goes into `pull_server_state` and `server-setup.sh`, or a move loses it.
+- Two servers never run the reminder worker, auto-deploy or backups at the same time.
+
 ## Testing
 
 Lessons behind these rules: `docs/ARCHITECTURE.md` → *Testing lessons*.

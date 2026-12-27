@@ -55,7 +55,9 @@ log "Pre-flight verification (nothing is modified yet)"
 if [[ -n "${POSTGRES_BACKUP}" ]]; then
   assert_gzip_intact "${POSTGRES_BACKUP}" "postgres backup"
   verify_against_manifest "${POSTGRES_BACKUP}"
-  gunzip -c "${POSTGRES_BACKUP}" | head -c 4096 | grep -qiE 'PostgreSQL database dump|CREATE TABLE|SET statement_timeout' \
+  # head closes the pipe after 4 KB and gunzip dies of SIGPIPE; under pipefail that failed every real dump.
+  header="$(gunzip -c "${POSTGRES_BACKUP}" 2>/dev/null | head -c 4096 || true)"
+  grep -qiE 'PostgreSQL database dump|CREATE TABLE|SET statement_timeout' <<< "${header}" \
     || die "postgres backup does not look like a pg_dump — refusing to restore"
 fi
 if [[ -n "${MONGO_BACKUP}" ]]; then
@@ -88,7 +90,8 @@ if [[ "${SKIP_SAFETY}" != true ]]; then
     ${DOCKER_COMPOSE_CMD} exec -T postgres sh -lc \
       'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges' \
       | gzip -c > "${SAFETY_PG}"
-    assert_gzip_intact "${SAFETY_PG}" "safety snapshot (postgres)"
+    # No size floor: on a fresh box the database is empty and its dump is tiny. pipefail already stops a failed dump.
+    MIN_BACKUP_BYTES=0 assert_gzip_intact "${SAFETY_PG}" "safety snapshot (postgres)"
   fi
   if [[ -n "${MONGO_BACKUP}" ]]; then
     MONGO_DB="$(grep -E '^MONGODB_DATABASE=' .env.production | tail -n 1 | cut -d '=' -f 2-)"
@@ -96,7 +99,7 @@ if [[ "${SKIP_SAFETY}" != true ]]; then
     log "Snapshotting current MongoDB -> ${SAFETY_MONGO}"
     ${DOCKER_COMPOSE_CMD} exec -T -e MONGO_DB="${MONGO_DB}" mongodb sh -lc \
       'mongodump --uri "mongodb://$MONGO_INITDB_ROOT_USERNAME:$MONGO_INITDB_ROOT_PASSWORD@localhost:27017/?authSource=admin" --archive --gzip --db "$MONGO_DB"' > "${SAFETY_MONGO}"
-    assert_gzip_intact "${SAFETY_MONGO}" "safety snapshot (mongo)"
+    MIN_BACKUP_BYTES=0 assert_gzip_intact "${SAFETY_MONGO}" "safety snapshot (mongo)"
   fi
 else
   log "WARNING: safety snapshot skipped — this restore is NOT reversible"

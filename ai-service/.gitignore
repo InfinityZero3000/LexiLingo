@@ -92,3 +92,5 @@ data/eval/concept_emb.npy
 
 # learner-overlay ablation run output (synthetic learners, prompts, judge verdicts)
 scripts/eval_learner_overlay/
+# concept-card eval runs (RQ6); copied off the server by scripts/pull-backups-to-mac.sh with the rest of data/
+data/eval_cards/

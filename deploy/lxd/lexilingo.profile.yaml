@@ -6,7 +6,7 @@
 # after the first week (see docs/operations/MULTI_PROJECT_VPS.md).
 description: LexiLingo production box (Docker inside, limited RAM/CPU/disk, fixed IP)
 config:
-  limits.memory: 4GB          # hard cap; the host keeps the rest
+  limits.memory: 5GB          # hard cap; the host keeps the rest (prod value, 2026-12-27)
   limits.cpu: "3"
   security.nesting: "true"    # needed to run Docker inside the container
   boot.autostart: "true"
@@ -21,4 +21,4 @@ devices:
     path: /
     pool: default
     type: disk
-    size: 20GB                # quota; works because the pool is btrfs (pool is 24GiB on ovh-vps)
+    size: 40GiB               # quota; works because the pool is btrfs (prod value, 2026-12-27)
