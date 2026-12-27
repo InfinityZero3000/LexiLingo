@@ -95,6 +95,7 @@ snapshot and a quiet window**, and look at the quota first (`sudo lxc storage in
 | Container memory | >= 90% of its limit | | one check per container, `docker stats` |
 | Restarts, OOM | `RestartCount` up, or `OOMKilled` turned true | | event, reported once; a recreated container is not an alert |
 | Container health | | stopped or `unhealthy` on 2 runs in a row | only containers with a restart policy (`HEALTH_CONSECUTIVE`) |
+| Unused volumes | >= 3 | | `docker volume ls --filter dangling=true`; a leaked backup check leaves three, each time a full copy of the databases (1.7 GB by 2026-12-27). Look inside, then `docker volume rm <name>`; never `docker volume prune` |
 | Postgres connections | >= 80% of `max_connections` | >= 90% | client backends only |
 | Gateway 5xx share | >= 2% | >= 10% | last 5 min of `gateway/nginx/logs/access.log`, only with >= 50 requests |
 

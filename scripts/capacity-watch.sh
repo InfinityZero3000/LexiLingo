@@ -37,6 +37,8 @@ BACKEND_CONTAINER="${BACKEND_CONTAINER:-lexilingo-backend-service}"
 # Containers whose image can send mail, first one that answers.
 MAIL_CONTAINERS="${MAIL_CONTAINERS:-lexilingo-backend-service lexilingo-backend-service-b lexilingo-reminder-worker}"
 HEALTH_CONSECUTIVE="${HEALTH_CONSECUTIVE:-2}"
+# Volumes no container uses. One leaked backup check leaves three.
+VOLUMES_WARN_COUNT="${VOLUMES_WARN_COUNT:-3}"
 NOW_EPOCH="${NOW_EPOCH:-}"
 
 DISK_PATH="${DISK_PATH:-/}"
@@ -228,6 +230,16 @@ check_health() {
   done <<< "${out}"
 }
 
+check_volumes() {
+  local ids count
+  ids="$($DOCKER volume ls -q --filter dangling=true 2>/dev/null)" || { record volumes skip "docker did not list volumes"; return; }
+  count="$(grep -c . <<< "${ids}")"
+  if (( count >= VOLUMES_WARN_COUNT )); then
+    record volumes warn "${count} docker volumes belong to no container (they can hold copies of the databases)"
+  else
+    record volumes ok "${count} docker volumes belong to no container (warn >= ${VOLUMES_WARN_COUNT})"
+  fi
+}
 check_pg() {
   local out used max pct
   if [[ -n "${PSQL_CMD}" ]]; then
@@ -330,7 +342,7 @@ notify() {
 }
 
 run_checks() {
-  check_disk; check_host_disk; check_redis; check_swap; check_memory; check_restarts; check_health; check_pg; check_5xx
+  check_disk; check_host_disk; check_redis; check_swap; check_memory; check_restarts; check_health; check_volumes; check_pg; check_5xx
 }
 
 if [[ "${MODE}" == "test" ]]; then

@@ -24,6 +24,7 @@ cat > "${WORK}/bin/docker" <<'E'
 case "$1" in
   stats)   cat "${FIX}/stats" ;;
   ps)      echo "id1 id2" ;;
+  volume)  [[ -e "${FIX}/volumes" ]] || exit 1; cat "${FIX}/volumes" ;;
   inspect) case "$*" in *Health*) cat "${FIX}/health" ;; *) cat "${FIX}/inspect" ;; esac ;;
   exec)    case "$*" in *redis-cli*) printf 'expired_keys:9\r\nevicted_keys:%s\r\n' "$(cat "${FIX}/evicted")" ;; *send_ops_alert*) [[ "$3" == "$(cat "${FIX}/mail_from")" ]] || exit 1; echo "from $3" >> "${OUT}/mail"; cat >> "${OUT}/mail" ;; *python*) cat > "${OUT}/ops_body"; echo 200 ;; esac ;;
 esac
@@ -58,6 +59,7 @@ healthy() {
   printf '/lexilingo-backend-service running healthy unless-stopped\n/lexilingo-reminder-worker running healthy unless-stopped\n/lexilingo-verify-1 exited none no\n' > "${FIX}/health"
   echo lexilingo-backend-service > "${FIX}/mail_from"
   echo "38 100" > "${FIX}/pg"
+  printf 'v1\nv2\n' > "${FIX}/volumes"
   echo 0 > "${FIX}/evicted"
   printf 'pswpin 1000\npswpout 5\n' > "${FIX}/vmstat"
   : > "${OUT}/logger"; : > "${OUT}/curl"; : > "${OUT}/ops_body"; : > "${OUT}/mail"
@@ -253,7 +255,7 @@ echo "/dev/loop3 $(cut -d' ' -f1 "${FIX}/df") $(cut -d' ' -f2 "${FIX}/df") 0 0% 
 E
 rm -rf "${STATE}"; mkdir -p "${STATE}"
 out="$(run bash "${SCRIPT}" --report)"
-for name in disk hostdisk redis swap mem.lexilingo-backend-service restarts.lexilingo-postgres health.lexilingo-reminder-worker postgres http5xx; do
+for name in disk hostdisk redis swap mem.lexilingo-backend-service restarts.lexilingo-postgres health.lexilingo-reminder-worker volumes postgres http5xx; do
   expect_contains "report lists ${name}" "${out}" "${name}"
 done
 expect_contains "report shows the breach level" "${out}" "CRIT"
@@ -273,6 +275,15 @@ reset; echo "35651584 33000000" > "${FIX}/df"
 out="$(ALERT_WEBHOOK_URL= run bash "${SCRIPT}")"
 expect_contains "no webhook still logs" "$(cat "${OUT}/logger")" "BREACH [crit] disk"
 expect_contains "no webhook is said out loud" "${out}" "ALERT_WEBHOOK_URL unset"
+
+# ---- 13. volumes nobody uses: a leaked backup check warns, one stray does not
+reset; printf 'v1\nv2\nv3\n' > "${FIX}/volumes"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "three unused volumes warn" "$(cat "${OUT}/logger")" "BREACH [warn] volumes"
+reset; : > "${FIX}/volumes"
+expect_contains "no unused volume counts as 0" "$(run bash "${SCRIPT}" --report)" "0 docker volumes belong to no container"
+reset; rm -f "${FIX}/volumes"
+expect_contains "a docker failure is skipped, not read as 0" "$(run bash "${SCRIPT}" --report)" "docker did not list volumes"
 
 echo
 echo "capacity-watch: ${pass} passed, ${failn} failed"
