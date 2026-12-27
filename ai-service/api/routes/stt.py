@@ -309,6 +309,9 @@ async def stream_audio(websocket: WebSocket):
             incoming = await websocket.receive()
             if incoming["type"] == "websocket.disconnect":
                 raise WebSocketDisconnect(incoming.get("code", 1000))
+            if session.closed:
+                # A frame already on its way when the server ended the session.
+                break
             if incoming.get("bytes") is not None:
                 frame = parse_audio_frame(
                     incoming["bytes"],
@@ -402,6 +405,10 @@ async def stream_audio(websocket: WebSocket):
             await manager.close(session.start.session_id, "error")
         await websocket.close(code=4400)
     except Exception:
+        if session and session.closed:
+            # The socket may be closed already: there is nobody left to tell.
+            logger.info("Voice session %s ended while sending", session.start.session_id, exc_info=True)
+            return
         logger.exception("Unhandled error in stream_audio session=%s", session.start.session_id if session else None)
         if sender and not sender.done():
             sender.cancel()
@@ -476,7 +483,9 @@ async def transcribe_audio(
                     first_chunk = False
                 handle.write(chunk)
         try:
-            result = await get_stt_service().transcribe_file(path, language)
+            result = await get_stt_service().transcribe_file(
+                path, language, owner=current_user.user_id
+            )
         except AudioTooLongError as exc:
             raise HTTPException(status_code=413, detail=str(exc)) from exc
         except TranscriptionBusyError as exc:

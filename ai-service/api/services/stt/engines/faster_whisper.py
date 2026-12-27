@@ -10,6 +10,7 @@ import time
 import wave
 from pathlib import Path
 
+from api.services.stt.bounded_decode import AudioTooLongError, decode_bounded
 from api.services.stt.schemas import AudioSegment, PrimaryResult, VerificationResult
 
 # Uploaded files share the vCPUs with chat. Podcast transcripts use this path too, so the
@@ -18,10 +19,6 @@ MAX_FILE_SECONDS = float(os.getenv("STT_FILE_MAX_SECONDS", "900"))
 FILE_DEADLINE_SECONDS = float(os.getenv("STT_FILE_DEADLINE_SECONDS", "100"))
 FILE_SLOT_WAIT_SECONDS = float(os.getenv("STT_FILE_SLOT_WAIT_SECONDS", "15"))
 MAX_CONCURRENT_FILES = 2
-
-
-class AudioTooLongError(ValueError):
-    pass
 
 
 class TranscriptionBusyError(RuntimeError):
@@ -45,6 +42,9 @@ class FasterWhisperVerifier:
         self._model = None
         self._load_lock = asyncio.Lock()
         self._file_slots = asyncio.Semaphore(MAX_CONCURRENT_FILES)
+        # Learners wait on a clip; long files must not use up its slot.
+        self._clip_slot = asyncio.Semaphore(1)
+        self._owners: set[str] = set()
 
     async def load(self) -> None:
         if self._model is not None:
@@ -66,11 +66,22 @@ class FasterWhisperVerifier:
         await self.load()
         return await asyncio.to_thread(self._transcribe, audio, language)
 
-    async def transcribe_path(self, path: str, language: str) -> VerificationResult:
+    async def transcribe_path(
+        self, path: str, language: str, *, short_clip: bool = False, owner: str | None = None
+    ) -> VerificationResult:
         await self.load()
+        slots = self._clip_slot if short_clip else self._file_slots
+        if owner in self._owners:
+            raise TranscriptionBusyError("Your previous recording is still being transcribed")
+        if owner:
+            self._owners.add(owner)
         try:
-            await asyncio.wait_for(self._file_slots.acquire(), FILE_SLOT_WAIT_SECONDS)
+            await asyncio.wait_for(slots.acquire(), FILE_SLOT_WAIT_SECONDS)
+        except asyncio.CancelledError:
+            self._owners.discard(owner)
+            raise
         except asyncio.TimeoutError as exc:
+            self._owners.discard(owner)
             raise TranscriptionBusyError("Transcription is busy") from exc
         worker = asyncio.create_task(
             asyncio.to_thread(
@@ -83,11 +94,14 @@ class FasterWhisperVerifier:
             )
         )
         # A cancelled request cannot stop the thread, so the slot follows the thread.
-        worker.add_done_callback(self._release_file_slot)
+        worker.add_done_callback(lambda done: self._release_slot(slots, owner, done))
         return await asyncio.shield(worker)
 
-    def _release_file_slot(self, worker: asyncio.Task) -> None:
-        self._file_slots.release()
+    def _release_slot(
+        self, slots: asyncio.Semaphore, owner: str | None, worker: asyncio.Task
+    ) -> None:
+        slots.release()
+        self._owners.discard(owner)
         if not worker.cancelled():
             worker.exception()
 
@@ -114,15 +128,15 @@ class FasterWhisperVerifier:
         deadline: float | None = None,
     ) -> VerificationResult:
         requested_language = None if language == "auto" else language
+        # The model decodes a whole file before it reports the length, so an upload is decoded here.
+        source = path if max_seconds is None else decode_bounded(path, max_seconds)
         segments, info = self._model.transcribe(
-            path,
+            source,
             language=requested_language,
             beam_size=self.beam_size,
             word_timestamps=True,
             vad_filter=False,
         )
-        if max_seconds is not None and info.duration > max_seconds:
-            raise AudioTooLongError("Audio clip is too long")
         rows = []
         text = []
         probabilities = []
