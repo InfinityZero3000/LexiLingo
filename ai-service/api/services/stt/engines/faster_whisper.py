@@ -10,7 +10,7 @@ import time
 import wave
 from pathlib import Path
 
-from api.services.stt.bounded_decode import AudioTooLongError, decode_bounded
+from api.services.stt.bounded_decode import decode_bounded
 from api.services.stt.schemas import AudioSegment, PrimaryResult, VerificationResult
 
 # Uploaded files share the vCPUs with chat. Podcast transcripts use this path too, so the

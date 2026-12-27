@@ -40,8 +40,8 @@ from api.services.stt.audio_ingest import (
     parse_audio_frame,
     validate_audio_magic as _validate_audio_magic,
 )
+from api.services.stt.bounded_decode import AudioTooLongError
 from api.services.stt.engines.faster_whisper import (
-    AudioTooLongError,
     TranscriptionBusyError,
 )
 from api.services.stt.errors import STTErrorCode, STTProtocolError

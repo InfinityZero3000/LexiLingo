@@ -11,8 +11,8 @@ import pytest
 
 from api.services.stt import bounded_decode
 from api.services.stt.engines import faster_whisper
+from api.services.stt.bounded_decode import AudioTooLongError
 from api.services.stt.engines.faster_whisper import (
-    AudioTooLongError,
     FasterWhisperVerifier,
     TranscriptionBusyError,
 )
