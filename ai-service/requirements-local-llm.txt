@@ -2,3 +2,4 @@
 # Not in requirements.txt or the lockfile, so the production image never builds it (15-30 min on 2 vCPU).
 # pip install -r requirements-local-llm.txt
 llama-cpp-python>=0.3.36
+gliner>=0.2.30  # scripts/jit_graph_cag_cpu.py only

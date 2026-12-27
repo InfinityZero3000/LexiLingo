@@ -133,24 +133,20 @@ class AIOrchestrator:
             logger.error(f"AIOrchestrator: TraceCAG pipeline failed: {e}")
             raise
 
-        # 4. RetrievalServiceV3 (graph analytics + concept embeddings) and the
-        # JIT GLiNER entity-extraction model — retrieve_node's other two lazy
-        # singletons. Measured on the real production KG: RetrievalServiceV3's
-        # constructor alone takes 170-480s (NetworkX centrality + embedding-
-        # model cold load + ~15K concept embeddings), and GLiNER's cold load
-        # adds another ~15s — neither runs during boot today, so retrieve_node
-        # builds them lazily on whichever request hits it first, and that
-        # user pays the full cost inline.
+        # 4. RetrievalServiceV3 (graph analytics + concept embeddings), retrieve_node's
+        # other lazy singleton. Measured on the real production KG: its constructor
+        # alone takes 170-480s (NetworkX centrality + embedding-model cold load +
+        # ~15K concept embeddings) and does not run during boot otherwise, so
+        # retrieve_node would build it on whichever request hits it first.
         #
         # Fired as a background task, NOT awaited: awaiting it here would
         # make this whole method (and the `asyncio.wait_for(..., timeout=45)`
         # in main.py's lifespan that calls it) take minutes, blowing past the
         # Docker HEALTHCHECK start-period (60s) and risking the container
         # being killed before it ever finishes warming. A live request that
-        # arrives before this finishes still only pays each cost once — both
-        # singletons already have their own lock (_get_retrieval_v3's lock;
-        # JITGraphService._model_lock) that makes a racing request await the
-        # same in-flight build instead of starting a duplicate.
+        # arrives before this finishes still only pays the cost once —
+        # _get_retrieval_v3's lock makes a racing request await the same
+        # in-flight build instead of starting a duplicate.
         self._retrieval_warmup_task = asyncio.create_task(self._warm_retrieval_stack())
         self._retrieval_warmup_task.add_done_callback(self._log_retrieval_warmup)
 
@@ -162,12 +158,6 @@ class AIOrchestrator:
         from api.services.trace_cag.retrieve import _get_retrieval_v3
 
         await _get_retrieval_v3()
-
-        from api.services.jit_graph_service import get_jit_graph_service
-
-        jit_cfg = get_jit_graph_service()._load_config()
-        if jit_cfg.enabled:
-            await get_jit_graph_service()._ensure_gliner_model(jit_cfg.model_name)
 
         # Building the concept matrix and loading the models leaves ~800 MB of
         # freed heap that glibc keeps; without this it stays in RSS until some
@@ -185,7 +175,7 @@ class AIOrchestrator:
             logger.warning(f"AIOrchestrator: retrieval-stack background warmup failed: {exc}")
         else:
             logger.info(
-                "AIOrchestrator: retrieval stack (graph analytics + embeddings + GLiNER) warmed"
+                "AIOrchestrator: retrieval stack (graph analytics + embeddings) warmed"
             )
 
     async def shutdown(self) -> None:

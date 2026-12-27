@@ -51,15 +51,12 @@ gTTS>=2.5.4
 # NOTE: transformers>=5.0.0 requires torch>=2.4, which is NOT available on Intel Mac (x86_64).
 # Pin to <5.0.0 to stay compatible with torch 2.2.x on Intel Mac.
 transformers>=4.41.0,<5.0.0
-accelerate>=0.34.2
 # NOTE: torch>=2.4.0 has no wheels for macOS x86_64. Max available: 2.2.2.
 torch<=2.15.0,>=2.15.0
-peft>=0.21.2  # LoRA fine-tuning and adapter loading
 
 # LangGraph + LangChain (TRACECAG Orchestration)
 langgraph>=1.2.20
 langchain-core>=1.7.6
-langchain-community>=0.4.2
 
 # llama-cpp-python is not here: it is optional local inference, see requirements-local-llm.txt.
 
@@ -73,9 +70,8 @@ requests>=2.34.2
 # System Monitoring (for ResourceManager)
 psutil==7.2.2
 
-# Graph analytics and entity extraction
+# Graph analytics
 networkx>=3.6,<3.7  # 3.7 needs Python 3.12; the prod image is 3.11
-gliner>=0.2.30
 
 # Optional: Redis (if needed later)
 # redis>=7.4.1
