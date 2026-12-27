@@ -214,6 +214,15 @@ class SpeakIconButton extends StatefulWidget {
   final Color? color;
   final bool autoplay;
 
+  /// Replaces the icon button, e.g. to make a whole chip play the sound.
+  final Widget Function(
+    BuildContext context,
+    VoidCallback onTap, {
+    required bool isLoading,
+    required bool isPlaying,
+  })?
+  builder;
+
   const SpeakIconButton({
     super.key,
     required this.text,
@@ -221,6 +230,7 @@ class SpeakIconButton extends StatefulWidget {
     this.size = 24,
     this.color,
     this.autoplay = false,
+    this.builder,
   });
 
   @override
@@ -353,6 +363,15 @@ class _SpeakIconButtonState extends State<SpeakIconButton> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.builder case final builder?) {
+      return builder(
+        context,
+        _speak,
+        isLoading: _isLoading,
+        isPlaying: _isPlaying,
+      );
+    }
+
     final color = widget.color ?? Theme.of(context).colorScheme.primary;
 
     return IconButton(
