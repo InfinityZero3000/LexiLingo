@@ -105,8 +105,25 @@ def test_an_article_too_large_with_its_menus_is_read_from_its_own_element():
     assert "Sentence number 29" in text and "Section 5" not in text
 
 
+def test_removed_scripts_leave_nothing_behind():
+    line = "<p>Sentence number {} tells the reader <script>ad()</script >something new about rivers.</p><style>p{{}}</style>"
+    body = "".join(line.format(i) + "<script src='ad.js'></script>" for i in range(30))
+    text = article_text(f"<html><body><article>{body}</article></body></html>".encode(), "utf-8")
+    assert "Sentence number 29 tells the reader something new" in text
+    assert ">" not in text and "ad()" not in text
+
+
+def test_an_article_carried_only_in_json_ld_is_found():
+    article = " ".join(f"Sentence number {i} tells the reader something new about rivers." for i in range(30))
+    page = (
+        '<html><head><script>x()</script><script type="application/ld+json">{"@type":"NewsArticle","articleBody":"'
+        + article + '"}</script></head><body><div id="app"></div></body></html>'
+    )
+    assert "Sentence number 29" in article_text(page.encode(), "utf-8")
+
+
 def test_a_page_with_only_a_title_gives_nothing():
-    page = b"<html><head><title>Breaking news | Site</title></head><body><div id='app'></div></body></html>"
+    page = b"<html><head><script>a()</script><title>Breaking news | Site</title><script>b()</script></head><body><div id='app'></div></body></html>"
     assert article_text(page, "utf-8") == ""
 
 
@@ -135,6 +152,15 @@ def test_feeds_keep_their_declared_encoding(codec):
 
     feed = f'<?xml version="1.0" encoding="{codec}"?><rss version="2.0"><channel><title>Café</title></channel></rss>'
     assert feedparser.parse(feed_utf8(feed.encode(codec), None)).feed.title == "Café"
+
+
+@pytest.mark.parametrize(
+    ("claimed", "real"),
+    [("utf-16", "utf-8"), ("utf-8", "cp1252"), ("us-ascii", "utf-8"), ("utf-16", "utf-16-le")],
+)
+def test_a_feed_that_misstates_its_encoding_is_read_by_its_bytes(claimed, real):
+    feed = f'<?xml version="1.0" encoding="{claimed}"?><rss><title>Café ’x</title></rss>'
+    assert "Café ’x".encode() in feed_utf8(feed.encode(real), None)
 
 
 def test_an_undeclared_legacy_feed_is_still_readable():

@@ -29,7 +29,7 @@ _CODECS = frozenset(
     codecs.lookup(name).name
     for name in (
         "utf-8", "ascii", "latin-1", "iso8859-2", "iso8859-15", "cp1250", "cp1251", "cp1252",
-        "cp1258", "koi8-r", "utf-16", "shift_jis", "cp932", "euc-jp", "euc-kr", "gb2312", "gbk",
+        "cp1258", "koi8-r", "utf-16", "utf-16-le", "utf-16-be", "shift_jis", "cp932", "euc-jp", "euc-kr", "gb2312", "gbk",
         "gb18030", "big5",
     )
 )
@@ -74,8 +74,9 @@ def _without_scripts(html: str) -> str:
             break
         # Some publishers carry the article only in JSON-LD.
         json_ld = "ld+json" in html[match.end() : min(tag_end, match.end() + 200)]
-        kept.append(html[position : close.end() if json_ld else match.start()])
-        position = close.end()
+        close_end = html.find(">", close.end()) + 1 or len(html)
+        kept.append(html[position : close_end if json_ld else match.start()])
+        position = close_end
     kept.append(html[position:])
     return "".join(kept)
 
@@ -131,16 +132,19 @@ def _plain(root: lxml.html.HtmlElement) -> str:
 
 def feed_utf8(body: bytes, charset: str | None) -> bytes:
     """A feed as UTF-8 that says so: a feed parser would otherwise use any codec the body names."""
-    declared = _XML_ENCODING.match(body[:1000])
+    match = _XML_ENCODING.match(body[:1000])
+    declared = match[1].decode("ascii").lower() if match else charset
     if body[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):
         charset = "utf-16"
-    elif body[:3] == codecs.BOM_UTF8:
-        charset = "utf-8"
-    elif declared:
-        charset = declared[1].decode("ascii")
-    elif charset is None:
+    elif body[:2] in (b"<\0", b"\0<"):
+        charset = "utf-16-le" if body[:1] == b"<" else "utf-16-be"
+    elif declared and not declared.replace("_", "-").startswith(("utf", "u8", "us-ascii", "ascii")):
+        charset = declared
+    else:
+        # Feeds often claim UTF-8 or UTF-16 wrongly; the bytes decide.
         try:
             body.decode("utf-8")
+            charset = "utf-8"
         except UnicodeDecodeError:
             charset = "cp1252"
     text = _XML_DECLARATION.sub("", decode_page(body, charset).lstrip("\ufeff"), count=1)
