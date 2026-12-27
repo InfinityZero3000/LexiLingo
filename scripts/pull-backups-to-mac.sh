@@ -71,41 +71,77 @@ pull_host() {
     --rsync-path="sudo rsync" "$@"
 }
 
+# Prints those of the given absolute container paths that exist. Fails only when the container cannot be asked.
+remote_existing() {
+  ssh -o BatchMode=yes -o ConnectTimeout=20 "${SSH_HOST}" \
+    "sudo timeout 60 lxc exec ${LXD_CONTAINER} --mode=non-interactive -- sh -c 'for p in \"\$@\"; do [ -e \"\$p\" ] && echo \"\$p\"; done; exit 0' sh $*" \
+    < /dev/null
+}
+
 # What a new server needs that neither git nor the dumps hold. A file that changed since the last
 # pull is kept under server-state-history/<stamp>/ first, so an env edit can be undone from here.
+# Only the env pair and /var/lib/lexilingo are required; anything else missing is a warning, so one
+# file removed on the server cannot stop the pull.
 pull_server_state() {
-  local state="${DEST}/server-state" hist
+  local state="${DEST}/server-state" hist existing path
   hist="${DEST}/server-state-history/$(date -u +%Y%m%dT%H%M%SZ)"
   mkdir -p "${state}/checkout" "${state}/host" && chmod 700 "${DEST}" "${state}"
-  printf '%s\n' .env.production .env.production.secrets backend-service/firebase-service-account.json \
-    backend-service/.env ai-service/.env > "${state}/.checkout-files"
-  pull --files-from="${state}/.checkout-files" --backup --backup-dir="${hist}/checkout" \
-    "${SSH_HOST}:${REMOTE_ROOT}/" "${state}/checkout/" || return 1
-  # Env history and course dumps taken before risky edits.
-  pull --backup --backup-dir="${hist}/deploy" "${SSH_HOST}:${REMOTE_ROOT}/.deploy/" "${state}/checkout/.deploy/" || return 1
-  # Auto-deploy tags, WARP keys, reference corpus, status files. The lock is a live flock.
-  pull --exclude='auto-deploy/lock' --backup --backup-dir="${hist}/var-lib-lexilingo" \
-    "${SSH_HOST}:/var/lib/lexilingo/" "${state}/var-lib-lexilingo/" || return 1
-  pull --backup --backup-dir="${hist}/etc-lexilingo-alerts" "${SSH_HOST}:/etc/lexilingo-alerts/" "${state}/etc-lexilingo-alerts/" || return 1
-  if [[ "${PULL_VOLUMES}" == 1 ]]; then
-    pull "${SSH_HOST}:/var/lib/docker/volumes/lexilingo_content_etl_data/_data/" "${state}/volumes/content_etl_data/" || return 1
-    pull "${SSH_HOST}:/var/lib/docker/volumes/lexilingo_ai_models/_data/" "${state}/volumes/ai_models/" || return 1
-  fi
-  # Owner and mode of every copied path: the Mac cannot keep them, and the app reads some files as uid 1000.
-  local -a owned=("${REMOTE_ROOT}/.env.production" "${REMOTE_ROOT}/.env.production.secrets"
+  local -a wanted=("${REMOTE_ROOT}/.env.production" "${REMOTE_ROOT}/.env.production.secrets"
     "${REMOTE_ROOT}/backend-service/firebase-service-account.json" "${REMOTE_ROOT}/backend-service/.env"
     "${REMOTE_ROOT}/ai-service/.env" "${REMOTE_ROOT}/.deploy" "${REMOTE_ROOT}/backend-service/data" "${REMOTE_ROOT}/ai-service/data"
     /var/lib/lexilingo /etc/lexilingo-alerts /var/lib/docker/volumes/lexilingo_content_etl_data/_data
     /var/lib/docker/volumes/lexilingo_ai_models/_data)
+  existing="$(remote_existing "${wanted[@]}")" || { log "could not list the server state paths"; return 1; }
+  has() { grep -qxF "$1" <<< "${existing}"; }
+  for path in "${wanted[@]}"; do has "${path}" || log "WARNING: ${path} is not on the server; not copied"; done
+  has "${REMOTE_ROOT}/.env.production" && has "${REMOTE_ROOT}/.env.production.secrets" && has /var/lib/lexilingo \
+    || { log "the env pair or /var/lib/lexilingo is missing on the server"; return 1; }
+
+  grep -E "^${REMOTE_ROOT}/[^/]+(/[^/]+)?$" <<< "${existing}" | grep -vE '/(\.deploy|data)$' \
+    | sed "s|^${REMOTE_ROOT}/||" > "${state}/.checkout-files"
+  pull --files-from="${state}/.checkout-files" --backup --backup-dir="${hist}/checkout" \
+    "${SSH_HOST}:${REMOTE_ROOT}/" "${state}/checkout/" || return 1
+  # Env history and course dumps taken before risky edits.
+  if has "${REMOTE_ROOT}/.deploy"; then
+    pull --backup --backup-dir="${hist}/deploy" "${SSH_HOST}:${REMOTE_ROOT}/.deploy/" "${state}/checkout/.deploy/" || return 1
+  fi
+  # Auto-deploy tags, WARP keys, reference corpus, status files. The lock is a live flock.
+  pull --exclude='auto-deploy/lock' --backup --backup-dir="${hist}/var-lib-lexilingo" \
+    "${SSH_HOST}:/var/lib/lexilingo/" "${state}/var-lib-lexilingo/" || return 1
+  if has /etc/lexilingo-alerts; then
+    pull --backup --backup-dir="${hist}/etc-lexilingo-alerts" "${SSH_HOST}:/etc/lexilingo-alerts/" "${state}/etc-lexilingo-alerts/" || return 1
+  fi
+  if [[ "${PULL_VOLUMES}" == 1 ]]; then
+    for path in content_etl_data ai_models; do
+      has "/var/lib/docker/volumes/lexilingo_${path}/_data" || continue
+      pull "${SSH_HOST}:/var/lib/docker/volumes/lexilingo_${path}/_data/" "${state}/volumes/${path}/" || return 1
+    done
+  fi
+  # Owner and mode of every copied path: the Mac cannot keep them, and the app reads some files as uid 1000.
   ssh -o BatchMode=yes -o ConnectTimeout=20 "${SSH_HOST}" \
-    "sudo timeout 300 lxc exec ${LXD_CONTAINER} -- find ${owned[*]} -printf '%U:%G %m %p\\n'" < /dev/null \
+    "sudo timeout 300 lxc exec ${LXD_CONTAINER} -- find $(tr '\n' ' ' <<< "${existing}") -printf '%U:%G %m %p\\n'" < /dev/null \
     > "${state}/ownership.txt.tmp" && mv "${state}/ownership.txt.tmp" "${state}/ownership.txt" || return 1
   # Host side: the edge vhost with its Cloudflare origin certificate, the firewall unit, the LXD layout.
-  pull_host --backup --backup-dir="${hist}/host" "${SSH_HOST}:${EDGE_VHOST_DIR}/" "${state}/host/edge-vhost/" || return 1
+  if ssh -o BatchMode=yes -o ConnectTimeout=20 "${SSH_HOST}" "sudo test -d ${EDGE_VHOST_DIR}" < /dev/null; then
+    pull_host --backup --backup-dir="${hist}/host" "${SSH_HOST}:${EDGE_VHOST_DIR}/" "${state}/host/edge-vhost/" || return 1
+  else
+    log "WARNING: ${EDGE_VHOST_DIR} is not on the host; edge vhost not copied"
+  fi
   ssh -o BatchMode=yes -o ConnectTimeout=20 "${SSH_HOST}" \
     "sudo timeout 30 lxc config show ${LXD_CONTAINER} --expanded" < /dev/null > "${state}/host/lxc-config.yaml" || return 1
   chmod -R go-rwx "${state}"
   [[ -d "${hist}" ]] && chmod -R go-rwx "${hist}"
+  return 0
+}
+
+# History of changed state files, kept as long as the dumps (KEEP_DAYS); the current copy is in server-state/.
+prune_state_history() {
+  local dir="${DEST}/server-state-history" cutoff stamp
+  [[ -d "${dir}" ]] || return 0
+  cutoff="$(date -u -v-"${KEEP_DAYS}"d +%Y%m%dT%H%M%SZ)"
+  for stamp in "${dir}"/*; do
+    [[ -d "${stamp}" && "$(basename "${stamp}")" < "${cutoff}" ]] && rm -rf "${stamp}"
+  done
   return 0
 }
 
@@ -133,8 +169,6 @@ run_pull() {
   touch "${DEST}/db/.verified"
   log "pulling into ${DEST}"
   wait_for_server || fail "could not reach ${SSH_HOST}"
-  # Small and irreplaceable, so first: a slow or broken link still leaves the env and secrets here.
-  pull_server_state || fail "could not copy the server state (env, deploy state, edge vhost)"
 
   # Never --delete: a wiped or pruned server must not be able to empty the copy.
   pull --include='manifest_*.txt' --include='postgres_*.sql.gz' --include='mongodb_*.archive.gz' --exclude='*' \
@@ -158,6 +192,9 @@ run_pull() {
     log "WARNING: newest server backup ${newest} is older than ${STALE_HOURS}h"
   fi
 
+  # After the dumps: the server prunes those, so they come first; a state problem still fails the run below.
+  pull_server_state || fail "could not copy the server state (env, deploy state, edge vhost)"
+
   # Incremental; deleted-on-server files stay here on purpose.
   pull "${SSH_HOST}:${REMOTE_ROOT}/backend-service/data/media/" "${DEST}/files/media/" \
     || fail "could not copy uploaded media"
@@ -168,6 +205,7 @@ run_pull() {
     || fail "could not copy backend-service/data"
 
   prune_old_sets
+  prune_state_history
   printf 'status=ok\ntime=%s\nnewest_set=%s\nnewly_verified=%s\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${newest}" "${verified}" > "${DEST}/LAST_RUN"
   log "done: newest set ${newest}, ${verified} newly verified, $(du -sh "${DEST}" | cut -f1) total"
