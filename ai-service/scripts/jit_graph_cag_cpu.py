@@ -9,7 +9,7 @@ This script demonstrates a production-oriented Cache-Augmented Generation pipeli
 4) llama-cpp-python inference on x86 CPU with explicit KV cache segment eviction
 
 Recommended install:
-  pip install gliner networkx llama-cpp-python
+  pip install -r requirements-local-llm.txt
 
 Example:
   python jit_graph_cag_cpu.py \
@@ -35,7 +35,7 @@ try:
     from gliner import GLiNER
 except ImportError as exc:  # pragma: no cover
     raise SystemExit(
-        "Missing dependency: gliner. Install with: pip install gliner"
+        "Missing dependency: gliner. Install with: pip install -r requirements-local-llm.txt"
     ) from exc
 
 try:

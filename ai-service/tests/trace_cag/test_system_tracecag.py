@@ -464,9 +464,7 @@ async def _patched_pipeline(
     ), patch.dict("os.environ", {
         "GROQ_API_KEY": "test-groq-key",
         "GEMINI_API_KEY": "test-gemini-key",
-        # _jit_graph_extract_node downloads a real GLiNER NER model from
-        # HuggingFace Hub on first use (enabled by default) — the actual
-        # cause of these tests hanging on network/DNS.
+        # Keeps the optional JIT mini-graph out of the pipeline traces.
         "TRACECAG_ENABLE_JIT_MINIGRAPH": "0",
     }):
         from api.services.trace_cag.graph import get_trace_cag

@@ -1,17 +1,15 @@
 """JIT mini-graph extraction service for TraceCAG.
 
 This service is designed for low-latency query-time extraction:
-- Entity extraction via GLiNER (lazy-loaded)
+- Entity extraction from capitalised words (regex, no model)
 - Lightweight relation stitching via adjacency heuristics
 - Compact JSON serialization for soft graph prompts
 
-The service is optional at runtime. If GLiNER is unavailable, it degrades
-gracefully and returns an empty graph payload instead of failing requests.
+TRACECAG_ENABLE_JIT_MINIGRAPH turns the whole stage on or off.
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
@@ -19,7 +17,7 @@ import re
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
 
 import networkx as nx
 
@@ -29,8 +27,6 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class JITGraphConfig:
     enabled: bool
-    model_name: str
-    threshold: float
     max_nodes: int
     max_edges: int
     max_chars: int
@@ -41,20 +37,7 @@ class JITGraphConfig:
 class JITGraphService:
     """Reusable async service for JIT mini-graph extraction."""
 
-    DEFAULT_LABELS: Tuple[str, ...] = (
-        "person",
-        "organization",
-        "location",
-        "event",
-        "product",
-        "technology",
-        "date",
-        "time",
-    )
-
     def __init__(self) -> None:
-        self._model = None
-        self._model_lock = asyncio.Lock()
         self._query_cache: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
 
     async def extract_soft_graph(self, query: str) -> Dict[str, Any]:
@@ -88,26 +71,7 @@ class JITGraphService:
             return payload
 
         started = time.perf_counter()
-        gliner_model = await self._ensure_gliner_model(cfg.model_name)
-
-        entities: List[Dict[str, Any]] = []
-        model_name = "jit_graph_fallback"
-        if gliner_model is not None:
-            try:
-                raw = await asyncio.to_thread(
-                    gliner_model.predict_entities,
-                    normalized,
-                    labels=list(self.DEFAULT_LABELS),
-                    threshold=cfg.threshold,
-                )
-                entities = self._normalize_entities(raw, normalized)
-                model_name = cfg.model_name
-            except Exception as exc:
-                logger.warning("[JITGraphService] GLiNER extraction failed, fallback mode: %s", exc)
-
-        if not entities:
-            entities = self._fallback_entities(normalized)
-
+        entities = self._extract_entities(normalized)
         entities = self._dedupe_entities(entities)[: cfg.max_nodes]
         graph = self._build_graph(normalized, entities, max_edges=cfg.max_edges)
         compact = self._serialize_graph(graph, max_chars=cfg.max_chars)
@@ -115,7 +79,7 @@ class JITGraphService:
 
         payload = {
             "enabled": True,
-            "model": model_name,
+            "model": "jit_graph_regex",
             "latency_ms": round(latency_ms, 3),
             "node_count": graph.number_of_nodes(),
             "edge_count": graph.number_of_edges(),
@@ -126,66 +90,8 @@ class JITGraphService:
         payload["cache_hit"] = False
         return payload
 
-    async def _ensure_gliner_model(self, model_name: str) -> Optional[Any]:
-        if self._model is not None:
-            return self._model
-
-        async with self._model_lock:
-            if self._model is not None:
-                return self._model
-
-            try:
-                from gliner import GLiNER
-            except Exception as exc:
-                logger.warning("[JITGraphService] gliner import unavailable: %s", exc)
-                return None
-
-            try:
-                self._model = await asyncio.to_thread(GLiNER.from_pretrained, model_name)
-                logger.info("[JITGraphService] Loaded GLiNER model: %s", model_name)
-                return self._model
-            except Exception as exc:
-                logger.warning("[JITGraphService] Failed to load GLiNER model %s: %s", model_name, exc)
-                self._model = None
-                return None
-
     @staticmethod
-    def _normalize_entities(raw_entities: Any, text: str) -> List[Dict[str, Any]]:
-        normalized: List[Dict[str, Any]] = []
-        if not isinstance(raw_entities, list):
-            return normalized
-
-        for item in raw_entities:
-            if not isinstance(item, dict):
-                continue
-            entity_text = str(item.get("text") or "").strip()
-            if not entity_text:
-                continue
-
-            start = item.get("start")
-            end = item.get("end")
-            if not isinstance(start, int) or not isinstance(end, int) or end <= start:
-                pos = text.lower().find(entity_text.lower())
-                if pos < 0:
-                    continue
-                start = pos
-                end = pos + len(entity_text)
-
-            normalized.append(
-                {
-                    "text": entity_text,
-                    "label": str(item.get("label") or "entity").strip().lower(),
-                    "score": float(item.get("score") or 0.0),
-                    "start": start,
-                    "end": end,
-                }
-            )
-
-        normalized.sort(key=lambda e: (int(e.get("start", 0)), -float(e.get("score", 0.0))))
-        return normalized
-
-    @staticmethod
-    def _fallback_entities(text: str) -> List[Dict[str, Any]]:
+    def _extract_entities(text: str) -> List[Dict[str, Any]]:
         entities: List[Dict[str, Any]] = []
         for match in re.finditer(r"\b[A-Z][a-zA-Z0-9_\-]{2,}\b", text):
             entities.append(
@@ -318,15 +224,6 @@ class JITGraphService:
             raw = str(os.getenv(name, "1" if default else "0")).strip().lower()
             return raw in {"1", "true", "yes", "on"}
 
-        def _f(name: str, default: float) -> float:
-            raw = os.getenv(name)
-            if raw is None:
-                return default
-            try:
-                return float(raw)
-            except ValueError:
-                return default
-
         def _i(name: str, default: int) -> int:
             raw = os.getenv(name)
             if raw is None:
@@ -338,8 +235,6 @@ class JITGraphService:
 
         return JITGraphConfig(
             enabled=_flag("TRACECAG_ENABLE_JIT_MINIGRAPH", True),
-            model_name=os.getenv("TRACECAG_JIT_GLINER_MODEL", "urchade/gliner_small-v2.1"),
-            threshold=max(0.05, min(0.95, _f("TRACECAG_JIT_GLINER_THRESHOLD", 0.45))),
             max_nodes=max(2, _i("TRACECAG_JIT_MAX_NODES", 10)),
             max_edges=max(1, _i("TRACECAG_JIT_MAX_EDGES", 14)),
             max_chars=max(240, _i("TRACECAG_JIT_MAX_CHARS", 1200)),

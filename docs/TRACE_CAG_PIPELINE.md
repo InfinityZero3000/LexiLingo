@@ -77,7 +77,7 @@ Route `integration_trace_cag.py` nhận learner snapshot, exercise context và r
 1. KuzuDB và schema/seed;
 2. ModelGateway;
 3. compile LangGraph;
-4. background warm-up `RetrievalServiceV3` và GLiNER JIT graph.
+4. background warm-up `RetrievalServiceV3`.
 
 Retrieval warm-up chạy nền vì graph analytics + khoảng 15K concept embeddings có thể mất nhiều phút. Request đến sớm sẽ chờ singleton lock thay vì tạo lần hai [S16].
 
@@ -473,8 +473,8 @@ JIT graph là graph mềm được xây ngay từ câu hiện tại, độc lậ
 
 Thuật toán:
 
-1. GLiNER trích entity với labels person, organization, location, event, product, technology, date, time.
-2. Nếu GLiNER không có/lỗi, regex lấy capitalized entity.
+1. Regex lấy các từ viết hoa làm entity (không dùng model NER).
+2. Nếu không có entity nào, graph rỗng.
 3. Deduplicate, cắt theo `max_nodes`.
 4. Nối các entity kề nhau thành directed edges.
 5. Quan hệ là text giữa hai entity nếu có preposition và đủ ngắn; nếu không là `related_to/contextual_link`.
@@ -1072,7 +1072,7 @@ IRCoT chỉ dùng benchmark multi-hop, không dùng production chat [S26]. Mỗi
 | learner-state epoch unavailable | personalized cache bypass |
 | KuzuDB/KG expansion lỗi | empty KG result |
 | local diagnosis model lỗi | Groq, rồi regex rules |
-| JIT GLiNER lỗi | capitalized-entity regex hoặc empty graph |
+| JIT graph không có entity | empty graph |
 | RetrievalServiceV3 lỗi | MiniLM gateway fallback |
 | vector stage timeout | cancel và dùng graph/local evidence |
 | Tavily thiếu key/lỗi | bỏ external evidence |
@@ -1234,7 +1234,7 @@ sequenceDiagram
 | `embedding_service_v3.py` | Gemini/MiniLM/hash embeddings |
 | `graph_analytics.py` | centrality/community calculations |
 | `document_intelligence.py` | local docs + Tavily L2 |
-| `jit_graph_service.py` | GLiNER/fallback query mini-graph |
+| `jit_graph_service.py` | regex query mini-graph |
 | `learner_overlay.py` | personalized mastery/forgetting rerank |
 | `orchestrator.py` | lifecycle + public facade |
 | `lexi_chat_service.py` | STT, context, call pipeline, stream, persist, TTS |
