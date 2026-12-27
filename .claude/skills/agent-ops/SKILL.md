@@ -1,18 +1,18 @@
 ---
 name: agent-ops
-description: "Use when creating, changing or auditing an agent, skill, hook or scheduled job; when splitting work between agents; and when the user has taught or corrected a workflow that should be reused (\"save this as a skill\", \"lưu thành skill\", \"tạo agent\", \"tự động hóa việc này\"). Not for ordinary code changes: those use lexilingo-change."
+description: "Use when creating, changing or auditing an agent, skill, hook or scheduled job; when splitting work between agents; and when the user asks to turn a workflow into a skill or automation (\"save this as a skill\", \"lưu thành skill\", \"tạo agent\", \"tự động hóa việc này\"). Not for ordinary code changes: those use lexilingo-change."
 ---
 
 # Running agents and skills
 
 `CLAUDE.md` and `lexilingo-change` take precedence over this file.
 
-## 1. Restate the goal first
+## 1. Restate the goal only when it matters
 
-Before building or delegating, tell the user in a few lines: the outcome they want, what is out of
-scope, and the evidence that will show it is done. Continue without waiting when the request is
-clear. Ask only when two readings would lead to different work, or the step is destructive or
-touches production.
+Skip the restatement by default and start working. Restate the outcome, the scope and the evidence of
+done, in a few lines, only when a misunderstanding would be costly: the request has two readings that
+lead to different work, the work is large or hard to undo, or it touches production. Ask when the
+readings differ or the step needs approval; otherwise continue without waiting.
 
 ## 2. Pick the smallest form that works
 
@@ -36,8 +36,7 @@ A script that writes data or spends quota is dry-run by default.
   the job. Add a new one only if it needs different tools, a different model or a separate context,
   and say which.
 - Two agents whose descriptions match the same request are a defect: merge them or narrow one.
-- Spawn agents only when the user or `CLAUDE.md` calls for it. Work that fits in the current context
-  stays there.
+- Spawn agents only when the user asks for them. Otherwise do the work in the current session.
 
 ## 4. One context per workstream
 
@@ -51,9 +50,8 @@ A script that writes data or spends quota is dry-run by default.
 
 1. **Observe.** Do the task once with the user's guidance. Note the steps and the decisions.
 2. **Correct.** Record each correction together with its reason.
-3. **Save.** Once the result is accepted and the task will recur, draft the skill. If the user did not
-   ask for one, propose it in one line first.
-4. **Automate.** Only after the skill has worked on a real task without correction: move its fixed
+3. **Save.** Write the skill only when the user asks for one, once the result is accepted.
+4. **Automate.** When the user wants it, and only after the skill has worked on a real task without correction: move its fixed
    steps into a script, then add a trigger if one is needed (section 6).
 
 A good skill:
@@ -85,8 +83,8 @@ Never put secrets or learner data in a skill.
 
 ## 8. Audit agents and skills
 
-When the user asks for an audit, or after an agent has failed the same way twice, have a reviewer that
-did not write the file check:
+When the user asks for an audit, check the points below. If they want agents used, give the audit to
+one that did not write the file.
 
 - Does the description trigger on the right requests, and only those?
 - Does it overlap with, or contradict, another agent, a skill or `CLAUDE.md`?
