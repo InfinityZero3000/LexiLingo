@@ -3,13 +3,14 @@
 import random
 from datetime import datetime, timedelta
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.clients.ai_service_client import AIServiceClient
+from app.models.games import GameSession
 from app.models.learner_state import LearnerConceptState
 from app.services import game_play_service as play
 
@@ -83,7 +84,7 @@ class TestAttempts:
         word = gave_up["reveal"]["word"]
         assert sorted(word.upper()) == sorted(w["shuffled_letters"])
 
-    async def test_completion_pays_from_outcomes_not_from_claims(self, async_client, auth_headers):
+    async def test_completion_pays_from_outcomes_not_from_claims(self, async_client, auth_headers, db_session):
         quiz = await _start(async_client, auth_headers, "grammar-quiz", count=3)
         sid = quiz["session_id"]
         for q in quiz["questions"]:
@@ -95,10 +96,12 @@ class TestAttempts:
             clock.now.return_value = datetime.now(timezone.utc) + timedelta(seconds=30)
             done = await async_client.post(
                 f"{BASE}/sessions/{sid}/complete", headers=auth_headers,
-                json={"answers": [{"id": str(q["id"]), "answer": "x"} for q in quiz["questions"]]},
+                json={"answers": [{"id": f"claim-{n}", "answer": "x" * 500} for n in range(300)]},
             )
         assert done.status_code == 200, done.text
         assert done.json()["correct_count"] == 0 and done.json()["xp_awarded"] == 0
+        stored = await db_session.scalar(select(GameSession.session_data).where(GameSession.id == UUID(sid)))
+        assert "score_result" in stored and "claim-1" not in str(stored)
 
     async def test_audio_is_spoken_on_the_server(self, async_client, auth_headers):
         await _start(async_client, auth_headers, "word-scramble", count=3)  # stores words

@@ -2030,9 +2030,6 @@ async def complete_game_session(
         **session_data,
         # Only server-graded attempts count toward daily challenges.
         "challenge_answers": answered_count,
-        "submitted_answers": [
-            answer.model_dump() for answer in body.answers
-        ],
         "client_duration_seconds": body.client_duration_seconds,
         "hints_used": body.hints_used,
         "score_result": {
