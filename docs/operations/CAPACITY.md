@@ -9,21 +9,42 @@ estimated, and say where they come from.
 |---|---|---|
 | VPS | 4 vCPU, 7.7 GB RAM, 8 GB swap (3.3 GB in use on 2026-12-06) | shared with other projects (`MULTI_PROJECT_VPS.md`) |
 | LXD container `lexilingo` | `limits.cpu=3`, `limits.memory=5GB` (4 GB until 2026-12-16; set on the instance, so `lxc config unset lexilingo limits.memory` returns to the profile), root disk quota 40 GiB (btrfs; 30 GiB until 2026-12-06) | `df` shows the storage pool size (44 GiB loop device), **not** the 30 GiB quota |
-| Compose memory limits | 7.0 GiB summed (ai 2 G, backend 1.5 G, redis 768 M, postgres/mongo/prometheus/grafana/worker 512 M, gateway 128 M) | more than the container's 5 GB: the limits only hold while services stay far under them (about 1.3 GB used at idle), and swap absorbs the rest |
-| Compose memory reservations | ai 512 M, backend 256 M, postgres 128 M (2026-12-25) | soft floors below measured use (ai ~700 MiB, backend ~390 MiB, postgres ~52 MiB): the kernel reclaims from unreserved containers first under host pressure; they never cap anything |
+| Compose memory limits | 7.4 GiB summed (ai 2 G, two backends 1 G each, redis 768 M, postgres/mongo/prometheus/grafana/worker 512 M, gateway 128 M) | more than the container's 5 GB: the limits only hold while services stay far under them (about 1.6 GB used at idle), and swap absorbs the rest |
+| Compose memory reservations | ai 512 M, each backend 256 M, postgres 128 M (2026-12-25) | soft floors below measured use (ai ~640 MiB, each backend 150-200 MiB, postgres ~100 MiB on 2026-12-27): the kernel reclaims from unreserved containers first under host pressure; they never cap anything |
 | Container logs | every service `json-file`, 5 x 10 MB (`x-logging` anchor in `docker-compose.yml`) | mongodb, redis, prometheus and grafana had no cap until 2026-12-25, so their logs grew without bound; mongodb's healthcheck runs every 30 s (was 15 s, each one a `mongosh` process) |
-| Postgres | `max_connections=100`, `shared_buffers=128MB` | about 38 client connections at idle |
+| Postgres | `max_connections=100`, `shared_buffers=128MB` | 15 client connections at idle (2026-12-27) |
 
-### Where the memory goes (measured 2026-12-16)
+### Where the memory goes (measured 2026-12-27)
 
-Anonymous memory, about 1.6 GB at idle: ai-service 770 MB, backend-service 350 MB (2 workers), Celery worker
-and beat 300 MB (three processes; merged into one container, about 180 MB, afterwards), everything else under 200 MB. The rest of the container's usage is file cache.
+`docker stats` a few minutes after an AI deploy: ai-service 641 MiB, the two backends 195 and 144 MiB (one worker each),
+Celery worker and beat 182 MiB, mongodb 161 MiB, postgres 100 MiB, grafana 77 MiB, prometheus 47 MiB, redis 9 MiB.
 
 It is a fixed baseline, not a per-learner cost: in-process caches are size-capped. ai-service grows with the
-knowledge graph (18,694 concepts). Its startup replayed locally: torch and transformers 325 MB, app imports 80 MB,
-knowledge graph indexes 145 MB, retrieval (centrality scores, concept embeddings) 50-100 MB. Concept embeddings are
-cached in `ai-service/data/cache/`; re-encoding them at every restart took about 4 minutes of CPU and raised the
-startup peak from 780 MB to 1000 MB. `MALLOC_ARENA_MAX=2` was tried and changed nothing.
+knowledge graph (18,694 concepts), whose vectors are cached in `ai-service/data/cache/`. A new encoder or edited
+concepts re-encode the catalogue once (about 3 minutes).
+
+MiniLM runs on ONNX Runtime since 2026-12-27. Resident memory of the ai-service process, shortly after a start:
+
+| Build | Memory | Peak |
+|---|---|---|
+| PyTorch | 882-988 MB | 901-1039 MB |
+| ONNX, runs of 32 texts, start that encoded the catalogue | 1236 MB | 1259 MB |
+| ONNX, at most 1024 tokens per run, catalogue vectors cached | 682 MB | 713 MB |
+
+ONNX Runtime keeps the memory of its largest run for the life of the process, so `MAX_RUN_TOKENS` in
+`onnx_encoder.py` sets the ceiling. The last two rows differ in the cache as well as the run size; a start that encodes
+the catalogue with the small runs was measured only on a Mac (440 MB for the encoder alone, against 906 MB).
+`MALLOC_ARENA_MAX=2` was tried with PyTorch and changed nothing.
+
+### Where the disk goes (measured 2026-12-27)
+
+`df` in the container: 25 of 44 GB used. It includes data held by the last LXD snapshot, which expires on
+2027-01-03; `du` showed 13 GB of live files after the cleanup below (18 GB before).
+
+- 19 unused volumes left by backup checks and 5 old VS Code servers were deleted. `verify-backup.sh` no longer leaves
+  volumes, and capacity-watch reports unused ones.
+- The ai-service image went from 3.4 GB to 1.98 GB without PyTorch. Two versions stay on disk for rollback.
+- Learner data is small: Postgres holds about 50 MB.
 
 ## Load results (2026-12-04, against prod)
 
@@ -58,9 +79,10 @@ ai-service and the Groq quota decide it, see CLAUDE.md); behaviour with real ans
 
 Per backend worker the pool is 15 + 5 overflow (`effective_pool_size`, `effective_max_overflow`), so
 
-    UVICORN_WORKERS x 20 <= 100 - (reminder worker pool + admin/psql sessions)
+    backend containers x UVICORN_WORKERS x 20 <= 100 - (reminder worker pool + admin/psql sessions)
 
-2 workers use 40 of 100. It was 25 + 10 (70 of 100) until 2026-12-07: the 250-300 VU runs showed postgres at
+Two containers (`backend-service`, `backend-service-b`) with one worker each use at most 40 of 100; idle on 2026-12-27
+there were 15 client connections. It was 25 + 10 (70 of 100) until 2026-12-07: the 250-300 VU runs showed postgres at
 445-486 MiB of its 512 MiB limit (capacity-watch warned at 90% and 95%) while only 1-2 queries were ever active, the
 rest being idle connections at roughly 5-10 MiB each. At 250 VU the peak was 20 sessions `idle in transaction`
 across both workers, which 2 x 20 covers; a worker that runs out waits `pool_timeout` (30 s) rather than failing.
