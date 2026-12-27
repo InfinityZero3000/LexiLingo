@@ -131,6 +131,12 @@ expect "one container: one plain up" "up:backend-service backend-reminder-worker
 expect "two containers: one at a time" \
   "up:backend-service-b wait:${B}-b up:backend-service wait:${B} up:backend-reminder-worker ai-service ok" \
   "$(swap "backend-service backend-service-b" "" backend-service backend-reminder-worker ai-service)"
+# compose keeps writing after the replica's line; a reader that leaves early must not turn that into "no replica".
+expect "the replica is found while compose is still printing" "yes" "$(
+  set -o pipefail
+  compose_img() { echo backend-service-b; sleep 0.2; echo gateway; }
+  if has_replica tags; then echo yes; else echo no; fi
+)"
 expect "a sick second container leaves the first alone" "up:backend-service-b wait:${B}-b failed" \
   "$(swap "backend-service backend-service-b" "${B}-b" backend-service backend-reminder-worker)"
 expect "ai-only change does not touch the backend" "up:ai-service ok" \

@@ -254,8 +254,10 @@ snapshot_image_tags() {
 # the full `up` that follows then finds them already as they should be. The image tags are the ones
 # auto-deploy already ran, so there is no migration to apply here.
 roll_backend() {
-  local first="backend-service-b" second="backend-service"
-  if ! ${DOCKER_COMPOSE_CMD} config --services 2>/dev/null | grep -qx "${first}"; then return 0; fi
+  local first="backend-service-b" second="backend-service" names
+  # Not `compose | grep -q`: see has_replica in auto-deploy.sh.
+  names="$(${DOCKER_COMPOSE_CMD} config --services 2>/dev/null || true)"
+  if ! grep -qx "${first}" <<<"${names}"; then return 0; fi
   if [[ -z "$(${DOCKER_COMPOSE_CMD} ps -q "${second}" 2>/dev/null)" ]]; then return 0; fi
   log "Changing the backend containers one at a time"
   run "${DOCKER_COMPOSE_CMD} up -d --no-deps --no-build ${first}"

@@ -45,7 +45,7 @@ printf '#!/usr/bin/env bash\nexec "$@"\n' > "${WORK}/bin/sudo"
 cat > "${WORK}/bin/docker" <<'SH'
 #!/usr/bin/env bash
 case "$*" in
-  *"config --services"*) cat "${FAKE_SERVICES}" 2>/dev/null ;;
+  *"config --services"*) cat "${FAKE_SERVICES}" 2>/dev/null; sleep 0.2; echo gateway ;;  # real compose is still printing after the match
   *" ps -q "*) echo abc123 ;;
   *) echo "docker $*" ;;
 esac

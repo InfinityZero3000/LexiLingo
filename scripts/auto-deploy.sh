@@ -189,8 +189,12 @@ wait_healthy() {
   return 1
 }
 
+# Read the whole list first: `compose | grep -q` closes the pipe on the match, compose then exits 255 and
+# pipefail reports "no replica" (about 1 run in 25; on 2026-12-27 it left one backend on the old image).
 has_replica() {
-  compose_img "$1" config --services 2>/dev/null | grep -qx "${BACKEND_REPLICA}"
+  local names
+  names="$(compose_img "$1" config --services 2>/dev/null)" || return 1
+  grep -qx "${BACKEND_REPLICA}" <<<"${names}"
 }
 
 # Runs once, before any serving container changes, so two starting containers never migrate together.
