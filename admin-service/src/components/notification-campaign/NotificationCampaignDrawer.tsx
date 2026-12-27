@@ -1,5 +1,6 @@
 import { useConfirm } from "../ConfirmDialog";
 import { useI18n } from "../../lib/i18n";
+import { fillText } from "../../lib/deletion";
 import React, { useState } from "react";
 import { useJobActions } from "../../lib/useJobActions";
 import {
@@ -48,7 +49,15 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
     onJobUpdated,
   );
 
-  const handleApply = () => runAction(() => applyNotificationCampaignJob(job.id), "Apply failed.");
+  async function handleApply() {
+    const nc = t.notificationCampaigns;
+    const message = fillText(job.job_type === "in_app_broadcast" ? nc.sendInAppConfirm : nc.sendPushConfirm, {
+      audience: String(job.artifact?.audience_size ?? "?"),
+      fcm: String(job.artifact?.fcm_eligible ?? "?"),
+    });
+    if (!(await confirm({ message, confirmLabel: nc.sendAction }))) return;
+    await runAction(() => applyNotificationCampaignJob(job.id), "Apply failed.");
+  }
   const handleRetry = () => runAction(() => retryNotificationCampaignJob(job.id), "Retry failed.");
 
   async function handleCancel() {

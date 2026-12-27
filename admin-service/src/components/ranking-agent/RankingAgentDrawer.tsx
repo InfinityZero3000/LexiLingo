@@ -1,5 +1,6 @@
 import { useConfirm } from "../ConfirmDialog";
 import { useI18n } from "../../lib/i18n";
+import { fillText } from "../../lib/deletion";
 import React, { useState } from "react";
 import { useJobActions } from "../../lib/useJobActions";
 import {
@@ -46,7 +47,23 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
     onJobUpdated,
   );
 
-  const handleApply = () => runAction(async () => (await applyRankingAgentJob(job.id)).job, "Apply failed.");
+  async function handleApply() {
+    const rj = t.rankingJobs;
+    const art = job.artifact ?? {};
+    const message =
+      job.job_type === "xp_event"
+        ? fillText(rj.applyXpConfirm, {
+            n: String(art.target_user_count ?? "?"),
+            multiplier: String(art.multiplier ?? "?"),
+            hours: String(art.duration_hours ?? "?"),
+          })
+        : fillText(rj.applyAchievementsConfirm, {
+            n: String(art.total_users_affected ?? "?"),
+            xp: String(art.total_xp_to_award ?? "?"),
+          });
+    if (!(await confirm({ message, confirmLabel: rj.applyAction }))) return;
+    await runAction(async () => (await applyRankingAgentJob(job.id)).job, "Apply failed.");
+  }
   const handleRetry = () => runAction(() => retryRankingAgentJob(job.id), "Retry failed.");
 
   async function handleCancel() {

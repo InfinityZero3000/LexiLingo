@@ -270,6 +270,9 @@ const vi = {
     cancel: "Hủy",
   },
   rankingJobs: {
+    applyAction: "Áp dụng vào dữ liệu thật",
+    applyXpConfirm: "Cấp hệ số XP {multiplier}× trong {hours} giờ cho khoảng {n} học viên? Thay đổi được ghi vào dữ liệu thật và không thể hoàn tác tại đây.",
+    applyAchievementsConfirm: "Trao thành tích cho khoảng {n} học viên, tổng cộng {xp} XP? Huy hiệu và phần thưởng được ghi vào dữ liệu thật và không thể hoàn tác tại đây.",
     loadFailed: "Không tải được danh sách tác vụ",
     title: "Trợ lý xếp hạng",
     description: "Tự động đặt lại giải đấu, tạo sự kiện XP và trao thành tích hàng loạt.",
@@ -2529,6 +2532,9 @@ const vi = {
     },
   },
   notificationCampaigns: {
+    sendAction: "Gửi chiến dịch",
+    sendPushConfirm: "Gửi thông báo đẩy này ngay? Đối tượng: khoảng {audience} người dùng, trong đó {fcm} người có thiết bị nhận được. Không thể thu hồi.",
+    sendInAppConfirm: "Gửi thông báo trong ứng dụng này ngay? Thông báo sẽ vào hộp thông báo của khoảng {audience} người dùng và không thể thu hồi.",
     scheduleRequired: "Chọn thời gian gửi cho thông báo đã lên lịch.",
     modalTitle: "Tạo Notification Campaign",
     contentSection: "Nội dung thông báo",

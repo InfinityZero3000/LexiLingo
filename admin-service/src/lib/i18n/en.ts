@@ -272,6 +272,9 @@ const en: Translations = {
     cancel: "Cancel",
   },
   rankingJobs: {
+    applyAction: "Apply to live DB",
+    applyXpConfirm: "Give a {multiplier}× XP boost for {hours}h to about {n} learners? It is written to the live database and cannot be undone here.",
+    applyAchievementsConfirm: "Grant achievements to about {n} learners, with {xp} XP in total? Badges and rewards are written to the live database and cannot be undone here.",
     loadFailed: "Could not load the job list",
     title: "Ranking Agent",
     description: "Automate league resets, XP events, and bulk achievement grants.",
@@ -2531,6 +2534,9 @@ const en: Translations = {
     },
   },
   notificationCampaigns: {
+    sendAction: "Send campaign",
+    sendPushConfirm: "Send this push notification now? Audience: about {audience} users, {fcm} of them with a device that can receive it. It cannot be recalled.",
+    sendInAppConfirm: "Send this in-app notification now? It is added to the notification feed of about {audience} users and cannot be recalled.",
     scheduleRequired: "Choose a send time for a scheduled notification.",
     modalTitle: "Create notification campaign",
     contentSection: "Notification content",
