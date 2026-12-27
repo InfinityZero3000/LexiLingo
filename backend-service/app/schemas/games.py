@@ -28,6 +28,7 @@ class HangmanHintRequest(BaseModel):
 
 
 class GameSessionCompleteRequest(BaseModel):
+    # Accepted from every app version, never read or stored: answers were graded as they came in.
     answers: list[GameAnswerSubmission] = Field(default_factory=list)
     client_duration_seconds: int | None = Field(default=None, ge=0, le=86400)
     hints_used: int = Field(default=0, ge=0, le=20)
