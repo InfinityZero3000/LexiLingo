@@ -16,17 +16,17 @@ concurrency:
 
 jobs:
   # ──────────────────────────────────────────────
-  # Backend — pytest + coverage
+  # Backend — checks once, pytest in shards, one result
   # ──────────────────────────────────────────────
-  backend:
-    name: Backend Tests
+  backend-checks:
+    name: Backend Checks
     runs-on: ubuntu-latest
 
     defaults:
       run:
         working-directory: backend-service
 
-    services:
+    services: &backend-services
       postgres:
         image: postgres:16-alpine
         env:
@@ -41,7 +41,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
-    env:
+    env: &backend-env
       PYTHONPATH: .
       DATABASE_URL: postgresql+asyncpg://lexilingo:lexilingo_pass@127.0.0.1:5432/lexilingo_test
       SECRET_KEY: ci-secret-key-not-for-production
@@ -139,16 +139,128 @@ jobs:
             --tb=long -v 2>&1 | tee proficiency-output.txt
           exit "${PIPESTATUS[0]}"
 
-      - name: Run tests with coverage
+  backend-shards:
+    name: Backend Test Shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    defaults:
+      run:
+        working-directory: backend-service
+
+    services: *backend-services
+
+    env: *backend-env
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend-service/requirements.lock
+
+      - name: Install dependencies
+        run: pip install -r requirements.lock
+
+      - name: Install test dependencies
+        run: pip install pytest-cov ruff==0.15.20 uv
+
+      - name: Wait for PostgreSQL
         run: |
-          pytest \
-            --ignore=tests/test_proficiency_api_integration.py \
+          for attempt in $(seq 1 30); do
+            status="$(docker inspect --format='{{.State.Health.Status}}' ${{ job.services.postgres.id }})"
+            if [ "$status" = "healthy" ]; then
+              echo "PostgreSQL is ready"
+              exit 0
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              echo "PostgreSQL not ready after retries (last status: $status)" >&2
+              exit 1
+            fi
+            sleep 1
+          done
+
+      - name: Create all DB tables
+        run: python scripts/create_tables.py
+
+      # scripts/ci/split_tests.py lists the files, so a new one is always in exactly one shard.
+      - name: Run tests with coverage
+        env:
+          COVERAGE_FILE: coverage-data.shard-${{ matrix.shard }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+        run: |
+          list="$(python ../scripts/ci/split_tests.py backend --shard "$SHARD" --total "$SHARDS")"
+          mapfile -t files <<<"$list"
+          pytest "${files[@]}" \
             --tb=long \
             --cov=app \
-            --cov-report=term-missing \
-            --cov-report=xml:coverage.xml \
-            -v 2>&1 | tee pytest-output.txt
+            --cov-report= \
+            -v 2>&1 | tee "pytest-output-shard-$SHARD.txt"
           exit "${PIPESTATUS[0]}"
+
+      - name: Upload test output and coverage data
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-shard-${{ matrix.shard }}
+          path: |
+            backend-service/pytest-output-shard-${{ matrix.shard }}.txt
+            backend-service/coverage-data.shard-${{ matrix.shard }}
+          overwrite: true
+
+  # The required check: green only when the checks and every shard are.
+  backend:
+    name: Backend Tests
+    needs: [backend-checks, backend-shards]
+    if: always()
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend-service
+
+    steps:
+      - name: Every backend job passed
+        working-directory: .
+        env:
+          CHECKS: ${{ needs.backend-checks.result }}
+          SHARDS: ${{ needs.backend-shards.result }}
+        run: |
+          echo "checks: $CHECKS, shards: $SHARDS"
+          [ "$CHECKS" = success ] && [ "$SHARDS" = success ]
+
+      - if: always()
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.13
+        if: always()
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Download shard results
+        if: always()
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: backend-shard-*
+          path: backend-service/shards
+          merge-multiple: true
+
+      - name: Combine coverage and test output
+        if: always()
+        run: |
+          pip install pytest-cov
+          cat shards/pytest-output-shard-*.txt > pytest-output.txt
+          coverage combine shards/coverage-data.*
+          coverage report -m
+          coverage xml -o coverage.xml
 
       - name: Upload test output
         if: always()
@@ -156,6 +268,7 @@ jobs:
         with:
           name: backend-pytest-output
           path: backend-service/pytest-output.txt
+          overwrite: true
 
       - name: Upload coverage report
         if: always()
@@ -163,6 +276,7 @@ jobs:
         with:
           name: backend-coverage
           path: backend-service/coverage.xml
+          overwrite: true
 
   # ──────────────────────────────────────────────
   # Backend — Alembic migration chain must build from an empty database.
@@ -419,10 +533,10 @@ jobs:
         run: pnpm test
 
   # ──────────────────────────────────────────────
-  # Flutter — analyze + test
+  # Flutter — analyze and builds once, tests in shards, one result
   # ──────────────────────────────────────────────
-  flutter:
-    name: Flutter Analyze & Test
+  flutter-checks:
+    name: Flutter Checks & Builds
     runs-on: ubuntu-latest
 
     defaults:
@@ -499,9 +613,6 @@ jobs:
           name: flutter-analyze-output
           path: flutter-app/analyze-output.txt
 
-      - name: Run full test suite
-        run: flutter test --no-pub -r compact
-
       - name: Build web (release), the build CD ships
         if: steps.changed.outputs.web == 'true'
         run: |
@@ -529,6 +640,65 @@ jobs:
         run: dart format --output=none --set-exit-if-changed lib/
         continue-on-error: true
 
+  flutter-shards:
+    name: Flutter Test Shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+
+    defaults:
+      run:
+        working-directory: flutter-app
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          # Pinned: phosphor_flutter 2.1.0 extends IconData, which is final from Flutter 3.47 on.
+          flutter-version: 3.38.9
+          channel: stable
+          cache: true
+
+      - name: Get dependencies (exactly as locked)
+        run: flutter pub get --enforce-lockfile
+
+      - name: Create firebase_options.dart from example
+        run: cp lib/firebase_options.dart.example lib/firebase_options.dart
+
+      - name: Create .env asset placeholder
+        run: touch .env
+
+      - name: Create .env.production asset placeholder
+        run: touch .env.production
+
+      - name: Run tests
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+        run: |
+          list="$(python3 ../scripts/ci/split_tests.py flutter --shard "$SHARD" --total "$SHARDS")"
+          mapfile -t files <<<"$list"
+          flutter test --no-pub -r compact "${files[@]}"
+
+  # The required check: green only when analyze, the builds and every shard are.
+  flutter:
+    name: Flutter Analyze & Test
+    needs: [flutter-checks, flutter-shards]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every Flutter job passed
+        env:
+          CHECKS: ${{ needs.flutter-checks.result }}
+          SHARDS: ${{ needs.flutter-shards.result }}
+        run: |
+          echo "checks: $CHECKS, shards: $SHARDS"
+          [ "$CHECKS" = success ] && [ "$SHARDS" = success ]
+
   # ──────────────────────────────────────────────
   # Deploy script decisions (what ships, what restarts, nothing destructive)
   # ──────────────────────────────────────────────
@@ -553,6 +723,8 @@ jobs:
         run: bash scripts/tests/test_verify_backup.sh
       - name: backup retention keeps the right sets
         run: bash scripts/tests/test_backup_retention.sh
+      - name: CI shards run every test file exactly once
+        run: python3 scripts/tests/test_split_tests.py
       - name: production campaign collection regressions
         run: |
           python3 -m pip install pytest
@@ -584,9 +756,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The ai-service image is several GB (torch CPU, ML stack); a stock runner runs out of disk without this.
+      # The delete takes ~107 s, so it runs behind the build. An uncached build needs minutes before it needs
+      # that space; the step waits only while less than 20 GB is free and the delete is still going.
       - name: Free runner disk
         if: matrix.image == 'ai-service'
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+        run: |
+          sudo sh -c 'nohup rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL \
+            >/tmp/free-disk.log 2>&1 & echo $! >/tmp/free-disk.pid'
+          pid="$(cat /tmp/free-disk.pid)"
+          free_gb() { df --output=avail -BG / | tail -n 1 | tr -dc '0-9'; }
+          while [ -d "/proc/$pid" ] && [ "$(free_gb)" -lt 20 ]; do sleep 5; done
+          echo "$(free_gb) GB free; delete still running: $([ -d "/proc/$pid" ] && echo yes || echo no)"
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

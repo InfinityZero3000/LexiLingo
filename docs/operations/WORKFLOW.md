@@ -13,6 +13,21 @@
 
 `main` only trails the latest release (the release workflow merges into it). Do not branch from it or open PRs against it.
 
+## Test shards in CI
+
+`Backend Tests` (3 shards) and `Flutter Analyze & Test` (2 shards) are result jobs: green only when the once-only
+checks and every shard are. `scripts/ci/split_tests.py` lists each shard's files from disk, so a new test file is
+always run; `scripts/ci/test_weights.json` only balances the time (an unlisted file counts as the median).
+
+To rebalance, save the shard logs of a few green runs (`gh api repos/<owner>/<repo>/actions/jobs/<id>/logs`), then:
+
+```bash
+python3 scripts/ci/split_tests.py backend --record be-shard-*.log
+python3 scripts/ci/split_tests.py flutter --record fl-shard-*.log
+```
+
+To change the number of shards, edit the job's `matrix.shard` list in `ci.yml`.
+
 ## Day to day
 
 1. Branch from the newest `dev` in your own worktree, not in the main checkout (that one is the owner's; see
