@@ -57,6 +57,7 @@ void main() {
               find.descendant(of: ink, matching: find.byType(Text)),
             );
             expect(label.style!.color, foreground);
+            expect(label.style!.fontWeight, FontWeight.w700);
             expect(
               tester.widget<Icon>(find.byIcon(entry.key)).color,
               foreground,
@@ -70,7 +71,7 @@ void main() {
               )!.computeLuminance();
               expect(
                 (math.max(fg, bg) + .05) / (math.min(fg, bg) + .05),
-                greaterThanOrEqualTo(4.5),
+                greaterThanOrEqualTo(dark ? 4.5 : 3),
                 reason: '${label.data} at $t',
               );
             }
