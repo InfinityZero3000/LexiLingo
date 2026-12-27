@@ -61,7 +61,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-log "run $LOAD_RUN_ID: $USERS users, stages $LOAD_STAGES, target $LOAD_HOST"
+log "run $LOAD_RUN_ID: $USERS users, stages $LOAD_STAGES, trace ${LOAD_TRACE:-current}, target $LOAD_HOST"
 ready || { log "ABORT: /health/ready is not 200"; exit 10; }
 FREE="$(free_gib)"; log "container free disk: ${FREE:-unknown} GiB"
 [[ "${FREE:-0}" =~ ^[0-9]+$ ]] && (( FREE >= MIN_FREE_GIB )) || { log "ABORT: less than ${MIN_FREE_GIB} GiB free (or unreadable)"; exit 11; }

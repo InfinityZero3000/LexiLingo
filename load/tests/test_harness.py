@@ -39,3 +39,34 @@ def test_every_traced_request_is_an_api_v1_call_with_a_unique_name():
     dupes = {n for n in names if names.count(n) > 1}
     # the app really does send weekly/streak/level-full more than once, so those carry #2/#3 or a prefix
     assert not dupes, dupes
+
+
+class _Recorder:
+    user_id = "0" * 32
+
+    def __init__(self) -> None:
+        self.paths: list[str] = []
+
+    def call(self, method, path, name, **_) -> None:
+        self.paths.append(path)
+
+
+def test_the_current_trace_never_asks_again_for_what_the_bundle_answered(monkeypatch):
+    import flutter_trace as t
+
+    monkeypatch.setattr(t, "LEGACY", False)
+    for chain in (t.open_app, t.open_home, t.open_profile, t.refresh_after_lesson):
+        user = _Recorder()
+        chain(user)
+        assert user.paths.count(f"{t.API}/users/me/bootstrap") == 1, chain.__name__
+        assert not t.BUNDLED_PATHS & set(user.paths), chain.__name__
+
+
+def test_the_legacy_trace_keeps_the_requests_of_the_earlier_runs(monkeypatch):
+    import flutter_trace as t
+
+    monkeypatch.setattr(t, "LEGACY", True)
+    user = _Recorder()
+    t.open_app(user)
+    assert len(user.paths) == 19
+    assert user.paths.count(f"{t.API}/progress/weekly") == 3

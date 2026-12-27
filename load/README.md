@@ -10,7 +10,8 @@ really sends, not one or two requests per action.
 | `ChatUser` | 15 | `POST /api/v1/lexi/stream` (SSE); reports time to the first `chunk` as `chat first chunk` |
 | voice | – | not generated yet (WS `/voice/stream`); do not read results as covering voice |
 
-`flutter_trace.py` holds the request chains with the app's own duplicates (weekly x3, level-full x2-3, streak x2-3).
+`flutter_trace.py` holds the request chains. `LOAD_TRACE=current` (default) is the app since `/users/me/bootstrap`; `LOAD_TRACE=legacy` is
+the trace of the runs up to 2026-12-12, with every read sent separately too (weekly x3, level-full x2-3, streak x2-3). Compare a run only with runs of the same trace.
 Refresh it from a browser HAR when the app's fan-out changes.
 
 ## Run

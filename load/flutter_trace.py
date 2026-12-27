@@ -1,11 +1,16 @@
-"""The request chains the Flutter web app sends, with its duplicates, so server load matches what a
-real session costs. Paths come from flutter-app/lib (api_client callers); the duplicated calls are
-the ones the Codex review of the app found (weekly x3, level-full x2-3, streak x2-3, enrolled x2).
-Update this file from a fresh browser HAR whenever the app's fan-out changes.
+"""The request chains the Flutter web app sends, so server load matches what a real session costs.
+
+LOAD_TRACE=current (default): the app since `/users/me/bootstrap`. One bundle carries nine reads and
+the app serves them from it (`ApiClient.primeBootstrap`), so only the rest is sent beside it. Checked
+against 174 app opens in the gateway log of 2026-12-13..27.
+LOAD_TRACE=legacy: the trace of the runs up to 2026-12-12, which sent every read separately as well,
+with duplicates (weekly x3, level-full x2-3, streak x2-3, enrolled x2). Only for comparing with them.
+Update this file from the gateway log or a fresh browser HAR whenever the app's fan-out changes.
 """
 
 from __future__ import annotations
 
+import os
 import random
 import uuid
 from datetime import datetime, timezone
@@ -13,6 +18,8 @@ from datetime import datetime, timezone
 import gevent
 
 from common import API
+
+LEGACY = os.environ.get("LOAD_TRACE", "current") == "legacy"
 
 
 def _fan_out(user, calls) -> None:
@@ -88,26 +95,73 @@ REFRESH_AFTER_LESSON = [
 ]
 
 
+BUNDLE = ("GET", f"{API}/users/me/bootstrap")
+
+# What the app sends beside the bundle. `/courses/enrolled` still shows up in 70% of app opens.
+START_BESIDE_BUNDLE = [
+    ("GET", f"{API}/notifications", "start /notifications"),
+    ("GET", f"{API}/gamification/inventory", "start /gamification/inventory"),
+    ("GET", f"{API}/gamification/leaderboard/me", "start /gamification/leaderboard/me"),
+    ("GET", f"{API}/users/me/reminder-preferences", "start /reminder-preferences"),
+    ("GET", f"{API}/learning-eval/status", "start /learning-eval/status"),
+]
+
+HOME_AFTER_BUNDLE = [
+    ("GET", f"{API}/courses?page=1&page_size=20", "home /courses"),
+    ("GET", f"{API}/courses/enrolled?page=1&page_size=10", "home /courses/enrolled"),
+    ("GET", f"{API}/vocabulary/word-of-day", "home /vocabulary/word-of-day"),
+    ("GET", f"{API}/banners/active?position=hero", "home /banners/active"),
+    ("GET", f"{API}/recommendations?surface=home&limit=10", "home /recommendations"),
+]
+
+BUNDLED_PATHS = {
+    f"{API}{path}"
+    for path in (
+        "/users/me", "/users/me/level-full", "/progress/streak", "/progress/weekly", "/courses/enrolled",
+        "/challenges/daily", "/gamification/wallet", "/xp/profile", "/proficiency/profile",
+    )
+}
+
+
+def _with_bundle(user, name: str, calls) -> None:
+    """The bundle first, then only the reads it does not answer."""
+    user.call(*BUNDLE, f"{name} /users/me/bootstrap")
+    _fan_out(user, [c for c in calls if c[1] not in BUNDLED_PATHS])
+
+
 def open_app(user) -> None:
     """Cold start: device registration, profile, bootstrap fan-out, then Home."""
     user.call("POST", f"{API}/devices", "start POST /devices",
               json={"device_id": f"perf-{user.user_id[:12]}", "device_type": "web", "device_name": "load-test"})
+    if not LEGACY:
+        _fan_out(user, [(*BUNDLE, "start /users/me/bootstrap"), *START_BESIDE_BUNDLE])
+        _fan_out(user, HOME_AFTER_BUNDLE)
+        return
     user.call("GET", f"{API}/users/me", "start /users/me")
     _fan_out(user, BOOTSTRAP + START_EXTRA)
     open_home(user)
 
 
 def open_home(user) -> None:
+    if not LEGACY:
+        _with_bundle(user, "home", HOME_AFTER_BUNDLE)
+        return
     _fan_out(user, HOME_FIRST)
     _fan_out(user, HOME_SECOND)
 
 
 def refresh_after_lesson(user) -> None:
     user.call("POST", f"{API}/progress/streak/update", "lesson POST /progress/streak/update")
+    if not LEGACY:
+        _with_bundle(user, "refresh", REFRESH_AFTER_LESSON)
+        return
     _fan_out(user, REFRESH_AFTER_LESSON)
 
 
 def open_profile(user) -> None:
+    if not LEGACY:
+        _with_bundle(user, "profile", PROFILE)
+        return
     _fan_out(user, PROFILE)
 
 
