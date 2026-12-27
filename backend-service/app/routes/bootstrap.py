@@ -4,12 +4,13 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
 from app.core.dependencies import get_current_user
 from app.models.user import User
 from app.routes import challenges, courses, gamification, progress, proficiency, users, xp
 from app.schemas.common import ApiResponse
 from app.services.bootstrap_bundle import Section, run_sections
+from app.services.request_facts import shared_facts
 
 router = APIRouter()
 
@@ -40,7 +41,9 @@ async def get_my_bootstrap(
     db: AsyncSession = Depends(get_db),
 ):
     """Each section is the body its own endpoint returns, with that endpoint's path, so a client can serve those reads from it."""
-    sections = await run_sections(db, build_sections(current_user), shared=(current_user,))
+    with shared_facts(db):
+        sections = await run_sections(db, build_sections(current_user), shared=(current_user,))
+    await release_read_transaction(db)
     return ApiResponse(
         success=True,
         message="Bootstrap retrieved successfully",

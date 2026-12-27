@@ -10,6 +10,8 @@ from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.request_facts import forget_shared_facts
+
 logger = logging.getLogger(__name__)
 
 Handler = Callable[[AsyncSession], Awaitable[Any]]
@@ -34,6 +36,7 @@ def render_body(result: Any) -> Any:
 async def _recover(db: AsyncSession, shared: tuple[Any, ...]) -> None:
     """Clear a failed section's transaction. The rollback expires `shared`, which later sections read."""
     await db.rollback()
+    forget_shared_facts(db)
     for instance in shared:
         await db.refresh(instance)
 

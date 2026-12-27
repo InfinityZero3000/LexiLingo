@@ -8,7 +8,6 @@ Endpoints:
 - GET  /api/xp/leaderboard — Weekly top users
 """
 
-import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -31,15 +30,14 @@ from app.services.content_xp_policy import (
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.models.user import User
-from app.models.progress import Streak
 from app.models.games import XPTransaction
 from app.services.level_service import get_numeric_level_progress
+from app.services.request_facts import StreakFacts, read_streak, release_after_read
 from app.services.xp_service import (
     SERVER_ONLY_SOURCES,
     award_xp_transaction,
     capped_duration_seconds,
     get_daily_activity_xp,
-    get_streak_days,
     lock_reward_user,
 )
 from app.crud.gamification import LeaderboardCRUD
@@ -101,9 +99,9 @@ class XPProfileResponse(BaseModel):
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 
-async def _get_streak_days(user_id: uuid.UUID, db: AsyncSession) -> int:
+async def _get_streak_days(user: User, streak: StreakFacts | None) -> int:
     """Get current streak days for a user."""
-    return await get_streak_days(user_id, db)
+    return learner_clock(user).streak_days(streak.current_streak, streak.last_activity_date) if streak else 0
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -189,14 +187,9 @@ async def get_xp_profile(
     total_xp = current_user.total_xp or 0
 
     level_info = get_numeric_level_progress(total_xp)
-    streak_days = await _get_streak_days(user_id, db)
-
-    # Best streak
-    streak_result = await db.execute(
-        select(Streak).where(Streak.user_id == user_id)
-    )
-    streak_obj = streak_result.scalar_one_or_none()
-    best_streak = streak_obj.longest_streak if streak_obj else 0
+    streak = await read_streak(db, user_id)
+    streak_days = await _get_streak_days(current_user, streak)
+    best_streak = streak.longest_streak if streak else 0
 
     # Recent XP transactions (last 20)
     tx_result = await db.execute(
@@ -219,6 +212,9 @@ async def get_xp_profile(
         for t in transactions
     ]
 
+    daily_xp_today = await get_daily_activity_xp(user_id, db, learner_clock(current_user).today)
+    await release_after_read(db)
+
     return XPProfileResponse(
         user_id=str(user_id),
         total_xp=total_xp,
@@ -226,7 +222,7 @@ async def get_xp_profile(
         level_progress_percent=level_info.level_progress_percent,
         xp_for_next_level=level_info.xp_for_next_level,
         current_xp_in_level=level_info.current_xp_in_level,
-        daily_xp_today=await get_daily_activity_xp(user_id, db, learner_clock(current_user).today),
+        daily_xp_today=daily_xp_today,
         daily_cap_remaining=None,
         streak_days=streak_days,
         best_streak=best_streak,

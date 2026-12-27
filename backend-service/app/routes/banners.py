@@ -7,7 +7,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
 from app.core.dependencies import get_current_user_optional, require_resource
 from app.crud.banner import BannerCRUD
 from app.models.user import User
@@ -51,6 +51,7 @@ async def get_active_banners(
     Premium is ad-free: a confirmed subscription skips the lookup entirely.
     """
     if current_user and await EntitlementService.is_active(db, current_user.id):
+        await release_read_transaction(db)
         return ApiResponse(success=True, data=[])
 
     level = current_user.level if current_user else None
@@ -59,6 +60,7 @@ async def get_active_banners(
     banners = await BannerCRUD.list_active(
         db, position=position, level=level, language=language
     )
+    await release_read_transaction(db)
     return ApiResponse(
         success=True,
         data=[BannerPublic.model_validate(b) for b in banners],

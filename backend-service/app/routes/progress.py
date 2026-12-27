@@ -36,6 +36,7 @@ from app.models.course import Lesson, Unit
 from app.services.streak_service import ensure_streak_row, has_activity_today, update_user_streak
 from app.core.learner_time import LearnerClock, learner_clock
 from app.services.xp_service import lock_reward_user
+from app.services.request_facts import remember_streak
 from app.crud.gamification import WalletCRUD
 
 router = APIRouter(prefix="/progress", tags=["Progress"])
@@ -91,6 +92,7 @@ async def _activity_and_streak(
         )
         .order_by(DailyActivity.activity_date)
     )).all()
+    remember_streak(db, user_id, rows[0][1])
     return [activity for activity, _ in rows if activity is not None], rows[0][1]
 
 
@@ -396,6 +398,7 @@ async def get_my_streak(
         await db.commit()
         result = await db.execute(select(Streak).where(Streak.user_id == current_user.id))
         streak = result.scalar_one()
+        remember_streak(db, current_user.id, streak)
 
     # Determine if active today and if streak is at risk
     is_active_today = _active_today(streak, clock)

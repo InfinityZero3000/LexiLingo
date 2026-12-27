@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
 from app.core.dependencies import get_current_user
 from app.models.notification import Notification
 from app.models.user import User
@@ -33,6 +33,7 @@ async def list_notifications(
         .offset(offset)
     )
     notifications = result.scalars().all()
+    await release_read_transaction(db)
     return ApiResponse(
         data=[NotificationResponse.model_validate(item) for item in notifications]
     )

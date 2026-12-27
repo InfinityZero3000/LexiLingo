@@ -44,6 +44,7 @@ from app.core.shop_catalog import BUNDLE_PACKS
 from app.services.rank_service import heal_stored_rank, rank_for_user, rank_proficiency_level
 from app.services.starter_reward_service import StarterRewardService
 from app.services import level_rewards as level_rewards_service
+from app.services.request_facts import release_after_read
 
 router = APIRouter(prefix="/gamification", tags=["Gamification"])
 
@@ -308,6 +309,7 @@ async def get_my_wallet(
     """
     wallet = await WalletCRUD.get_or_create_wallet(db, current_user.id)
     wallet_data = WalletResponse.model_validate(wallet).model_dump(mode="json")
+    await release_after_read(db)
     
     return ApiResponse(
         success=True,

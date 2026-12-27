@@ -19,13 +19,14 @@ from app.core.single_flight import coalesce_per_user
 from app.core.dependencies import get_current_user
 from app.core.learner_time import LearnerClock, learner_clock, load_learner_clock
 from app.models.user import User
-from app.models.progress import Streak, LessonCompletion, LessonAttempt, DailyActivity
+from app.models.progress import LessonCompletion, LessonAttempt, DailyActivity
 from app.models.games import GameSession, XPTransaction
 from app.models.gamification import ChallengeRewardClaim
 from app.models.proficiency import SkillDailyStat, SkillType
 from app.models.vocabulary import VocabularyReview, UserVocabulary
 from app.schemas.response import ApiResponse
 from app.crud.gamification import WalletCRUD
+from app.services.request_facts import read_streak, release_after_read
 from app.services.xp_service import (
     capped_duration_seconds, challenge_source_id,
     lock_reward_user, record_xp_reward, invalidate_reward_caches,
@@ -513,10 +514,7 @@ async def calculate_challenge_progress(
 
     elif challenge["category"] == "streak":
         # Check if user has been active today
-        result = await db.execute(
-            select(Streak).where(Streak.user_id == user_id)
-        )
-        streak = result.scalar_one_or_none()
+        streak = await read_streak(db, user_id)
         if streak and clock.as_day(streak.last_activity_date) == today:
             return 1
         return 0
@@ -559,6 +557,9 @@ async def get_daily_challenges(
     cache_key = build_cache_key(DAILY_CACHE_NAMESPACE, user_id=str(current_user.id))
     challenges = get_challenges_for_user(current_user.id, today)
 
+    # Before the first query: a warm read holds no transaction across Redis.
+    cached = await get_cached(cache_key)
+
     claims_result = await db.execute(
         select(ChallengeRewardClaim.challenge_id).where(
             ChallengeRewardClaim.user_id == current_user.id,
@@ -575,7 +576,6 @@ async def get_daily_challenges(
     # Claim state is always read fresh above. Only the progress numbers are cached: within a
     # day they only grow, and the claim endpoints recompute them from the database, so a
     # stale number can delay a "done" tick but never lets a reward through.
-    cached = await get_cached(cache_key)
     progress = cached.get("progress") if isinstance(cached, dict) and cached.get("day") == today.isoformat() else None
     if not isinstance(progress, dict) or any(c["id"] not in progress for c in challenges):
         progress = {}
@@ -613,6 +613,8 @@ async def get_daily_challenges(
             expires_at=day_ends_at,
         ))
     
+    await release_after_read(db)
+
     # Bonus XP for completing all challenges
     bonus_xp = DAILY_BONUS_XP
     bonus_claimed = "daily_bonus" in claimed_ids

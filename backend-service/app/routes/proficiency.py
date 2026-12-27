@@ -20,7 +20,6 @@ from datetime import datetime, timezone
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.models.user import User
-from app.models.progress import Streak
 from app.models.proficiency import (
     UserProficiencyProfile,
     UserSkillScore,
@@ -43,7 +42,7 @@ from app.services.rank_service import (
 )
 from app.services.achievement_checker_service import unlock_after_activity
 from app.services.xp_service import lock_reward_user
-from app.services.lessons_completed import count_completed_lessons
+from app.services.request_facts import read_completed_lessons, read_streak, release_after_read
 from app.core.learner_time import learner_clock
 from app.services.cefr_level_service import (
     apply_level_change,
@@ -329,8 +328,7 @@ async def get_proficiency_profile(
             }
     
     # Get streak days
-    streak_result = await db.execute(select(Streak).where(Streak.user_id == current_user.id))
-    streak_row = streak_result.scalar_one_or_none()
+    streak_row = await read_streak(db, current_user.id)
     streak_days = (
         learner_clock(current_user).streak_days(streak_row.current_streak, streak_row.last_activity_date)
         if streak_row else 0
@@ -343,7 +341,8 @@ async def get_proficiency_profile(
     skill_confidences = {
         SkillType(k): v["confidence"] for k, v in skills.items()
     }
-    lessons_completed = await count_completed_lessons(db, current_user.id)
+    lessons_completed = await read_completed_lessons(db, current_user.id)
+    await release_after_read(db)
     level_check = ProficiencyService.get_level_requirements_check(
         current_level=ProficiencyLevel(profile.assessed_level),
         skill_scores=skill_scores_dict,
