@@ -46,6 +46,27 @@ the catalogue with the small runs was measured only on a Mac (440 MB for the enc
 - The ai-service image went from 3.4 GB to 1.98 GB without PyTorch. Two versions stay on disk for rollback.
 - Learner data is small: Postgres holds about 50 MB.
 
+## Load results at 300 learners (2026-12-28, against prod)
+
+Two 10-minute runs (200, 250, then 300 learners; 5% chat) from one Mac in Vietnam, two backend containers with one worker
+each, container limited to 3 CPUs. `legacy` replays the requests of the app of 2026-12-12, `current` those of today's app.
+
+| | 12/12, legacy | 28/12, legacy | 28/12, current |
+|---|---|---|---|
+| Requests / failed | 47,662 / 15 | 46,991 / 0 | 36,750 / 0 |
+| p50 / p95 / p99 ms, whole run, from Vietnam | 530 / 3400 / 8700 | 460 / 3500 / 9200 | 390 / 3000 / 8100 |
+| Server time p50 / p95 ms, first 2 min (200 app opens in 10 s) | not kept | 186 / 9154 | 107 / 4791 |
+| Server time p50 / p95 ms, steady at 300 | not kept | 128 / 784 | 76 / 449 |
+| First `/users/me/bootstrap`, p50 / p95 ms, from Vietnam | 6700 / 16000 | 9300 / 19000 | 6700 / 15000 |
+| CPU at 300 (of 300%), CPU ms per request | 254%, 29.3 | 228%, 26.7 | 209%, 30.4 |
+
+- **At a steady 300 learners the server is fast** and has about a third of its CPU left.
+- **The limit is many people opening the app at once.** 200 opens in 10 seconds queue for CPU on two workers, and that
+  part alone sets the p95 of the whole run. Real opens are spread out; a push sent to everyone at once is the case to avoid.
+- Today's app sends fewer, larger requests, so compare CPU at 300 learners, not CPU per request, between the two traces.
+- All 370 chat turns of the two runs were stored once, in order. The Mac was busy with other work for part of both
+  runs, so client times are upper bounds; server times come from the gateway log.
+
 ## Load results (2026-12-04, against prod)
 
 One generator (a Mac in Vietnam to OVH), `load/locustfile.py`. Read from `~/.lexilingo-load/out/*_stats.csv`, row `Aggregated`.
@@ -72,8 +93,8 @@ How to read them:
   backend was not the bottleneck at 34 req/s. The SLO in `load/README.md` is read p95 <= 1500 ms, write p95 <= 2500 ms,
   error share <= 1%, chat first chunk p95 <= 4000 ms.
 
-Not known: capacity above 200 concurrent users or 34 req/s; voice (STT/TTS) under load; chat under load (the
-ai-service and the Groq quota decide it, see CLAUDE.md); behaviour with real answers (full-length lessons write more).
+Not known: capacity above 300 concurrent users; voice (STT/TTS) under load; heavy chat (the ai-service and the Groq
+quota decide it, see CLAUDE.md).
 
 ## Connection pool math
 
