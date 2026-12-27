@@ -14,6 +14,7 @@ from api.services import embedding_service_v3 as embeddings
 from api.services.handlers.minilm_handler import MiniLMConfig, MiniLMHandler
 from api.services.onnx_encoder import (
     DIMENSION,
+    MAX_RUN_TOKENS,
     MODEL_NAME,
     OnnxSentenceEncoder,
     default_model_dir,
@@ -112,3 +113,35 @@ def test_real_model_reads_256_tokens():
     # Token 201 onwards is past tokenizer.json's own 128 and must still count; past 256 it must not.
     assert not np.allclose(encoder.encode(head), encoder.encode(head + "car " * 40), atol=1e-4)
     assert np.allclose(encoder.encode("apple " * 260), encoder.encode("apple " * 260 + "car " * 40), atol=1e-5)
+
+
+class _FakeEncoding:
+    def __init__(self, ids: list[int]) -> None:
+        self.ids = ids
+        self.attention_mask = [1] * len(ids)
+        self.type_ids = [0] * len(ids)
+
+
+@pytest.mark.parametrize("width, largest_run", [(256, 4), (16, 32), (2000, 1)])
+def test_long_texts_run_in_smaller_batches_and_keep_their_order(width, largest_run):
+    runs = []
+
+    class Tokenizer:
+        def encode_batch(self, texts):
+            return [_FakeEncoding([int(text)] * width) for text in texts]
+
+    class Session:
+        def run(self, _names, feed):
+            runs.append(feed["input_ids"].shape)
+            hidden = np.zeros((*feed["input_ids"].shape, DIMENSION), dtype=np.float32)
+            np.put_along_axis(hidden, feed["input_ids"][:, :, None], 1.0, axis=2)
+            return [hidden]
+
+    encoder = OnnxSentenceEncoder.__new__(OnnxSentenceEncoder)
+    encoder._tokenizer, encoder._session, encoder._inputs = Tokenizer(), Session(), {"input_ids"}
+
+    vectors = encoder.encode([str(i) for i in range(40)])
+
+    assert vectors.argmax(axis=1).tolist() == list(range(40))
+    assert max(rows for rows, _ in runs) == largest_run
+    assert all(rows == 1 or rows * tokens <= MAX_RUN_TOKENS for rows, tokens in runs)

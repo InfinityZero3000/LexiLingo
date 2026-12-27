@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Sequence
+from typing import TYPE_CHECKING, Sequence
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from tokenizers import Encoding
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 # Part of every cached-vector key: change it whenever the same text would encode differently.
@@ -17,6 +20,9 @@ DIMENSION = 384
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parents[2] / "models" / "all-MiniLM-L6-v2"
 # The container is limited to 2 CPUs, but cpu_count() reports the host's.
 _MAX_THREADS = 2
+# Padded tokens per model run. The memory arena keeps its largest run for the life of the process:
+# 32 texts of 256 tokens left the catalogue encode holding ~900 MB, 1024 tokens ~440 MB.
+MAX_RUN_TOKENS = 1024
 
 
 def default_model_dir() -> Path:
@@ -92,6 +98,10 @@ class OnnxSentenceEncoder:
 
     def _encode_batch(self, texts: list[str]) -> np.ndarray:
         encodings = self._tokenizer.encode_batch(texts)
+        step = max(1, MAX_RUN_TOKENS // len(encodings[0].ids))
+        return np.concatenate([self._run(encodings[i : i + step]) for i in range(0, len(encodings), step)])
+
+    def _run(self, encodings: list[Encoding]) -> np.ndarray:
         feed = {
             "input_ids": np.array([e.ids for e in encodings], dtype=np.int64),
             "attention_mask": np.array([e.attention_mask for e in encodings], dtype=np.int64),
