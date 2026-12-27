@@ -331,6 +331,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
                 value={sendAt}
                 onChange={(e) => setSendAt(e.target.value)}
               />
+              <p className="form-hint" role="note">{nc.manualSendNote}</p>
             </div>
           )}
 

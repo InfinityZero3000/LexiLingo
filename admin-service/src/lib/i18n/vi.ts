@@ -2534,6 +2534,7 @@ const vi = {
     },
   },
   notificationCampaigns: {
+    manualSendNote: "Chiến dịch lên lịch không được gửi tự động. Sau thời điểm gửi, hãy quay lại và bấm Gửi; khi chưa bấm thì không có gì được gửi đi.",
     sendAction: "Gửi chiến dịch",
     sendPushConfirm: "Gửi thông báo đẩy này ngay? Đối tượng: khoảng {audience} người dùng, trong đó {fcm} người có thiết bị nhận được. Không thể thu hồi.",
     sendInAppConfirm: "Gửi thông báo trong ứng dụng này ngay? Thông báo sẽ vào hộp thông báo của khoảng {audience} người dùng và không thể thu hồi.",

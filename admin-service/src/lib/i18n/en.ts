@@ -2536,6 +2536,7 @@ const en: Translations = {
     },
   },
   notificationCampaigns: {
+    manualSendNote: "Scheduled campaigns are not sent automatically. Come back after the send time and press Send; until then nothing goes out.",
     sendAction: "Send campaign",
     sendPushConfirm: "Send this push notification now? Audience: about {audience} users, {fcm} of them with a device that can receive it. It cannot be recalled.",
     sendInAppConfirm: "Send this in-app notification now? It is added to the notification feed of about {audience} users and cannot be recalled.",

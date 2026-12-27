@@ -160,6 +160,12 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
           </div>
         )}
 
+        {job.job_type === "scheduled_push" && !["completed", "cancelled"].includes(job.status) && (
+          <div className="notification-callout warning" role="note">
+            <p>{t.notificationCampaigns.manualSendNote}</p>
+          </div>
+        )}
+
         {job.blocking_errors.length > 0 && (
           <div className="notification-callout danger">
             <p className="notification-callout-title">
