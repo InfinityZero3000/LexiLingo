@@ -16,4 +16,9 @@ async def test_well_known_routes_are_mounted():
     assert assetlinks.status_code == 200
     assert assetlinks.json()[0]["target"]["namespace"] == "android_app"
     assert aasa.status_code == 200
-    assert "applinks" in aasa.json()
+    details = aasa.json()["applinks"]["details"]
+    assert [entry["appID"] for entry in details] == [
+        "LN798L6Y6X.com.lexilingo.lexilingoApp",
+        "LN798L6Y6X.com.nhthang.lexilingoApp",
+    ]
+    assert details[0]["paths"] == details[1]["paths"]
