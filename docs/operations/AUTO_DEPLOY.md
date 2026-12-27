@@ -79,7 +79,10 @@ out of the checkout (a data move, done separately with a fresh backup), then a s
 - **Never restarts the docker daemon.** If rollback is not healthy either, the alert says so and a human takes over
   (`systemctl restart docker`, then `docker rm -f <svc>` + `compose up -d --no-deps <svc>` for any container left without a network).
 - `docker-compose*.yml`, `gateway/` and `.env.production*` changes are not carried by images; the log notes them,
-  roll them out with `scripts/deploy-one-shot.sh`.
+  roll them out with `scripts/deploy-one-shot.sh`. Do it soon after the merge: the checkout already has the new
+  `gateway/nginx/snippets/`, which are mounted live, while the template is rendered only when the gateway starts. Until
+  then a reload can fail (2026-12-27: `unknown "api_csp" variable`); the running gateway keeps its old config.
+  The script restarts the gateway (about a second) when the template is newer than the rendered file.
 - **deploy-one-shot.sh never builds.** It uses the same compose files and `image-tags.env` as this script
   (`-f docker-compose.yml -f docker-compose.images.yml --env-file image-tags.env`), runs `up -d --no-build`,
   waits on the same `lock` file so it cannot race the timer, prints an `up --dry-run` plan first, and
