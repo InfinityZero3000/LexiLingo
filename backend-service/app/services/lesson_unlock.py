@@ -54,6 +54,27 @@ async def playable_lesson_ids(
     return list((await db.execute(statement)).scalars().all())
 
 
+async def playable_outline(db: AsyncSession, course_id: uuid.UUID) -> list[Row]:
+    """Playable lessons of one course in learning order: `id` and `prerequisites` only."""
+    statement = _playable_in_learning_order(db, Lesson.id, Lesson.prerequisites).where(
+        Unit.course_id == course_id
+    )
+    return list((await db.execute(statement)).all())
+
+
+def first_open_lesson_id(
+    ordered: Sequence[Lesson | Row], passed_ids: set[uuid.UUID], *, allow_replay: bool = False
+) -> uuid.UUID | None:
+    """The first lesson not yet passed that the learner may open; with `allow_replay`, a
+    finished course gives its first openable lesson."""
+    locked = sequence_locked_ids(ordered, passed_ids)
+    openable = [lesson.id for lesson in ordered if lesson.id not in locked]
+    fresh = next((lesson_id for lesson_id in openable if lesson_id not in passed_ids), None)
+    if fresh is not None or not allow_replay:
+        return fresh
+    return openable[0] if openable else None
+
+
 def completion_ids(lessons: Iterable[Lesson | Row]) -> list[uuid.UUID]:
     """Include explicit prerequisites, even when they belong to another unit/course."""
     return list({key for lesson in lessons for key in (lesson.id, *(lesson.prerequisites or []))})
