@@ -258,3 +258,31 @@ class TestPodcastResolveAudio:
                 f"{BASE}/audio", params={"url": "https://open.example.com/ep.mp3"}
             )
         assert response.status_code == 502
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("media_type", "allowed"),
+    [("audio/mpeg", True), ("application/octet-stream", True), (None, True),
+     ("text/html; charset=utf-8", False), ("application/xhtml+xml", False), ("image/svg+xml", False)],
+)
+async def test_audio_redirect_never_points_at_a_web_page(monkeypatch, media_type, allowed):
+    """GET /podcasts/audio is public; without this it would redirect to any site under our name."""
+    import httpx
+    from fastapi import HTTPException
+
+    from app.core import safe_http
+
+    async def _pin(url, kwargs):
+        return url, dict(kwargs)
+
+    monkeypatch.setattr(safe_http, "_validate_and_pin", _pin)
+    headers = {"content-type": media_type} if media_type else {}
+    transport = httpx.MockTransport(lambda request: httpx.Response(206, headers=headers))
+    async with httpx.AsyncClient(transport=transport) as client:
+        if allowed:
+            assert await safe_http.safe_resolve_final_url(client, "https://cdn.test/a") == "https://cdn.test/a"
+        else:
+            with pytest.raises(HTTPException) as refused:
+                await safe_http.safe_resolve_final_url(client, "https://cdn.test/a")
+            assert refused.value.status_code == 502
