@@ -19,6 +19,7 @@ import 'package:provider/provider.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:lexilingo_app/core/widgets/keyboard_dismisser.dart';
 import 'package:lexilingo_app/core/widgets/locale_refresher.dart';
+import 'package:lexilingo_app/core/widgets/startup_splash.dart';
 import 'package:lexilingo_app/core/widgets/error_widget.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
@@ -185,8 +186,31 @@ Future<void> _initFirebase() async {
   }
 }
 
-void main() async {
+void main() {
+  // One zone for the whole start-up: the engine's callbacks belong to the zone
+  // of the first runApp, and uncaught async errors must reach Crashlytics.
+  // Release only — dev keeps the default red-screen behavior.
+  if (!kIsWeb && kReleaseMode) {
+    runZonedGuarded(_bootstrap, (error, stack) {
+      if (_firebaseReady) {
+        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      } else {
+        debugPrint('Uncaught start-up error: $error\n$stack');
+      }
+    });
+  } else {
+    _bootstrap();
+  }
+}
+
+Future<void> _bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Add error handler for Flutter and Dart errors
+  FlutterError.onError = _onFlutterError;
+  // The animation plays while everything below runs. The web keeps the HTML
+  // splash of index.html, which leaves with Flutter's first frame.
+  if (!kIsWeb) runApp(const StartupSplash());
+
   await Future.wait([
     EasyLocalization.ensureInitialized(),
     initializeDateFormatting(),
@@ -200,9 +224,6 @@ void main() async {
     // Avoid sqflite web worker boot failures when sqflite_sw.js is not deployed.
     databaseFactory = databaseFactoryFfiWebNoWebWorker;
   }
-
-  // Add error handler for Flutter and Dart errors
-  FlutterError.onError = _onFlutterError;
 
   debugPrint('Backend API base URL: ${ApiConfig.baseUrl}');
   debugPrint('AI service base URL: ${ApiConfig.aiServiceUrl}');
@@ -220,9 +241,6 @@ void main() async {
   await LocalStateMigrationService().runIfNeeded();
   // Initialize Dependency Injection (skip database on web)
   await di.initializeDependencies(skipDatabase: kIsWeb);
-
-  // Initialize local notifications early so Settings sync can schedule reliably.
-  await di.sl<NotificationService>().ensureInitialized();
 
   // Run startup tasks (health check, seeding). Keep non-blocking for first frame.
   if (!kIsWeb) {
@@ -249,43 +267,48 @@ void main() async {
     );
   }
 
-  // Wrap runApp in runZonedGuarded so uncaught async errors are forwarded to
-  // Crashlytics. In release mode only — dev keeps the default red-screen behavior.
-  if (!kIsWeb && kReleaseMode) {
-    runZonedGuarded(
-      () => runApp(_localizedApp()),
-      (error, stack) =>
-          FirebaseCrashlytics.instance.recordError(error, stack, fatal: true),
-    );
-  } else {
+  if (kIsWeb) {
+    await di.sl<NotificationService>().ensureInitialized();
     runApp(_localizedApp());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startUiServices());
+  } else {
+    runApp(StartupSplash(app: _localizedApp(), onAppMounted: _startUiServices));
   }
+}
 
-  // Initialize Firebase Messaging and Deep Links after UI starts rendering
-  WidgetsBinding.instance.addPostFrameCallback((_) async {
+/// Services that may navigate, so they start only once the app is mounted.
+Future<void> _startUiServices() async {
+  if (!kIsWeb) {
+    // Not awaited: every use of the service waits for this same future. It
+    // opens the reminder that launched the app, which needs the navigator.
+    unawaited(
+      di.sl<NotificationService>().ensureInitialized().catchError(
+        (Object e) => debugPrint('Warning: Local notifications failed: $e'),
+      ),
+    );
+  }
+  try {
+    await FirebaseMessagingService.instance.initialize();
+    debugPrint('Firebase Messaging initialized successfully');
+  } catch (e) {
+    debugPrint('Warning: Firebase Messaging initialization failed: $e');
+  }
+  try {
+    await DeepLinkService.instance.init();
+    debugPrint('Deep link service initialized');
+  } catch (e) {
+    debugPrint('Warning: Deep link service initialization failed: $e');
+  }
+  if (!kIsWeb) {
     try {
-      await FirebaseMessagingService.instance.initialize();
-      debugPrint('Firebase Messaging initialized successfully');
+      await PurchasesService.instance.init(
+        iosApiKey: dotenv.maybeGet('REVENUECAT_API_KEY_IOS'),
+        androidApiKey: dotenv.maybeGet('REVENUECAT_API_KEY_ANDROID'),
+      );
     } catch (e) {
-      debugPrint('Warning: Firebase Messaging initialization failed: $e');
+      debugPrint('Warning: RevenueCat initialization failed: $e');
     }
-    try {
-      await DeepLinkService.instance.init();
-      debugPrint('Deep link service initialized');
-    } catch (e) {
-      debugPrint('Warning: Deep link service initialization failed: $e');
-    }
-    if (!kIsWeb) {
-      try {
-        await PurchasesService.instance.init(
-          iosApiKey: dotenv.maybeGet('REVENUECAT_API_KEY_IOS'),
-          androidApiKey: dotenv.maybeGet('REVENUECAT_API_KEY_ANDROID'),
-        );
-      } catch (e) {
-        debugPrint('Warning: RevenueCat initialization failed: $e');
-      }
-    }
-  });
+  }
 }
 
 const _translationsPath = CachedTranslationLoader.translationsPath;

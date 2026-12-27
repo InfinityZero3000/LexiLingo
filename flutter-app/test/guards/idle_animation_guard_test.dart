@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 const _allowed = <String, String>{
   'lib/core/widgets/animated_components.dart':
       'spinner, dots, heartbeat: shown only while loading or active',
+  'lib/core/widgets/app_splash.dart':
+      'only while the app starts or a session is being resolved',
   'lib/core/widgets/glassmorphic_components.dart':
       'flame and shimmer: shown only while active or loading',
   'lib/features/gamification/presentation/widgets/reward_celebration.dart':
