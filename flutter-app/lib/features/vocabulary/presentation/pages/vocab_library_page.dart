@@ -1686,7 +1686,7 @@ class _AddWordSheetState extends State<_AddWordSheet> {
                           style: Theme.of(context).textTheme.bodyLarge!
                               .copyWith(
                                 fontWeight: FontWeight.bold,
-                                color: isDark ? cs.onPrimary : null,
+                                color: cs.onPrimary,
                               ),
                         ),
                 ),

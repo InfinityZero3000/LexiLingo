@@ -61,7 +61,10 @@ class _Voice extends ChangeNotifier implements VoiceProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<(_Vocab, _Voice)> _openSheet(WidgetTester tester) async {
+Future<(_Vocab, _Voice)> _openSheet(
+  WidgetTester tester, {
+  ThemeData? theme,
+}) async {
   tester.view.physicalSize = const Size(420, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -75,7 +78,7 @@ Future<(_Vocab, _Voice)> _openSheet(WidgetTester tester) async {
         ChangeNotifierProvider<VoiceProvider>.value(value: voice),
         ChangeNotifierProvider(create: (_) => TtsSettingsProvider()),
       ],
-      child: const MaterialApp(home: VocabLibraryPage()),
+      child: MaterialApp(theme: theme, home: const VocabLibraryPage()),
     ),
   );
   await tester.pumpAndSettle();
@@ -87,6 +90,19 @@ Future<(_Vocab, _Voice)> _openSheet(WidgetTester tester) async {
 Finder _field(String label) => find.widgetWithText(TextField, label);
 
 void main() {
+  for (final (name, theme) in [
+    ('light', ThemeData(colorScheme: const ColorScheme.light())),
+    ('dark', ThemeData(colorScheme: const ColorScheme.dark())),
+  ]) {
+    testWidgets('the save label is readable on the button in $name mode', (
+      tester,
+    ) async {
+      await _openSheet(tester, theme: theme);
+      final label = tester.widget<Text>(find.text('vocabulary.saveWord'));
+      expect(label.style!.color, theme.colorScheme.onPrimary);
+    });
+  }
+
   testWidgets('a pause in the middle of a word is not looked up', (
     tester,
   ) async {
