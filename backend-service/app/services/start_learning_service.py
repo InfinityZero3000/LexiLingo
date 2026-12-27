@@ -6,10 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cefr import CEFR_LEVELS
-from app.models.course import Course, Lesson, Unit
+from app.models.course import Course
 from app.models.progress import LessonCompletion, UserCourseProgress
 from app.models.user import User
-
+from app.services.lesson_unlock import first_open_lesson_id, playable_outline
 
 
 @dataclass(frozen=True)
@@ -23,41 +23,28 @@ def _level_rank(level: str | None) -> int:
     return CEFR_LEVELS.index(text) if text in CEFR_LEVELS else 0
 
 
-async def _first_open_lesson(
-    db: AsyncSession,
-    user_id: uuid.UUID,
-    course_id: uuid.UUID,
-    *,
-    allow_replay: bool = False,
-) -> uuid.UUID | None:
-    rows = (
-        await db.execute(
-            select(Lesson)
-            .join(Unit, Lesson.unit_id == Unit.id)
-            .where(Lesson.course_id == course_id)
-            .order_by(Unit.order_index, Lesson.order_index, Lesson.id)
-        )
-    ).scalars().all()
-    playable = [lesson for lesson in rows if lesson.exercise_count > 0]
-    if not playable:
-        return None
-    done = set(
+async def _passed_lesson_ids(db: AsyncSession, user_id: uuid.UUID) -> set[uuid.UUID]:
+    return set(
         (
             await db.execute(
                 select(LessonCompletion.lesson_id).where(
-                    LessonCompletion.user_id == user_id,
-                    LessonCompletion.is_passed.is_(True),
-                    LessonCompletion.lesson_id.in_([lesson.id for lesson in playable]),
+                    LessonCompletion.user_id == user_id, LessonCompletion.is_passed.is_(True)
                 )
             )
         ).scalars().all()
     )
-    first_uncompleted = next(
-        (lesson.id for lesson in playable if lesson.id not in done), None
-    )
-    if first_uncompleted is not None:
-        return first_uncompleted
-    return playable[0].id if allow_replay else None
+
+
+async def _first_open_lesson(
+    db: AsyncSession,
+    passed: set[uuid.UUID],
+    course_id: uuid.UUID,
+    *,
+    allow_replay: bool = False,
+) -> uuid.UUID | None:
+    """Same order and lock rule as opening a lesson, so the answer is never a locked lesson."""
+    ordered = await playable_outline(db, course_id)
+    return first_open_lesson_id(ordered, passed, allow_replay=allow_replay)
 
 
 async def find_start_target(
@@ -72,7 +59,7 @@ async def find_start_target(
         if course is None:
             return None
         lesson_id = await _first_open_lesson(
-            db, user.id, course.id, allow_replay=True
+            db, await _passed_lesson_ids(db, user.id), course.id, allow_replay=True
         )
         return StartTarget(course, lesson_id) if lesson_id else None
 
@@ -100,8 +87,9 @@ async def find_start_target(
             str(c.id),
         )
     )
+    passed = await _passed_lesson_ids(db, user.id)
     for course in courses:
-        lesson_id = await _first_open_lesson(db, user.id, course.id)
+        lesson_id = await _first_open_lesson(db, passed, course.id)
         if lesson_id:
             return StartTarget(course, lesson_id)
     return None

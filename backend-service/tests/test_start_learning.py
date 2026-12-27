@@ -171,3 +171,49 @@ async def test_start_learning_enrolls_but_opens_no_lesson_attempt(
         select(func.count()).select_from(LessonAttempt).where(LessonAttempt.user_id == test_user.id)
     )).scalar_one()
     assert attempts == 0
+
+
+@pytest.mark.asyncio
+async def test_a_lesson_locked_by_its_prerequisite_is_never_the_start(
+    async_client, db_session, test_user, auth_headers
+):
+    from app.services.lesson_unlock import is_lesson_locked
+
+    _, gate = await _course(db_session, "C2 gate", "C2")
+    course, lessons = await _course(db_session, "A1 course", "A1", lessons=(True, True))
+    db_session.add(
+        LessonCompletion(user_id=test_user.id, lesson_id=lessons[0], is_passed=True, best_score=90)
+    )
+    second = await db_session.get(Lesson, lessons[1])
+    second.prerequisites = [gate[0]]
+    await db_session.commit()
+
+    explicit = await async_client.post(URL, headers=auth_headers, json={"course_id": str(course.id)})
+    assert explicit.json()["data"]["first_lesson_id"] == str(lessons[0])
+
+    res = await async_client.post(URL, headers=auth_headers)
+    data = res.json()["data"]
+    assert data["course_id"] != str(course.id)
+    chosen = await db_session.get(Lesson, uuid.UUID(data["first_lesson_id"]))
+    assert not await is_lesson_locked(db_session, test_user.id, chosen)
+
+
+@pytest.mark.asyncio
+async def test_units_sharing_an_order_index_follow_the_unlock_order(
+    async_client, db_session, test_user, auth_headers
+):
+    from app.services.lesson_unlock import is_lesson_locked
+
+    course, _ = await _course(db_session, "A1 course", "A1", lessons=(False,))
+    for _ in range(3):
+        unit = Unit(id=uuid.uuid4(), course_id=course.id, title="U", order_index=0)
+        db_session.add(unit)
+        await db_session.flush()
+        db_session.add(Lesson(id=uuid.uuid4(), course_id=course.id, unit_id=unit.id,
+                              title="L", order_index=0, content=EXERCISES))
+    await db_session.commit()
+
+    res = await async_client.post(URL, headers=auth_headers)
+
+    chosen = await db_session.get(Lesson, uuid.UUID(res.json()["data"]["first_lesson_id"]))
+    assert not await is_lesson_locked(db_session, test_user.id, chosen)
