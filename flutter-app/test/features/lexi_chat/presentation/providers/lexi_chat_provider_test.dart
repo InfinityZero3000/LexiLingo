@@ -5,6 +5,10 @@ import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:lexilingo_app/core/network/network_info.dart';
+import 'package:lexilingo_app/features/lexi_chat/data/datasources/lexi_chat_data_source.dart';
+import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/error/exceptions.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +20,21 @@ import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_session.da
 import 'package:lexilingo_app/features/lexi_chat/domain/repositories/lexi_chat_repository.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_chat_provider.dart';
 import 'package:lexilingo_app/features/voice/domain/entities/pronunciation_score.dart';
+
+class _Online implements NetworkInfo {
+  @override
+  Future<bool> get isConnected async => true;
+}
+
+class _SilentClient extends http.BaseClient {
+  int sends = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    sends++;
+    return Completer<http.StreamedResponse>().future;
+  }
+}
 
 class _FakeLexiChatRepository implements LexiChatRepository {
   int createSessionCalls = 0;
@@ -428,6 +447,39 @@ void main() {
     );
 
     test(
+      'a stream with no response unlocks the composer and is never resent',
+      () async {
+        final client = _SilentClient();
+        final source = LexiChatDataSource(
+          apiClient: ApiClient(
+            client: client,
+            baseUrl: 'https://ai.example.test',
+            networkInfo: _Online(),
+            streamResponseTimeout: const Duration(milliseconds: 50),
+          ),
+        );
+        final repo = _FakeLexiChatRepository()
+          ..streamFactory = () => source.sendMessageStream(
+            userId: 'user-1',
+            sessionId: 's-1',
+            message: 'hello',
+          );
+        final provider = LexiChatProvider(
+          repository: repo,
+          aiClient: AiApiClient(),
+        );
+        addTearDown(provider.dispose);
+
+        await provider.sendMessageStreaming('hello', userId: 'user-1');
+
+        expect(client.sends, 1);
+        expect(repo.sendCalls, 0);
+        expect(provider.isSending, isFalse);
+        expect(provider.error, 'errors.genericRetry');
+      },
+    );
+
+    test(
       'a 422 from the stream shows "too long" and is neither retried nor queued',
       () async {
         final repo = _FakeLexiChatRepository()
@@ -495,7 +547,10 @@ void main() {
         expect(provider.isSending, isFalse);
         expect(provider.isLexiResponding, isFalse);
         expect(provider.messages.where((m) => m.role == 'user'), isEmpty);
-        expect(provider.messages.where((m) => m.syncStatus == 'streaming'), isEmpty);
+        expect(
+          provider.messages.where((m) => m.syncStatus == 'streaming'),
+          isEmpty,
+        );
       },
     );
 

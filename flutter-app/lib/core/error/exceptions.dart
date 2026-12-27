@@ -7,6 +7,12 @@ class ServerException implements Exception {
   String toString() => 'ServerException: $message';
 }
 
+/// An SSE POST that went silent. The server may have accepted it, so it must
+/// never be resent.
+class StreamTimeoutException extends ServerException {
+  const StreamTimeoutException([super.message = 'Stream timed out']);
+}
+
 /// `detail.reason` ai-service sends when a free learner used the day's AI chat.
 const kFreeChatLimitReason = 'free_daily_limit';
 
