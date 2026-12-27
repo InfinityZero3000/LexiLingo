@@ -22,6 +22,7 @@ F
 cat > "${WORK}/bin/docker" <<'F'
 #!/usr/bin/env bash
 case "$*" in
+  "rm "*) echo "$*" >> "${WORK}/docker_rm" ;;
   *pg_isready*)
     n="$(cat "${WORK}/ready_calls" 2>/dev/null || echo 0)"; echo $((n + 1)) > "${WORK}/ready_calls"
     (( n + 1 > ${FAIL_READY_TIMES:-0} )) && exit 0; exit 1 ;;
@@ -81,6 +82,10 @@ mv "${WORK}/backups/mongodb_20261206T000000Z.archive.gz" "${WORK}/mongo.hold"
 out="$(run)"; code=$?
 [[ ${code} -ne 0 ]] && grep -q "no mongodb backup found" <<<"${out}" && ok "a set without a mongo archive fails the verify" || bad "missing mongo archive" "${out}"
 mv "${WORK}/mongo.hold" "${WORK}/backups/mongodb_20261206T000000Z.archive.gz"
+
+# The images declare a VOLUME: without -v each run leaves a restored copy of the database on disk.
+total="$(wc -l < "${WORK}/docker_rm")"; with_v="$(grep -cE '^rm (-f -v|-v -f|-fv|-vf) ' "${WORK}/docker_rm")"
+(( total > 0 && total == with_v )) && ok "the restored copies' volumes are deleted, on success and failure" || bad "volumes deleted" "${with_v} of ${total}"
 
 echo "verify-backup: ${pass} passed, ${failn} failed"
 (( failn == 0 ))
