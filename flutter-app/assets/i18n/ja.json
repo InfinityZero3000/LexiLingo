@@ -659,6 +659,7 @@
     "noExerciseAvailable": "利用できる問題がありません",
     "contentUnavailableTitle": "このレッスンは準備中です",
     "contentUnavailableMessage": "コンテンツはまだ準備できていません。しばらくしてからもう一度お試しください。",
+    "updateAppToAnswer": "この問題に答えるにはアプリを更新してください。スキップもできますが、不正解として数えられます。",
     "exerciseTypeNotImplemented": "問題タイプ \"{type}\" はまだ未対応です",
     "checkAnswer": "答えを確認",
     "continueButton": "続ける",

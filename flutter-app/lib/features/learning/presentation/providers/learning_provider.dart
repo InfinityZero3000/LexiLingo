@@ -322,7 +322,8 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
       // A resumed attempt has graded some questions already, and the server
       // answers each question once: asking one again returns the old verdict
       // whatever is picked now. Carry on after the last graded one.
-      final answered = (attempt?.answeredQuestionIds ?? const <String>[]).toSet();
+      final answered = (attempt?.answeredQuestionIds ?? const <String>[])
+          .toSet();
       final lesson = _currentLesson;
       var resumeAt = 0;
       if (lesson != null && answered.isNotEmpty) {
@@ -661,6 +662,10 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
         return 'listening';
       case ExerciseType.speaking:
         return 'speaking';
+      // Only reachable when a known ui_type draws it. The server grades by its
+      // own type and rejects a name it does not know.
+      case ExerciseType.unknown:
+        return 'multiple_choice';
     }
   }
 

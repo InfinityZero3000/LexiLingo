@@ -659,6 +659,7 @@
     "noExerciseAvailable": "No hay ejercicios disponibles",
     "contentUnavailableTitle": "Esta lección se está preparando",
     "contentUnavailableMessage": "Su contenido aún no está listo. ¡Vuelve pronto!",
+    "updateAppToAnswer": "Actualiza la app para responder esta pregunta. Puedes omitirla; una pregunta omitida cuenta como no acertada.",
     "exerciseTypeNotImplemented": "El tipo de ejercicio \"{type}\" aún no está implementado",
     "checkAnswer": "Comprobar",
     "continueButton": "Continuar",

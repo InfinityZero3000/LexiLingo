@@ -264,6 +264,7 @@ abstract class LocaleKeys {
   static const lesson_resultNotSavedMessage = 'lesson.resultNotSavedMessage';
   static const lesson_exerciseTypeNotImplemented =
       'lesson.exerciseTypeNotImplemented';
+  static const lesson_updateAppToAnswer = 'lesson.updateAppToAnswer';
   static const lesson_checkAnswer = 'lesson.checkAnswer';
   static const lesson_continueButton = 'lesson.continueButton';
   static const lesson_nextLesson = 'lesson.nextLesson';

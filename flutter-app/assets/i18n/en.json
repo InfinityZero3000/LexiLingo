@@ -659,6 +659,7 @@
     "lockedMessage": "Finish the previous lesson in this course to open it.",
     "resultNotSavedTitle": "Your result wasn't saved",
     "resultNotSavedMessage": "Check your connection and try again.",
+    "updateAppToAnswer": "Update the app to answer this question. You can skip it; a skipped question counts as not correct.",
     "exerciseTypeNotImplemented": "Exercise type \"{type}\" not implemented yet",
     "checkAnswer": "Check",
     "continueButton": "Continue",

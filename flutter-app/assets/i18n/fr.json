@@ -659,6 +659,7 @@
     "noExerciseAvailable": "Aucun exercice disponible",
     "contentUnavailableTitle": "Cette leçon est en préparation",
     "contentUnavailableMessage": "Son contenu n'est pas encore prêt. Reviens bientôt !",
+    "updateAppToAnswer": "Mettez l'application à jour pour répondre à cette question. Vous pouvez la passer ; une question passée compte comme non réussie.",
     "exerciseTypeNotImplemented": "Le type d'exercice \"{type}\" n'est pas encore pris en charge",
     "checkAnswer": "Vérifier",
     "continueButton": "Continuer",

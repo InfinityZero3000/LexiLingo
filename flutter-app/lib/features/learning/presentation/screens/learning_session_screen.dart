@@ -928,6 +928,20 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
           isCorrect: provider.isCurrentCorrect,
         );
 
+      // Skip below moves on; the server counts an unanswered question as
+      // not correct.
+      case ExerciseType.unknown:
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Text(
+              'lesson.updateAppToAnswer'.tr(),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+          ),
+        );
+
       default:
         return Center(
           child: Text(

@@ -659,6 +659,7 @@
     "noExerciseAvailable": "暂无可用练习",
     "contentUnavailableTitle": "本课程正在准备中",
     "contentUnavailableMessage": "内容尚未就绪，请稍后再来查看！",
+    "updateAppToAnswer": "请更新应用后再回答此题。你可以跳过，跳过的题目按未答对计算。",
     "exerciseTypeNotImplemented": "练习类型 \"{type}\" 尚未支持",
     "checkAnswer": "检查答案",
     "continueButton": "继续",
