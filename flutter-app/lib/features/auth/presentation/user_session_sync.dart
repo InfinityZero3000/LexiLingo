@@ -13,6 +13,7 @@ import 'package:lexilingo_app/core/services/known_words_service.dart';
 import 'package:lexilingo_app/core/services/local_cache_service.dart';
 import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
+import 'package:lexilingo_app/features/admin/features/users/data/users_repository.dart';
 import 'package:lexilingo_app/features/achievements/presentation/providers/achievement_provider.dart';
 import 'package:lexilingo_app/features/books/presentation/providers/book_provider.dart';
 import 'package:lexilingo_app/features/chat/presentation/providers/chat_provider.dart';
@@ -207,6 +208,7 @@ abstract final class UserSessionSync {
     if (PodcastAudioHandler.isInstantiated) {
       unawaited(sl<PodcastAudioHandler>().stop().catchError((_) {}));
     }
+    UsersRepository.resetPendingGifts();
   }
 
   static void _reset<T>(BuildContext context, void Function(T) reset) {

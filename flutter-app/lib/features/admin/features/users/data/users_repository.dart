@@ -31,9 +31,12 @@ List<T> _list<T>(dynamic body, T Function(Map<String, dynamic>) parse) =>
 
 /// Learner support operations. API access is also enforced by the backend.
 class UsersRepository {
-  UsersRepository({ApiClient? api}) : _api = api ?? ApiClient.instance;
+  UsersRepository({ApiClient? api, DateTime Function()? now})
+    : _api = api ?? ApiClient.instance,
+      _now = now ?? DateTime.now;
 
   final ApiClient _api;
+  final DateTime Function() _now;
 
   /// One page of learners. [filters] may hold `search`, `role` (0-2),
   /// `is_active` (bool) and `sort` ([UserSort]).
@@ -116,9 +119,14 @@ class UsersRepository {
     data: {'is_active': isActive},
   );
 
-  /// One key per distinct gift until it succeeds, kept across sheets: a resend
-  /// after a timeout must not give the gems twice.
-  static final _giftKeys = <String, String>{};
+  /// How long a failed gift keeps its key. A resend in this window after a
+  /// timeout is the same gift (the window restarts on each attempt); the same gift later is a new one, even if the
+  /// timed-out request did reach the server.
+  static const giftRetryWindow = Duration(minutes: 10);
+
+  /// Keys of gifts that failed, kept across sheets so a resend after a timeout
+  /// does not give the gems twice.
+  static final _pendingGifts = <String, ({String key, DateTime at})>{};
 
   /// The backend checks the per-action cap and today's budget.
   Future<void> giftGems(
@@ -127,15 +135,24 @@ class UsersRepository {
     required String reason,
   }) async {
     final gift = '$id|$amount|$reason';
+    final now = _now();
+    _pendingGifts.removeWhere(
+      (_, p) => now.difference(p.at) >= giftRetryWindow,
+    );
+    final key = _pendingGifts
+        .putIfAbsent(gift, () => (key: const Uuid().v4(), at: now))
+        .key;
+    _pendingGifts[gift] = (key: key, at: now);
     await _api.post(
       '${ApiEndpoints.adminUsers}/$id/gift',
       data: {'gift_type': 'gems', 'amount': amount, 'reason': reason},
-      headers: {
-        'X-Idempotency-Key': _giftKeys.putIfAbsent(gift, const Uuid().v4),
-      },
+      headers: {'X-Idempotency-Key': key},
     );
-    _giftKeys.remove(gift);
+    _pendingGifts.remove(gift);
   }
+
+  /// Forgets every pending gift key: called when the signed-in account changes.
+  static void resetPendingGifts() => _pendingGifts.clear();
 
   String _path(String id) =>
       '${ApiEndpoints.adminUsers}/${Uri.encodeComponent(id)}';
