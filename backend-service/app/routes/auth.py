@@ -950,9 +950,11 @@ async def change_password(
     
     Requires current password verification.
     """
-    await login_lockout.ensure_not_locked(current_user.email)
+    # By user id, not email: a stranger failing logins must not stop the owner changing the password.
+    lockout_key = f"change-password:{current_user.id}"
+    await login_lockout.ensure_not_locked(lockout_key)
     if not await verify_password_async(request.current_password, current_user.hashed_password):
-        retry_after = await login_lockout.record_failure(current_user.email)
+        retry_after = await login_lockout.record_failure(lockout_key)
         if retry_after:
             raise login_lockout.locked_response(retry_after)
         raise HTTPException(
@@ -960,7 +962,7 @@ async def change_password(
             detail="Current password is incorrect"
         )
     
-    await login_lockout.reset(current_user.email)
+    await login_lockout.reset(lockout_key)
 
     # Check if user has local auth — OAuth-only accounts cannot change password
     if not current_user.has_local_auth:
