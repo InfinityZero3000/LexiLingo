@@ -1,0 +1,12 @@
+[Unit]
+Description=Allow LXD bridge through Docker FORWARD policy
+After=docker.service snap.lxd.daemon.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lxd-docker-fw.sh
+
+[Install]
+WantedBy=multi-user.target

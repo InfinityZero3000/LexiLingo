@@ -1,0 +1,17 @@
+[Unit]
+Description=LexiLingo WARP HTTP proxy (YouTube transcripts cannot be fetched from the VPS IP range)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/var/lib/lexilingo/warp/wireproxy -c /var/lib/lexilingo/warp/wireproxy.conf
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/var/lib/lexilingo/warp
+
+[Install]
+WantedBy=multi-user.target

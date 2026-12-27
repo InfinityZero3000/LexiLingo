@@ -721,6 +721,10 @@ jobs:
         run: bash scripts/tests/test_capacity_watch.sh
       - name: verify-backup readiness wait and failure marker
         run: bash scripts/tests/test_verify_backup.sh
+      - name: restore-prod accepts a real dump and refuses anything else
+        run: bash scripts/tests/test_restore_prod.sh
+      - name: server move scripts parse and lint
+        run: shellcheck -S warning scripts/server-setup.sh scripts/server-push.sh scripts/server-host-lxd.sh scripts/pull-backups-to-mac.sh deploy/host/lxd-docker-fw.sh
       - name: backup retention keeps the right sets
         run: bash scripts/tests/test_backup_retention.sh
       - name: CI shards run every test file exactly once
