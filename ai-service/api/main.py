@@ -10,7 +10,7 @@ import asyncio
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from fastapi import FastAPI, BackgroundTasks, Depends, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.middleware.cors import CORSMiddleware
+from api.core.cors import HttpsOnlyCORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -543,7 +543,8 @@ app = FastAPI(
 
 # Middleware
 app.add_middleware(
-    CORSMiddleware,
+    HttpsOnlyCORSMiddleware,
+    https_only=settings.ENVIRONMENT == "production",
     allow_origins=settings.ALLOWED_ORIGINS,
     allow_origin_regex=settings.CORS_ALLOW_ORIGIN_REGEX or None,
     allow_credentials=True,
@@ -556,7 +557,7 @@ app.add_middleware(
         "X-Api-Key",
         "X-Idempotency-Key",
     ],
-    allow_private_network=settings.CORS_ALLOW_PRIVATE_NETWORK,
+    allow_private_network=settings.CORS_ALLOW_PRIVATE_NETWORK and settings.ENVIRONMENT != "production",
 )
 
 

@@ -17,7 +17,7 @@ from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from app.core.cors import HttpsOnlyCORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -301,14 +301,15 @@ app.add_middleware(
 # 5. CORS - Must be OUTSIDE RateLimit so error responses get CORS headers
 if settings.enable_app_cors:
     _cors_origin_regex = settings.CORS_ALLOW_ORIGIN_REGEX or ""
-    _lexilingo_origin_regex = r"https?://(www\.)?lexilingo\.me(:\d+)?"
+    _lexilingo_origin_regex = r"https://(www\.|admin\.)?lexilingo\.me"
     if _cors_origin_regex:
         _cors_origin_regex = f"{_cors_origin_regex}|{_lexilingo_origin_regex}"
     else:
         _cors_origin_regex = _lexilingo_origin_regex
 
     app.add_middleware(
-        CORSMiddleware,
+        HttpsOnlyCORSMiddleware,
+        https_only=settings.is_production,
         allow_origins=settings.cors_origins,
         allow_origin_regex=_cors_origin_regex,
         allow_credentials=True,
@@ -327,7 +328,7 @@ if settings.enable_app_cors:
             "X-RateLimit-Limit-Minute", "X-RateLimit-Remaining-Minute",
             "X-RateLimit-Limit-Hour", "X-RateLimit-Remaining-Hour",
         ],
-        allow_private_network=True,
+        allow_private_network=not settings.is_production,
     )
     logger.info("App-level CORS middleware enabled")
 else:
