@@ -7,7 +7,7 @@ import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.notification_campaign import NotificationCampaignJob
-from app.services.notification_campaign.segmenter import segment_users
+from app.services.notification_campaign.segmenter import audience_filters, segment_users
 from app.services.notification_campaign.sender import (
     send_campaign_in_app,
     send_campaign_push,
@@ -42,7 +42,7 @@ class NotificationCampaignApplyService:
         segment = await segment_users(
             db,
             audience_type=audience_cfg.get("type", "all"),
-            filters=audience_cfg.get("filters", {}),
+            filters=audience_filters(job.job_type, audience_cfg),
         )
 
         if job.job_type in ("targeted_push", "scheduled_push"):

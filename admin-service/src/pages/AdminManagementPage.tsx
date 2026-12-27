@@ -5,6 +5,8 @@ import { StatCard } from "../components/StatCard";
 import { StatusPill } from "../components/StatusPill";
 import { TableSkeleton } from "../components/Skeleton";
 import { useI18n } from "../lib/i18n";
+import { formatAdminDate } from "../lib/dateFilter";
+import { fillText } from "../lib/deletion";
 import { apiFetch } from "../lib/api";
 import { assignRole } from "../lib/roleGrant";
 import { useConfirm } from "../components/ConfirmDialog";
@@ -24,7 +26,7 @@ interface AdminUser {
 }
 
 export const AdminManagementPage = () => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -34,6 +36,7 @@ export const AdminManagementPage = () => {
   const [newRole, setNewRole] = useState<"admin" | "super_admin">("admin");
   const [modalError, setModalError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     fetchAdmins();
@@ -99,15 +102,23 @@ export const AdminManagementPage = () => {
     }
   };
 
-  const handleToggleStatus = async (userId: string, currentStatus: boolean) => {
+  const handleToggleStatus = async ({ id, email, is_active }: AdminUser) => {
+    if (is_active) {
+      const message = fillText(t.adminPages.adminDeactivateConfirm, { email });
+      if (!(await confirm({ message, confirmLabel: t.adminManagement.deactivate, danger: true }))) return;
+    }
+    setPendingIds((ids) => new Set(ids).add(id));
+    setError(null);
     try {
-      await apiFetch(`${ENV.backendUrl}/admin/users/${userId}/status`, {
+      await apiFetch(`${ENV.backendUrl}/admin/users/${id}/status`, {
         method: "PUT",
-        body: JSON.stringify({ is_active: !currentStatus }),
+        body: JSON.stringify({ is_active: !is_active }),
       });
       await fetchAdmins();
     } catch (err: any) {
       setError(err?.message || t.adminPages.adminStatusFailed);
+    } finally {
+      setPendingIds((ids) => new Set([...ids].filter((other) => other !== id)));
     }
   };
 
@@ -226,7 +237,7 @@ export const AdminManagementPage = () => {
                         {admin.last_login_at ? (
                           <>
                             <Calendar size={14} />
-                            {new Date(admin.last_login_at).toLocaleDateString("vi-VN")}
+                            {formatAdminDate(admin.last_login_at, locale)}
                           </>
                         ) : (
                           <span>—</span>
@@ -239,7 +250,8 @@ export const AdminManagementPage = () => {
                           label={admin.is_active ? t.adminManagement.deactivate : t.adminManagement.activate}
                           icon={admin.is_active ? UserX : UserCheck}
                           danger={admin.is_active}
-                          onClick={() => handleToggleStatus(admin.id, admin.is_active)}
+                          onClick={() => handleToggleStatus(admin)}
+                          disabled={pendingIds.has(admin.id)}
                         />
                       </div>
                     </td>

@@ -97,7 +97,7 @@ def _clean_quiz_context(text: Optional[str], max_chars: int = 3000) -> str:
     """Normalize optional chapter text sent by a client reader."""
     if not text:
         return ""
-    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"<[^<>]+>", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text[:max_chars]
 

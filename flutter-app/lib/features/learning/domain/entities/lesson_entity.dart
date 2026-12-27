@@ -62,6 +62,9 @@ enum ExerciseType {
   reorder,
   listening,
   speaking,
+
+  /// A type a newer server sends that this build cannot draw.
+  unknown,
 }
 
 /// Exercise Entity
@@ -117,7 +120,10 @@ class Exercise {
   factory Exercise.fromJson(Map<String, dynamic> json) {
     return Exercise(
       id: json['id'] as String,
-      type: _parseExerciseType(json['type'] as String),
+      type: _parseExerciseType(
+        json['type'] as String,
+        hasOptions: (json['options'] as List?)?.isNotEmpty ?? false,
+      ),
       uiType: json['ui_type'] as String?,
       phase: json['phase'] as String?,
       question: json['question'] as String,
@@ -147,7 +153,10 @@ class Exercise {
     };
   }
 
-  static ExerciseType _parseExerciseType(String type) {
+  static ExerciseType _parseExerciseType(
+    String type, {
+    required bool hasOptions,
+  }) {
     switch (type.toLowerCase()) {
       case 'multiple_choice':
       case 'multiplechoice':
@@ -155,6 +164,7 @@ class Exercise {
       case 'true_false':
       case 'truefalse':
         return ExerciseType.trueFalse;
+      case 'fill_blank':
       case 'fill_in_blank':
       case 'fillinblank':
         return ExerciseType.fillInBlank;
@@ -170,7 +180,8 @@ class Exercise {
       case 'speaking':
         return ExerciseType.speaking;
       default:
-        return ExerciseType.multipleChoice;
+        // Options still make an answerable question, as before.
+        return hasOptions ? ExerciseType.multipleChoice : ExerciseType.unknown;
     }
   }
 }

@@ -659,6 +659,7 @@
     "lockedMessage": "Hoàn thành bài trước trong khóa học để mở bài này.",
     "resultNotSavedTitle": "Chưa lưu được kết quả",
     "resultNotSavedMessage": "Kiểm tra kết nối rồi thử lại.",
+    "updateAppToAnswer": "Hãy cập nhật ứng dụng để trả lời câu này. Bạn có thể bỏ qua; câu bỏ qua được tính là chưa đúng.",
     "exerciseTypeNotImplemented": "Loại bài tập \"{type}\" chưa được hỗ trợ",
     "checkAnswer": "Kiểm tra",
     "continueButton": "Tiếp tục",
@@ -2121,7 +2122,8 @@
     "restored": "Khôi phục mua hàng thành công!",
     "no_purchases": "Không tìm thấy giao dịch trước đó.",
     "unavailable": "Đăng ký không khả dụng ở khu vực của bạn.",
-    "purchaseFailed": "Thanh toán thất bại. Vui lòng thử lại."
+    "purchaseFailed": "Thanh toán thất bại. Vui lòng thử lại.",
+    "notAvailableYet": "Chưa thể mua Premium tại đây."
   },
   "support": {
     "faq": "Câu hỏi thường gặp",

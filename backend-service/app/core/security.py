@@ -290,7 +290,7 @@ async def verify_google_token(id_token: str, audience: str | None = None) -> Opt
             )
         )
         
-        logger.info(f"Google token verified successfully for email={idinfo.get('email')}")
+        logger.info("Google token verified")
         
         return {
             "email": idinfo.get("email"),

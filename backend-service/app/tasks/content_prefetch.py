@@ -152,11 +152,12 @@ async def send_word_of_day_notification(db: AsyncSession) -> dict:
 
     from sqlalchemy import exists, select, update
 
-    from app.models.reminder import UserReminderPreference
+    from app.core.real_users import real_user_clause
     from app.models.user import User, UserDevice
     from app.models.vocabulary import VocabularyDailyWord
     from app.routes.vocabulary import get_word_of_day
     from app.services.push_copy import push_language
+    from app.services.push_devices import push_allowed_clause
     from app.services.push_notification_service import PushNotificationService
     from app.services.recommendation_service import discovery_profile
     from app.services.vocabulary_discovery import personalized_word_of_day
@@ -170,10 +171,8 @@ async def send_word_of_day_notification(db: AsyncSession) -> dict:
     while True:
         query = select(User.id, User.native_language).where(
             User.is_active.is_(True),
-            ~exists(select(UserReminderPreference.user_id).where(
-                UserReminderPreference.user_id == User.id,
-                UserReminderPreference.push_enabled.is_(False),
-            )),
+            push_allowed_clause(),
+            real_user_clause(),
             exists(select(UserDevice.id).where(
                 UserDevice.user_id == User.id, UserDevice.fcm_token.isnot(None),
             )),

@@ -37,6 +37,7 @@ if Celery is not None:
             "app.tasks.ops_errors",
             "app.tasks.productive_grading",
             "app.tasks.ranking_agent",
+            "app.tasks.recovery",
             "app.tasks.reminders",
             "app.tasks.skill_history",
             "app.tasks.streak_reminders",
@@ -117,6 +118,10 @@ if Celery is not None:
         "send-streak-risk-emails": {
             "task": "app.tasks.nurture.send_streak_risk_emails",
             "schedule": crontab(minute=20),
+        },
+        "recover-interrupted-work": {
+            "task": "app.tasks.recovery.recover_interrupted_work",
+            "schedule": crontab(minute="*/15"),
         },
         # Hourly; each participant gets at most one reminder per kind (dedupe on the enrolment).
         "send-learning-eval-reminders": {

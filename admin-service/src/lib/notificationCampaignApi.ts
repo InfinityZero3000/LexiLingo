@@ -67,24 +67,6 @@ export function needsAttention(status: NotificationCampaignJobStatus): boolean {
   return isNotificationCampaignJobActive(status) || status === "preview_ready";
 }
 
-export const JOB_TYPE_LABELS: Record<NotificationCampaignJobType, string> = {
-  targeted_push: "Targeted Push",
-  in_app_broadcast: "In-App Broadcast",
-  scheduled_push: "Scheduled Push",
-};
-
-export const STATUS_LABELS: Record<NotificationCampaignJobStatus, string> = {
-  queued: "Queued",
-  segmenting: "Segmenting",
-  generating: "Generating",
-  validating: "Validating",
-  sending: "Sending",
-  preview_ready: "Preview Ready",
-  completed: "Completed",
-  failed: "Failed",
-  cancelled: "Cancelled",
-};
-
 // ---------------------------------------------------------------------------
 // API functions
 // ---------------------------------------------------------------------------

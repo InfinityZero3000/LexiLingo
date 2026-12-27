@@ -40,6 +40,10 @@ from api.services.stt.audio_ingest import (
     parse_audio_frame,
     validate_audio_magic as _validate_audio_magic,
 )
+from api.services.stt.bounded_decode import AudioTooLongError
+from api.services.stt.engines.faster_whisper import (
+    TranscriptionBusyError,
+)
 from api.services.stt.errors import STTErrorCode, STTProtocolError
 from api.services.stt.runtime import get_stt_config, get_stt_sessions
 from api.services.stt.schemas import ResumeMessage, StartMessage, normalize_stt_language
@@ -295,6 +299,9 @@ async def stream_audio(websocket: WebSocket):
                         )
                     )
                 if event.get("type") == "session_closed":
+                    if event.get("reason") != "client_stop":
+                        # The receive loop is parked in receive(); closing wakes it.
+                        await websocket.close(code=1000)
                     return
 
         sender = asyncio.create_task(send_events())
@@ -302,6 +309,9 @@ async def stream_audio(websocket: WebSocket):
             incoming = await websocket.receive()
             if incoming["type"] == "websocket.disconnect":
                 raise WebSocketDisconnect(incoming.get("code", 1000))
+            if session.closed:
+                # A frame already on its way when the server ended the session.
+                break
             if incoming.get("bytes") is not None:
                 frame = parse_audio_frame(
                     incoming["bytes"],
@@ -394,7 +404,11 @@ async def stream_audio(websocket: WebSocket):
         if session:
             await manager.close(session.start.session_id, "error")
         await websocket.close(code=4400)
-    except Exception:
+    except Exception as exc:
+        if session and session.closed and isinstance(exc, RuntimeError):
+            # The socket may be closed already: there is nobody left to tell.
+            logger.info("Voice session %s ended while sending", session.start.session_id, exc_info=True)
+            return
         logger.exception("Unhandled error in stream_audio session=%s", session.start.session_id if session else None)
         if sender and not sender.done():
             sender.cancel()
@@ -468,7 +482,16 @@ async def transcribe_audio(
                         )
                     first_chunk = False
                 handle.write(chunk)
-        result = await get_stt_service().transcribe_file(path, language)
+        try:
+            result = await get_stt_service().transcribe_file(
+                path, language, owner=current_user.user_id
+            )
+        except AudioTooLongError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        except TranscriptionBusyError as exc:
+            raise HTTPException(
+                status_code=503, detail=str(exc), headers={"Retry-After": "30"}
+            ) from exc
         await emit_ai_audit_event(
             {
                 "request_id": request_id,

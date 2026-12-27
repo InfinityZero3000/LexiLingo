@@ -659,6 +659,7 @@
     "noExerciseAvailable": "No hay ejercicios disponibles",
     "contentUnavailableTitle": "Esta lección se está preparando",
     "contentUnavailableMessage": "Su contenido aún no está listo. ¡Vuelve pronto!",
+    "updateAppToAnswer": "Actualiza la app para responder esta pregunta. Puedes omitirla; una pregunta omitida cuenta como no acertada.",
     "exerciseTypeNotImplemented": "El tipo de ejercicio \"{type}\" aún no está implementado",
     "checkAnswer": "Comprobar",
     "continueButton": "Continuar",
@@ -1985,7 +1986,8 @@
     "restored": "¡Se han restaurado tus compras!",
     "no_purchases": "No se han encontrado compras anteriores.",
     "unavailable": "La suscripción no está disponible en tu región.",
-    "purchaseFailed": "La compra falló. Inténtalo de nuevo."
+    "purchaseFailed": "La compra falló. Inténtalo de nuevo.",
+    "notAvailableYet": "Todavía no se puede comprar Premium aquí."
   },
   "support": {
     "faq": "Preguntas frecuentes",

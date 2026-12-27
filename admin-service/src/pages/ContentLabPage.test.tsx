@@ -238,3 +238,45 @@ describe("clearing optional fields", () => {
     expect(api.updateTestExam.mock.calls[0][1]).toMatchObject({ description: null });
   });
 });
+
+describe("content lists past the first page", () => {
+  const many = Array.from({ length: 101 }, (_, i) => question({ id: `q${i}`, prompt: `Item ${i}` }));
+  const firstPage = { limit: 101, offset: 0 };
+
+  it("asks for the next offset and resets to the first page when a filter changes", async () => {
+    api.listQuestions.mockResolvedValue({ data: many });
+    mount();
+    await openTab("Question Bank");
+    await screen.findByText("Item 0");
+    expect(screen.queryByText("Item 100")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(api.listQuestions).toHaveBeenCalledWith(expect.objectContaining({ limit: 101, offset: 100 })));
+
+    fireEvent.change(screen.getByLabelText("Filter question type"), { target: { value: "mcq" } });
+    await waitFor(() =>
+      expect(api.listQuestions).toHaveBeenCalledWith({ ...firstPage, question_type: "mcq", q: undefined, level: undefined }),
+    );
+    expect(api.listQuestions).not.toHaveBeenCalledWith(expect.objectContaining({ offset: 100, question_type: "mcq" }));
+  });
+
+  it("sends the typed search to the server", async () => {
+    mount();
+    await openTab("Question Bank");
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "noun" } });
+    await waitFor(() => expect(api.listQuestions).toHaveBeenCalledWith(expect.objectContaining({ q: "noun", offset: 0 })));
+  });
+
+  it("pages grammar and test exams by offset", async () => {
+    api.listGrammar.mockResolvedValue({
+      data: Array.from({ length: 101 }, (_, i) => ({ id: `g${i}`, title: `Rule ${i}`, level: "A1", content: "", is_active: true })),
+    });
+    api.listTestExams.mockResolvedValue({ data: Array.from({ length: 101 }, (_, i) => exam({ id: `e${i}`, title: `Exam ${i}` })) });
+    mount();
+    await screen.findByText("Rule 0");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(api.listGrammar).toHaveBeenCalledWith({ limit: 101, offset: 100 }));
+    await openTab("Test Exams");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(api.listTestExams).toHaveBeenCalledWith({ limit: 101, offset: 100 }));
+  });
+});

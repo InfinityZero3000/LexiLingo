@@ -43,7 +43,7 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "microphone=(self), camera=(), geolocation=(), payment=()"
+          "value": "microphone=(self), camera=(), geolocation=(self), payment=()"
         },
         {
           "key": "Content-Security-Policy",

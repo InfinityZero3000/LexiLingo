@@ -45,11 +45,11 @@ LexiLingo is a full-stack AI English tutoring platform built as a **monorepo wit
 
 ### Core capabilities
 
-- **Adaptive vocabulary** — SM-2 spaced repetition with per-user ease factor (EF-adjusted intervals)
+- **Adaptive vocabulary** — FSRS review schedule per learner and word, with a delta-rule mastery estimate
 - **Structured courses** — CEFR-tagged A1→C2 curriculum with units, lessons, and exercises
 - **AI tutor (Lexi Chat)** — Contextual conversation powered by the TRACECAG pipeline
 - **Topic-based chat** — Conversation practice across 68 topic catalogs (60 TraceCAG-generated, A1–C1, 16 categories)
-- **Voice / pronunciation** — Real-time dual-stream STT/TTS + HuBERT phoneme analysis with Vietnamese-specific error feedback
+- **Voice / pronunciation** — Whisper speech-to-text and Piper text-to-speech; read-aloud is checked by comparing the transcript with the target sentence
 - **CEFR proficiency assessment** — Multi-skill diagnostic (grammar, vocabulary, fluency)
 - **Gamification** — XP, leagues, achievements, shop, leaderboard, streaks
 - **Knowledge graph** — Live KuzuDB graph of learner concept mastery, updated per interaction
@@ -66,7 +66,7 @@ The system is organized into 8 architectural layers:
 |-------|------|-------------|
 | **Flutter Mobile App** | Cross-platform learner UI (iOS / Android / Web) | Dart 3.8, Flutter 3.24, Provider, GetIt |
 | **Backend API Service** | REST API, auth, data persistence, business logic | Python 3.11, FastAPI, SQLAlchemy 2 async, PostgreSQL, Redis |
-| **AI Service** | LLM orchestration, knowledge graph, voice pipeline | Python 3.11, FastAPI, LangGraph, KuzuDB, Faster-Whisper, Piper, HuBERT |
+| **AI Service** | LLM orchestration, knowledge graph, voice pipeline | Python 3.11, FastAPI, LangGraph, KuzuDB, Faster-Whisper, Piper |
 | **Admin Dashboard** | Content management and monitoring SPA | TypeScript, React 18, Vite, Zustand, Recharts |
 | **MCP Agent Server** | IDE integration tools via Model Context Protocol | Python, MCP SDK, stdio transport |
 | **Infrastructure & Deployment** | Container orchestration, API gateway, observability | Docker Compose, nginx, PostgreSQL, Redis, MongoDB |
@@ -94,15 +94,15 @@ The system is organized into 8 architectural layers:
 | Feature | Description | Main layer |
 |---------|-------------|-----------|
 | TRACECAG AI Tutor | Responses grounded in learner's live knowledge graph via TraceCag pipeline | AI Service |
-| CEFR Assessment | Multi-skill proficiency test (grammar 40%, vocabulary 30%, fluency 30%) | AI Service + Backend |
-| Spaced Repetition | SM-2 algorithm with per-user ease factor and overdue priority queue | Backend |
-| Voice Pronunciation | Dual-stream WebSocket: simultaneous STT (Whisper) + TTS (Piper) + HuBERT phoneme scoring | AI Service |
+| CEFR Assessment | Server-graded placement and level exam; the overall score weighs four skills 20% each, vocabulary and grammar 10% each | Backend |
+| Spaced Repetition | FSRS schedule plus delta-rule mastery (`delta-fsrs`), see `docs/LEARNER_MODEL_GLOSSARY.md` | Backend |
+| Voice Pronunciation | WebSocket STT (Whisper), TTS (Piper) and transcript-based pronunciation check | AI Service |
 | Structured Curriculum | CEFR A1–C2 courses, units, lessons with XP rewards | Backend + Mobile |
 | Gamification | XP, level-up, leagues, weekly challenges, achievements, in-app shop | Backend + Mobile |
 | Topic Chat | AI conversations on 68 topic catalogs — 60 TraceCAG-generated scenarios (A1–C1, 16 real-world categories) | AI Service |
 | Content Feed | Books, BBC Learning English articles, podcasts, YouTube clips | Backend + Mobile |
 | Admin CMS | Full CRUD for courses, vocabulary, users + analytics and AI model config | Admin Dashboard |
-| MCP IDE Tools | i18n key manager, local model handlers for developer workflow | MCP Server |
+| MCP IDE Tools | i18n key manager and schema lookups for developer workflow | MCP Server |
 | Multi-language UI | 7 locales: English, Vietnamese, Japanese, Korean, Chinese, French, Spanish | Mobile |
 | Offline Support | sqflite local cache for vocabulary and progress | Mobile |
 
@@ -116,8 +116,8 @@ The system is organized into 8 architectural layers:
 | **Frontend (Admin)** | React 18, TypeScript 6, Vite, Zustand 5, Recharts, TanStack Query 5 |
 | **Backend** | Python 3.11, FastAPI 0.136+, SQLAlchemy 2 async, Alembic, Pydantic v2 |
 | **AI Orchestration** | LangGraph 1.2+, LangChain Core |
-| **LLM (Local)** | Qwen3-1.7B(4-bit), LLaMA3-VI 3B (lazy-loaded), Ollama (qwen3 1.7b) |
-| **LLM (Cloud)** | Google Gemini 2.5 Flash (primary cloud fallback), Groq (qwen3-32b) |
+| **LLM** | Groq (primary); Gemini as a fallback when `GEMINI_API_KEY` is set |
+| **LLM (Local)** | Optional, development only: Ollama (`OLLAMA_ENABLED`), llama.cpp (`requirements-local-llm.txt`) |
 | **Voice STT** | Faster-Whisper (base–small, int8, CUDA) |
 | **Voice TTS** | Piper TTS (en_US-lessac-medium.onnx) |
 | **Knowledge Graph** | KuzuDB 0.11+ (embedded graph DB) |
@@ -193,7 +193,7 @@ uvicorn app.main:app --reload --port 8000
 cd ai-service
 bash setup.sh # creates venv, installs deps, copies .env
 source venv/bin/activate
-# fill .env: GEMINI_API_KEY, KUZU_DB_PATH, REDIS_URL, etc.
+# fill .env: Groq keys, GEMINI_API_KEY (fallback), KUZU_DB_PATH, REDIS_URL, etc.
 uvicorn api.main:app --reload --port 8001
 ```
 
@@ -228,7 +228,7 @@ Copy `.env.example` in each service directory and fill in the required values.
 | Service | Key variables |
 |---------|--------------|
 | `backend-service` | `DATABASE_URL`, `SECRET_KEY`, `REDIS_URL`, `ALLOWED_ORIGINS` |
-| `ai-service` | `GEMINI_API_KEY`, `KUZU_DB_PATH`, `REDIS_URL`, `MONGODB_URI`, `BACKEND_SERVICE_URL` |
+| `ai-service` | Groq keys, `GEMINI_API_KEY` (fallback), `KUZU_DB_PATH`, `REDIS_URL`, `MONGODB_URI`, `BACKEND_SERVICE_URL` |
 | `admin-service` | `VITE_BACKEND_URL`, `VITE_AI_URL` |
 
 ---

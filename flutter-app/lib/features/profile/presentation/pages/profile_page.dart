@@ -1,6 +1,7 @@
 import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
+import 'package:lexilingo_app/core/services/purchases_service.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:flutter/material.dart';
@@ -299,12 +300,17 @@ class _ProfilePageState extends State<ProfilePage> {
               );
             },
           ),
-          IconButton(
-            icon: Icon(Icons.workspace_premium_rounded, color: accent),
-            tooltip: 'premium.title'.tr(),
-            onPressed: () {
-              Navigator.pushNamed(context, '/premium');
-            },
+          ValueListenableBuilder<bool>(
+            valueListenable: PurchasesService.instance.availability,
+            builder: (context, available, _) => available
+                ? IconButton(
+                    icon: Icon(Icons.workspace_premium_rounded, color: accent),
+                    tooltip: 'premium.title'.tr(),
+                    onPressed: () {
+                      Navigator.pushNamed(context, '/premium');
+                    },
+                  )
+                : const SizedBox.shrink(),
           ),
           IconButton(
             icon: Icon(Icons.settings, color: accent),

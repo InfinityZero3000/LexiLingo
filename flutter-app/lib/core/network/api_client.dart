@@ -48,6 +48,14 @@ class ApiClient {
     '/proficiency/profile',
   };
   static const _bundleWait = Duration(seconds: 3);
+
+  /// A chat stream answers with headers at once; quota and session checks
+  /// ahead of them are capped at about 20 s by ai-service.
+  final Duration _streamResponseTimeout;
+
+  /// ai-service heartbeats every 2.5 s, but not while the reply is being
+  /// generated: up to three 30 s Groq attempts plus a 25 s fallback.
+  final Duration _streamIdleTimeout;
   static final _random = Random();
   int _writes = 0;
 
@@ -61,7 +69,11 @@ class ApiClient {
     Future<Map<String, String>> Function()? authHeaderProvider,
     Future<bool> Function()? onUnauthorized,
     DateTime Function()? now,
-  }) : _client = client ?? http.Client(),
+    Duration streamResponseTimeout = const Duration(seconds: 60),
+    Duration streamIdleTimeout = const Duration(seconds: 135),
+  }) : _streamResponseTimeout = streamResponseTimeout,
+       _streamIdleTimeout = streamIdleTimeout,
+       _client = client ?? http.Client(),
        _baseUrl = (baseUrl ?? ApiConfig.baseUrl).replaceAll(RegExp(r'/+$'), ''),
        _interceptors = [
          if (enableLogging) LoggingInterceptor(),
@@ -981,12 +993,12 @@ class ApiClient {
     }
 
     _requireSessionEpoch(requestEpoch);
-    final streamedResponse = await _client.send(request);
+    final streamedResponse = await _sendStream(request);
     _requireSessionEpoch(requestEpoch);
 
     if (streamedResponse.statusCode < 200 ||
         streamedResponse.statusCode >= 300) {
-      final rawBody = await streamedResponse.stream.bytesToString();
+      final rawBody = await _bodyOf(streamedResponse);
 
       if (streamedResponse.statusCode == 401 && _onUnauthorized != null) {
         final refreshed = await _onUnauthorized();
@@ -1000,14 +1012,14 @@ class ApiClient {
           retryRequest.headers.addAll(retryHeaders);
           if (body != null) retryRequest.body = jsonEncode(body);
           _requireSessionEpoch(requestEpoch);
-          final retryResponse = await _client.send(retryRequest);
+          final retryResponse = await _sendStream(retryRequest);
           _requireSessionEpoch(requestEpoch);
           if (retryResponse.statusCode >= 200 &&
               retryResponse.statusCode < 300) {
-            yield* retryResponse.stream;
+            yield* _untilSilent(retryResponse.stream);
             return;
           }
-          final retryBody = await retryResponse.stream.bytesToString();
+          final retryBody = await _bodyOf(retryResponse);
           throw ServerException(
             'POST stream ${uri.path} failed with status '
             '${retryResponse.statusCode}: $retryBody',
@@ -1028,6 +1040,34 @@ class ApiClient {
       );
     }
 
-    yield* streamedResponse.stream;
+    yield* _untilSilent(streamedResponse.stream);
   }
+
+  Future<http.StreamedResponse> _sendStream(http.BaseRequest request) {
+    final response = _client.send(request);
+    return response.timeout(
+      _streamResponseTimeout,
+      onTimeout: () {
+        // Close the connection if the answer turns up after all.
+        unawaited(
+          response.then<void>(
+            (late) => late.stream.listen(null).cancel(),
+            onError: (Object _) {},
+          ),
+        );
+        throw const StreamTimeoutException('No response to the stream');
+      },
+    );
+  }
+
+  Stream<List<int>> _untilSilent(Stream<List<int>> bytes) => bytes.timeout(
+    _streamIdleTimeout,
+    onTimeout: (sink) {
+      sink.addError(const StreamTimeoutException('Stream went silent'));
+      sink.close();
+    },
+  );
+
+  Future<String> _bodyOf(http.StreamedResponse response) =>
+      http.ByteStream(_untilSilent(response.stream)).bytesToString();
 }

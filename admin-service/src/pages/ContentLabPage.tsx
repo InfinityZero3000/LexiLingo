@@ -37,6 +37,8 @@ import {
 } from "../lib/adminApi";
 import { Pencil, Trash2 } from "lucide-react";
 import { RowAction } from "../components/RowAction";
+import { Pagination } from "../components/Pagination";
+import { usePagedList } from "../lib/usePagedList";
 
 type BulkImportResult = { created: number; skipped: number; errors: string[] };
 
@@ -73,12 +75,8 @@ export const ContentLabPage = () => {
   const { t, locale } = useI18n();
   const cl = t.contentLabPage;
   const [tab, setTab] = useState<TabKey>("grammar");
-  const [grammar, setGrammar] = useState<GrammarItem[]>([]);
-  const [questions, setQuestions] = useState<QuestionItem[]>([]);
-  const [tests, setTests] = useState<TestExam[]>([]);
   const [error, setError] = useState<string | null>(null);
   const lock = useSubmitLock();
-  const [loading, setLoading] = useState(false);
 
   const [search, setSearch] = useState("");
   const [levelFilter, setLevelFilter] = useState("");
@@ -107,6 +105,35 @@ export const ContentLabPage = () => {
   const [testForm, setTestForm] = useState(emptyTestForm);
 
   const needle = search.trim().toLowerCase();
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const onLoadError = (err: unknown) => setError((err as Error)?.message || cl.loadFailed);
+  const grammarList = usePagedList<GrammarItem>(listGrammar, "grammar", onLoadError);
+  const questionList = usePagedList<QuestionItem>(
+    (page) =>
+      listQuestions({
+        ...page,
+        q: query || undefined,
+        level: levelFilter || undefined,
+        question_type: questionTypeFilter || undefined,
+      }),
+    JSON.stringify([query, levelFilter, questionTypeFilter]),
+    onLoadError,
+  );
+  const testList = usePagedList<TestExam>(listTestExams, "tests", onLoadError);
+  const { rows: grammar } = grammarList;
+  const { rows: questions } = questionList;
+  const { rows: tests } = testList;
+  const loading = grammarList.loading || questionList.loading || testList.loading;
+  const activeList = { grammar: grammarList, questions: questionList, tests: testList }[tab];
+  // The question list filters level, type and search on the server; everything else is filtered here.
+  const pageOnlyFilters =
+    tab === "questions" ? Boolean(dateFrom || dateTo) : Boolean(search || levelFilter || dateFrom || dateTo || (tab === "tests" && testStatusFilter));
+  const paged = activeList.page > 1 || activeList.hasNext;
 
   const filteredGrammar = useMemo(
     () =>
@@ -160,24 +187,12 @@ export const ContentLabPage = () => {
   const questionSelection = useRowSelection(filteredQuestions, (row) => row.id, (row) => row.prompt);
   const testSelection = useRowSelection(filteredTests, (row) => row.id, (row) => row.title);
 
-  const loadAll = async () => {
-    setLoading(true);
+  const loadAll = () => {
     setError(null);
-    try {
-      const [g, q, t] = await Promise.all([listGrammar(), listQuestions(), listTestExams()]);
-      setGrammar(g.data || []);
-      setQuestions(q.data || []);
-      setTests(t.data || []);
-    } catch (err: any) {
-      setError(err?.message || cl.loadFailed);
-    } finally {
-      setLoading(false);
-    }
+    grammarList.reload();
+    questionList.reload();
+    testList.reload();
   };
-
-  useEffect(() => {
-    void loadAll();
-  }, []);
 
   const handleBulkImport = async (
     file: File | undefined,
@@ -191,7 +206,7 @@ export const ContentLabPage = () => {
     try {
       const res = await importFn(file);
       setImportResult(res.data || null);
-      await loadAll();
+      loadAll();
     } catch (err: any) {
       setError(err?.message || cl.importFailed);
     } finally {
@@ -235,7 +250,7 @@ export const ContentLabPage = () => {
         await createGrammar(payload);
       }
       handleCancelGrammar();
-      await loadAll();
+      loadAll();
     } catch (err: any) {
       setError(err?.message || (editingGrammarId ? cl.grammarUpdateFailed : cl.grammarCreateFailed));
     } finally {
@@ -304,7 +319,7 @@ export const ContentLabPage = () => {
         await createQuestion(payload);
       }
       handleCancelQuestion();
-      await loadAll();
+      loadAll();
     } catch (err: any) {
       setError(err?.message || (editingQuestionId ? cl.questionUpdateFailed : cl.questionCreateFailed));
     } finally {
@@ -349,7 +364,7 @@ export const ContentLabPage = () => {
         await createTestExam(payload);
       }
       handleCancelTest();
-      await loadAll();
+      loadAll();
     } catch (err: any) {
       setError(err?.message || (editingTestId ? cl.testUpdateFailed : cl.testCreateFailed));
     } finally {
@@ -469,6 +484,7 @@ export const ContentLabPage = () => {
           )}
         </div>
       </div>
+      {paged && pageOnlyFilters && <div className="form-hint" role="note">{t.common.filtersThisPage}</div>}
       {error && <div className="form-error">{error}</div>}
       {loading && <div className="loading">{cl.loadingData}</div>}
       {importResult && (
@@ -559,6 +575,7 @@ export const ContentLabPage = () => {
               ]}
               rows={filteredGrammar}
             />
+            <Pagination page={grammarList.page} hasNext={grammarList.hasNext} onChange={grammarList.setPage} />
           </div>
           <div className="panel-inner">
             <SectionHeader title={editingGrammarId ? cl.editGrammar : cl.createGrammar} />
@@ -680,6 +697,7 @@ export const ContentLabPage = () => {
               ]}
               rows={filteredQuestions}
             />
+            <Pagination page={questionList.page} hasNext={questionList.hasNext} onChange={questionList.setPage} />
           </div>
           <div className="panel-inner">
             <SectionHeader title={editingQuestionId ? cl.editQuestion : cl.createQuestion} />
@@ -826,6 +844,7 @@ export const ContentLabPage = () => {
               ]}
               rows={filteredTests}
             />
+            <Pagination page={testList.page} hasNext={testList.hasNext} onChange={testList.setPage} />
           </div>
           <div className="panel-inner">
             <SectionHeader title={editingTestId ? cl.editTest : cl.createTest} />

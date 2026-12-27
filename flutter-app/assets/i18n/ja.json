@@ -659,6 +659,7 @@
     "noExerciseAvailable": "利用できる問題がありません",
     "contentUnavailableTitle": "このレッスンは準備中です",
     "contentUnavailableMessage": "コンテンツはまだ準備できていません。しばらくしてからもう一度お試しください。",
+    "updateAppToAnswer": "この問題に答えるにはアプリを更新してください。スキップもできますが、不正解として数えられます。",
     "exerciseTypeNotImplemented": "問題タイプ \"{type}\" はまだ未対応です",
     "checkAnswer": "答えを確認",
     "continueButton": "続ける",
@@ -1985,7 +1986,8 @@
     "restored": "購入を復元しました！",
     "no_purchases": "過去の購入が見つかりませんでした。",
     "unavailable": "お住まいの地域ではサブスクリプションをご利用いただけません。",
-    "purchaseFailed": "購入に失敗しました。もう一度お試しください。"
+    "purchaseFailed": "購入に失敗しました。もう一度お試しください。",
+    "notAvailableYet": "ここではまだ Premium を購入できません。"
   },
   "support": {
     "faq": "よくある質問",

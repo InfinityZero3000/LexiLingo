@@ -27,11 +27,19 @@ class _PaywallScreenState extends State<PaywallScreen> {
   List<Package> _packages = [];
   bool _loading = true;
   bool _purchasing = false;
+  final _availability = PurchasesService.instance.availability;
 
   @override
   void initState() {
     super.initState();
+    _availability.addListener(_loadOfferings);
     _loadOfferings();
+  }
+
+  @override
+  void dispose() {
+    _availability.removeListener(_loadOfferings);
+    super.dispose();
   }
 
   Future<void> _loadOfferings() async {
@@ -169,7 +177,20 @@ class _PaywallScreenState extends State<PaywallScreen> {
                         const SizedBox(height: AppSpacing.xxl),
                         _buildFeatureList(),
                         const Spacer(),
-                        if (_loading)
+                        if (!_availability.value)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.lg,
+                            ),
+                            child: Text(
+                              'premium.notAvailableYet'.tr(),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: AppColors.onGradient,
+                              ),
+                            ),
+                          )
+                        else if (_loading)
                           const AppLoader()
                         else if (_packages.isEmpty)
                           Column(
@@ -202,17 +223,18 @@ class _PaywallScreenState extends State<PaywallScreen> {
                         else
                           ..._packages.map(_buildPackageTile),
                         const SizedBox(height: AppSpacing.md),
-                        TextButton(
-                          onPressed: _purchasing ? null : _restore,
-                          child: Text(
-                            'premium.restore'.tr(),
-                            style: TextStyle(
-                              color: AppColors.onGradient.withValues(
-                                alpha: 0.54,
+                        if (_availability.value)
+                          TextButton(
+                            onPressed: _purchasing ? null : _restore,
+                            child: Text(
+                              'premium.restore'.tr(),
+                              style: TextStyle(
+                                color: AppColors.onGradient.withValues(
+                                  alpha: 0.54,
+                                ),
                               ),
                             ),
                           ),
-                        ),
                         const SizedBox(height: AppSpacing.xl),
                       ],
                     ),

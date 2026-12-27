@@ -189,7 +189,7 @@ async def test_submit_scores_objective_now_and_queues_ai_grading(
     }
 
     with patch(
-        "app.routes.ielts.grade_ielts_submission",
+        "app.services.ielts_grading_service.grade_ielts_submission",
         new=AsyncMock(return_value=graded),
     ):
         response = await async_client.post(
@@ -320,7 +320,7 @@ async def test_a_second_submit_cannot_replace_the_answers(
     attempt_id = start.json()["data"]["attempt_id"]
     url = f"/api/v1/ielts/attempts/{attempt_id}/submit"
     # Writing stays pending, so the attempt is `submitted` when the retry lands.
-    with patch("app.routes.ielts._grade_productive_in_background", autospec=True):
+    with patch("app.routes.ielts.grade_productive", autospec=True):
         first = await async_client.post(
             url,
             json={"answers": {"L1": "wrong", "L2": "wrong", "R1": "wrong",

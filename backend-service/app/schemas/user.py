@@ -21,7 +21,7 @@ class UserBase(BaseModel):
     """Base user schema."""
     email: EmailStr
     username: str = Field(..., min_length=3, max_length=50)
-    display_name: Optional[str] = None
+    display_name: Optional[str] = Field(default=None, max_length=100)
     native_language: str = "vi"
     target_language: str = "en"
     level: str = "A1"
@@ -34,7 +34,7 @@ class UserCreate(UserBase):
 
 class UserUpdate(BaseModel):
     """Schema for user profile update."""
-    display_name: Optional[str] = None
+    display_name: Optional[str] = Field(default=None, max_length=100)
     avatar_url: Optional[str] = None
     native_language: Optional[str] = None
     target_language: Optional[str] = None

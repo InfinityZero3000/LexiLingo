@@ -8,9 +8,9 @@ from api.services.stt.runtime import get_stt_registry
 
 
 class STTService:
-    async def transcribe_file(self, audio_path: str, language: Optional[str] = None):
+    async def transcribe_file(self, audio_path: str, language: Optional[str] = None, *, owner: Optional[str] = None):
         registry = get_stt_registry()
-        result = await registry.verifier.transcribe_path(audio_path, language or "en")
+        result = await registry.verifier.transcribe_path(audio_path, language or "en", owner=owner)
         return result.model_dump()
 
 

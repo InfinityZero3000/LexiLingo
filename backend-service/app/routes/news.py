@@ -17,10 +17,12 @@ from urllib.parse import quote
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.bounded_pool import BoundedPool
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.proxy_cache import get_cached_image, put_cached_image
 from app.core.safe_http import image_proxy_response, safe_get as _safe_get, safe_stream_get as _safe_stream_get, validate_public_url
+from app.services.html_text import article_text
 from app.services.content_quiz import NEWS_QUIZ_PREFIX, public_quiz, seal_quiz
 from app.services.api_cache_service import (
     APICacheService,
@@ -264,57 +266,22 @@ def _refusal(response: httpx.Response) -> dict | None:
     return {"content": "", "reason": reason}
 
 
+_ARTICLE_POOL = BoundedPool(2, "article")
+
+
 async def _scrape_full_article(url: str) -> dict:
-    """Fetch and extract full article text from a URL using trafilatura."""
-    import asyncio
+    """Fetch a public page and extract its article text."""
+    async with httpx.AsyncClient(
+        timeout=15.0,
+        headers={"User-Agent": "Mozilla/5.0 (compatible; LexiLingo/1.0)"},
+    ) as client:
+        response = await _get_public_url(client, url)
+        refused = _refusal(response)
+        if refused is not None:
+            return refused
+        response.raise_for_status()
 
-    try:
-        import trafilatura
-
-        async with httpx.AsyncClient(
-            timeout=15.0,
-            headers={"User-Agent": "Mozilla/5.0 (compatible; LexiLingo/1.0)"},
-        ) as client:
-            response = await _get_public_url(client, url)
-            refused = _refusal(response)
-            if refused is not None:
-                return refused
-            response.raise_for_status()
-            html = response.text
-
-        # trafilatura is synchronous — run in executor
-        loop = asyncio.get_event_loop()
-        content = await loop.run_in_executor(
-            None,
-            lambda: trafilatura.extract(
-                html,
-                include_comments=False,
-                include_tables=False,
-                no_fallback=False,
-            ),
-        )
-
-        if not content:
-            # Fallback: basic HTML tag stripping
-            content = _strip_html_basic(html)
-
-        return {"content": content or ""}
-
-    except ImportError:
-        # trafilatura not installed — basic fallback
-        logger.warning("trafilatura not installed, using basic HTML extraction")
-        async with httpx.AsyncClient(
-            timeout=15.0,
-            headers={"User-Agent": "Mozilla/5.0 (compatible; LexiLingo/1.0)"},
-        ) as client:
-            response = await _get_public_url(client, url)
-            refused = _refusal(response)
-            if refused is not None:
-                return refused
-            response.raise_for_status()
-            html = response.text
-
-        return {"content": _strip_html_basic(html)}
+    return {"content": await _ARTICLE_POOL.run(article_text, response.content, response.charset_encoding)}
 
 
 async def _get_public_url(client: httpx.AsyncClient, url: str, **kwargs) -> httpx.Response:
@@ -335,24 +302,6 @@ async def _stream_public_url(
     """Open a streaming public URL, IP-pinned and revalidated on every
     redirect hop — see _get_public_url / app.core.safe_http for why."""
     return await _safe_stream_get(client, url, max_redirects=5, **kwargs)
-
-
-def _strip_html_basic(html: str) -> str:
-    """Basic HTML to text conversion — fallback when trafilatura is unavailable."""
-    import html as html_module
-
-    # Remove script and style tags
-    html = re.sub(r'<(script|style)[^>]*>.*?</\1>', '', html, flags=re.DOTALL | re.IGNORECASE)
-    # Remove HTML tags (replace with space to preserve word boundaries)
-    text = re.sub(r'<[^>]+>', ' ', html)
-    # Decode HTML entities (&#x27; → ', &amp; → &, etc.)
-    text = html_module.unescape(text)
-    # Clean up whitespace
-    text = re.sub(r'\s+', ' ', text).strip()
-    # Take only the main content portion (skip navigation etc.)
-    if len(text) > 500:
-        return text[:10000]  # Cap at 10k chars
-    return text
 
 
 # ============================================================================

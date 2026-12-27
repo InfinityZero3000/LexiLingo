@@ -24,6 +24,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, Re
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.bounded_pool import BoundedPool
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.safe_http import (
@@ -41,11 +42,16 @@ from app.services.api_cache_service import (
     QuotaExhaustedError,
     QuotaNearLimitError,
 )
+from app.services.html_text import feed_utf8
+from app.services.html_text import strip_tags as _strip_html
 from app.services.quota_manager import Priority
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/podcasts", tags=["Podcasts"])
+
+# Parsing a feed anyone can name costs CPU.
+_FEED_POOL = BoundedPool(2, "feed")
 
 PODCASTINDEX_BASE = "https://api.podcastindex.org/api/1.0"
 
@@ -754,11 +760,13 @@ async def _parse_with_feedparser(feed_url: str, limit: int) -> dict:
         response.raise_for_status()
         feed_bytes = response.content
 
-    # feedparser is synchronous — run in executor to avoid blocking event loop
-    import asyncio
-    loop = asyncio.get_event_loop()
-    feed = await loop.run_in_executor(None, feedparser.parse, feed_bytes)
+    charset = response.charset_encoding
+    return await _FEED_POOL.run(
+        lambda: _feed_result(feedparser.parse(feed_utf8(feed_bytes, charset)), limit)
+    )
 
+
+def _feed_result(feed, limit: int) -> dict:
     podcast_title = feed.feed.get("title", "")
     podcast_description = _strip_html(feed.feed.get("summary", "") or feed.feed.get("description", ""))
 
@@ -832,10 +840,10 @@ async def _parse_with_elementtree(feed_url: str, limit: int) -> dict:
             headers={"User-Agent": "LexiLingo/1.0 RSS Reader"},
         )
         response.raise_for_status()
-        xml_content = response.text
+        xml_content = response.content
 
     try:
-        root = ET.fromstring(xml_content)
+        root = await _FEED_POOL.run(ET.fromstring, feed_utf8(xml_content, None))
     except ET.ParseError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -928,13 +936,6 @@ def _elem_text(element, tag: str, ns: Optional[dict] = None) -> str:
     if child is not None and child.text:
         return child.text.strip()
     return ""
-
-
-def _strip_html(html: str) -> str:
-    """Remove HTML tags from a string using a simple regex."""
-    if not html:
-        return ""
-    return re.sub(r"<[^>]+>", "", html).strip()
 
 
 def _parse_duration(duration_str: str) -> int:

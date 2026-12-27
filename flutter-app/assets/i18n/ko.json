@@ -659,6 +659,7 @@
     "noExerciseAvailable": "이용 가능한 문제가 없습니다",
     "contentUnavailableTitle": "이 레슨은 준비 중입니다",
     "contentUnavailableMessage": "콘텐츠가 아직 준비되지 않았습니다. 잠시 후 다시 확인해 주세요!",
+    "updateAppToAnswer": "이 문제에 답하려면 앱을 업데이트하세요. 건너뛸 수 있지만, 건너뛴 문제는 정답으로 인정되지 않습니다.",
     "exerciseTypeNotImplemented": "문제 유형 \"{type}\" 은 아직 지원되지 않습니다",
     "checkAnswer": "정답 확인",
     "continueButton": "계속",
@@ -1985,7 +1986,8 @@
     "restored": "구매 내역이 복원되었어요!",
     "no_purchases": "이전 구매 내역이 없어요.",
     "unavailable": "현재 지역에서는 구독을 이용할 수 없어요.",
-    "purchaseFailed": "구매에 실패했어요. 다시 시도해 주세요."
+    "purchaseFailed": "구매에 실패했어요. 다시 시도해 주세요.",
+    "notAvailableYet": "아직 여기에서는 Premium을 구매할 수 없습니다."
   },
   "support": {
     "faq": "자주 묻는 질문",
