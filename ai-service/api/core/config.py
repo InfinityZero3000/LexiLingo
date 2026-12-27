@@ -185,9 +185,7 @@ class Settings(BaseSettings):
         ],
         validation_alias=AliasChoices("ALLOWED_ORIGINS", "CORS_ORIGINS"),
     )
-    CORS_ALLOW_ORIGIN_REGEX: str = (
-        r"https?://([a-zA-Z0-9-]+\.)*lexilingo\.me(:\d+)?"
-    )
+    CORS_ALLOW_ORIGIN_REGEX: str = r"https://(www\.|admin\.)?lexilingo\.me"
     CORS_ALLOW_PRIVATE_NETWORK: bool = True
 
     @field_validator('ALLOWED_ORIGINS', mode='before')

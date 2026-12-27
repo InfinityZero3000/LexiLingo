@@ -31,6 +31,7 @@ from app.schemas.user import UserResponse, UserUpdate, lexi_reply_language_of
 from app.schemas.start_learning import StartLearningRequest, StartLearningResponse
 from app.crud.course import CourseCRUD
 from app.services.start_learning_service import find_start_target
+from app.services.avatar_policy import checked_avatar_url
 from app.services.learner_state import bump_learner_state_epoch
 from app.services.lessons_completed import count_completed_lessons
 from app.services.request_facts import read_completed_lessons, release_after_read
@@ -172,6 +173,10 @@ async def update_current_user_profile(
     # The zone moves the learner's day, so it goes through the one writer (no day lived
     # twice, 72 h between changes). Inside the cooldown the rest of the update still applies.
     requested_zone = update_dict.pop("timezone", None)
+    if "avatar_url" in update_dict:
+        update_dict["avatar_url"] = await checked_avatar_url(
+            db, current_user, update_dict["avatar_url"]
+        )
     level_change = None
     if reported_level is not None:
         profile = await get_or_create_profile(db, current_user)

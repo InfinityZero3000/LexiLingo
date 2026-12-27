@@ -166,7 +166,7 @@ class Settings(BaseSettings):
     # Password and emailed-code sign-in to the admin panel. The admin web signs in with Google,
     # so these stay off unless an operator needs them.
     ADMIN_CODE_LOGIN_ENABLED: bool = False
-    CORS_ALLOW_ORIGIN_REGEX: str = r"https?://([a-zA-Z0-9-]+\.)*lexilingo\.me(:\d+)?"
+    CORS_ALLOW_ORIGIN_REGEX: str = r"https://(www\.|admin\.)?lexilingo\.me"
     ALLOWED_HOSTS: Annotated[list[str], NoDecode] = [
         "api.lexilingo.me",
         "*.lexilingo.me",
