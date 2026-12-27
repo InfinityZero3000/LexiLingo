@@ -7,11 +7,9 @@ Articles are AI-graded with CEFR levels and cached via APICacheService.
 Phase 2: News Reading Feature.
 """
 
-import asyncio
 import logging
 import hashlib
 import re
-from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 import httpx
@@ -19,6 +17,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.bounded_pool import BoundedPool
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.proxy_cache import get_cached_image, put_cached_image
@@ -267,20 +266,11 @@ def _refusal(response: httpx.Response) -> dict | None:
     return {"content": "", "reason": reason}
 
 
-# Extraction is CPU work on a page anyone can choose: two at a time, and no queue behind them.
-_ARTICLE_WORKERS = 2
-_article_pool = ThreadPoolExecutor(max_workers=_ARTICLE_WORKERS, thread_name_prefix="article")
-_articles_running = 0
-
-
-def _article_done(_: object) -> None:
-    global _articles_running
-    _articles_running -= 1
+_ARTICLES = BoundedPool(2, "article")
 
 
 async def _scrape_full_article(url: str) -> dict:
     """Fetch a public page and extract its article text."""
-    global _articles_running
     async with httpx.AsyncClient(
         timeout=15.0,
         headers={"User-Agent": "Mozilla/5.0 (compatible; LexiLingo/1.0)"},
@@ -291,19 +281,7 @@ async def _scrape_full_article(url: str) -> dict:
             return refused
         response.raise_for_status()
 
-    if _articles_running >= _ARTICLE_WORKERS:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Too many articles are being read, please try again",
-            headers={"Retry-After": "5"},
-        )
-    _articles_running += 1
-    work = asyncio.get_running_loop().run_in_executor(
-        _article_pool, article_text, response.content, response.charset_encoding
-    )
-    # On the work, not the request: a caller that leaves does not stop the thread.
-    work.add_done_callback(_article_done)
-    return {"content": await asyncio.shield(work)}
+    return {"content": await _ARTICLES.run(article_text, response.content, response.charset_encoding)}
 
 
 async def _get_public_url(client: httpx.AsyncClient, url: str, **kwargs) -> httpx.Response:

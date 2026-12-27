@@ -307,8 +307,8 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
 
 ## Untrusted input and interrupted work
 
-- Text from a remote page or feed goes through `services/html_text.py` (`article_text`, `html_to_text`, `strip_tags`), off the
-  event loop; never `response.text` (the remote server picks the codec) and never a new tag regex (`test_html_text.py`).
+- Text from a remote page or feed goes through `services/html_text.py` (`article_text`, `feed_utf8`, `strip_tags`) on a
+  `BoundedPool`, never the default executor (it hashes passwords); never `response.text`, never a new tag regex (`test_html_text.py`).
 - Uploaded audio is decoded by `decode_bounded` (`ai-service/api/services/stt/bounded_decode.py`), never by a library that
   reads the whole file first (`tests/stt/test_faster_whisper_adapter.py`).
 - Every push respects the opt-out (`push_allowed_clause`, or `preference.push_enabled` in `reminder_service`); every bulk push

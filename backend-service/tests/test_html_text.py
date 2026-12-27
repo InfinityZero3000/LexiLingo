@@ -10,6 +10,7 @@ from app.services.html_text import (
     MAX_TEXT_CHARS,
     article_text,
     decode_page,
+    feed_utf8,
     html_to_text,
     strip_tags,
 )
@@ -87,31 +88,88 @@ def test_hostile_articles_are_bounded(unit):
     assert time.perf_counter() - started < 15
 
 
-async def test_busy_extraction_refuses_instead_of_queueing(monkeypatch):
+def test_an_article_behind_megabytes_of_scripts_is_not_cut_off():
+    body = "".join(f"<p>Sentence number {i} tells the reader something new about rivers.</p>" for i in range(30))
+    page = "<html><head><title>T</title><SCRIPT>" + "x=1;" * 800_000 + f"</SCRIPT></head><body><article>{body}</article></body></html>"
+    assert len(page) > 2 * MAX_HTML_CHARS
+    text = article_text(page.encode(), "utf-8")
+    assert "Sentence number 29" in text and "x=1" not in text
+
+
+def test_an_article_too_large_with_its_menus_is_read_from_its_own_element():
+    menu = "<nav>" + "".join(f"<a href='/section/{i}'>Section {i}</a>" for i in range(12_000)) + "</nav>"
+    body = "".join(f"<p>Sentence number {i} tells the reader something new about rivers.</p>" for i in range(30))
+    page = f"<html><body>{menu}<article>{body}</article></body></html>"
+    assert len(page) > MAX_ARTICLE_CHARS
+    text = article_text(page.encode(), "utf-8")
+    assert "Sentence number 29" in text and "Section 5" not in text
+
+
+def test_a_page_with_only_a_title_gives_nothing():
+    page = b"<html><head><title>Breaking news | Site</title></head><body><div id='app'></div></body></html>"
+    assert article_text(page, "utf-8") == ""
+
+
+@pytest.mark.parametrize(
+    "unit",
+    ["<script></script>some tail text..", "<script", "<script>", "<style></style>x", "<script type='application/ld+json'>{}</script>t "],
+)
+def test_script_removal_is_linear(unit):
+    started = time.perf_counter()
+    article_text((unit * (10_000_000 // len(unit))).encode(), "utf-8")
+    assert time.perf_counter() - started < 15
+
+
+def test_a_feed_cannot_name_a_slow_codec():
+    feed = b'<?xml version="1.0" encoding="punycode"?><rss><channel><title>' + b"abc-" * 200_000 + b"</title></channel></rss>"
+    started = time.perf_counter()
+    out = feed_utf8(feed, "punycode")
+    assert time.perf_counter() - started < 1
+    assert out.startswith(b'<?xml version="1.0" encoding="utf-8"?><rss>')
+    assert b"punycode" not in out
+
+
+@pytest.mark.parametrize("codec", ["utf-8", "windows-1252", "iso-8859-1", "utf-16"])
+def test_feeds_keep_their_declared_encoding(codec):
+    import feedparser
+
+    feed = f'<?xml version="1.0" encoding="{codec}"?><rss version="2.0"><channel><title>Café</title></channel></rss>'
+    assert feedparser.parse(feed_utf8(feed.encode(codec), None)).feed.title == "Café"
+
+
+def test_an_undeclared_legacy_feed_is_still_readable():
+    assert "Café".encode() in feed_utf8("<rss>Café</rss>".encode("cp1252"), None)
+
+
+def test_a_long_feed_keeps_its_newest_entries():
+    import feedparser
+
+    items = "".join(f"<item><title>E{i}</title><description>{'d' * 1000}</description></item>" for i in range(3000))
+    parsed = feedparser.parse(feed_utf8(f'<rss version="2.0"><channel><title>T</title>{items}</channel></rss>'.encode(), None))
+    assert not parsed.bozo
+    assert (parsed.feed.title, parsed.entries[0].title) == ("T", "E0")
+
+
+async def test_a_full_pool_refuses_and_frees_its_place(monkeypatch):
     import asyncio
     import threading
 
-    import httpx
     from fastapi import HTTPException
 
-    from app.routes import news
+    from app.core import bounded_pool
 
+    monkeypatch.setattr(bounded_pool, "POOL_WAIT_SECONDS", 0.1)
+    pool = bounded_pool.BoundedPool(2, "t")
     gate = threading.Event()
-    page = httpx.Response(200, content=b"<p>x</p>", request=httpx.Request("GET", "https://news.test/a"))
-
-    async def _get(client, url, **kwargs):
-        return page
-
-    monkeypatch.setattr(news, "_get_public_url", _get)
-    monkeypatch.setattr(news, "article_text", lambda body, charset: gate.wait(5) and "text")
-    running = [asyncio.create_task(news._scrape_full_article("https://news.test/a")) for _ in range(2)]
-    await asyncio.sleep(0.05)
-    try:
-        with pytest.raises(HTTPException) as busy:
-            await news._scrape_full_article("https://news.test/a")
-        assert busy.value.status_code == 503
-    finally:
-        gate.set()
-    assert [r["content"] for r in await asyncio.gather(*running)] == ["text", "text"]
-    await asyncio.sleep(0)
-    assert (await news._scrape_full_article("https://news.test/a"))["content"] == "text"
+    running = [asyncio.create_task(pool.run(gate.wait, 5)) for _ in range(2)]
+    await asyncio.sleep(0.02)
+    running[0].cancel()
+    with pytest.raises(HTTPException) as busy:
+        await pool.run(str, 1)
+    assert busy.value.status_code == 503
+    gate.set()
+    await asyncio.gather(*running, return_exceptions=True)
+    assert await pool.run(str, 1) == "1"
+    with pytest.raises(ZeroDivisionError):
+        await pool.run(lambda: 1 / 0)
+    assert await pool.run(str, 2) == "2"

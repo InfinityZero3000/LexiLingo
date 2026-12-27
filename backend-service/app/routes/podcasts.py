@@ -8,7 +8,6 @@ from hardcoded data (no API cost). All cacheable responses use APICacheService.
 Phase 4: Podcast Feature.
 """
 
-import asyncio
 import calendar
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -25,6 +24,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, Re
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.bounded_pool import BoundedPool
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.safe_http import (
@@ -42,12 +42,16 @@ from app.services.api_cache_service import (
     QuotaExhaustedError,
     QuotaNearLimitError,
 )
+from app.services.html_text import feed_utf8
 from app.services.html_text import strip_tags as _strip_html
 from app.services.quota_manager import Priority
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/podcasts", tags=["Podcasts"])
+
+# Parsing a feed anyone can name costs CPU.
+_FEEDS = BoundedPool(2, "feed")
 
 PODCASTINDEX_BASE = "https://api.podcastindex.org/api/1.0"
 
@@ -756,8 +760,10 @@ async def _parse_with_feedparser(feed_url: str, limit: int) -> dict:
         response.raise_for_status()
         feed_bytes = response.content
 
-    # Parsing and reading the entries both cost CPU on a feed anyone can choose.
-    return await asyncio.to_thread(lambda: _feed_result(feedparser.parse(feed_bytes), limit))
+    charset = response.charset_encoding
+    return await _FEEDS.run(
+        lambda: _feed_result(feedparser.parse(feed_utf8(feed_bytes, charset)), limit)
+    )
 
 
 def _feed_result(feed, limit: int) -> dict:
@@ -837,7 +843,7 @@ async def _parse_with_elementtree(feed_url: str, limit: int) -> dict:
         xml_content = response.content
 
     try:
-        root = await asyncio.to_thread(ET.fromstring, xml_content)
+        root = await _FEEDS.run(ET.fromstring, feed_utf8(xml_content, None))
     except ET.ParseError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

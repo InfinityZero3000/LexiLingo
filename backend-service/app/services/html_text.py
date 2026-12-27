@@ -6,7 +6,7 @@ import re
 import lxml.etree
 import lxml.html
 
-# News articles are well under this; a longer page is cut, never parsed whole.
+# Without its scripts a news page is well under this; a longer one is cut, never parsed whole.
 MAX_HTML_CHARS = 1_500_000
 # Article extraction costs seconds per 100 KB on a hostile page. Measured after scripts and
 # presentation attributes are gone, which real pages (The Verge, Wired) need to fit.
@@ -14,6 +14,13 @@ MAX_ARTICLE_CHARS = 250_000
 _NOISE_ATTRIBUTES = ("style", "srcset", "sizes", "data-", "aria-", "on")
 MAX_TEXT_CHARS = 10_000
 MAX_FRAGMENT_CHARS = 20_000
+MAX_FEED_CHARS = 2_000_000
+# Less than this without a recognised article is a title or a menu.
+MIN_FALLBACK_CHARS = 200
+_SCRIPT_OPEN = re.compile(r"<(script|style)(?=[\s>/])", re.I)
+_SCRIPT_CLOSE = {name: re.compile(f"</{name}", re.I) for name in ("script", "style")}
+_XML_ENCODING = re.compile(rb"""\s*<\?xml[^>]*?\sencoding\s*=\s*["']([A-Za-z0-9._:-]+)["']""")
+_XML_DECLARATION = re.compile(r"\A\s*<\?xml[^>]*>")
 _SPACE = re.compile(r"\s+")
 # Excluding "<" keeps this linear: `<[^>]+>` rescans the rest of the text from every "<".
 _TAG = re.compile(r"<[^<>]+>")
@@ -33,7 +40,7 @@ def decode_page(body: bytes, charset: str | None) -> str:
         codec = codecs.lookup(charset or "utf-8").name
     except (LookupError, ValueError):
         codec = "utf-8"
-    return body[:MAX_HTML_CHARS].decode(codec if codec in _CODECS else "utf-8", "replace")
+    return body.decode(codec if codec in _CODECS else "utf-8", "replace")
 
 
 def strip_tags(fragment: str) -> str:
@@ -52,34 +59,96 @@ def _parse(html: str) -> lxml.html.HtmlElement | None:
         return None
 
 
+def _without_scripts(html: str) -> str:
+    """Drop scripts and styles before the size cap: they are most of a news page (CNN: 5 MB, 17 KB of text).
+
+    One forward pass, so an unclosed tag cannot make it start over.
+    """
+    kept: list[str] = []
+    position = 0
+    while match := _SCRIPT_OPEN.search(html, position):
+        tag_end = html.find(">", match.end())
+        close = _SCRIPT_CLOSE[match[1].lower()].search(html, tag_end + 1) if tag_end >= 0 else None
+        if close is None:
+            # Unclosed: leave the rest to the parser, which reads it in linear time.
+            break
+        # Some publishers carry the article only in JSON-LD.
+        json_ld = "ld+json" in html[match.end() : min(tag_end, match.end() + 200)]
+        kept.append(html[position : close.end() if json_ld else match.start()])
+        position = close.end()
+    kept.append(html[position:])
+    return "".join(kept)
+
+
 def article_text(body: bytes, charset: str | None) -> str:
-    """The article in a page, or all of its text when no article is found."""
-    html = decode_page(body, charset)
+    """The article in a page; "" when there is only a title or menu, so the app keeps the excerpt."""
+    html = _without_scripts(decode_page(body, charset))
     root = _parse(html) if html.strip() else None
     if root is None:
         return ""
-    for script in list(root.iter("script")):
-        # Some publishers carry the article only in JSON-LD.
-        if script.get("type") != "application/ld+json":
-            script.drop_tree()
-    lxml.etree.strip_elements(root, "style", "svg", "noscript", "template", with_tail=False)
+    # Renamed, not dropped one by one: drop_tree copies the text before it every time.
+    for script in root.iter("script"):
+        if script.get("type") == "application/ld+json":
+            script.tag = "json-ld"
+    lxml.etree.strip_elements(
+        root, "script", "style", "svg", "noscript", "template", with_tail=False
+    )
     for element in root.iter(lxml.etree.Element):
+        if element.tag == "json-ld":
+            element.tag = "script"
         for name in element.keys():
             if name.startswith(_NOISE_ATTRIBUTES):
                 del element.attrib[name]
-    markup = lxml.html.tostring(root, encoding="unicode")
-    if len(markup) <= MAX_ARTICLE_CHARS:
-        try:
-            import trafilatura
+    parts = [root, next(root.iter("article"), None), next(root.iter("main"), None)]
+    for part in parts:
+        if part is None:
+            continue
+        markup = lxml.html.tostring(part, encoding="unicode", with_tail=False)
+        if len(markup) <= MAX_ARTICLE_CHARS:
+            text = _extract(markup)
+            if text:
+                return text
+            break
+    body_part = next((part for part in parts[1:] if part is not None), root)
+    lxml.etree.strip_elements(root, "script", with_tail=False)
+    text = _plain(body_part)
+    return text if len(text) >= MIN_FALLBACK_CHARS else ""
 
-            text = trafilatura.extract(
-                markup, include_comments=False, include_tables=False, no_fallback=False
-            )
-        except ImportError:
-            text = None
-        if text:
-            return text
-    return html_to_text(html)
+
+def _extract(markup: str) -> str | None:
+    try:
+        import trafilatura
+    except ImportError:
+        return None
+    return trafilatura.extract(
+        markup, include_comments=False, include_tables=False, no_fallback=False
+    )
+
+
+def _plain(root: lxml.html.HtmlElement) -> str:
+    return _SPACE.sub(" ", " ".join(root.itertext())).strip()[:MAX_TEXT_CHARS]
+
+
+def feed_utf8(body: bytes, charset: str | None) -> bytes:
+    """A feed as UTF-8 that says so: a feed parser would otherwise use any codec the body names."""
+    declared = _XML_ENCODING.match(body[:1000])
+    if body[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):
+        charset = "utf-16"
+    elif body[:3] == codecs.BOM_UTF8:
+        charset = "utf-8"
+    elif declared:
+        charset = declared[1].decode("ascii")
+    elif charset is None:
+        try:
+            body.decode("utf-8")
+        except UnicodeDecodeError:
+            charset = "cp1252"
+    text = _XML_DECLARATION.sub("", decode_page(body, charset).lstrip("\ufeff"), count=1)
+    if len(text) > MAX_FEED_CHARS:
+        # Newest entries come first; end after a whole one so the rest still parses.
+        end = text.rfind("</item>", 0, MAX_FEED_CHARS)
+        text = text[: end + 7] + "</channel></rss>" if end >= 0 else text[:MAX_FEED_CHARS]
+    return ('<?xml version="1.0" encoding="utf-8"?>' + text).encode("utf-8", "replace")
 
 
 def html_to_text(html: str) -> str:
@@ -90,4 +159,4 @@ def html_to_text(html: str) -> str:
     if root is None:
         return ""
     lxml.etree.strip_elements(root, "script", "style", with_tail=False)
-    return _SPACE.sub(" ", " ".join(root.itertext())).strip()[:MAX_TEXT_CHARS]
+    return _plain(root)
