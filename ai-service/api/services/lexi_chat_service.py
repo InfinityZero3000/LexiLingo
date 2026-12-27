@@ -15,7 +15,7 @@ import time
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, AsyncGenerator, Coroutine, Dict, List, NamedTuple, Optional, Tuple
 
 from fastapi import HTTPException
@@ -574,21 +574,21 @@ async def persist_duplex_voice_turn(
     assistant_text: str,
 ) -> None:
     """Idempotently persist one completed duplex turn."""
-    timestamp = datetime.now(timezone.utc).isoformat()
+    timestamp, reply_timestamp = turn_timestamps()
     messages = [
         {"id": f"voice-user-{turn_id}", "role": "user", "content": user_text, "timestamp": timestamp},
-        {"id": f"voice-assistant-{turn_id}", "role": "assistant", "content": assistant_text, "timestamp": timestamp},
+        {"id": f"voice-assistant-{turn_id}", "role": "assistant", "content": assistant_text,
+         "timestamp": reply_timestamp},
     ]
-    results = await asyncio.gather(
-        *(
-            db["lexi_messages"].update_one(
-                {"id": message["id"], "session_id": session_id},
-                {"$setOnInsert": mongo_message_doc(message, session_id, user_id)},
-                upsert=True,
-            )
-            for message in messages
+    # One at a time: the question must get the smaller `_id` too.
+    results = [
+        await db["lexi_messages"].update_one(
+            {"id": message["id"], "session_id": session_id},
+            {"$setOnInsert": mongo_message_doc(message, session_id, user_id)},
+            upsert=True,
         )
-    )
+        for message in messages
+    ]
     inserted = [
         message for message, result in zip(messages, results) if result.upserted_id
     ]
@@ -677,13 +677,34 @@ class SavedTurn(NamedTuple):
     is_new: bool
 
 
+async def release_claim(claim: IdempotencyClaim, saves: List["asyncio.Task[SavedTurn]"]) -> None:
+    """Free the key, but not while a save of its turn is still running."""
+    def _release(*_: Any) -> "asyncio.Task[Any]":
+        return _detach(lexi_idempotency_store.finish(claim))
+
+    if saves and not saves[0].done():
+        saves[0].add_done_callback(_release)
+    else:
+        await asyncio.shield(_release())
+
+
+def turn_timestamps() -> Tuple[str, str]:
+    """Question then answer: readers sort by timestamp, so the two must never tie."""
+    asked = datetime.now(timezone.utc)
+    # Fixed width, so the strings sort like the instants they name.
+    return (
+        asked.isoformat(timespec="microseconds"),
+        (asked + timedelta(milliseconds=1)).isoformat(timespec="microseconds"),
+    )
+
+
 def turn_messages(
     claim: Optional[IdempotencyClaim], user_text: str, reply: str
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """The two messages of a turn; under a claim their ids are the same on every retry."""
-    timestamp = datetime.now(timezone.utc).isoformat()
+    asked_at, answered_at = turn_timestamps()
 
-    def _message(role: str, content: str) -> Dict[str, Any]:
+    def _message(role: str, content: str, timestamp: str) -> Dict[str, Any]:
         # claim.key already holds user, session and idempotency key.
         message_id = (
             uuid.uuid5(uuid.NAMESPACE_URL, f"{claim.key}\n{claim.request_hash}\n{role}")
@@ -692,7 +713,7 @@ def turn_messages(
         )
         return {"id": str(message_id), "role": role, "content": content, "timestamp": timestamp}
 
-    return _message("user", user_text), _message("assistant", reply)
+    return _message("user", user_text, asked_at), _message("assistant", reply, answered_at)
 
 
 async def _upsert_message(
@@ -718,16 +739,15 @@ async def _store_turn_once(
     user_message: Dict[str, Any],
     assistant_message: Dict[str, Any],
     unanswered: bool,
+    create_session: bool,
 ) -> Tuple[str, bool, bool]:
     """Idempotent Mongo write; returns (stored reply, inserted now, apology replaced).
 
     The first stored reply wins, except that a real answer replaces an apology.
     """
-    _, inserted = await asyncio.gather(
-        _upsert_message(db, user_message, session_id, user_id),
-        _upsert_message(
-            db, assistant_message, session_id, user_id, **({"unanswered": True} if unanswered else {})
-        ),
+    await _upsert_message(db, user_message, session_id, user_id)
+    inserted = await _upsert_message(
+        db, assistant_message, session_id, user_id, **({"unanswered": True} if unanswered else {})
     )
     reply = assistant_message["content"]
     replaced = False
@@ -744,9 +764,10 @@ async def _store_turn_once(
             reply = str((stored or {}).get("content") or reply)
 
     update = session_turn_update(user_id, user_message["timestamp"], 2)
-    await db["lexi_sessions"].update_one(
-        {"session_id": session_id}, {"$setOnInsert": update["$setOnInsert"]}, upsert=True
-    )
+    if create_session:
+        await db["lexi_sessions"].update_one(
+            {"session_id": session_id}, {"$setOnInsert": update["$setOnInsert"]}, upsert=True
+        )
     await db["lexi_sessions"].update_one(
         {"session_id": session_id, "counted_turns": {"$ne": user_message["id"]}},
         {
@@ -791,7 +812,12 @@ async def persist_lexi_turn(
     mongo_count: Optional[int] = None
     reply = assistant_message["content"]
     is_new = True
+    had_session_doc = False
     if retryable:
+        had_session_doc = await db["lexi_sessions"].find_one({"session_id": session_id}) is not None
+        # In neither store: the learner deleted the chat while it was being answered.
+        if not had_session_doc and await lexi_store.get_session(session_id) is None:
+            return SavedTurn(reply, story_context, False)
         _, (reply, is_new, replaced) = await asyncio.gather(
             save_facts(db, user_id, facts, since=since),
             _store_turn_once(
@@ -801,6 +827,7 @@ async def persist_lexi_turn(
                 user_message=user_message,
                 assistant_message=assistant_message,
                 unanswered=unanswered,
+                create_session=not had_session_doc,
             ),
         )
         await _cache_turn_once(
@@ -836,6 +863,13 @@ async def persist_lexi_turn(
         "persona": cached.get("persona", "lexi"),
         "story_context": story,
     })
+    # Deletion removes the session document first, so one still here now means a later delete
+    # also takes everything written above; one gone means it may have run underneath us.
+    if had_session_doc and await db["lexi_sessions"].find_one({"session_id": session_id}) is None:
+        await db["lexi_messages"].delete_many({"session_id": session_id})
+        await lexi_store.delete_session(session_id)
+        await lexi_store.delete_messages(session_id)
+        return SavedTurn(reply, story, False)
     return SavedTurn(reply, story, is_new)
 
 
@@ -867,6 +901,7 @@ async def run_lexi_pipeline(
     start_time: float,
     skip_tts: bool = False,
     claim: Optional[IdempotencyClaim] = None,
+    saves: Optional[List["asyncio.Task[SavedTurn]"]] = None,
 ) -> PipelineResult:
     """Execute the full Lexi pipeline (STT → TraceCAG → TTS → persist) and return results.
 
@@ -1041,7 +1076,7 @@ async def run_lexi_pipeline(
         raise HTTPException(status_code=409, detail="Chat request lease expired")
     user_message, assistant_message = turn_messages(claim, user_text, lexi_response)
     message_id = assistant_message["id"]
-    saved = await asyncio.shield(_detach(asyncio.wait_for(
+    save = _detach(asyncio.wait_for(
         persist_lexi_turn(
             db,
             session_id=session_id,
@@ -1055,7 +1090,10 @@ async def run_lexi_pipeline(
             unanswered=model_used == SAFE_RESPONSE_MODEL,
         ),
         timeout=CHAT_PERSIST_TIMEOUT_S,
-    )))
+    ))
+    if saves is not None:
+        saves.append(save)
+    saved = await asyncio.shield(save)
     lexi_response, story_ctx = saved.reply, saved.story_context
 
     # ── TTS ──
@@ -1208,14 +1246,7 @@ async def stream_lexi_chat(
             yield event
     finally:
         if claim is not None:
-            def _release(*_: Any) -> "asyncio.Task[Any]":
-                return _detach(lexi_idempotency_store.finish(claim))
-
-            # A save still running renews the lease first, so release only after it.
-            if saves and not saves[0].done():
-                saves[0].add_done_callback(_release)
-            else:
-                await asyncio.shield(_release())
+            await release_claim(claim, saves)
 
 
 async def replay_lexi_stream(response: Dict[str, Any]) -> AsyncGenerator[str, None]:

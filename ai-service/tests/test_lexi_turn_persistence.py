@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, create_autospec
 
 import anyio
 import pytest
+from fastapi import HTTPException
 from motor.motor_asyncio import AsyncIOMotorCollection
 from pymongo.errors import DuplicateKeyError
 
@@ -45,6 +46,9 @@ def _collection():
 
     async def update_one(query, update, upsert=False):
         doc = next((d for d in docs if _matches(d, query)), None)
+        if update.get("$setOnInsert", {}).get("role") == "user":
+            await asyncio.sleep(0.02)  # a slow question must still be stored first
+            doc = next((d for d in docs if _matches(d, query)), None)
         inserted = doc is None and upsert
         if inserted:
             doc = {k: v for k, v in query.items() if not isinstance(v, dict)}
@@ -70,7 +74,17 @@ def _collection():
     async def find_one(query, **_):
         return next((dict(d) for d in docs if _matches(d, query)), None)
 
+    async def delete_one(query):
+        doc = next((d for d in docs if _matches(d, query)), None)
+        if doc is not None:
+            docs.remove(doc)
+
+    async def delete_many(query):
+        docs[:] = [d for d in docs if not _matches(d, query)]
+
     collection = MagicMock(spec=AsyncIOMotorCollection)
+    collection.delete_one = AsyncMock(side_effect=delete_one)
+    collection.delete_many = AsyncMock(side_effect=delete_many)
     collection.update_one = AsyncMock(side_effect=update_one)
     collection.insert_many = AsyncMock(side_effect=insert_many)
     collection.find_one = AsyncMock(side_effect=find_one)
@@ -88,6 +102,9 @@ def rig(monkeypatch):
     monkeypatch.setattr(LexiIdempotencyStore, "_redis",
                         create_autospec(LexiIdempotencyStore._redis, return_value=None))
     store, idem = LexiSessionStore(), LexiIdempotencyStore()
+    # The chat exists before the turn, in both stores.
+    collections["lexi_sessions"].docs.append({"session_id": "s1", "user_id": "u1", "message_count": 0})
+    store._local("s1", create=True).metadata = {"session_id": "s1", "user_id": "u1", "message_count": 0}
     monkeypatch.setattr(svc, "lexi_store", store)
     monkeypatch.setattr(svc, "lexi_idempotency_store", idem)
     monkeypatch.setattr(svc, "STREAM_PERSIST_TIMEOUT_S", 0.3, raising=False)
@@ -193,6 +210,7 @@ async def _settle():
 async def _assert_one_turn(rig, reply="Hello there"):
     assert [(d["role"], d["content"]) for d in rig.messages.docs] == [("user", "hello"), ("assistant", reply)]
     assert {d["user_id"] for d in rig.messages.docs} == {"u1"}
+    assert rig.messages.docs[0]["timestamp"] < rig.messages.docs[1]["timestamp"]
     assert [d["message_count"] for d in rig.sessions.docs] == [2]
     assert [m["content"] for m in await rig.store.get_messages("s1")] == ["hello", reply]
     assert (await rig.store.get_session("s1"))["message_count"] == 2
@@ -282,7 +300,7 @@ async def test_unfinished_generation_is_not_saved(rig):
     await _settle()
 
     assert rig.messages.docs == []
-    assert rig.sessions.docs == []
+    assert rig.sessions.docs[0]["message_count"] == 0
 
 
 @pytest.mark.asyncio
@@ -375,3 +393,127 @@ async def test_chat_is_saved_before_tts_and_a_retry_adds_nothing(rig):
     assert result.message_id == rig.messages.docs[1]["id"]
     await _assert_one_turn(rig)
     assert redis_mod.ConversationCache.add_turn.await_count == 0
+
+
+def _by_time(rig):
+    return [d["role"] for d in sorted(rig.messages.docs, key=lambda d: d["timestamp"])]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["claimed", "unclaimed", "voice"])
+async def test_the_question_sorts_before_its_answer(rig, path):
+    if path == "voice":
+        await svc.persist_duplex_voice_turn(
+            rig.db, session_id="s1", user_id="u1", turn_id="t1", user_text="hello", assistant_text="Hi",
+        )
+    else:
+        await _collect(rig, await _claim(rig) if path == "claimed" else None)
+
+    stamps = [d["timestamp"] for d in rig.messages.docs]
+    assert [d["role"] for d in rig.messages.docs] == ["user", "assistant"]
+    assert _by_time(rig) == ["user", "assistant"]
+    assert stamps[0] < stamps[1]
+    assert len(stamps[0]) == len(stamps[1]) == len("2026-01-01T00:00:00.000000+00:00")
+
+
+@pytest.mark.asyncio
+async def test_losing_an_upsert_race_keeps_the_winners_turn(rig):
+    write = rig.messages.update_one.side_effect
+
+    async def _lose(query, update, upsert=False):
+        doc = update.get("$setOnInsert", {})
+        if doc.get("role") == "assistant":
+            rig.messages.docs.append({**doc, "content": "The winner"})
+            raise DuplicateKeyError("lexi_messages_session_id_uq")
+        return await write(query, update, upsert)
+
+    rig.messages.update_one.side_effect = _lose
+    _, done = await _collect(rig, await _claim(rig))
+
+    assert done["lexi_response"] == "The winner"
+    assert "persistence_degraded" not in done["metadata"]
+    await _assert_one_turn(rig, "The winner")
+
+
+async def _delete_chat(rig):
+    """The order of the delete route: session document, messages, then Redis."""
+    await rig.sessions.delete_one({"session_id": "s1"})
+    await rig.messages.delete_many({"session_id": "s1"})
+    await rig.store.delete_session("s1")
+    await rig.store.delete_messages("s1")
+
+
+async def _assert_nothing_left(rig):
+    assert rig.sessions.docs == []
+    assert rig.messages.docs == []
+    assert await rig.store.get_session("s1") is None
+    assert await rig.store.get_messages("s1") == []
+
+
+@pytest.mark.asyncio
+async def test_a_chat_deleted_before_the_save_stays_deleted(rig):
+    stream = _stream(rig, await _claim(rig))
+    await stream.__anext__()  # thinking
+    await _delete_chat(rig)
+    async for _ in stream:
+        pass
+
+    await _assert_nothing_left(rig)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("during", ["user", "assistant", "count"])
+async def test_a_chat_deleted_while_saving_stays_deleted(rig, during):
+    collection = rig.sessions if during == "count" else rig.messages
+    write = collection.update_one.side_effect
+
+    async def _delete_first(query, update, upsert=False):
+        hit = "$push" in update if during == "count" else update.get("$setOnInsert", {}).get("role") == during
+        if hit:
+            await _delete_chat(rig)
+        return await write(query, update, upsert)
+
+    collection.update_one.side_effect = _delete_first
+    await _collect(rig, await _claim(rig))
+
+    await _assert_nothing_left(rig)
+
+
+@pytest.mark.asyncio
+async def test_a_chat_known_only_to_redis_is_still_saved(rig):
+    rig.sessions.docs.clear()
+    await _collect(rig, await _claim(rig))
+
+    await _assert_one_turn(rig)
+
+
+@pytest.mark.asyncio
+async def test_cancelled_chat_keeps_the_key_until_its_save_is_done(rig):
+    saving, release = asyncio.Event(), asyncio.Event()
+    write = rig.messages.update_one.side_effect
+
+    async def _slow(*args, **kwargs):
+        saving.set()
+        await release.wait()
+        return await write(*args, **kwargs)
+
+    rig.messages.update_one.side_effect = _slow
+    claim, saves = await _claim(rig), []
+    turn = asyncio.create_task(svc.run_lexi_pipeline(
+        request=_request(), session_id="s1", history=[], db=rig.db, quota=_quota(),
+        start_time=0.0, claim=claim, saves=saves,
+    ))
+    await asyncio.wait_for(saving.wait(), 2)
+    turn.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await turn
+    await svc.release_claim(claim, saves)  # as the /chat route does in its `finally`
+    await _settle()
+    with pytest.raises(HTTPException) as busy:
+        await _claim(rig)
+    assert busy.value.status_code == 409
+
+    release.set()
+    await _settle()
+    await _claim(rig)
+    await _assert_one_turn(rig)
