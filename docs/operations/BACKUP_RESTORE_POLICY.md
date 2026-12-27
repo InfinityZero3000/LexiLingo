@@ -144,6 +144,12 @@ Rules that exist because they were violated:
 - **Size floors are per-store and relative.** Prod postgres is ~1.9MB gzipped,
   mongo ~79KB. A single absolute floor rejected a valid mongo dump; the real
   check is "under 50% of the previous good backup".
+  **After a planned mass deletion this check fails every hourly run until one smaller
+  dump is accepted** (2026-12-27: the first deleted-account sweep took the mongo dump from
+  2.1 MB to 0.65 MB and two hourly runs were lost). Confirm the remaining row and document
+  counts first, then run the script once with the unit's `Environment=` values plus
+  `SHRINK_FAIL_RATIO=<lower>`; the next normal run compares with that new set. Never lower
+  it in the unit.
 - **`OnFailure` goes in `[Unit]`.** In `[Service]` systemd ignores it with only
   a log line, so failures alert nobody. Verify with
   `systemctl show -p OnFailure --value <unit>` — empty means broken.
