@@ -177,12 +177,13 @@ class AppColors {
   ];
 
   // ── Profile Quick Actions ─────────────────────────────────────────────────
-  // Shop, ranks, friends, progress. Light fills carry white, neon fills ink.
+  // Shop, ranks, friends, progress. Light fills carry bold white at
+  // 3:1 or more (owner choice: vivid over 4.5:1), neon fills carry ink.
   static const List<List<Color>> profileActionLight = [
-    [Color(0xFFDB4E00), Color(0xFFC44200)],
-    [Color(0xFF008A57), Color(0xFF00784A)],
-    [Color(0xFF2F6BFF), Color(0xFF1D4ED8)],
-    [Color(0xFF8B4DFF), Color(0xFF6D28D9)],
+    [Color(0xFFFF6A1F), Color(0xFFF95500)],
+    [Color(0xFF00B466), Color(0xFF00A058)],
+    [Color(0xFF3D9BFF), Color(0xFF1F7AFF)],
+    [Color(0xFFB86BFF), Color(0xFF9D45FF)],
   ];
   static const List<List<Color>> profileActionNeon = [
     [Color(0xFFFFC23D), Color(0xFFFF9A2E)],
