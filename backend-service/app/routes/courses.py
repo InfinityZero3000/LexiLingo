@@ -179,6 +179,7 @@ async def get_enrolled_courses(
     
         result = await db.execute(query)
         rows = result.all()
+        await release_read_transaction(db)  # before the view cache is written
     
         # Convert to response models
         course_items = []

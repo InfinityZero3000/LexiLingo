@@ -33,6 +33,7 @@ from app.crud.course import CourseCRUD
 from app.services.start_learning_service import find_start_target
 from app.services.learner_state import bump_learner_state_epoch
 from app.services.lessons_completed import count_completed_lessons
+from app.services.request_facts import read_completed_lessons, release_after_read
 from app.schemas.common import MessageResponse, ApiResponse
 from app.schemas.level import (
     LevelFullResponse,
@@ -141,9 +142,9 @@ async def get_current_user_profile(
     """
     rank_info = rank_for_user(current_user)
     await heal_stored_rank(db, current_user, rank_info)
-    return _serialize_user_response(
-        current_user, await count_completed_lessons(db, current_user.id), rank_info=rank_info
-    )
+    lessons_completed = await read_completed_lessons(db, current_user.id)
+    await release_after_read(db)
+    return _serialize_user_response(current_user, lessons_completed, rank_info=rank_info)
 
 
 @router.put("/me", response_model=UserResponse)
