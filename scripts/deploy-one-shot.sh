@@ -254,8 +254,10 @@ snapshot_image_tags() {
 # the full `up` that follows then finds them already as they should be. The image tags are the ones
 # auto-deploy already ran, so there is no migration to apply here.
 roll_backend() {
-  local first="backend-service-b" second="backend-service"
-  if ! ${DOCKER_COMPOSE_CMD} config --services 2>/dev/null | grep -qx "${first}"; then return 0; fi
+  local first="backend-service-b" second="backend-service" defined
+  # Not piped into grep: see has_replica in auto-deploy.sh.
+  defined="$(${DOCKER_COMPOSE_CMD} config --services 2>/dev/null)" || return 0
+  if ! grep -qx "${first}" <<<"${defined}"; then return 0; fi
   if [[ -z "$(${DOCKER_COMPOSE_CMD} ps -q "${second}" 2>/dev/null)" ]]; then return 0; fi
   log "Changing the backend containers one at a time"
   run "${DOCKER_COMPOSE_CMD} up -d --no-deps --no-build ${first}"
@@ -265,6 +267,20 @@ roll_backend() {
   fi
   run "${DOCKER_COMPOSE_CMD} up -d --no-deps --no-build ${second}"
   if [[ "${DRY_RUN}" == false ]]; then wait_for_service "${second}" 300; fi
+}
+
+# The template is rendered only when the container starts, and `up` does not see that a mounted file changed.
+# A reload would then read new snippets with the old rendered file, and fail when they need each other.
+refresh_gateway() {
+  if ${DOCKER_COMPOSE_CMD} exec -T gateway sh -c \
+    'cd /etc/nginx; [ templates/default.conf.template -nt conf.d/default.conf ] || [ render-http-only.sh -nt conf.d/default.conf ]'; then
+    log "Gateway template changed: restarting the gateway to render it"
+    run "${DOCKER_COMPOSE_CMD} restart gateway"
+    wait_for_service "gateway" 180
+  else
+    log "Reloading gateway Nginx config to refresh upstream DNS resolutions..."
+    run "${DOCKER_COMPOSE_CMD} exec -T gateway nginx -s reload"
+  fi
 }
 
 bootstrap_up() {
@@ -370,8 +386,7 @@ main() {
     wait_for_service "backend-service" 300
     wait_for_service "gateway" 180
 
-    log "Reloading gateway Nginx config to refresh upstream DNS resolutions..."
-    run "${DOCKER_COMPOSE_CMD} exec -T gateway nginx -s reload"
+    refresh_gateway
   fi
 
   if [[ "${SKIP_SMOKE}" == false ]]; then

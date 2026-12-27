@@ -189,8 +189,12 @@ wait_healthy() {
   return 1
 }
 
+# Read whole, then searched: `grep -q` in the pipe closes it at the match, compose dies of SIGPIPE and pipefail
+# calls that "no replica", now and then. On 2026-12-27 it left the second container on the old image.
 has_replica() {
-  compose_img "$1" config --services 2>/dev/null | grep -qx "${BACKEND_REPLICA}"
+  local names
+  names="$(compose_img "$1" config --services 2>/dev/null)" || return 1
+  grep -qx "${BACKEND_REPLICA}" <<<"${names}"
 }
 
 # Runs once, before any serving container changes, so two starting containers never migrate together.

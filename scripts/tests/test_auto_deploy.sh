@@ -125,6 +125,15 @@ swap() {  # $1: services in the compose file, $2: container that never gets heal
     if swap_services tags "$*"; then printf 'ok'; else printf 'failed'; fi
   )
 }
+# compose writes on after the match; a pipe closed early must not read as "no replica".
+long_services() {
+  (
+    compose_img() { printf 'backend-service-b\n'; seq 1 200000; }
+    if has_replica tags; then echo found; else echo missed; fi
+  )
+}
+expect "the replica is found in a long service list" "found" "$(long_services)"
+
 B=lexilingo-backend-service
 expect "one container: one plain up" "up:backend-service backend-reminder-worker ok" \
   "$(swap "backend-service ai-service" "" backend-service backend-reminder-worker)"

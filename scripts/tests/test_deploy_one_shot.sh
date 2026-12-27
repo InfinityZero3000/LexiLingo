@@ -47,6 +47,9 @@ cat > "${WORK}/bin/docker" <<'SH'
 case "$*" in
   *"config --services"*) cat "${FAKE_SERVICES}" 2>/dev/null ;;
   *" ps -q "*) echo abc123 ;;
+  *"inspect -f {{.State.Running}}"*) echo true ;;
+  *"inspect -f"*) echo healthy ;;
+  *"default.conf.template -nt"*) [[ -e "${FAKE_TEMPLATE_CHANGED}" ]] ;;
   *) echo "docker $*" ;;
 esac
 SH
@@ -56,6 +59,7 @@ chmod +x "${WORK}/bin/"*
 
 deploy() {
   (cd "${WORK}/proj" && PATH="${WORK}/bin:${PATH}" STATE_DIR="${WORK}/state" FAKE_SERVICES="${WORK}/services" \
+    FAKE_TEMPLATE_CHANGED="${WORK}/template-changed" UPSTREAM_SETTLE_SEC=0 \
     bash scripts/deploy-one-shot.sh --skip-git-pull --skip-smoke "$@" 2>&1) || echo "EXIT=$?"
 }
 
@@ -82,6 +86,19 @@ out="$(deploy --dry-run)"
 order="$(grep -oE 'up -d --no-(deps --no-build backend-service(-b)?|build --remove-orphans)$' <<<"${out}" | tr '\n' '|')"
 want="up -d --no-deps --no-build backend-service-b|up -d --no-deps --no-build backend-service|up -d --no-build --remove-orphans|"
 if [[ "${order}" == "${want}" ]]; then ok "two backend containers change one at a time"; else bad "rolling order" "${order}"; fi
+
+{ printf 'backend-service\nbackend-service-b\n'; seq 1 200000; } > "${WORK}/services"
+expect_contains "the second backend is found in a long service list" "$(deploy --dry-run)" "one at a time"
+printf 'backend-service\nbackend-service-b\n' > "${WORK}/services"
+
+out="$(deploy)"
+expect_contains "same gateway template: reload" "${out}" "exec -T gateway nginx -s reload"
+expect_lacks "same gateway template: no restart" "${out}" "restart gateway"
+: > "${WORK}/template-changed"
+out="$(deploy)"
+expect_contains "changed gateway template: restart" "${out}" "restart gateway"
+expect_lacks "changed gateway template: no reload" "${out}" "nginx -s reload"
+expect_contains "both paths finish" "${out}" "Deployment completed successfully."
 
 out="$(deploy --dry-run --bootstrap-local-build)"
 expect_contains "bootstrap refused when tags exist" "${out}" "Refusing --bootstrap-local-build"
