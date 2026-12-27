@@ -13,7 +13,7 @@ LexiLingo là ứng dụng học tiếng Anh AI-first với kiến trúc **monor
 - **TraceCag Pipeline** — LangGraph StateGraph: Diagnose → Retrieve → Ground → Generate
 - **CEFR Adaptive Curriculum** — Nội dung tự điều chỉnh A1→C2
 - **Real-time Voice** — Dual-stream STT/TTS đồng thời qua WebSocket
-- **Spaced Repetition** — SuperMemo SM-2 / FSRS cho vocabulary
+- **Spaced Repetition** — FSRS cho lịch ôn, delta rule cho mức nắm vững
 
 ---
 
@@ -34,24 +34,24 @@ graph TB
  subgraph BACKEND[" Backend API Service<br/>FastAPI · Python 3.11 · Port 8000"]
  B_AUTH["Auth<br/>(JWT + Firebase)"]
  B_LEARN["Learning<br/>(Courses · Progress)"]
- B_VOCAB["Vocabulary<br/>(SM-2 FSRS)"]
+ B_VOCAB["Vocabulary<br/>(FSRS)"]
  B_GAME["Gamification<br/>(XP · League · Shop)"]
  B_CONTENT["Content<br/>(Books · News · Podcast · YouTube)"]
  B_ADMIN["Admin & Analytics<br/>(RBAC · Monitoring)"]
  end
 
- subgraph AI[" AI Service<br/>FastAPI · Python 3.11 · Port 8080"]
+ subgraph AI[" AI Service<br/>FastAPI · Python 3.11 · Port 8001"]
  direction TB
  TRACECAG["TraceCag Pipeline<br/>(LangGraph StateGraph)<br/>Diagnose → Retrieve → Ground → Generate"]
  KG["Knowledge Graph Engine<br/>KuzuDB + TF-IDF<br/>CEFR-weighted BFS"]
- VOICE["Voice Pipeline<br/>Whisper STT · Piper TTS<br/>HuBERT Phoneme Analysis"]
- MODELS["Model Gateway<br/>Qwen3-1.7B · LLaMA3-VI<br/>Gemini Flash (fallback)"]
+ VOICE["Voice Pipeline<br/>Whisper STT · Piper TTS<br/>So khớp transcript"]
+ MODELS["Model Gateway<br/>Groq (chính)<br/>Gemini (dự phòng, nếu có khóa)"]
  EMBED["Embeddings<br/>all-MiniLM-L6-v2<br/>Vector Store"]
  end
 
- subgraph MCP[" MCP Agent Server<br/>Port 8001 · stdio transport"]
+ subgraph MCP[" MCP Agent Server<br/>stdio transport"]
  MCP_I18N["i18n Manager<br/>(7 languages)"]
- MCP_MODELS["Model Handlers<br/>Whisper · HuBERT · Piper<br/>Qwen · Gemini"]
+ MCP_MODELS["Tra cứu<br/>backend schema · Flutter · web"]
  end
 
  subgraph DATA[" Data Layer"]
@@ -135,10 +135,10 @@ graph TB
 flutter-app/lib/features/
 ├── auth/ — Đăng nhập, Google Sign-In, Firebase Auth
 ├── learning/ — Lộ trình học Duolingo-style (zigzag roadmap, bezier path)
-├── vocabulary/ — Thẻ từ vựng + SM-2/FSRS spaced repetition
+├── vocabulary/ — Thẻ từ vựng + FSRS spaced repetition
 ├── lexi_chat/ — Chat AI với TraceCag (streaming)
 ├── chat/ — Topic-based conversations
-├── voice/ — Luyện phát âm (HuBERT phoneme feedback)
+├── voice/ — Luyện phát âm (so khớp transcript với câu mẫu)
 ├── course/ — Danh mục khoá học CEFR A1→C2
 ├── progress/ — Thống kê học tập, streak, heatmap
 ├── gamification/ — XP, achievements, league, shop, leaderboard
@@ -172,7 +172,7 @@ UI Widget → Provider (ChangeNotifier) → UseCase → Repository
 | **Framework** | FastAPI + Uvicorn |
 | **ORM** | SQLAlchemy 2.0 async |
 | **DB** | PostgreSQL (primary), Redis (cache/sessions) |
-| **Auth** | JWT (RS256) + Firebase Admin SDK |
+| **Auth** | JWT (HS256) + Firebase Admin SDK |
 | **Migrations** | Alembic |
 | **Port** | 8000 (internal), exposed qua nginx |
 
@@ -184,7 +184,7 @@ UI Widget → Provider (ChangeNotifier) → UseCase → Repository
 ├── users/ — Profile CRUD, avatar, preferences
 ├── courses/ — Course/unit/lesson catalog (CEFR-tagged)
 ├── categories/ — Course categories
-├── vocabulary/ — Word bank, SM-2 review scheduling
+├── vocabulary/ — Word bank, FSRS review scheduling
 ├── learning/ — Session tracking, lesson completion
 ├── progress/ — Streak, XP, enrollment, roadmap
 ├── gamification/ — Achievements, wallet, leaderboard, shop, social
@@ -231,9 +231,8 @@ app/core/
 | **Vector Search** | NumPy dot product over all-MiniLM-L6-v2 (ONNX Runtime) |
 | **Voice STT** | Faster-Whisper v3 (small, 244MB) |
 | **Voice TTS** | Piper (en_US-lessac-medium) |
-| **LLM** | Qwen3-1.7B (primary) → Gemini Flash (fallback) |
-| **Vietnamese** | LLaMA3-VI 3B (lazy-loaded) |
-| **Port** | 8080 (internal) |
+| **LLM** | Groq (primary) → Gemini (fallback, khi có `GEMINI_API_KEY`); Ollama chỉ khi `OLLAMA_ENABLED` |
+| **Port** | 8001 (internal) |
 
 **TraceCag Pipeline (trái tim của TRACECAG):**
 
@@ -254,7 +253,7 @@ User Input
 │ │ │
 │ ┌─────────▼──────────┐ │
 │ │ GENERATE │ │
-│ │ Qwen2.5 / Gemini │ │
+│ │ Groq / Gemini │ │
 │ │ Streaming SSE │ │
 │ └────────────────────┘ │
 └─────────────────────────────────────────────────────┘
@@ -282,9 +281,7 @@ Speaking Practice:
  Microphone → WebSocket → dual_stream_orchestrator
  ├── STT: Faster-Whisper → transcript
  ├── TTS: Piper → audio response
- └── Pronunciation: HuBERT → phoneme analysis
- → Vietnamese error patterns (e.g. /θ/, /ð/, tones)
- → IPA comparison + feedback score
+ └── Pronunciation: transcript → so khớp với câu mẫu → phản hồi
 ```
 
 **Route groups:**
@@ -345,7 +342,6 @@ admin-service/src/pages/
 |---|---|
 | **Protocol** | Model Context Protocol (MCP) 1.0 |
 | **Transport** | stdio (IDE integration) |
-| **Port** | 8001 (HTTP mode) |
 | **Use case** | AI agent tools cho developers / Claude Code |
 
 **Available tools:**
@@ -353,17 +349,12 @@ admin-service/src/pages/
 ```
 MCP Tools:
 ├── manage_i18n_key — Thêm/cập nhật localization key trong 7 file JSON
-├── whisper_handler — Chạy Whisper STT locally
-├── hubert_handler — Phoneme analysis locally
-├── piper_handler — TTS synthesis locally
-├── qwen_handler — Qwen2.5 inference locally (4-bit quantized)
-├── gemini_handler — Gemini API calls
-└── ollama_qwen_handler— Ollama-served Qwen inference
+└── các tool trong `mcp-server/tools/`: backend schema, Flutter utils, web search
+(`mcp-server/handlers/` không được `server.py` nạp)
 ```
 
 **Use cases:**
 - Developer gọi `manage_i18n_key` để sync localization keys qua Claude Code
-- AI agent kiểm tra phát âm / sinh lời thoại trong IDE
 - Automated content generation pipeline
 
 ---
@@ -379,8 +370,8 @@ MCP Tools:
 [nginx] → [Backend /api/v1/vocabulary/review]
  │
  ▼
-[Backend] Calculate SM-2 interval
- │ UPDATE vocabulary_item (next_review, ease_factor, interval)
+[Backend] Update FSRS stability, due date and mastery
+ │ UPDATE learner_concept_states
  ▼
 [PostgreSQL] Persist review result
  │
@@ -401,7 +392,7 @@ MCP Tools:
  ├── Diagnose: classify error type, map to CEFR concept
  ├── Retrieve: KuzuDB BFS + Redis L0 cache + vector search
  ├── Ground: inject KG context + learner mastery into prompt
- └── Generate: Qwen2.5 streaming → SSE → WebSocket → Mobile
+ └── Generate: Groq streaming → SSE → Mobile
  │
  ▼
 [AI Service] Log session to MongoDB
@@ -416,12 +407,11 @@ MCP Tools:
  ▼
 [AI Service /ws/stream — dual_stream_orchestrator]
  ├── Whisper STT: audio → transcript (real-time)
- ├── HuBERT: audio → phoneme sequence → error detection
- │ └── Vietnamese patterns: /θ/→/t/, /ð/→/d/, tone mapping
+ ├── So khớp transcript với câu mẫu
  └── Piper TTS: response text → audio (streamed back)
  │
  ▼
-[Mobile] Shows transcript + phoneme heatmap + IPA correction
+[Mobile] Shows transcript and word-level feedback
 ```
 
 ---
@@ -429,7 +419,7 @@ MCP Tools:
 ## 5. Infrastructure & Deployment
 
 ```
-Production Stack (docker-compose.production.yml):
+Production Stack (docker-compose.yml + docker-compose.images.yml):
 ┌─────────────────────────────────────────────────┐
 │ nginx Gateway :80/:443 │
 │ │ │
@@ -478,11 +468,11 @@ CI/CD (.github/workflows/):
 | **KuzuDB for knowledge graph** | Embedded graph DB (no separate server), optimized for BFS traversal, CEFR prerequisite chains |
 | **LangGraph StateGraph** | Explicit node routing (Diagnose→Retrieve→Ground→Generate) với conditional edges cho error recovery |
 | **Dual-stream WebSocket** | STT và TTS chạy song song — giảm perceived latency xuống < 500ms cho speaking practice |
-| **SM-2 / FSRS spaced repetition** | Proven algorithm với EF per-user — vocabulary retention tối ưu hoá theo từng người |
+| **FSRS + delta rule** | Lịch ôn theo độ bền trí nhớ của từng người; mức nắm vững tách riêng khỏi lịch ôn |
 | **Provider (không Riverpod/Bloc)** | Simpler learning curve cho contributor, đủ mạnh cho scale hiện tại |
 | **Monorepo** | 5 services trong 1 repo — dễ atomic commits, shared CI/CD, cross-service refactor |
 | **nginx Gateway** | TLS, định tuyến và giới hạn lưu lượng tại gateway. Dịch vụ đích xác thực yêu cầu. |
-| **MCP Server** | AI agents (Claude Code) có thể gọi trực tiếp voice models và i18n tools trong IDE |
+| **MCP Server** | AI agents (Claude Code) có thể gọi i18n và schema tools trong IDE |
 # Scalable TRACE-CAG learner state
 
 TRACE-CAG separates shared knowledge topology from sparse per-user state. KuzuDB stores user-agnostic concept traversal; PostgreSQL `learner_concept_states` is the learner-state source of truth. Personalized cache entries use an HMAC user scope and the scalar `learner_state_profiles.state_epoch`; shared subgraph cache entries never contain mastery or raw user identifiers.

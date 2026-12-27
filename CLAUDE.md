@@ -305,6 +305,14 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   (RevenueCat REST down on TRANSFER, failed commit) writes nothing and answers 503 so RevenueCat redelivers.
 - `require_premium` refuses 403 `premium_required`. No route uses it yet; the book text proxy stays open (free reading uses it).
 
+## Untrusted input and interrupted work
+
+- Never strip HTML with a regex: use `html_to_text` (`services/html_text.py`, linear, capped) off the event loop (`test_html_text.py`).
+- Every push goes through `push_allowed_clause` (opt-out) and `real_user_clause`; tokens FCM calls unregistered are cleared by
+  `forget_tokens` (`services/push_devices.py`, `test_push_audience.py`).
+- Work that a restart can leave half done is finished or failed by `recover_interrupted_work` (every 15 min,
+  `tasks/recovery.py`, `test_interrupted_work.py`). A new background job adds its sweep there.
+
 ## Schema drift
 
 `app/services/schema_drift.py` compares the live DB with the models (tables, columns, enum
