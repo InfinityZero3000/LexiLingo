@@ -1417,6 +1417,19 @@ class TestChangePassword:
         assert response.status_code == 400
         assert "incorrect" in response.json()["error"]["message"].lower()
 
+    async def test_change_password_locks_after_repeated_wrong_guesses(self, auth_client):
+        from app.core import login_lockout
+
+        payload = {"current_password": "wrongpass", "new_password": "newpass456"}
+        with patch("app.routes.auth.verify_password_async", new=AsyncMock(return_value=False)) as verify:
+            codes = [
+                (await auth_client.post(f"{BASE}/change-password", json=payload)).status_code
+                for _ in range(login_lockout.MAX_FAILURES + 1)
+            ]
+        assert codes[:-2] == [400] * (login_lockout.MAX_FAILURES - 1)
+        assert codes[-2:] == [429, 429]
+        assert verify.await_count == login_lockout.MAX_FAILURES
+
     async def test_change_password_oauth_only_account_returns_400(self):
         """An OAuth-only account (no 'local' provider) cannot change a password it doesn't have."""
         from app.main import app

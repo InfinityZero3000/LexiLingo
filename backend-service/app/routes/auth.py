@@ -950,13 +950,18 @@ async def change_password(
     
     Requires current password verification.
     """
-    # Verify current password
+    await login_lockout.ensure_not_locked(current_user.email)
     if not await verify_password_async(request.current_password, current_user.hashed_password):
+        retry_after = await login_lockout.record_failure(current_user.email)
+        if retry_after:
+            raise login_lockout.locked_response(retry_after)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Current password is incorrect"
         )
     
+    await login_lockout.reset(current_user.email)
+
     # Check if user has local auth — OAuth-only accounts cannot change password
     if not current_user.has_local_auth:
         raise HTTPException(
@@ -1418,7 +1423,7 @@ async def admin_request_otp(
                 ),
             )
         except Exception as exc:
-            logger.warning("Failed to send admin OTP to %s: %s", email, exc)
+            logger.warning("Failed to send admin OTP to user %s: %s", user.id, type(exc).__name__)
 
     return {"success": True, "message": "If this email belongs to an admin, an OTP has been sent."}
 
