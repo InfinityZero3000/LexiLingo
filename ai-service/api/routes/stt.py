@@ -40,6 +40,10 @@ from api.services.stt.audio_ingest import (
     parse_audio_frame,
     validate_audio_magic as _validate_audio_magic,
 )
+from api.services.stt.engines.faster_whisper import (
+    AudioTooLongError,
+    TranscriptionBusyError,
+)
 from api.services.stt.errors import STTErrorCode, STTProtocolError
 from api.services.stt.runtime import get_stt_config, get_stt_sessions
 from api.services.stt.schemas import ResumeMessage, StartMessage, normalize_stt_language
@@ -295,6 +299,9 @@ async def stream_audio(websocket: WebSocket):
                         )
                     )
                 if event.get("type") == "session_closed":
+                    if event.get("reason") != "client_stop":
+                        # The receive loop is parked in receive(); closing wakes it.
+                        await websocket.close(code=1000)
                     return
 
         sender = asyncio.create_task(send_events())
@@ -468,7 +475,14 @@ async def transcribe_audio(
                         )
                     first_chunk = False
                 handle.write(chunk)
-        result = await get_stt_service().transcribe_file(path, language)
+        try:
+            result = await get_stt_service().transcribe_file(path, language)
+        except AudioTooLongError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        except TranscriptionBusyError as exc:
+            raise HTTPException(
+                status_code=503, detail=str(exc), headers={"Retry-After": "30"}
+            ) from exc
         await emit_ai_audit_event(
             {
                 "request_id": request_id,

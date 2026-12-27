@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from contextlib import suppress
 
@@ -12,6 +13,8 @@ from api.services.stt.metrics import STTMetrics
 from api.services.stt.schemas import StartMessage
 from api.services.stt.temp_audio_writer import cleanup_stale_audio
 from api.services.stt.voice_session import VoiceSession
+
+logger = logging.getLogger(__name__)
 
 
 class SessionManager:
@@ -161,23 +164,35 @@ class SessionManager:
                 cleanup_ticks += 1
                 now = time.monotonic()
                 for session_id, session in list(self.sessions.items()):
-                    age = now - session.last_activity
-                    hard = now - session.started_at
-                    if age > self.config.session_idle_timeout_seconds:
-                        await self.close(session_id, "idle_timeout")
-                    elif hard > self.config.session_hard_limit_minutes * 60:
-                        await self.close(session_id, "hard_limit")
-                    elif (
-                        session.disconnected_at
-                        and now - session.disconnected_at
-                        > self.config.resume_window_seconds
-                    ):
-                        await self.close(session_id, "disconnect_timeout")
+                    reason = self._expiry_reason(session, now)
+                    if reason is None:
+                        continue
+                    try:
+                        await self.close(session_id, reason)
+                    except Exception:
+                        logger.exception("Closing STT session failed (%s)", reason)
                 if cleanup_ticks >= 60:
-                    cleanup_stale_audio(
-                        self.config.temp_dir,
-                        self.config.temp_file_ttl_minutes * 60,
-                    )
                     cleanup_ticks = 0
+                    try:
+                        cleanup_stale_audio(
+                            self.config.temp_dir,
+                            self.config.temp_file_ttl_minutes * 60,
+                        )
+                    except Exception:
+                        logger.exception("Cleaning stale STT audio failed")
         except asyncio.CancelledError:
             return
+
+    def _expiry_reason(self, session: VoiceSession, now: float) -> str | None:
+        if session.failed:
+            return "engine_error"
+        if now - session.last_activity > self.config.session_idle_timeout_seconds:
+            return "idle_timeout"
+        if now - session.started_at > self.config.session_hard_limit_minutes * 60:
+            return "hard_limit"
+        if (
+            session.disconnected_at
+            and now - session.disconnected_at > self.config.resume_window_seconds
+        ):
+            return "disconnect_timeout"
+        return None
