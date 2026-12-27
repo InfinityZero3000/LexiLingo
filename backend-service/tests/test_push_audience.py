@@ -2,7 +2,7 @@
 
 import uuid
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from firebase_admin import messaging
@@ -81,3 +81,40 @@ async def test_only_unregistered_tokens_are_forgotten(db_engine, db_session, mon
 async def test_forgetting_a_token_never_breaks_the_send(monkeypatch):
     monkeypatch.setattr(push_devices, "AsyncSessionLocal", Mock(side_effect=RuntimeError("db down")))
     await push_devices.forget_tokens(["t"])
+
+
+async def test_word_of_the_day_skips_opt_outs_and_seed_accounts(db_session, monkeypatch):
+    from app.models.vocabulary import VocabularyItem
+    from app.services.push_notification_service import PushNotificationService
+    from app.tasks.content_prefetch import send_word_of_day_notification
+
+    word = VocabularyItem(
+        word="river", definition="water that flows", part_of_speech="noun", difficulty_level="A1",
+        translation={"vi": "sông"},
+    )
+    db_session.add(word)
+    await db_session.commit()
+    await _user(db_session, "on")
+    await _user(db_session, "off", push=False)
+    await _user(db_session, "seed", email="seed@lexilingo.test")
+    monkeypatch.setattr("app.routes.vocabulary.get_word_of_day", AsyncMock(return_value=word))
+    send = AsyncMock(return_value=True)
+    monkeypatch.setattr(PushNotificationService, "send_word_of_day", send)
+
+    await send_word_of_day_notification(db_session)
+    assert [t for call in send.await_args_list for t in call.kwargs["tokens"]] == ["t-on"]
+
+
+async def test_the_starter_gift_push_respects_the_opt_out(db_session, monkeypatch):
+    from app.models.reward_grant import UserRewardGrant
+    from app.services.push_notification_service import PushNotificationService
+    from app.services.starter_reward_service import StarterRewardService as Starter
+
+    send = AsyncMock(return_value=True)
+    monkeypatch.setattr(PushNotificationService, "send_starter_reward", send)
+    for name, push, delivered in (("off", False, False), ("on", None, True)):
+        user = await _user(db_session, name, push=push)
+        db_session.add(UserRewardGrant(user_id=user.id, reward_key=Starter.reward_key, gems_awarded=100))
+        await db_session.commit()
+        assert await Starter.deliver_pending_push(db_session, user.id, tokens=[f"t-{name}"]) is delivered
+    assert [call.kwargs["tokens"] for call in send.await_args_list] == [["t-on"]]

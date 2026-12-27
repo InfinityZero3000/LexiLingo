@@ -12,6 +12,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.real_users import real_user_clause
 from app.models.notification import Notification
 from app.models.reminder import ReminderDelivery, UserReminderPreference
 from app.models.user import User, UserDevice
@@ -120,6 +121,7 @@ class ReminderService:
             .where(
                 UserReminderPreference.enabled.is_(True),
                 UserReminderPreference.next_check_at <= now_utc,
+                UserReminderPreference.user_id.in_(select(User.id).where(real_user_clause())),
             )
             .order_by(UserReminderPreference.next_check_at)
             .limit(limit or settings.REMINDER_SCAN_BATCH_SIZE)

@@ -12,6 +12,7 @@ from app.models.notification import Notification
 from app.models.reward_grant import UserRewardGrant
 from app.models.user import User, UserDevice
 from app.services.push_copy import starter_reward_copy
+from app.services.push_devices import push_allowed_clause
 
 
 class StarterRewardService:
@@ -140,6 +141,8 @@ class StarterRewardService:
         )
         grant = result.scalar_one_or_none()
         if not grant:
+            return False
+        if await db.scalar(select(User.id).where(User.id == user_id, push_allowed_clause())) is None:
             return False
 
         clean_tokens = [token for token in (tokens or []) if token]
