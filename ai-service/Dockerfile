@@ -18,8 +18,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install dependencies
 COPY requirements.lock ./
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.lock \
-      --extra-index-url https://download.pytorch.org/whl/cpu
+    pip install --no-cache-dir -r requirements.lock
+
+COPY scripts/download_minilm.py ./
+RUN python download_minilm.py --dest /opt/models/all-MiniLM-L6-v2 && rm download_minilm.py
+ENV MINILM_ONNX_DIR=/opt/models/all-MiniLM-L6-v2
 
 # Copy application code
 COPY api ./api

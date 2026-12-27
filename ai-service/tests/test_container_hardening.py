@@ -2,6 +2,8 @@ from pathlib import Path
 import re
 import yaml
 
+from api.services.onnx_encoder import ENCODER_ID
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PINNED_PYTHON_IMAGE = (
@@ -36,7 +38,25 @@ def test_images_install_the_locked_ai_stack():
 
         assert "COPY requirements.lock" in dockerfile
         assert "pip install --no-cache-dir -r requirements.lock" in dockerfile
-        assert "pip install --no-cache-dir torch==" not in dockerfile
+        assert "pip install --no-cache-dir torch" not in dockerfile
+        assert "download.pytorch.org" not in dockerfile
+
+
+def test_images_ship_the_pinned_embedding_model():
+    """A missing or altered model must fail the build, not turn into hash vectors in production."""
+    script = _read("scripts/download_minilm.py")
+    revision = re.search(r'^REVISION = "([0-9a-f]{40})"', script, re.MULTILINE)[1]
+    assert len(re.findall(r'"[0-9a-f]{64}"', script)) == 2
+    assert ENCODER_ID.endswith(revision[:8])
+
+    for name in ("Dockerfile", "Dockerfile.prod"):
+        dockerfile = _read(name)
+        assert "python download_minilm.py --dest /opt/models/all-MiniLM-L6-v2" in dockerfile
+        assert "MINILM_ONNX_DIR=/opt/models/all-MiniLM-L6-v2" in dockerfile
+
+    runtime = _read("Dockerfile.prod").split(f"FROM {PINNED_PYTHON_IMAGE}", maxsplit=2)[-1]
+    assert "COPY --from=builder /opt/models /opt/models" in runtime
+    assert "OnnxSentenceEncoder(default_model_dir()).encode(" in runtime
 
 
 def test_production_build_context_excludes_research_and_reports():

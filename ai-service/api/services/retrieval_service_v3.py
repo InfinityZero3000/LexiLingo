@@ -185,9 +185,9 @@ class RetrievalServiceV3:
         # own to push the stage past its deadline and drop it entirely.
         # Off the event loop: the encode is the rest of this stage's cost, and wait_for cannot interrupt it here.
         search = await asyncio.to_thread(self._prepare_search, query)
-        # Concept cards are calibrated on the local sentence transformer. Do
+        # Concept cards are calibrated on the local MiniLM. Do
         # not pass them a cloud or hash vector, even of the same dimension.
-        ctx.query_vec = search.vector if search.index.encoder.startswith("sentence-transformers:") else None
+        ctx.query_vec = search.vector if search.index.encoder.startswith("minilm-onnx:") else None
         routed_topics, topic_similarity = self.route_to_topics(query, search=search)
         if routed_topics:
             members = self.kg.get_topic_members()

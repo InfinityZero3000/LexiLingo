@@ -34,8 +34,9 @@ httpx[http2]>=0.28.1
 # Knowledge Graph (KuzuDB)
 kuzu>=0.11.3
 
-# Embeddings
-sentence-transformers>=4.1.0,<5.0.0
+# Embeddings: all-MiniLM-L6-v2 on ONNX Runtime (scripts/download_minilm.py fetches the model)
+onnxruntime>=1.17,<2
+tokenizers>=0.19,<1
 numpy>=1.26.4,<2.0.0
 
 # STT / TTS
@@ -47,20 +48,13 @@ sherpa-onnx>=1.13.8,<2
 piper-tts>=1.8.0
 gTTS>=2.5.4
 
-# HuBERT / Pronunciation Analysis (transformers will auto-install torch)
-# NOTE: transformers>=5.0.0 requires torch>=2.4, which is NOT available on Intel Mac (x86_64).
-# Pin to <5.0.0 to stay compatible with torch 2.2.x on Intel Mac.
-transformers>=4.41.0,<5.0.0
-# NOTE: torch>=2.4.0 has no wheels for macOS x86_64. Max available: 2.2.2.
-torch<=2.15.0,>=2.15.0
-
 # LangGraph + LangChain (TRACECAG Orchestration)
 langgraph>=1.2.20
 langchain-core>=1.7.6
 
 # llama-cpp-python is not here: it is optional local inference, see requirements-local-llm.txt.
 
-# Audio Processing (for HuBERT resampling)
+# Audio Processing (WAV resampling)
 # scipy 1.18+ requires Python 3.12; CI runs Python 3.11.
 scipy>=1.17.1,<1.18.0
 

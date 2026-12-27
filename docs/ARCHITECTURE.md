@@ -228,10 +228,9 @@ app/core/
 | **Framework** | FastAPI + Uvicorn |
 | **AI Orchestration** | LangGraph (StateGraph) |
 | **Graph DB** | KuzuDB (knowledge graph) |
-| **Vector Search** | FAISS / sentence-transformers |
+| **Vector Search** | NumPy dot product over all-MiniLM-L6-v2 (ONNX Runtime) |
 | **Voice STT** | Faster-Whisper v3 (small, 244MB) |
 | **Voice TTS** | Piper (en_US-lessac-medium) |
-| **Pronunciation** | HuBERT-large-ls960-ft (Facebook) |
 | **LLM** | Qwen3-1.7B (primary) → Gemini Flash (fallback) |
 | **Vietnamese** | LLaMA3-VI 3B (lazy-loaded) |
 | **Port** | 8080 (internal) |

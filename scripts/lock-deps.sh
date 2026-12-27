@@ -10,8 +10,8 @@ cd "$(dirname "$0")/.."
 mode="${1:-}"
 case "$mode" in "" | --upgrade | --check) ;; *) sed -n '2,6p' "$0"; exit 2 ;; esac
 
-# Large builds that are moved on purpose (torch is also pinned in constraints-ai.txt).
-HELD_PACKAGES="torch"
+# Moved on purpose: these decide the embedding vectors (also pinned in constraints-ai.txt).
+HELD_PACKAGES="onnxruntime tokenizers"
 COOLDOWN_DAYS=7
 
 # One constraint per locked package: stay below the next major (the next minor for 0.x)
@@ -86,5 +86,4 @@ lock() {
 
 # Python versions match the FROM lines of each Dockerfile.prod.
 lock backend-service 3.13
-lock ai-service 3.11 -c ai-service/constraints-ai.txt \
-  --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+lock ai-service 3.11 -c ai-service/constraints-ai.txt

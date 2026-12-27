@@ -363,6 +363,20 @@ async def lifespan(app: FastAPI):
                 exc_info=True,
             )
 
+    if settings.ENVIRONMENT == "production":
+        # Degraded, not fatal: retrieval and recommendations run without vectors.
+        try:
+            from api.services.onnx_encoder import missing_model_files, resolve_model_dir
+
+            missing = missing_model_files(resolve_model_dir(settings.EMBEDDING_MODEL))
+            if missing:
+                logger.error(
+                    "Embedding model files missing, semantic search is off: %s",
+                    ", ".join(map(str, missing)),
+                )
+        except Exception as e:
+            logger.error("Embedding model check failed: %s", e, exc_info=True)
+
     if settings.MINILM_VECTOR_CACHE_PATH:
         # Degraded, not fatal: without the file the vectors fill from requests, as before.
         try:

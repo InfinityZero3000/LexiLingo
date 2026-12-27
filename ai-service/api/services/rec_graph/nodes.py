@@ -127,7 +127,7 @@ async def embed_node(state: RecState) -> RecState:
     the learner's stated level, weak skills and topic affinity.
 
     Embedding goes through ModelGateway's `minilm` rather than a local
-    SentenceTransformer so this shares one loaded model with TraceCAG retrieval
+    model so this shares one loaded encoder with TraceCAG retrieval
     and stays inside the gateway's memory accounting and idle-unload.
     """
     candidates = state.get("candidates") or []

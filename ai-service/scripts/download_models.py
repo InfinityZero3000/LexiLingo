@@ -39,57 +39,16 @@ def download_whisper():
         return False
 
 
-def download_sentence_transformers():
-    """Download sentence-transformers embedding model"""
-    print("\n" + "="*60)
-    print(" Downloading all-MiniLM-L6-v2 embeddings...")
-    print("="*60)
-    
+def download_embeddings():
+    """Download the pinned all-MiniLM-L6-v2 ONNX model."""
     try:
-        from sentence_transformers import SentenceTransformer
-        
-        model = SentenceTransformer(
-            "sentence-transformers/all-MiniLM-L6-v2",
-            cache_folder="./models/embeddings"
-        )
-        print(" Sentence-Transformers downloaded successfully!")
+        from download_minilm import DEFAULT_DEST, download
+
+        download(DEFAULT_DEST)
+        print(f" MiniLM downloaded to {DEFAULT_DEST}")
         return True
     except Exception as e:
-        print(f" Failed to download Sentence-Transformers: {e}")
-        return False
-
-
-def download_hubert():
-    """Download HuBERT model for pronunciation analysis"""
-    print("\n" + "="*60)
-    print(" Downloading HuBERT (facebook/hubert-large-ls960-ft)...")
-    print(" Using safetensors format for security")
-    print("="*60)
-    
-    try:
-        from transformers import HubertForCTC, Wav2Vec2Processor
-        
-        model_name = "facebook/hubert-large-ls960-ft"
-        cache_dir = "./models/hubert"
-        
-        # Download processor
-        processor = Wav2Vec2Processor.from_pretrained(
-            model_name,
-            cache_dir=cache_dir
-        )
-        
-        # Download model with safetensors (bypass torch security issue)
-        print("   Downloading model weights...")
-        model = HubertForCTC.from_pretrained(
-            model_name,
-            cache_dir=cache_dir,
-            use_safetensors=True  # Use safetensors instead of pytorch_model.bin
-        )
-        print(" HuBERT downloaded successfully!")
-        return True
-    except Exception as e:
-        print(f" Failed to download HuBERT: {e}")
-        print(" Tip: HuBERT requires safetensors format or torch>=2.6")
+        print(f" Failed to download MiniLM: {e}")
         return False
 
 
@@ -141,45 +100,6 @@ def download_piper_voice():
         return False
 
 
-def download_vietnamese_model():
-    """Download Vietnamese LLaMA model (optional)"""
-    print("\n" + "="*60)
-    print(" Downloading Vietnamese LLaMA (vilm/vinallama-7b-chat)...")
-    print("️  WARNING: This is a large model (8GB+), skipping by default")
-    print("   To download, set DOWNLOAD_VIETNAMESE=1 environment variable")
-    print("="*60)
-    
-    if os.getenv("DOWNLOAD_VIETNAMESE", "0") != "1":
-        print("⏭️  Skipped Vietnamese model download")
-        return True
-    
-    try:
-        from transformers import AutoTokenizer, AutoModelForCausalLM
-        
-        model_name = "vilm/vinallama-7b-chat"
-        cache_dir = "./models/llama"
-        
-        print("   Downloading tokenizer...")
-        tokenizer = AutoTokenizer.from_pretrained(
-            model_name,
-            cache_dir=cache_dir
-        )
-        
-        print("   Downloading model (this will take a while)...")
-        model = AutoModelForCausalLM.from_pretrained(
-            model_name,
-            cache_dir=cache_dir,
-            load_in_8bit=True,  # Use 8-bit quantization to save memory
-            device_map="auto"
-        )
-        
-        print(" Vietnamese LLaMA downloaded successfully!")
-        return True
-    except Exception as e:
-        print(f" Failed to download Vietnamese model: {e}")
-        return False
-
-
 def create_env_file():
     """Create .env file with model configurations"""
     print("\n" + "="*60)
@@ -213,21 +133,14 @@ TTS_CONFIG_PATH=./models/piper/en_US-lessac-low.onnx.json
 TTS_SPEAKER_ID=0
 TTS_VOICE=en_US-lessac-low
 
-# Embeddings: Sentence-Transformers
+# Embeddings: MiniLM on ONNX Runtime
 EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
 EMBEDDING_DEVICE=cpu
-
-# HuBERT: Pronunciation Analysis
-HUBERT_MODEL_NAME=facebook/hubert-large-ls960-ft
-HUBERT_DEVICE=cpu
 
 # Qwen: English Grammar/Fluency/Vocabulary
 QWEN_MODEL_NAME=
 # Leave empty to use base model on DL-Model-Support server
 # Set to finetuned model path when available
-
-# LLaMA3-VI: Vietnamese Explanations (lazy load)
-LLAMA_MODEL_NAME=vilm/vinallama-7b-chat
 
 # ============================================================
 # Database Configurations
@@ -280,12 +193,10 @@ def main():
 ║                                                                ║
 ║  This script will download all required AI models:             ║
 ║  • Faster-Whisper large-v3 (STT) - 3.1GB                       ║
-║  • Sentence-Transformers (Embeddings) - 22MB                   ║
-║  • HuBERT (Pronunciation) - 960MB                              ║
+║  • all-MiniLM-L6-v2 ONNX (Embeddings) - 87MB                   ║
 ║  • Piper (TTS) - 60MB                                          ║
-║  • Vietnamese LLaMA (optional) - 8GB                           ║
 ║                                                                ║
-║  Total download: ~4.1GB (without Vietnamese model)             ║
+║  Total download: ~3.2GB                                        ║
 ║                                                                ║
 ╚════════════════════════════════════════════════════════════════╝
     """)
@@ -305,10 +216,8 @@ def main():
     
     # Download each model
     results.append(("Faster-Whisper", download_whisper()))
-    results.append(("Sentence-Transformers", download_sentence_transformers()))
-    results.append(("HuBERT", download_hubert()))
+    results.append(("MiniLM", download_embeddings()))
     results.append(("Piper TTS", download_piper_voice()))
-    results.append(("Vietnamese LLaMA", download_vietnamese_model()))
     
     # Create .env file
     results.append((".env Configuration", create_env_file()))
