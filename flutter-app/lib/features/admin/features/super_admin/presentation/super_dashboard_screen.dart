@@ -7,6 +7,8 @@ import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import '../../../core/constants/api_endpoints.dart';
 import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
 import '../../../core/network/api_client.dart';
+import '../../../shared/admin_labels.dart';
+import '../../../shared/widgets/admin_metric_grid.dart';
 import '../../../shared/widgets/admin_shell.dart';
 import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
@@ -78,16 +80,8 @@ class _SuperDashboardScreenState extends State<SuperDashboardScreen> {
     return Scaffold(
       backgroundColor: context.ac.background,
       appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.menu_rounded),
-          onPressed: AdminShell.openDrawer,
-        ),
-        title: Text(
-          'adminUi.superDash.superAdminDashboard'.tr(),
-          style: Theme.of(
-            context,
-          ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
-        ),
+        leading: AdminShell.menuButton(context),
+        title: Text('adminUi.superDash.superAdminDashboard'.tr()),
         actions: [
           IconButton(
             tooltip: 'adminUi.superDash.refresh'.tr(),
@@ -141,13 +135,7 @@ class _SuperDashboardScreenState extends State<SuperDashboardScreen> {
                     ),
                   ],
                   const SizedBox(height: 18),
-                  GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 1.25,
+                  AdminMetricGrid(
                     children: [
                       StatCard(
                         label: 'adminUi.superDash.users'.tr(),
@@ -172,7 +160,7 @@ class _SuperDashboardScreenState extends State<SuperDashboardScreen> {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  _panel('Service Status', [
+                  _panel('admin.sys.health.services'.tr(), [
                     _ServiceRow(
                       label: 'adminUi.superDash.backendApi'.tr(),
                       status: 'healthy',
@@ -192,15 +180,12 @@ class _SuperDashboardScreenState extends State<SuperDashboardScreen> {
                     ),
                   ]),
                   const SizedBox(height: AppSpacing.lg),
-                  _panel('Quick Configuration', [
+                  _panel('admin.sys.config.info'.tr(), [
                     _InfoRow(
                       label: 'adminUi.superDash.environment'.tr(),
                       value: (_info?['app_env'] ?? '--').toString(),
                     ),
-                    _InfoRow(
-                      label: 'Debug',
-                      value: _info?['debug'] == true ? 'ON' : 'OFF',
-                    ),
+                    _InfoRow(label: 'Debug', value: _onOff(_info?['debug'])),
                     _InfoRow(
                       label: 'adminUi.superDash.logLevel'.tr(),
                       value: (_info?['log_level'] ?? '--').toString(),
@@ -211,15 +196,11 @@ class _SuperDashboardScreenState extends State<SuperDashboardScreen> {
                     ),
                     _InfoRow(
                       label: 'Google OAuth',
-                      value: _info?['google_oauth'] == true
-                          ? 'ENABLED'
-                          : 'DISABLED',
+                      value: _onOff(_info?['google_oauth']),
                     ),
                     _InfoRow(
                       label: 'Firebase',
-                      value: _info?['firebase'] == true
-                          ? 'ENABLED'
-                          : 'DISABLED',
+                      value: _onOff(_info?['firebase']),
                     ),
                   ]),
                 ],
@@ -227,6 +208,8 @@ class _SuperDashboardScreenState extends State<SuperDashboardScreen> {
             ),
     );
   }
+
+  String _onOff(Object? on) => adminLabel(on == true ? 'enabled' : 'disabled');
 
   Widget _panel(String title, List<Widget> children) => Container(
     padding: const EdgeInsets.all(20),
@@ -316,7 +299,7 @@ class _ServiceRow extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(
-            status.replaceAll('_', ' ').toUpperCase(),
+            adminLabel(status),
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               fontWeight: FontWeight.w700,
               color: ok ? context.ac.success : context.ac.warning,

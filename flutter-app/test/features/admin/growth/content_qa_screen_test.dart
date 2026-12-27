@@ -18,22 +18,44 @@ class _Repo extends ContentQaRepository {
   }
 }
 
+class _FailedPreviewRepo extends _Repo {
+  _FailedPreviewRepo({super.queue});
+
+  @override
+  Future<ContentQaJob> getJob(String id) async => ContentQaJob.fromJson({
+    'id': id,
+    'status': 'failed',
+    'error_message': 'No words matched the level',
+  });
+
+  @override
+  Future<ContentQaPreview> getPreview(String id) async => throw DioException(
+    requestOptions: RequestOptions(path: '/x'),
+    response: Response(
+      requestOptions: RequestOptions(path: '/x'),
+      statusCode: 409,
+      data: {'detail': 'Preview is not ready'},
+    ),
+    type: DioExceptionType.badResponse,
+  );
+}
+
 ContentQaJob _job(String id, String status) => ContentQaJob.fromJson({
   'id': id,
   'status': status,
   'config': {'title_focus': 'Job $id'},
 });
 
-Future<void> _pump(WidgetTester tester, ContentQaRepository repo) async {
+Future<void> _pump(
+  WidgetTester tester,
+  ContentQaRepository repo, {
+  List<String> slugs = const ['content_agent:read'],
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(390, 844);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  final p = AdminPermissions()
-    ..apply({
-      'all': false,
-      'permissions': ['content_agent:read'],
-    });
+  final p = AdminPermissions()..apply({'all': false, 'permissions': slugs});
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: p,
@@ -68,6 +90,35 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('Job b'), findsOneWidget);
   });
+
+  testWidgets(
+    'a failed job says why it stopped, not that a preview is missing',
+    (tester) async {
+      await _pump(
+        tester,
+        _FailedPreviewRepo(
+          queue: ContentQaQueue(
+            reviewable: const [],
+            failed: [_job('b', 'failed')],
+            applied: const [],
+            total: 1,
+          ),
+        ),
+        slugs: ['content_agent:read', 'content_agent:create'],
+      );
+      final repair = find.textContaining('adminGrowth.qa.tabRepair');
+      await tester.ensureVisible(repair);
+      await tester.pump();
+      await tester.tap(repair);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.text('Job b'));
+      await tester.pumpAndSettle();
+      expect(find.text('adminGrowth.qa.previewFailed'), findsOneWidget);
+      expect(find.text('No words matched the level'), findsOneWidget);
+      expect(find.text('Preview is not ready'), findsNothing);
+      expect(find.text('adminGrowth.jobs.retry'), findsOneWidget);
+    },
+  );
 
   testWidgets('empty bucket', (tester) async {
     await _pump(

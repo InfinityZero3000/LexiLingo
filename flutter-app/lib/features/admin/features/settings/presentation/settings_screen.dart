@@ -2,7 +2,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
 import '../../../shared/admin_exit_scope.dart';
 import '../../../shared/widgets/admin_shell.dart';
@@ -19,43 +18,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  static const _prefSystemAlerts = 'lexi_admin_pref_system_alerts';
-  static const _prefUserReports = 'lexi_admin_pref_user_reports';
-  static const _prefEmailDigest = 'lexi_admin_pref_email_digest';
-
-  bool _systemAlerts = true;
-  bool _userReports = true;
-  bool _emailDigest = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadPrefs();
-  }
-
-  Future<void> _loadPrefs() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (!mounted) return;
-      setState(() {
-        _systemAlerts = prefs.getBool(_prefSystemAlerts) ?? true;
-        _userReports = prefs.getBool(_prefUserReports) ?? true;
-        _emailDigest = prefs.getBool(_prefEmailDigest) ?? false;
-      });
-    } catch (_) {
-      // Keep defaults when SharedPreferences is unavailable.
-    }
-  }
-
-  Future<void> _updatePref(String key, bool value) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(key, value);
-    } catch (_) {
-      // Ignore persistence errors in ephemeral environments.
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
@@ -72,12 +34,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             surfaceTintColor: Colors.transparent,
             elevation: 0,
             scrolledUnderElevation: 0.5,
-            leading: MediaQuery.sizeOf(context).width >= adminWideBreakpoint
-                ? null
-                : IconButton(
-                    icon: Icon(Icons.menu_rounded, color: context.ac.onSurface),
-                    onPressed: AdminShell.openDrawer,
-                  ),
+            leading: AdminShell.menuButton(context),
             title: Row(
               children: [
                 Container(
@@ -268,72 +225,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
-                // Notifications
-                _Card(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: context.ac.primaryContainer,
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                            ),
-                            child: Icon(
-                              Icons.notifications_outlined,
-                              color: context.ac.primary,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          Text(
-                            'adminUi.settings.notifications'.tr(),
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      _ToggleRow(
-                        title: 'adminUi.settings.systemAlerts'.tr(),
-                        subtitle:
-                            'adminUi.settings.criticalInfrastructureUpdates'
-                                .tr(),
-                        value: _systemAlerts,
-                        onChanged: (v) {
-                          setState(() => _systemAlerts = v);
-                          _updatePref(_prefSystemAlerts, v);
-                        },
-                      ),
-                      const Divider(height: 20),
-                      _ToggleRow(
-                        title: 'adminUi.settings.userReports'.tr(),
-                        subtitle: 'adminUi.settings.newCurriculumFeedback'.tr(),
-                        value: _userReports,
-                        onChanged: (v) {
-                          setState(() => _userReports = v);
-                          _updatePref(_prefUserReports, v);
-                        },
-                      ),
-                      const Divider(height: 20),
-                      _ToggleRow(
-                        title: 'adminUi.settings.emailDigest'.tr(),
-                        subtitle: 'adminUi.settings.weeklyPerformanceAnalytics'
-                            .tr(),
-                        value: _emailDigest,
-                        onChanged: (v) {
-                          setState(() => _emailDigest = v);
-                          _updatePref(_prefEmailDigest, v);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-
                 // Account & System Configuration (Real Actions, Zero Mock Data)
                 _Card(
                   child: Column(
@@ -387,7 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                 // Switch to User Zone — only visible for whitelisted accounts
                 if (auth.hasUserZoneAccess) ...[
-                  _UserZoneSwitchCard(user: user),
+                  const _UserZoneSwitchCard(),
                   const SizedBox(height: AppSpacing.lg),
                 ],
               ]),
@@ -473,53 +364,6 @@ class _FormFieldState extends State<_FormField> {
             filled: true,
             fillColor: context.ac.surfaceDim,
           ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ToggleRow extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  const _ToggleRow({
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: context.ac.onSurface,
-                ),
-              ),
-              Text(
-                subtitle,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: context.ac.onSurfaceMuted,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Switch(
-          value: value,
-          onChanged: onChanged,
-          activeThumbColor: context.ac.primary,
         ),
       ],
     );
@@ -653,26 +497,16 @@ class _ActionRow extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────
-// Switch to User Zone card + bottom sheet
+// Back to the learner app
 // ─────────────────────────────────────────────
 
 class _UserZoneSwitchCard extends StatelessWidget {
-  final dynamic user;
-  const _UserZoneSwitchCard({required this.user});
-
-  void _show(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _UserZoneSheet(user: user),
-    );
-  }
+  const _UserZoneSwitchCard();
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () => _show(context),
+      onTap: AdminExitScope.maybeOf(context)?.onExit,
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(20),
@@ -739,267 +573,6 @@ class _UserZoneSwitchCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _UserZoneSheet extends StatelessWidget {
-  final dynamic user;
-  const _UserZoneSheet({required this.user});
-
-  @override
-  Widget build(BuildContext context) {
-    final displayName = user?.displayName as String? ?? 'Admin';
-    final email = user?.email as String? ?? '';
-    final isSuperAdmin = (user?.isSuperAdmin as bool?) ?? false;
-    final initials = displayName.isNotEmpty
-        ? displayName[0].toUpperCase()
-        : 'A';
-
-    return Container(
-      decoration: BoxDecoration(
-        color: context.ac.onNavy,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Handle bar
-          const SizedBox(height: AppSpacing.md),
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: context.ac.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          // Dark header
-          Container(
-            margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [context.ac.navy, context.ac.navyLight],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-            ),
-            child: Row(
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    CircleAvatar(
-                      radius: 28,
-                      backgroundColor: context.ac.primaryContainer,
-                      child: Text(
-                        initials,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: context.ac.primary,
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: -2,
-                      right: -2,
-                      child: Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          color: context.ac.primaryBright,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: context.ac.navy, width: 2),
-                        ),
-                        child: Icon(
-                          Icons.school_outlined,
-                          color: context.ac.onNavy,
-                          size: 10,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        displayName,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: context.ac.onNavy,
-                        ),
-                      ),
-                      Text(
-                        email,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: context.ac.onNavy.withValues(alpha: 0.54),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: context.ac.primaryBright,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          isSuperAdmin ? 'SUPER ADMIN' : 'ADMIN',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: context.ac.onNavy,
-                                letterSpacing: 0.06,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // Body
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'adminUi.settings.yourDualAccount'.tr(),
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: context.ac.onSurface,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'adminUi.settings.yourAdminAccountIsLinked'.tr(),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: context.ac.onSurfaceVariant,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                // Step cards
-                _StepRow(
-                  step: '1',
-                  text: 'adminUi.settings.userZoneStep1'.tr(),
-                ),
-                const SizedBox(height: 10),
-                _StepRow(
-                  step: '2',
-                  text: 'adminUi.settings.userZoneStep2'.tr(args: [email]),
-                ),
-                const SizedBox(height: 10),
-                _StepRow(
-                  step: '3',
-                  text: 'adminUi.settings.userZoneStep3'.tr(),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-              ],
-            ),
-          ),
-          // Buttons
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              0,
-              20,
-              MediaQuery.of(context).padding.bottom + 20,
-            ),
-            child: Column(
-              children: [
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      final exit = AdminExitScope.maybeOf(context)?.onExit;
-                      Navigator.of(context).pop();
-                      exit?.call();
-                    },
-                    icon: const Icon(Icons.open_in_new, size: 18),
-                    label: Text(
-                      'adminUi.settings.openLearnerApp'.tr(),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: context.ac.primaryBright,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(
-                    'adminUi.settings.dismiss'.tr(),
-                    style: context.adminStyle(
-                      color: context.ac.onSurfaceMuted,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StepRow extends StatelessWidget {
-  final String step;
-  final String text;
-  const _StepRow({required this.step, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            color: context.ac.primaryContainer,
-            shape: BoxShape.circle,
-          ),
-          child: Center(
-            child: Text(
-              step,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: context.ac.primary,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Text(
-            text,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: context.ac.onSurface),
-          ),
-        ),
-      ],
     );
   }
 }

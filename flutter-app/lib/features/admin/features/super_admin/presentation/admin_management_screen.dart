@@ -22,7 +22,6 @@ class AdminManagementScreen extends StatelessWidget {
       body: AdminAsyncBody<List<Map<String, dynamic>>>(
         load: repository.admins,
         isEmpty: (a) => a.isEmpty,
-        empty: Center(child: Text('common.noData'.tr())),
         builder: (context, admins) {
           final theme = Theme.of(context);
           return ListView(

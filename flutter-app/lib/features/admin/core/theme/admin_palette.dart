@@ -84,7 +84,12 @@ class AdminTheme {
       surface: surface,
       onSurface: textPrimary,
       onSurfaceVariant: textSecondary,
+      // Left to fromSeed, these come out tinted with the brand orange, which
+      // turned cards and sheets pink in light and brown in dark.
+      surfaceContainerLowest: surface,
+      surfaceContainerLow: surface,
       surfaceContainer: surfaceContainer,
+      surfaceContainerHigh: surfaceContainer,
       surfaceContainerHighest: surfaceContainerHighest,
       outline: outline,
       outlineVariant: outline,
@@ -132,6 +137,23 @@ class AdminTheme {
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.lgAll,
           side: BorderSide(color: outline),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: primary,
+        foregroundColor: scheme.onPrimary,
+      ),
+      // The outline equals the off track, so the default thumb was invisible.
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? scheme.onPrimary
+              : textSecondary,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? Colors.transparent
+              : textSecondary,
         ),
       ),
       drawerTheme: DrawerThemeData(

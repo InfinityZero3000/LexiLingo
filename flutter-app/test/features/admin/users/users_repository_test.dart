@@ -239,4 +239,65 @@ void main() {
     expect(limits.usage.remainingToday, 400);
     expect(limits.config, isNull);
   });
+
+  test('a gift keeps its key until it succeeds, then gets a new one', () async {
+    var fail = true;
+    final api = FakeAdminApi(
+      (m, p, q) async => (fail ? 504 : 200, {'success': true}),
+    );
+    final repo = UsersRepository(api: api.client);
+    Future<void> gift(int amount) =>
+        repo.giftGems('retry', amount: amount, reason: 'prize');
+    await expectLater(gift(5), throwsA(anything));
+    await expectLater(gift(6), throwsA(anything));
+    fail = false;
+    // A new repository stands for the sheet being closed and opened again.
+    await UsersRepository(
+      api: api.client,
+    ).giftGems('retry', amount: 5, reason: 'prize');
+    await gift(5);
+    final keys = [for (final r in api.sent) r.headers['X-Idempotency-Key']];
+    expect(keys, everyElement(isA<String>()));
+    expect(keys[2], keys[0], reason: 'the retry is the same gift');
+    expect({keys[0], keys[1], keys[3]}, hasLength(3));
+  });
+
+  test('a timed-out gift keeps its key only for the retry window', () async {
+    UsersRepository.resetPendingGifts();
+    var now = DateTime(2026, 12, 27, 9);
+    var fail = true;
+    final api = FakeAdminApi(
+      (m, p, q) async => (fail ? 504 : 200, {'success': true}),
+    );
+    final repo = UsersRepository(api: api.client, now: () => now);
+    Future<void> gift() =>
+        repo.giftGems('late', amount: 20, reason: 'weekly prize');
+    await expectLater(gift(), throwsA(anything));
+    now = now.add(const Duration(minutes: 9));
+    await expectLater(gift(), throwsA(anything));
+    now = now.add(const Duration(minutes: 9));
+    await expectLater(gift(), throwsA(anything));
+    now = now.add(UsersRepository.giftRetryWindow);
+    fail = false;
+    await gift();
+    final keys = [for (final r in api.sent) r.headers['X-Idempotency-Key']];
+    expect(keys[1], keys[0], reason: 'a resend inside the window');
+    expect(keys[2], keys[0], reason: 'the window restarts on each attempt');
+    expect(keys[3], isNot(keys[0]), reason: 'the same gift a week later');
+  });
+
+  test('an account change forgets pending gift keys', () async {
+    var fail = true;
+    final api = FakeAdminApi(
+      (m, p, q) async => (fail ? 504 : 200, {'success': true}),
+    );
+    final repo = UsersRepository(api: api.client);
+    Future<void> gift() => repo.giftGems('switch', amount: 5, reason: 'prize');
+    await expectLater(gift(), throwsA(anything));
+    UsersRepository.resetPendingGifts();
+    fail = false;
+    await gift();
+    final keys = [for (final r in api.sent) r.headers['X-Idempotency-Key']];
+    expect(keys[1], isNot(keys[0]));
+  });
 }

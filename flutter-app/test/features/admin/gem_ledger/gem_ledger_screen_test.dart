@@ -56,7 +56,7 @@ void main() {
     expect(find.text('-20'), findsOneWidget);
     expect(find.text('reason a'), findsOneWidget);
     expect(find.text('02/11/2026 09:15'.substring(0, 10)), findsNothing);
-    expect(find.text('admin.webOnly.open'), findsNothing);
+    expect(find.text('admin.gems.webOnlyBody'), findsNothing);
   });
 
   testWidgets('a super admin is pointed to the web admin for the caps', (
@@ -67,7 +67,7 @@ void main() {
       return (200, _grants([]));
     });
     await _open(tester, api);
-    expect(find.text('admin.webOnly.open'), findsOneWidget);
+    expect(find.text('admin.gems.webOnlyBody'), findsOneWidget);
   });
 
   testWidgets('filtering by kind reloads from the first page', (tester) async {

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
 
+import '../../../../shared/admin_labels.dart';
+import '../../../../shared/widgets/admin_metric_grid.dart';
 import '../../../../shared/widgets/admin_shell.dart';
 import '../../../../shared/widgets/admin_theme_toggle.dart';
 import '../../data/system_models.dart';
@@ -85,13 +87,14 @@ class SnapshotRows extends StatelessWidget {
     final entries = snapshot.scalars.take(limit).toList();
     return Column(
       children: [
-        for (final e in entries) KeyValueRow(label: e.key, value: e.value),
+        for (final e in entries)
+          KeyValueRow(label: adminPathLabel(e.key), value: e.value),
       ],
     );
   }
 }
 
-/// Table-like list of maps: first column as title, the rest as a caption.
+/// Table-like list of maps: what the row is about, then a caption of the rest.
 class SnapshotTable extends StatelessWidget {
   const SnapshotTable({super.key, required this.rows, this.limit = 20});
 
@@ -114,15 +117,17 @@ class SnapshotTable extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    JsonSnapshot.rowTitle(shown[i]),
+                    adminRowTitle(shown[i]),
                     style: theme.textTheme.bodyMedium,
                   ),
-                  Text(
-                    JsonSnapshot.rowCaption(shown[i]),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  if (adminRowCaption(shown[i]) case final caption
+                      when caption.isNotEmpty)
+                    Text(
+                      caption,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -200,32 +205,19 @@ class BarItem {
   final double value;
 }
 
-/// Metric tiles in a responsive wrap: two per row on phones, more when wide.
+/// Metric tiles in the shared responsive grid.
 class MetricWrap extends StatelessWidget {
   const MetricWrap({super.key, required this.metrics});
 
   final List<MetricTile> metrics;
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, c) {
-        final columns = c.maxWidth >= 900 ? 4 : (c.maxWidth >= 560 ? 3 : 2);
-        final width = (c.maxWidth - AppSpacing.md * (columns - 1)) / columns;
-        return Wrap(
-          spacing: AppSpacing.md,
-          runSpacing: AppSpacing.md,
-          children: [
-            for (final m in metrics)
-              SizedBox(
-                width: width,
-                child: StatCard(label: m.label, value: m.value, note: m.note),
-              ),
-          ],
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => AdminMetricGrid(
+    children: [
+      for (final m in metrics)
+        StatCard(label: m.label, value: m.value, note: m.note),
+    ],
+  );
 }
 
 class MetricTile {
@@ -301,7 +293,7 @@ class SnapshotView extends StatelessWidget {
         for (final e in snapshot.tables.entries) ...[
           const SizedBox(height: AppSpacing.md),
           SystemSection(
-            title: humanizeKey(e.key),
+            title: adminLabel(e.key),
             child: SnapshotTable(rows: e.value),
           ),
         ],

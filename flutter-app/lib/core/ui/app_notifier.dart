@@ -114,6 +114,23 @@ abstract final class AppNotifier {
     _currentHasAction = false;
   }
 
+  /// Deliver feedback inside a nested MaterialApp without dismissing a
+  /// pending learner notice or moving it into a different navigator.
+  static void local(BuildContext context, AppNoticeKind kind, String message) {
+    if (!context.mounted || message.trim().isEmpty) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger.showSnackBar(
+      buildSnackBar(
+        context,
+        kind: kind,
+        message: message,
+        duration: defaultDuration(kind, hasAction: false),
+      ),
+      snackBarAnimationStyle: animationStyle(context),
+    );
+  }
+
   static AppNoticeController? _show(
     AppNoticeKind kind,
     Object message,

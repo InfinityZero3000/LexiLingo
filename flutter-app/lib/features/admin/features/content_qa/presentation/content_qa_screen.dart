@@ -4,12 +4,12 @@ import 'dart:convert';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' as intl;
 import 'package:provider/provider.dart';
 
 import '../../../core/network/admin_api_error.dart';
 import '../../../core/permissions/admin_permissions.dart';
 import '../../../shared/growth_tone.dart';
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_error_view.dart';
 import '../../../shared/widgets/growth_job_actions.dart';
 import '../../../shared/widgets/admin_shell.dart';
@@ -102,17 +102,8 @@ class _ContentQaScreenState extends State<ContentQaScreen> {
               backgroundColor: context.toneCanvas,
               elevation: 0,
               scrolledUnderElevation: 0,
-              leading: IconButton(
-                icon: Icon(Icons.menu_rounded, color: context.toneText),
-                onPressed: AdminShell.openDrawer,
-              ),
-              title: Text(
-                'adminGrowth.qa.title'.tr(),
-                style: context.adminStyle(
-                  fontWeight: FontWeight.w700,
-                  color: context.toneText,
-                ),
-              ),
+              leading: AdminShell.menuButton(context),
+              title: Text('adminGrowth.qa.title'.tr()),
             ),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
@@ -275,7 +266,7 @@ class _JobCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    '${job.id.length > 8 ? job.id.substring(0, 8) : job.id} · ${job.updatedAt == null ? 'adminGrowth.qa.unknownDate'.tr() : intl.DateFormat.yMMMd().add_jm().format(job.updatedAt!.toLocal())}',
+                    '${job.id.length > 8 ? job.id.substring(0, 8) : job.id} · ${formatAdminDateTime(job.updatedAt?.toIso8601String(), fallback: 'adminGrowth.qa.unknownDate'.tr())}',
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(color: context.toneMuted),
@@ -351,6 +342,26 @@ class _JobDetailSheetState extends State<_JobDetailSheet> {
   String? _error;
   Object? _loadError;
 
+  List<Widget> _footer(ContentQaJob job) => [
+    if (_error != null) ...[
+      const SizedBox(height: AppSpacing.md),
+      _MessageCard(icon: Icons.error_outline_rounded, message: _error!),
+    ],
+    const SizedBox(height: 20),
+    if (widget.canAct)
+      _Actions(status: job.status, busy: _acting, onAction: _action),
+  ];
+
+  static Set<String> _stopReasons(ContentQaJob job) => {
+    if (job.errorMessage != null) job.errorMessage!,
+    ...job.blockingErrors,
+  };
+
+  /// The server answers 409 for a job that stopped before producing anything;
+  /// what stopped it is on the job itself.
+  bool get _hasNoPreview =>
+      _loadError != null && AdminApiError.from(_loadError!).status == 409;
+
   @override
   void initState() {
     super.initState();
@@ -359,14 +370,16 @@ class _JobDetailSheetState extends State<_JobDetailSheet> {
 
   Future<void> _load() async {
     try {
-      final results = await Future.wait([
-        widget.repository.getJob(widget.job.id),
-        widget.repository.getPreview(widget.job.id),
+      // The job is kept even when it has no preview: it says why.
+      final preview = widget.repository.getPreview(widget.job.id);
+      await Future.wait<Object?>([
+        widget.repository.getJob(widget.job.id).then((job) => _job = job),
+        preview,
       ]);
+      final loaded = await preview;
       if (!mounted) return;
       setState(() {
-        _job = results[0] as ContentQaJob;
-        _preview = results[1] as ContentQaPreview;
+        _preview = loaded;
         _loading = false;
       });
     } catch (e) {
@@ -480,7 +493,17 @@ class _JobDetailSheetState extends State<_JobDetailSheet> {
           const SizedBox(height: 18),
           if (_loading)
             const SectionCardSkeleton(contentHeight: 240)
-          else if (_loadError != null && _preview == null)
+          else if (_preview == null && _hasNoPreview) ...[
+            _MessageCard(
+              icon: Icons.info_outline_rounded,
+              message: 'adminGrowth.qa.previewFailed'.tr(),
+            ),
+            for (final reason in _stopReasons(job)) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _MessageCard(icon: Icons.error_outline_rounded, message: reason),
+            ],
+            ..._footer(job),
+          ] else if (_loadError != null && _preview == null)
             SizedBox(
               height: 320,
               child: AdminErrorView(
@@ -520,13 +543,7 @@ class _JobDetailSheetState extends State<_JobDetailSheet> {
                   onEdit: (exercise) => _edit(lesson, exercise),
                 ),
               ),
-            if (_error != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              _MessageCard(icon: Icons.error_outline_rounded, message: _error!),
-            ],
-            const SizedBox(height: 20),
-            if (widget.canAct)
-              _Actions(status: job.status, busy: _acting, onAction: _action),
+            ..._footer(job),
           ],
         ],
       ),

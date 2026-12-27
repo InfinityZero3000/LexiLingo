@@ -31,18 +31,28 @@ class GrowthStateBody extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!hasData && isLoading) return const SkeletonList();
     if (!hasData && error != null) {
-      return _scrollable(AdminErrorView(error: error!, onRetry: onRetry));
+      return AdminScrollableState(
+        child: AdminErrorView(error: error!, onRetry: onRetry),
+      );
     }
     if (!hasData) {
-      return _scrollable(
-        EmptyStateWidget(icon: emptyIcon, title: emptyTitleKey.tr()),
+      return AdminScrollableState(
+        child: EmptyStateWidget(icon: emptyIcon, title: emptyTitleKey.tr()),
       );
     }
     return builder(context);
   }
+}
 
-  /// Keeps pull-to-refresh working when there is nothing to scroll.
-  Widget _scrollable(Widget child) => LayoutBuilder(
+/// Fills the screen with an empty or error state and keeps pull-to-refresh
+/// working although there is nothing to scroll.
+class AdminScrollableState extends StatelessWidget {
+  const AdminScrollableState({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       child: ConstrainedBox(

@@ -28,10 +28,16 @@ const _fallbackTypes = [
 ];
 
 class ShopForm extends StatefulWidget {
-  const ShopForm({super.key, this.item, required this.repository});
+  const ShopForm({
+    super.key,
+    this.item,
+    this.canSave,
+    required this.repository,
+  });
 
   final ShopItem? item;
   final GamificationRepository repository;
+  final bool Function()? canSave;
 
   @override
   State<ShopForm> createState() => _ShopFormState();
@@ -86,6 +92,10 @@ class _ShopFormState extends State<ShopForm> {
       : null;
 
   Future<void> _save() async {
+    if (widget.canSave?.call() == false) {
+      Navigator.pop(context, false);
+      return;
+    }
     setState(() => _submitted = true);
     final stockText = _stock.text.trim();
     if (_name.text.trim().isEmpty ||

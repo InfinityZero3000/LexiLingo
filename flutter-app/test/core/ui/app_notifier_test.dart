@@ -15,6 +15,49 @@ Widget _app({bool reduceMotion = false}) => MaterialApp(
 void main() {
   setUp(AppNotifier.resetForTest);
 
+  testWidgets(
+    'local notices stay inside the admin app without displacing a learner action',
+    (tester) async {
+      const nested = MaterialApp(home: Scaffold(body: Text('Admin')));
+      await tester.pumpWidget(
+        MaterialApp(
+          scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
+          home: const Scaffold(body: nested),
+        ),
+      );
+      final admin = tester.element(find.text('Admin'));
+      final local = ScaffoldMessenger.of(admin);
+      expect(local, isNot(same(AppNotifier.scaffoldMessengerKey.currentState)));
+      AppNotifier.info('Removed', actionLabel: 'Undo', onAction: () {});
+      await tester.pumpAndSettle();
+      AppNotifier.local(admin, AppNoticeKind.error, 'Admin update failed');
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsOneWidget);
+      expect(find.text('Admin update failed'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNWidgets(2));
+      local.hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(find.text('Admin update failed'), findsNothing);
+      expect(find.text('Undo'), findsOneWidget);
+      AppNotifier.hide();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'local notices ignore blank messages and contexts after disposal',
+    (tester) async {
+      await tester.pumpWidget(_app());
+      final ctx = tester.element(find.byType(Scaffold));
+      AppNotifier.local(ctx, AppNoticeKind.info, '   ');
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      AppNotifier.local(ctx, AppNoticeKind.info, 'Late notice');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('durations: errors last at least 5s, others 3-4s, actions 6s', () {
     expect(
       AppNotifier.defaultDuration(AppNoticeKind.error),

@@ -74,6 +74,7 @@ class _GrammarTestsScreenState extends State<GrammarTestsScreen> {
           builder: (context, set) => Column(
             children: [
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: level,
                 decoration: InputDecoration(
                   labelText: 'admin.content.level'.tr(),
@@ -110,9 +111,6 @@ class _GrammarTestsScreenState extends State<GrammarTestsScreen> {
         },
       ),
     );
-    for (final c in [title, topic, summary, content, tags]) {
-      c.dispose();
-    }
     if (saved) await _pager.controller.refresh();
   }
 

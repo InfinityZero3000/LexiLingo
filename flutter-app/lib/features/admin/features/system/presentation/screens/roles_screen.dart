@@ -4,6 +4,7 @@ import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
 
+import '../../../../shared/admin_labels.dart';
 import '../../../../shared/widgets/admin_async_body.dart';
 import '../../data/system_models.dart';
 import '../../data/system_repository.dart';
@@ -23,7 +24,6 @@ class RolesScreen extends StatelessWidget {
       body: AdminAsyncBody<List<RoleSummary>>(
         load: repository.roles,
         isEmpty: (r) => r.isEmpty,
-        empty: Center(child: Text('common.noData'.tr())),
         builder: (context, roles) => ListView(
           padding: systemPagePadding,
           physics: const AlwaysScrollableScrollPhysics(),
@@ -79,11 +79,24 @@ class _RoleCardState extends State<_RoleCard> {
                 child: Row(
                   children: [
                     Expanded(
-                      flex: 3,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(role.name, style: theme.textTheme.titleSmall),
+                          Wrap(
+                            spacing: AppSpacing.sm,
+                            runSpacing: AppSpacing.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                role.name,
+                                style: theme.textTheme.titleSmall,
+                              ),
+                              if (role.isSystem)
+                                StatusPill(
+                                  label: 'admin.sys.roles.system'.tr(),
+                                ),
+                            ],
+                          ),
                           if (role.description != null)
                             Text(
                               role.description!,
@@ -92,12 +105,6 @@ class _RoleCardState extends State<_RoleCard> {
                         ],
                       ),
                     ),
-                    if (role.isSystem) ...[
-                      const SizedBox(width: AppSpacing.sm),
-                      Flexible(
-                        child: StatusPill(label: 'admin.sys.roles.system'.tr()),
-                      ),
-                    ],
                     Icon(_open ? Icons.expand_less : Icons.expand_more),
                   ],
                 ),
@@ -145,8 +152,8 @@ class _RoleCardState extends State<_RoleCard> {
                     children: [
                       for (final e in byResource.entries)
                         KeyValueRow(
-                          label: humanizeKey(e.key),
-                          value: e.value.join(', '),
+                          label: adminLabel(e.key),
+                          value: e.value.map(adminLabel).join(', '),
                         ),
                     ],
                   );

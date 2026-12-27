@@ -5,6 +5,7 @@ import 'package:lexilingo_app/core/widgets/app_text_field.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import 'package:provider/provider.dart';
 import '../../../core/permissions/admin_permissions.dart';
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_form_sheet.dart';
 import '../../../shared/widgets/admin_item_card.dart';
 import '../../../shared/widgets/admin_page.dart';
@@ -63,9 +64,7 @@ class _TopicsScreenState extends State<TopicsScreen> {
       text: topic?.suggestedPrompts.join(', '),
     );
     final tags = TextEditingController(text: topic?.tags.join(', '));
-    var difficulty = topicDifficulties.contains(topic?.difficulty)
-        ? topic!.difficulty
-        : 'A2';
+    var difficulty = topic?.difficulty ?? 'A2';
     final saved = await showAdminFormSheet(
       context,
       controllers: [
@@ -88,10 +87,11 @@ class _TopicsScreenState extends State<TopicsScreen> {
         AppTextField(controller: titleVi, label: 'admin.topics.titleVi'.tr()),
         StatefulBuilder(
           builder: (context, set) => DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: difficulty,
             decoration: InputDecoration(labelText: 'admin.content.level'.tr()),
             items: [
-              for (final v in topicDifficulties)
+              for (final v in optionsWith(topicDifficulties, topic?.difficulty))
                 DropdownMenuItem(value: v, child: Text(v)),
             ],
             onChanged: (v) => set(() => difficulty = v!),
@@ -149,18 +149,6 @@ class _TopicsScreenState extends State<TopicsScreen> {
         tags: _split(tags.text),
       ),
     );
-    for (final c in [
-      titleEn,
-      titleVi,
-      category,
-      minutes,
-      icon,
-      opening,
-      prompts,
-      tags,
-    ]) {
-      c.dispose();
-    }
     if (saved) await _pager.controller.refresh();
   }
 

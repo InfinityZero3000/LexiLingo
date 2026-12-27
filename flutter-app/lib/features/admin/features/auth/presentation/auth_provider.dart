@@ -27,10 +27,25 @@ class AuthProvider extends ChangeNotifier {
   bool get isSuperAdmin => _user?.isSuperAdmin ?? false;
   bool get hasUserZoneAccess => _user?.hasUserZoneAccess ?? false;
 
+  int _generation = 0;
+  @override
+  void dispose() {
+    ++_generation;
+    super.dispose();
+  }
+
   Future<void> init() async {
+    final request = ++_generation;
+    if (_state != AuthState.unknown) {
+      _state = AuthState.unknown;
+      _user = null;
+      notifyListeners();
+    }
     _error = null;
     try {
-      _user = await _repo.getMe();
+      final user = await _repo.getMe();
+      if (request != _generation) return;
+      _user = user;
       if (_user == null) {
         _state = AuthState.unauthenticated;
       } else {
@@ -39,6 +54,7 @@ class AuthProvider extends ChangeNotifier {
             : AuthState.forbidden;
       }
     } catch (e) {
+      if (request != _generation) return;
       _user = null;
       _error = AdminApiError.from(e).message;
       _state = AuthState.failed;
@@ -46,9 +62,5 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> retry() {
-    _state = AuthState.unknown;
-    notifyListeners();
-    return init();
-  }
+  Future<void> retry() => init();
 }

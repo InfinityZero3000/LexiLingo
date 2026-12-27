@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/admin/features/system/data/system_models.dart';
 import 'package:lexilingo_app/features/admin/features/system/data/system_repository.dart';
 import 'package:lexilingo_app/features/admin/features/system_logs/data/logs_repository.dart';
+import 'package:lexilingo_app/features/admin/shared/admin_labels.dart';
 
 void main() {
   group('JsonSnapshot', () {
@@ -18,12 +19,12 @@ void main() {
         'tags': ['a', 'b'],
       });
       final map = {for (final e in s.scalars) e.key: e.value};
-      expect(map['Status'], 'ok');
-      expect(map['Uptime seconds'], '12.5K');
-      expect(map['Cpu · percent'], '41.5');
-      expect(map['Flag'], '✓');
-      expect(map['Tags'], 'a, b');
-      expect(map.containsKey('Blob'), isFalse);
+      expect(map['status'], 'ok');
+      expect(map['uptime_seconds'], '12.5K');
+      expect(map['cpu.percent'], '41.5');
+      expect(map['flag'], '✓');
+      expect(map['tags'], 'a, b');
+      expect(map.containsKey('blob'), isFalse);
       expect(map.keys.any((k) => k.contains('deep')), isFalse);
     });
 
@@ -32,13 +33,47 @@ void main() {
         {'name': 'redis', 'status': 'up'},
       ]);
       expect(s.tables['items'], hasLength(1));
-      expect(JsonSnapshot.rowTitle(s.tables['items']!.first), 'redis');
-      expect(
-        JsonSnapshot.rowCaption(s.tables['items']!.first),
-        contains('Status: up'),
-      );
+      expect(adminRowTitle(s.tables['items']!.first), 'redis');
+      expect(adminRowCaption(s.tables['items']!.first), contains('Status: up'));
       expect(JsonSnapshot.from(null).isEmpty, isTrue);
     });
+  });
+
+  test('a row reads as its name, without ids or raw timestamps', () {
+    final row = {
+      'lesson_id': 'b7a1',
+      'lesson_title': 'Greetings',
+      'attempts': 12,
+      'last_at': '2026-12-22T00:00:00',
+    };
+    expect(adminRowTitle(row), 'Greetings');
+    final caption = adminRowCaption(row);
+    expect(caption, contains('Attempts: 12'));
+    expect(caption, contains('22/12/2026 00:00'));
+    expect(caption, isNot(contains('b7a1')));
+    expect(caption, isNot(contains('Greetings')));
+  });
+
+  test('a word that is also a label is shown as written', () {
+    expect(adminRowTitle({'word': 'reading', 'mastery_rate': 0.2}), 'reading');
+  });
+
+  test('labels drop grouping words and never walk into another key', () {
+    expect(adminPathLabel('summary.total_events'), 'Total events');
+    expect(adminPathLabel('memory.total_mb'), 'Memory · Total mb');
+    expect(adminLabel('users.update'), 'Users.update');
+    expect(adminLabel(''), '');
+  });
+
+  test('audit details read as label and value, text stays text', () {
+    expect(adminDetails('{"is_active": false}'), 'Is active: ✗');
+    expect(adminDetails('changed by hand'), 'changed by hand');
+  });
+
+  test('a stored value the form does not know stays selectable', () {
+    expect(optionsWith(const ['a'], 'z'), ['a', 'z']);
+    expect(optionsWith(const ['a'], 'a'), ['a']);
+    expect(optionsWith(const ['a'], null), ['a']);
   });
 
   test('activation funnel steps parse counts and percentages', () {

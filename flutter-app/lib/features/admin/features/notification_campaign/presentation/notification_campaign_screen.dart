@@ -5,6 +5,7 @@ import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import 'package:provider/provider.dart';
 import '../../../core/network/admin_api_error.dart';
 import '../../../core/permissions/admin_permissions.dart';
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_shell.dart';
 import '../../../shared/widgets/growth_form.dart';
 import '../../../shared/widgets/growth_job_actions.dart';
@@ -127,11 +128,7 @@ class _NotificationCampaignScreenState
     final canWrite = perms.can('notifications:create');
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          tooltip: MaterialLocalizations.of(context).openAppDrawerTooltip,
-          icon: const Icon(Icons.menu_rounded),
-          onPressed: AdminShell.openDrawer,
-        ),
+        leading: AdminShell.menuButton(context),
         title: Text('adminGrowth.campaign.title'.tr()),
       ),
       floatingActionButton: canCreate
@@ -172,6 +169,13 @@ class _NotificationCampaignScreenState
   }
 }
 
+String campaignTypeLabel(String type) => switch (type) {
+  'targeted_push' => 'adminGrowth.campaign.typeTargeted'.tr(),
+  'in_app_broadcast' => 'adminGrowth.campaign.typeInApp'.tr(),
+  'scheduled_push' => 'adminGrowth.campaign.typeScheduled'.tr(),
+  _ => humanizeKey(type),
+};
+
 class CampaignCard extends StatelessWidget {
   const CampaignCard({
     super.key,
@@ -189,13 +193,6 @@ class CampaignCard extends StatelessWidget {
     'scheduled_push' => Icons.schedule_outlined,
     _ => Icons.notifications_outlined,
   };
-
-  String _date(String value) {
-    final d = DateTime.tryParse(value)?.toLocal();
-    return d == null
-        ? '—'
-        : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -231,7 +228,7 @@ class CampaignCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      job.jobType.replaceAll('_', ' '),
+                      campaignTypeLabel(job.jobType),
                       style: theme.textTheme.bodyLarge?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -239,7 +236,7 @@ class CampaignCard extends StatelessWidget {
                     const SizedBox(height: AppSpacing.xs),
                     Text(
                       'adminGrowth.jobs.created'.tr(
-                        args: [_date(job.createdAt)],
+                        args: [formatAdminDateTime(job.createdAt)],
                       ),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: scheme.onSurfaceVariant,
@@ -248,7 +245,7 @@ class CampaignCard extends StatelessWidget {
                     if (job.scheduledAt != null)
                       Text(
                         'adminGrowth.jobs.scheduled'.tr(
-                          args: [_date(job.scheduledAt!)],
+                          args: [formatAdminDateTime(job.scheduledAt!)],
                         ),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: scheme.onSurfaceVariant,
@@ -258,7 +255,7 @@ class CampaignCard extends StatelessWidget {
                 ),
               ),
               StatusPill(
-                label: job.status.replaceAll('_', ' '),
+                label: adminLabel(job.status),
                 tone: jobStatusTone(job.status),
               ),
             ],

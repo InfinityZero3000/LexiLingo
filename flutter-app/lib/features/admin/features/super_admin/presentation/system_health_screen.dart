@@ -41,7 +41,6 @@ class SystemHealthScreen extends StatelessWidget {
               AdminAsyncBody<JsonSnapshot>(
                 load: t.$2,
                 isEmpty: (s) => s.isEmpty,
-                empty: Center(child: Text('common.noData'.tr())),
                 builder: (_, s) => SnapshotView(snapshot: s, title: t.$1.tr()),
               ),
           ],

@@ -38,6 +38,26 @@ void main() {
     }
   });
 
+  test('the admin desk is translated, not copied from English', () {
+    // Words that really are the same in that language.
+    const same = {
+      'vi': {'menu'},
+      'fr': {'menu', 'active'},
+    };
+    Map<String, dynamic> desk(String locale) =>
+        (jsonDecode(File('assets/i18n/$locale.json').readAsStringSync())
+                as Map<String, dynamic>)['adminDesk']
+            as Map<String, dynamic>;
+    final english = desk('en');
+    for (final locale in ['vi', 'ja', 'ko', 'zh', 'fr', 'es']) {
+      final copied = {
+        for (final MapEntry(:key, :value) in desk(locale).entries)
+          if (value == english[key]) key,
+      }.difference(same[locale] ?? const {});
+      expect(copied, isEmpty, reason: locale);
+    }
+  });
+
   test('no translation ships with a placeholder tag', () {
     String normalize(String value) =>
         value.toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');

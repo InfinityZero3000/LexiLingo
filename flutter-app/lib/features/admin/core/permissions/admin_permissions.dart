@@ -46,13 +46,20 @@ class AdminPermissions extends ChangeNotifier {
     return _slugs.any((s) => s.startsWith('$resource:'));
   }
 
+  int _generation = 0;
+
   Future<void> load() async {
+    final request = ++_generation;
+    _all = false;
+    _slugs = const {};
     _status = AdminPermissionsStatus.loading;
     _error = null;
     notifyListeners();
     try {
-      apply(await _fetch());
+      final payload = await _fetch();
+      if (request == _generation) apply(payload);
     } catch (e) {
+      if (request != _generation) return;
       _all = false;
       _slugs = const {};
       _error = AdminApiError.from(e);
@@ -65,16 +72,27 @@ class AdminPermissions extends ChangeNotifier {
   void apply(dynamic body) {
     final data = unwrapEnvelope(body);
     final map = data is Map ? data : const {};
-    _all = map['all'] == true;
+    final all = map['all'] == true;
     final list = map['permissions'];
-    _slugs = list is List
-        ? list.map((e) => e.toString()).toSet()
-        : const <String>{};
+    // An unreadable answer is a failure to retry, not "no permissions".
+    if (list is! List && !all) {
+      throw const FormatException('Invalid permissions');
+    }
+    _generation++;
+    _all = all;
+    _slugs = {if (list is List) ...list.map((e) => e.toString())};
     _status = AdminPermissionsStatus.ready;
     notifyListeners();
   }
 
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
+
   void clear() {
+    _generation++;
     _all = false;
     _slugs = const {};
     _error = null;

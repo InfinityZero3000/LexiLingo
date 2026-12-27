@@ -1,3 +1,4 @@
+import 'admin_web_action.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
@@ -170,7 +171,8 @@ class GrowthChip extends StatelessWidget {
 /// A row that says an action lives on the web admin, instead of a button for
 /// something mobile deliberately does not do.
 class GrowthWebOnlyNote extends StatelessWidget {
-  const GrowthWebOnlyNote({super.key});
+  const GrowthWebOnlyNote({super.key, this.route});
+  final String? route;
 
   @override
   Widget build(BuildContext context) {
@@ -179,7 +181,9 @@ class GrowthWebOnlyNote extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Row(
         children: [
-          Icon(Icons.desktop_windows_outlined, color: scheme.onSurfaceVariant),
+          route == null
+              ? AdminWebAction.current(context)
+              : AdminWebAction(route: route!),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Text(

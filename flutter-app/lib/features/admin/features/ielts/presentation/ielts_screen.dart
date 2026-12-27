@@ -1,11 +1,11 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' as intl;
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import 'package:provider/provider.dart';
 import '../../../core/network/admin_api_error.dart';
 import '../../../core/permissions/admin_permissions.dart';
+import '../../../shared/admin_labels.dart';
 import '../../../shared/widgets/admin_item_card.dart';
 import '../../../shared/widgets/admin_page.dart';
 import '../../../shared/widgets/admin_paged_list.dart';
@@ -58,6 +58,7 @@ class _IeltsScreenState extends State<IeltsScreen>
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => _ValidationSheet(test: test, result: result!),
     );
   }
@@ -65,7 +66,6 @@ class _IeltsScreenState extends State<IeltsScreen>
   @override
   Widget build(BuildContext context) {
     final canValidate = context.watch<AdminPermissions>().can('ielts:create');
-    final dateFormat = intl.DateFormat.yMMMd().add_Hm();
     return AdminPage(
       title: 'admin.nav.ielts'.tr(),
       bottom: TabBar(
@@ -100,7 +100,10 @@ class _IeltsScreenState extends State<IeltsScreen>
                 },
               ),
               badges: [
-                StatusPill(label: t.skillScope, tone: StatusTone.info),
+                StatusPill(
+                  label: adminLabel(t.skillScope),
+                  tone: StatusTone.info,
+                ),
                 if (t.targetBand != null) StatusPill(label: t.targetBand!),
                 StatusPill(
                   label: t.isPublished
@@ -124,10 +127,10 @@ class _IeltsScreenState extends State<IeltsScreen>
                     ),
               subtitle: a.startedAt == null
                   ? null
-                  : dateFormat.format(a.startedAt!.toLocal()),
+                  : formatAdminDateTime(a.startedAt!.toIso8601String()),
               badges: [
                 StatusPill(
-                  label: a.status,
+                  label: adminLabel(a.status),
                   tone: a.submittedAt != null
                       ? StatusTone.success
                       : StatusTone.neutral,
@@ -171,7 +174,7 @@ class _ValidationSheet extends StatelessWidget {
               runSpacing: AppSpacing.sm,
               children: [
                 for (final e in result.counts.entries)
-                  StatusPill(label: '${e.key}: ${e.value}'),
+                  StatusPill(label: '${adminLabel(e.key)}: ${e.value}'),
               ],
             ),
             if (result.problems.isNotEmpty) ...[

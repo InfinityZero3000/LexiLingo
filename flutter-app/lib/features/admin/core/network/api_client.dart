@@ -122,8 +122,16 @@ class ApiClient {
     return _asMap(response.data);
   }
 
-  Future<Map<String, dynamic>> post(String path, {dynamic data}) async {
-    final response = await _dio.post(path, data: data);
+  Future<Map<String, dynamic>> post(
+    String path, {
+    dynamic data,
+    Map<String, String>? headers,
+  }) async {
+    final response = await _dio.post(
+      path,
+      data: data,
+      options: headers == null ? null : Options(headers: headers),
+    );
     return _asMap(response.data);
   }
 
@@ -134,11 +142,6 @@ class ApiClient {
 
   Future<Map<String, dynamic>> patch(String path, {dynamic data}) async {
     final response = await _dio.patch(path, data: data);
-    return _asMap(response.data);
-  }
-
-  Future<Map<String, dynamic>> delete(String path) async {
-    final response = await _dio.delete(path);
     return _asMap(response.data);
   }
 

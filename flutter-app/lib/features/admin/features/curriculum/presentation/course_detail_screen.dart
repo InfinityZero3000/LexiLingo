@@ -96,9 +96,6 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
             : _repo.updateUnit(unit.id, data);
       },
     );
-    for (final c in [title, description, color, order]) {
-      c.dispose();
-    }
     if (saved) await _pager.controller.refresh();
   }
 

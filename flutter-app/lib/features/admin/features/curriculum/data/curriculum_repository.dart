@@ -10,7 +10,6 @@ class Course {
   final String level;
   final bool isPublished;
   final String? thumbnailUrl;
-  final int unitCount;
   final int lessonCount;
   final int totalXp;
   final String language;
@@ -26,7 +25,6 @@ class Course {
     required this.level,
     required this.isPublished,
     this.thumbnailUrl,
-    this.unitCount = 0,
     this.lessonCount = 0,
     this.totalXp = 0,
     this.language = 'en',
@@ -43,7 +41,6 @@ class Course {
     level: j['level'] ?? 'A1',
     isPublished: j['is_published'] ?? false,
     thumbnailUrl: j['thumbnail_url'],
-    unitCount: j['unit_count'] ?? 0,
     lessonCount: j['total_lessons'] ?? j['lesson_count'] ?? 0,
     totalXp: j['total_xp'] ?? 0,
     language: j['language'] ?? 'en',
