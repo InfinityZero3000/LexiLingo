@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.ai_service_client import grade_ielts_submission
@@ -27,6 +28,8 @@ GRADING_STALE_AFTER = timedelta(minutes=15)
 # Past this the learner has moved on; do not spend quota on it.
 GIVE_UP_AFTER = timedelta(days=3)
 SWEEP_BATCH = 5
+# The worker has one thread; start no further attempt after this.
+SWEEP_BUDGET_SECONDS = 300
 
 
 async def grade_productive(attempt_id: UUID) -> None:
@@ -120,20 +123,42 @@ async def finalize_bands(db: AsyncSession, attempt_id: UUID) -> None:
 async def sweep_stuck_attempts(db: AsyncSession, now: datetime | None = None) -> int:
     """Finish submitted attempts whose background grading died with its process."""
     now = now or datetime.now(timezone.utc)
-    attempt_ids = (
+    attempts = (
         await db.execute(
-            select(IeltsAttempt.id)
+            select(IeltsAttempt.id, IeltsAttempt.submitted_at)
             .where(
                 IeltsAttempt.status == "submitted",
                 IeltsAttempt.submitted_at < now - GRADING_STALE_AFTER,
-                IeltsAttempt.submitted_at > now - GIVE_UP_AFTER,
             )
             .order_by(IeltsAttempt.submitted_at)
             .limit(SWEEP_BATCH)
         )
-    ).scalars().all()
-    for attempt_id in attempt_ids:
-        await grade_attempt(db, attempt_id)
-    if attempt_ids:
-        logger.warning("Finished %d IELTS attempts left ungraded by a restart", len(attempt_ids))
-    return len(attempt_ids)
+    ).all()
+    finished = 0
+    stop_at = time.monotonic() + SWEEP_BUDGET_SECONDS
+    for attempt_id, submitted_at in attempts:
+        if time.monotonic() > stop_at:
+            break
+        try:
+            if submitted_at > now - GIVE_UP_AFTER:
+                await grade_attempt(db, attempt_id)
+            else:
+                await _close_ungraded(db, attempt_id)
+        except Exception:
+            logger.exception("IELTS attempt %s could not be graded", attempt_id)
+            await db.rollback()
+            # Closed, or it would be first in line and paid for again on every sweep.
+            await _close_ungraded(db, attempt_id)
+        finished += 1
+    if finished:
+        logger.warning("Finished %d IELTS attempts left ungraded by a restart", finished)
+    return finished
+
+
+async def _close_ungraded(db: AsyncSession, attempt_id: UUID) -> None:
+    await db.execute(
+        update(IeltsGrading)
+        .where(IeltsGrading.attempt_id == attempt_id, IeltsGrading.status == "pending")
+        .values(status="failed", error_detail="Grading was interrupted")
+    )
+    await finalize_bands(db, attempt_id)

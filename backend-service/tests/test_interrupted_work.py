@@ -16,7 +16,7 @@ from app.core.security import create_access_token
 from app.main import app
 from app.models.ielts import IeltsAttempt, IeltsGrading, IeltsTest
 from app.models.notification_campaign import NotificationCampaignJob
-from app.services.ielts_grading_service import GRADING_STALE_AFTER, sweep_stuck_attempts
+from app.services.ielts_grading_service import GIVE_UP_AFTER, GRADING_STALE_AFTER, sweep_stuck_attempts
 from app.services.stale_agent_jobs import INTERRUPTED_SENDING, JOB_STALE_AFTER, fail_stale_jobs
 
 BASE = "/api/v1/ielts"
@@ -120,6 +120,30 @@ async def test_the_sweep_finishes_a_stuck_attempt_and_leaves_a_running_one(db_se
     assert (stuck.status, float(stuck.writing_band)) == ("graded", 6.5)
     assert running.status == "submitted"
     assert grader.await_count == 1
+
+
+async def test_one_bad_grading_is_closed_and_does_not_block_the_next(db_session, test_user):
+    bad = await _submitted(db_session, test_user, minutes_ago=60)
+    good = await _submitted(db_session, test_user, minutes_ago=30)
+    ok = {"band": 6.0, "criteria": {}, "word_count": 2}
+    grader = AsyncMock(spec=grade_ielts_submission, side_effect=[{"band": "not a band"}, ok])
+    with patch("app.services.ielts_grading_service.grade_ielts_submission", grader):
+        assert await sweep_stuck_attempts(db_session) == 2
+        assert await sweep_stuck_attempts(db_session) == 0
+    await db_session.refresh(bad)
+    await db_session.refresh(good)
+    assert (bad.status, bad.writing_band) == ("graded", None)
+    assert (good.status, float(good.writing_band)) == ("graded", 6.0)
+
+
+async def test_an_old_attempt_is_closed_without_spending_quota(db_session, test_user):
+    old = await _submitted(db_session, test_user, minutes_ago=GIVE_UP_AFTER.total_seconds() / 60 + 5)
+    grader = AsyncMock(spec=grade_ielts_submission)
+    with patch("app.services.ielts_grading_service.grade_ielts_submission", grader):
+        assert await sweep_stuck_attempts(db_session) == 1
+    await db_session.refresh(old)
+    assert old.status == "graded"
+    grader.assert_not_awaited()
 
 
 async def test_only_jobs_a_worker_dropped_are_failed(db_session, test_user):
