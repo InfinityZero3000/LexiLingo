@@ -718,3 +718,9 @@ def test_the_entitlement_decision_detector_sees_each_form() -> None:
     assert entitlement_decisions("now < row.expires_at")
     assert not entitlement_decisions('"status": row.status if row else "none"')
     assert not entitlement_decisions('"expires_at": _iso(row.expires_at)')
+
+
+def test_bearer_auth_accepts_only_our_own_tokens():
+    """A provider token taken as a session outlives a password change; exchange it at /auth/*."""
+    source = (Path(__file__).resolve().parents[1] / "app/core/dependencies.py").read_text()
+    assert "firebase_auth" not in source and "google_auth" not in source

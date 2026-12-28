@@ -440,8 +440,7 @@ CI/CD (.github/workflows/):
 ├── ci.yml — Test on every PR (pytest + flutter test)
 ├── cd.yml — Deploy on merge to main
 ├── crowdin-sync.yml — Sync i18n strings với Crowdin
-├── pr-agent.yml — AI code review on PRs
-└── dependabot-auto-merge.yml — Auto-merge dependency updates
+└── pr-agent.yml — AI code review on PRs
 ```
 
 ---

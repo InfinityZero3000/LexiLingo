@@ -127,8 +127,9 @@ docker compose -f docker-compose.yml -f docker-compose.images.yml --env-file .en
 ```
 
 State in `/var/lib/lexilingo/auto-deploy/`: `image-tags.env` (+ `.prev`), `last_deployed`, `failed_sha`,
-`LAST_ALERT`. Delete `failed_sha` to retry a SHA. Optional webhook: `systemctl edit lexilingo-auto-deploy`,
-`Environment=ALERT_WEBHOOK_URL=...`.
+`LAST_ALERT`. Delete `failed_sha` to retry a SHA. Alerts go to the webhook in
+`/etc/lexilingo-alerts/capacity-watch.env`, read by the drop-ins in `deploy/systemd/*.d/webhook.conf` (deploy, backup
+and capacity alerts share it).
 
 ## Backups on the Mac
 

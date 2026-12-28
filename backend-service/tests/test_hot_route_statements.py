@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -23,7 +23,7 @@ from app.core.security import create_access_token
 from app.main import app
 from app.models.course import Course, Lesson, Unit
 from app.models.progress import DailyActivity, LessonAttempt, Streak, UserCourseProgress
-from app.models.rbac import Permission, Role, RolePermission
+from app.models.rbac import Role
 from app.models.user import User
 from app.models.vocabulary import VocabularyItem
 from app.services.rank_service import apply_rank_info_to_user, rank_for_user
@@ -424,40 +424,3 @@ async def test_hot_routes_postgres_statement_budgets(
     db_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await _measure_routes(db_engine, monkeypatch)
-
-
-@pytest.mark.parametrize("optional", [False, True])
-async def test_firebase_role_reload_skips_permissions_but_guard_still_queries(
-    optional: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from fastapi.security import HTTPAuthorizationCredentials
-    from app.core import dependencies
-
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    try:
-        async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.create_all)
-        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
-            role = Role(name="Admin", slug="admin", level=1)
-            permission = Permission(slug="courses:read", name="Read courses", resource="courses", action="read")
-            db.add_all([role, permission])
-            await db.flush()
-            user = User(email="firebase@example.com", username="firebase", hashed_password="hash", is_active=True, role_id=role.id)
-            db.add_all([user, RolePermission(role_id=role.id, permission_id=permission.id)])
-            await db.commit()
-            db.expunge_all()
-            monkeypatch.setattr(dependencies, "verify_firebase_token", Mock(return_value={"auth_time": 123}))
-            monkeypatch.setattr(dependencies, "get_or_create_user_from_claims", AsyncMock(return_value=user))
-            monkeypatch.setattr(dependencies.TokenBlacklist, "is_blacklisted", AsyncMock(return_value=False))
-            dependency = dependencies.get_current_user_optional if optional else dependencies.get_current_user
-            with capture_statements(engine) as statements:
-                loaded = await dependency(
-                    credentials=HTTPAuthorizationCredentials(scheme="Bearer", credentials="firebase-token"), db=db
-                )
-            assert loaded is not None and loaded.role.slug == "admin"
-            assert len(statements) == 1, statements
-            assert "role_permissions" not in statements[0]
-            assert await dependencies._has_permission(db, loaded, ("courses:read",))
-            assert not await dependencies._has_permission(db, loaded, ("courses:delete",))
-    finally:
-        await engine.dispose()

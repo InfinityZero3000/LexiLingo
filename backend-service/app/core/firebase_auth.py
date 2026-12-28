@@ -12,14 +12,14 @@ from typing import Any, Dict, Optional
 import firebase_admin
 from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.security import get_password_hash_async
 from app.core.token_blacklist import SessionCut
 from app.models.rbac import Role
-from app.models.user import RefreshToken, User
+from app.models.user import RefreshToken, User, UserAuthIdentity, UserDevice
 from app.services.role_guard import allowlisted_role_for_sign_in
 from app.services.starter_reward_service import StarterRewardService
 from app.services.user_lookup import find_user_by_email, normalize_email
@@ -107,12 +107,16 @@ async def revoke_all_refresh_tokens(db: AsyncSession, user_id: uuid.UUID) -> Non
     )
 
 
-async def drop_unproven_credentials(user: User) -> None:
-    """Remove the sign-in methods set by someone who never proved they own the address."""
-    if user.has_local_auth:
-        user.hashed_password = await get_password_hash_async(uuid.uuid4().hex)
-    if "facebook" in (user.provider or []):
-        user.provider = [p for p in user.provider if p != "facebook"]
+async def drop_unproven_credentials(db: AsyncSession, user: User) -> None:
+    """Remove every way in, and every device, of someone who never proved they own the address."""
+    # Whatever the provider: access tokens die with the hash they were issued under, and a live one
+    # could link Facebook again.
+    user.hashed_password = await get_password_hash_async(uuid.uuid4().hex)
+    await revoke_all_refresh_tokens(db, user.id)
+    await db.execute(update(UserDevice).where(UserDevice.user_id == user.id).values(fcm_token=None))
+    await db.execute(delete(UserAuthIdentity).where(UserAuthIdentity.user_id == user.id))
+    if set(user.provider or []) & {"facebook", "apple"}:
+        user.provider = [p for p in user.provider if p not in ("facebook", "apple")]
 
 
 class AccountLinkRequired(ValueError):
@@ -175,8 +179,7 @@ async def get_or_create_user_from_claims(
         sessions_cut = False
 
         if is_verified and not user.is_verified:
-            await drop_unproven_credentials(user)
-            await revoke_all_refresh_tokens(db, user.id)
+            await drop_unproven_credentials(db, user)
             user.is_verified = True
             updated = sessions_cut = True
         if provider_tag not in (user.provider or []):
