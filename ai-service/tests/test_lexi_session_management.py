@@ -340,8 +340,10 @@ async def test_lexi_stream_cache_miss_updates_cache_and_ranker(
     monkeypatch.setattr(ranking_mod, "_update_ranker_from_generation", update_ranker)
     monkeypatch.setattr(audit_mod, "emit_ai_audit_event", AsyncMock())
     terminal_order = []
+    persisted = []
 
-    async def _persist_before_terminal(**_kwargs):
+    async def _persist_before_terminal(**kwargs):
+        persisted.append(kwargs)
         terminal_order.append("spool")
         return {
             "observation_count": 1,
@@ -377,6 +379,7 @@ async def test_lexi_stream_cache_miss_updates_cache_and_ranker(
     write_cache.assert_awaited_once()
     assert write_cache.call_args.args[1] == "Hello there"
     assert terminal_order == ["spool", "done"]
+    assert persisted[0]["learner_text"] == "hello"
 
 
 @pytest.mark.asyncio

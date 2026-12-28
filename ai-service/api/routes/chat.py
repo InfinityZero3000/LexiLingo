@@ -354,6 +354,7 @@ async def _send_message_impl(
                 session_id=msg_req.session_id,
                 turn_id=user_message["message_id"],
                 trace_result=observation_trace_result,
+                learner_text=msg_req.message,
             )
         except Exception as observation_err:
             logger.error("Learner observation durability degraded: %s", observation_err)

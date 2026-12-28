@@ -154,6 +154,8 @@ async def test_json_route_typed_error_records_accepted_list(monkeypatch):
     assert response.educational_hints["grammar_corrections"][0]["corrected"] == "I have"
     record.assert_awaited_once_with("u1", [GOOD])
     persist.assert_awaited_once()
+    # Without the learner's words the spool cannot drop turns under MIN_SCORED_TURN_WORDS.
+    assert persist.await_args.kwargs["learner_text"] == "I has a toothache"
 
 
 @pytest.mark.asyncio
@@ -245,3 +247,4 @@ async def test_stream_typed_error_is_shown_and_only_accepted_errors_are_recorded
     ]
     record.assert_awaited_once_with("u1", [GOOD])
     persist.assert_awaited_once()
+    assert persist.await_args.kwargs["learner_text"] == "I has a toothache"

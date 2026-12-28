@@ -297,7 +297,7 @@ async def test_fallback_marker_write_is_bounded_by_timeout(monkeypatch):
 
     started = asyncio.get_running_loop().time()
     result = await spool_module.persist_trace_observations(
-        user_id="u", session_id="s", turn_id="t", trace_result={"linked_concepts": ["a"]}
+        user_id="u", session_id="s", turn_id="t", trace_result={"linked_concepts": ["a"]}, learner_text=None
     )
 
     # The marker write never returns; the 20 ms bound must cut it. 1 s leaves room
@@ -328,6 +328,7 @@ async def test_trace_persistence_reports_count_and_any_durability_degradation(
         session_id="session-1",
         turn_id="turn-1",
         trace_result={"linked_concepts": ["a", "b", "a"]},
+        learner_text=None,
     )
 
     assert metadata == {

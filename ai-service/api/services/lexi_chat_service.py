@@ -932,6 +932,7 @@ async def _stream_lexi_chat(
             trace_result=raw_state,
             skill=_turn_skill(request.input_type),
             difficulty_level=effective_level,
+            learner_text=user_text,
         )
     except Exception as observation_err:
         logger.error(
