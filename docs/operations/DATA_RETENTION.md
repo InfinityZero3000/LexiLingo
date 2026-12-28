@@ -2,9 +2,12 @@
 
 Status: **implemented 2026-12-28 as one rule per table in `services/retention_service.py`** (beat `prune-old-rows`, 04:30
 UTC), except `audit_logs` (section 7, owner decision) and the tables kept on purpose (sections 5 and 13-17).
-`RETENTION_DELETE_ENABLED` is **off** by default: the task then only logs how many rows are past their window. Deleting
-production data starts when the owner turns it on, after reading those counts. The sections below keep the analysis;
-where a window differs from the proposal, this table wins:
+Deletion is **on** since 2026-12-29 (`RETENTION_DELETE_ENABLED` defaults to true). To stop it, set the variable to `false`
+in `.env.production` and recreate the worker: the task then only logs how many rows are past their window. A rule that
+would touch more than 1,000 rows and more than 20% of its table is refused, and a refused or failed rule fails the task,
+which reaches Ops Center and the error mail. A refused rule stays refused: check its window, then raise the limit in a
+PR, and resolve the error group so the next one is mailed again. The sections below keep the analysis; where a window differs from the
+proposal, this table wins:
 
 | Table | What goes | Note |
 |---|---|---|
@@ -19,7 +22,7 @@ where a window differs from the proposal, this table wins:
 | `reminder_deliveries` | after 90 d | the dedupe key only matters on its own day |
 | `mistake_notebook_entries` | all but the newest 1,000 of each learner | |
 | `ai_answer_reports` | after 180 d | at most 20 new reports per learner and day |
-| `api_cache_entries` | not refreshed for 60 d | a miss fetches again |
+| `api_cache_entries` | not refreshed for 400 d, never `books_quiz` | captions and news quizzes are declared fresh for a year; a book quiz is generated once per chapter and kept |
 
 Facts below come from the code on `dev` as of 2026-12-09 (file:function given for every reader). Row counts per
 action are what the code writes; no production volumes were measured for this document.
@@ -242,7 +245,7 @@ ledger row, so reading the ledger instead lowered 14 learners' counts (2026-12-2
 
 ## 7. `audit_logs`
 
-**Written:** admin actions only: one row per successful admin write request (`AdminAuditMiddleware`), plus admin
+**Written:** mostly admin actions, plus account events (a row per time-zone change, Apple sign-in links): one row per successful admin write request (`AdminAuditMiddleware`), plus admin
 logins and refusals (`routes/auth.py: _audit_admin_login`) and explicit `record_admin_action` calls. Volume tracks
 the number of admins, not learners. Rows carry `ip_address`, `user_agent` and a `details` text with emails.
 

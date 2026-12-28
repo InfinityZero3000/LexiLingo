@@ -5,7 +5,14 @@ from sqlalchemy import select
 
 from app.core.cefr import CEFR_LEVELS
 from app.models.content import GrammarItem
-from app.services.grammar_library import ensure_publishable, fill_drafts, load_drafts, publish_problems
+from app.models.rbac import AuditLog
+from app.services.grammar_library import (
+    ensure_publishable,
+    fill_drafts,
+    load_drafts,
+    publish_problems,
+    publish_reviewed,
+)
 
 API = "/api/v1/grammar"
 EXAMPLES = ["She works here.", "Do you work here?", "He does not work here."]
@@ -91,3 +98,24 @@ async def test_drafts_fill_placeholders_and_leave_written_lessons_alone(db_sessi
     assert all(row.is_active for row in rows), "a filled lesson must be readable once published"
     again = await fill_drafts(db_session)
     assert not again["added"] and not again["filled"]
+
+
+async def test_only_the_reviewed_text_is_published_and_the_review_is_recorded(async_client, auth_headers, db_session):
+    await fill_drafts(db_session)
+    drafts = load_drafts()
+    edited = await db_session.scalar(select(GrammarItem).where(GrammarItem.title == drafts[1]["title"]))
+    edited.content += " Not reviewed."
+    await db_session.commit()
+
+    published = await publish_reviewed(db_session, "two AI reviewers")
+    await db_session.commit()
+    assert len(published) == len(drafts) - 1 and not edited.is_published
+    rows = list(await db_session.scalars(select(AuditLog).where(AuditLog.action == "grammar_publish")))
+    assert len(rows) == len(published)
+    assert all(row.user_id is None and "two AI reviewers" in row.details for row in rows)
+    assert await publish_reviewed(db_session, "two AI reviewers") == []
+
+    shown = await _titles(async_client, auth_headers, "?level=A1")
+    assert shown == [d["title"] for d in drafts if d["level"] == "A1" and d["title"] != edited.title]
+    await _lesson(db_session, "A lesson of my own")
+    assert (await _titles(async_client, auth_headers, "?level=A1"))[-1] == "A lesson of my own"

@@ -1,9 +1,12 @@
 """A wrong lesson answer the server could grade goes into the mistake notebook."""
 
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import select
 
 from app.models.mistake import MistakeNotebookEntry
 from app.models.progress import QuestionAttempt
+from app.services.retention_service import RESUME_ATTEMPT_WITHIN
 
 ONE = "00000000-0000-0000-0000-000000000001"
 TWO = "00000000-0000-0000-0000-000000000002"
@@ -84,3 +87,21 @@ async def test_a_notebook_failure_does_not_lose_the_answer(
     monkeypatch.setattr("app.routes.learning.upsert_mistake", broken)
     assert not (await _answer(async_client, auth_headers, test_lesson_attempt.id, TWO, "is"))["is_correct"]
     assert await db_session.scalar(select(QuestionAttempt.is_correct)) is False
+
+
+async def test_an_attempt_past_its_resume_window_takes_no_more_answers(
+    async_client, auth_headers, db_session, test_lesson_attempt
+):
+    """Its earlier answers may be pruned, so an answer now could be a second one to the same question."""
+    test_lesson_attempt.started_at = datetime.now(UTC) - RESUME_ATTEMPT_WITHIN - timedelta(days=1, hours=1)
+    await db_session.commit()
+    response = await async_client.post(
+        f"/api/v1/learning/attempts/{test_lesson_attempt.id}/answer",
+        json={"question_id": ONE, "question_type": "multiple_choice", "user_answer": "x", "time_spent_ms": 4000},
+        headers=auth_headers,
+    )
+    assert response.status_code == 400 and "expired" in response.text
+    hint = await async_client.post(
+        f"/api/v1/learning/attempts/{test_lesson_attempt.id}/hint", json={"question_id": ONE}, headers=auth_headers
+    )
+    assert hint.status_code == 400 and "expired" in hint.text

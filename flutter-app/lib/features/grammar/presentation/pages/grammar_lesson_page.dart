@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -101,11 +102,22 @@ class _GrammarLessonPageState extends State<GrammarLessonPage> {
                     ),
                   ],
                   const SizedBox(height: AppSpacing.xl),
-                  for (final part in _lesson!.content.split(RegExp(r'\n\s*\n')))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-                      child: Text(part.trim(), style: body),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                    child: MarkdownBody(
+                      data: _lesson!.content,
+                      softLineBreak: true,
+                      styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+                        p: body,
+                        listBullet: body,
+                        em: body?.copyWith(
+                          fontStyle: FontStyle.italic,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        blockSpacing: AppSpacing.lg,
+                      ),
                     ),
+                  ),
                   if (_lesson!.examples.isNotEmpty)
                     AppSurface(
                       padding: const EdgeInsets.all(AppSpacing.lg),
