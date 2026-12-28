@@ -167,3 +167,12 @@ def _run(**kwargs):
     return asyncio.run(
         ielts_grader.grade_submission(task_prompt="Describe the chart.", **kwargs)
     )
+
+
+@pytest.mark.asyncio
+async def test_no_response_from_a_cooling_key_is_a_clear_error(patched):
+    _sent, install = patched
+    install(None)  # _throttled_post_json gives up on a key in its daily-limit cooldown
+
+    with pytest.raises(RuntimeError, match="no response"):
+        await ielts_grader.request_groq_grade({}, grader="IELTS", timeout_seconds=1.0)
