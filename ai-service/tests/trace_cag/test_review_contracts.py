@@ -171,3 +171,35 @@ async def test_a_cancelled_turn_leaves_no_provider_call_running(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await task
     assert cancelled.is_set()
+
+
+@pytest.mark.asyncio
+async def test_seed_ranking_leaves_the_event_loop_free(monkeypatch):
+    """Seeding is CPU work run in parallel with diagnosis: inline, it held the loop for the whole ranking."""
+    import time
+
+    ticks = 0
+    seen_while_seeding: list[int] = []
+
+    def slow_seeds(*_a, **_k):
+        time.sleep(0.2)
+        seen_while_seeding.append(ticks)
+        return ["turn"]
+
+    monkeypatch.setattr(nodes_v2, "collect_seed_concepts", slow_seeds)
+    monkeypatch.setattr(nodes_v2.settings, "KG_ENABLED", True)
+    monkeypatch.setattr(nodes_v2.settings, "KG_EXPANSION_ENABLED", True)
+    monkeypatch.setattr(nodes_v2.settings, "KG_MASTERY_TRAVERSAL", False)
+    monkeypatch.setattr("api.services.kg_service_v3.get_kg_service", lambda: _KG())
+
+    async def ticker():
+        nonlocal ticks
+        for _ in range(30):
+            await asyncio.sleep(0.01)
+            ticks += 1
+
+    out, _ = await asyncio.gather(
+        nodes_v2.kg_expand_node({"user_input": "x", "learner_profile": {}}), ticker()
+    )
+    assert out["kg_seed_concepts"] == ["turn"]
+    assert seen_while_seeding and seen_while_seeding[0] >= 5

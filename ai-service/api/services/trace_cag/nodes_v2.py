@@ -509,9 +509,10 @@ async def kg_expand_node(state: TraceCAGState) -> Dict[str, Any]:
         kg = get_kg_service()
         learner_level = state.get("learner_profile", {}).get("level", "B1")
 
-        # ── Phase 1: Seed concept matching (fast O(words) lookup) ──────
-        seed_concepts = collect_seed_concepts(
-            kg, state.get("user_input", ""), learner_level
+        # ── Phase 1: Seed concept matching ──────
+        # Pure CPU (about 30 ms a turn on a laptop): on a thread, so diagnose_node's Groq call starts at once.
+        seed_concepts = await asyncio.to_thread(
+            collect_seed_concepts, kg, state.get("user_input", ""), learner_level
         )
         # Caller-supplied seeds (topic, exercise) only steer expansion when the turn names nothing itself.
         # They are never returned as kg_seed_concepts: the observation spool grades those as this turn's evidence.
