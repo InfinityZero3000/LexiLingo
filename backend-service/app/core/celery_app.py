@@ -27,6 +27,7 @@ LONG_TASKS = (
     "app.tasks.notification_campaign.deliver_campaign",
     "app.tasks.notification_campaign.run_notification_campaign_job",
     "app.tasks.ranking_agent.run_ranking_agent_job",
+    "app.tasks.retention.prune_old_rows",
 )
 # Below Redis' one-hour visibility timeout, after which an unacknowledged task is delivered again,
 # and below JOB_STALE_AFTER, which fails the job. Enforced by the long worker's prefork pool.
@@ -58,6 +59,7 @@ if Celery is not None:
             "app.tasks.ranking_agent",
             "app.tasks.recovery",
             "app.tasks.reminders",
+            "app.tasks.retention",
             "app.tasks.skill_history",
             "app.tasks.streak_reminders",
             "app.tasks.vocabulary_enrichment",
@@ -210,6 +212,11 @@ if Celery is not None:
         "prune-revenuecat-webhook-events": {
             "task": "app.tasks.entitlements.prune_revenuecat_webhook_events",
             "schedule": crontab(hour=3, minute=55),
+        },
+        # Every other table that grows with use: one rule each in services/retention_service.py.
+        "prune-old-rows": {
+            "task": "app.tasks.retention.prune_old_rows",
+            "schedule": crontab(hour=4, minute=30),
         },
         "prune-wallet-transactions": {
             "task": "app.tasks.wallet_history.prune_wallet_transactions",

@@ -14,6 +14,7 @@ from app.services.learning_effectiveness_eval import (
     NON_LEARNING_PREFIXES,
     OBJECTIVE_SOURCES,
     ObservationTrace,
+    awaiting_delayed_review,
     delayed_retention,
     error_recurrence_by_attempt,
     weekly_delayed_retention,
@@ -64,7 +65,7 @@ async def learning_outcomes_report(
         "learners": retention.learners,
         "active_learners": len({t.user_id for t in in_window}),
         "observations": len(in_window),
-        "delayed_retention": asdict(retention),
+        "delayed_retention": {**asdict(retention), "awaiting": awaiting_delayed_review(traces, until)},
         "weekly": [
             {"week_start": week.isoformat(), **asdict(stats)}
             for week, stats in weekly_delayed_retention(traces, since=since)

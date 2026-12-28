@@ -6,11 +6,9 @@ that read or mutate state live here so benchmark and prod code can import them
 without creating a circular dependency with nodes_v2.
 """
 
-import asyncio
 import time
 from typing import Dict
 
-_PROVIDER_QUEUE_LOCKS: Dict[str, asyncio.Lock] = {}
 _PROVIDER_NEXT_REQUEST_AT: Dict[str, float] = {}
 _PROVIDER_LAST_WAIT_LOG_AT: Dict[str, float] = {}
 _PROVIDER_DISABLED_UNTIL: Dict[str, float] = {}

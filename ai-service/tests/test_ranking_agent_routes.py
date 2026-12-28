@@ -1,7 +1,7 @@
 """Tests for api/routes/ranking_agent.py — ranking agent insights endpoint."""
 
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 from fastapi import FastAPI
 from httpx import AsyncClient, ASGITransport
 
@@ -77,12 +77,7 @@ async def test_insights_returns_insight_string_when_groq_responds(monkeypatch):
 
     insight_text = "A 2x boost for 250 learners over a day is modest. Consider a weekend window to reach more of them."
 
-    mock_groq_pool = MagicMock()
-
-    with (
-        patch("api.routes.ranking_agent.get_ranking_insights", new=AsyncMock(return_value=insight_text)),
-        patch("api.routes.ranking_agent.get_groq_key_pool", return_value=mock_groq_pool),
-    ):
+    with patch("api.services.ranking_agent_insights.groq_chat", autospec=True, return_value=insight_text):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.post(
                 "/api/v1/internal/ranking-agent/insights",
@@ -101,12 +96,7 @@ async def test_insights_returns_skipped_true_when_groq_returns_none(monkeypatch)
     monkeypatch.setenv("AI_ADMIN_API_KEY", "valid-admin-key")
     app = _make_app()
 
-    mock_groq_pool = MagicMock()
-
-    with (
-        patch("api.routes.ranking_agent.get_ranking_insights", new=AsyncMock(return_value=None)),
-        patch("api.routes.ranking_agent.get_groq_key_pool", return_value=mock_groq_pool),
-    ):
+    with patch("api.services.ranking_agent_insights.groq_chat", autospec=True, return_value=None):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.post(
                 "/api/v1/internal/ranking-agent/insights",

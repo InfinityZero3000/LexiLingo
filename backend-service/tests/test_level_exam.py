@@ -14,6 +14,7 @@ from app.models.content import GrammarItem, QuestionItem, TestExam
 from app.models.learner_state import LearnerStateProfile
 from app.models.proficiency import (
     LevelAssessmentTest,
+    ExamItemExposure,
     LevelExamAttempt,
     UserLevelHistory,
     UserProficiencyProfile,
@@ -38,6 +39,7 @@ async def db():
         UserLevelHistory.__table__,
         LevelAssessmentTest.__table__,
         LevelExamAttempt.__table__,
+        ExamItemExposure.__table__,
         LearnerStateProfile.__table__,
         GrammarItem.__table__,
         QuestionItem.__table__,
@@ -760,3 +762,42 @@ async def test_a_curated_exam_still_lets_approved_ai_questions_into_the_draw(db,
     pool, _ = await exam._section_pool(db, "A2")
     assert {q.id for q in approved} <= {q.id for q in pool}
     assert len(pool) == POOL + 3 and all(question_review.is_servable(q) for q in pool)
+
+
+# --- what a sitting leaves behind -------------------------------------------------
+
+
+async def test_a_closed_sitting_keeps_the_retry_time_it_told_the_learner(db, user, monkeypatch):
+    await _bank(db, {"A2": POOL})
+    paper = await routes.start_exam(db, user)
+    result = await _submit(db, user, paper, set())
+    monkeypatch.setattr(exam, "COOLDOWNS", (timedelta(days=30),) * 3)
+    assert (await routes.get_eligibility(db, user))["retry_at"] == result["retry_at"]
+
+    await exam.excuse_sitting(db, user.id, uuid_of(paper), datetime.now(UTC))
+    assert (await db.get(LevelExamAttempt, uuid_of(paper))).retry_at is None
+
+
+async def test_every_question_shown_is_recorded_with_its_outcome(db, user):
+    await _bank(db, {"A2": POOL, "B1": POOL})
+    paper = await routes.start_exam(db, user)
+    rows = (await db.execute(select(ExamItemExposure))).scalars().all()
+    assert len(rows) == 2 * exam.SECTION_SIZE
+    assert {(r.answered, r.correct) for r in rows} == {(None, None)}
+
+    edited = await db.get(QuestionItem, rows[0].question_id)
+    edited.explanation = "changed while the learner was sitting"
+    await db.commit()
+    await _submit(db, user, paper, {"A2"})
+    rows = {r.question_id: r for r in (await db.execute(select(ExamItemExposure))).scalars()}
+    assert rows.pop(edited.id).correct is None
+    level = {q["id"]: s["level"] for s in paper["sections"] for q in s["questions"]}
+    assert all(r.correct is (level[str(qid)] == "A2") for qid, r in rows.items())
+
+
+async def test_a_lapsed_sitting_is_closed_by_the_next_start(db, user):
+    await _bank(db, {"A2": POOL})
+    lapsed = await _past_sitting(db, user, [], days_ago=5, status="in_progress")
+    await routes.start_exam(db, user)
+    assert lapsed.status == "expired" and lapsed.submitted_at is None
+    assert exam.as_utc(lapsed.retry_at) == exam.as_utc(lapsed.expires_at) + exam.COOLDOWNS[0]

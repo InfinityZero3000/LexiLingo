@@ -5,14 +5,9 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
-import httpx
+from api.services.trace_cag.llm_client import groq_chat
 
-from api.core.groq_key_pool import resolve_groq_model
-from api.services.trace_cag.llm_client import _qwen_reasoning_overrides
 logger = logging.getLogger(__name__)
-
-_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-_ESTIMATED_TOKENS = 480
 
 _VALID_JOB_TYPES = frozenset({"xp_event", "achievement_batch"})
 
@@ -62,60 +57,14 @@ def _build_prompt(job_type: str, artifact: dict[str, Any]) -> str:
     raise ValueError(f"Unknown job_type: {job_type!r}")
 
 
-async def get_ranking_insights(
-    job_type: str,
-    artifact: dict[str, Any],
-    groq_pool,
-) -> Optional[str]:
-    """
-    Generate a short Groq-powered insight for a ranking agent preview.
-    Returns None gracefully if the key pool is exhausted or Groq is unavailable.
-    """
+async def get_ranking_insights(job_type: str, artifact: dict[str, Any]) -> Optional[str]:
+    """A short insight for a ranking agent preview, or None when Groq has nothing to give."""
     if job_type not in _VALID_JOB_TYPES:
         logger.warning("ranking_agent_insights: unknown job_type=%r, skipping", job_type)
         return None
-
-    if groq_pool is None:
-        return None
-
-    slot = await groq_pool.get_available(estimated_tokens=_ESTIMATED_TOKENS)
-    if slot is None:
-        logger.warning("ranking_agent_insights: all Groq keys rate-limited, skipping AI insights")
-        return None
-
-    api_key, limiter = slot
-    model = resolve_groq_model()
-
-    try:
-        prompt = _build_prompt(job_type, artifact)
-    except ValueError:
-        return None
-
-    try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.post(
-                _GROQ_URL,
-                headers={"Authorization": f"Bearer {api_key}"},
-                json={
-                    "model": model,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "max_tokens": 200,
-                    "temperature": 0.3,
-                    **_qwen_reasoning_overrides(model),
-                },
-            )
-        if response.status_code != 200:
-            logger.warning(
-                "ranking_agent_insights: Groq returned %d", response.status_code
-            )
-            return None
-
-        data = response.json()
-        content = data["choices"][0]["message"]["content"].strip()
-        tokens_used = data.get("usage", {}).get("total_tokens", _ESTIMATED_TOKENS)
-        await limiter.record(tokens_used)
-        return content
-
-    except Exception:
-        logger.exception("ranking_agent_insights: Groq call failed")
-        return None
+    return await groq_chat(
+        [{"role": "user", "content": _build_prompt(job_type, artifact)}],
+        max_tokens=200,
+        temperature=0.3,
+        timeout=20.0,
+    )

@@ -599,6 +599,18 @@ def delayed_retention(
     return _summarise([(u, ok) for _, u, ok in _delayed_items(traces, min_gap_days, since)])
 
 
+def awaiting_delayed_review(
+    traces: Sequence[ObservationTrace], now: datetime, min_gap_days: float = 7.0
+) -> int:
+    """Concepts seen less than min_gap_days ago: a review now would not count, so they are not missing data."""
+    last: dict[tuple[str, str], datetime] = {}
+    for t in traces:
+        if not t.concept_id.startswith(NON_LEARNING_PREFIXES):
+            key = (t.user_id, t.concept_id)
+            last[key] = max(last.get(key, t.observed_at), t.observed_at)
+    return sum(1 for at in last.values() if now - at < timedelta(days=min_gap_days))
+
+
 def weekly_delayed_retention(
     traces: Sequence[ObservationTrace], min_gap_days: float = 7.0, since: datetime | None = None
 ) -> list[tuple[date, DelayedRetention]]:

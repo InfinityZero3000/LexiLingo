@@ -19,13 +19,13 @@ import os
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from api.core.groq_endpoint import groq_chat_url
 from api.core.groq_key_pool import get_available_groq_key
 from api.services.trace_cag.llm_client import _throttled_post_json
 
 logger = logging.getLogger(__name__)
 
 GRADER_VERSION = "ielts-grader-v1"
-_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 WRITING_CRITERIA = (
     "task_achievement",
@@ -149,7 +149,7 @@ async def request_groq_grade(
     # despite the name.
     response = await _throttled_post_json(
         provider="groq",
-        url=_GROQ_URL,
+        url=groq_chat_url(),
         payload=payload,
         headers={"Authorization": f"Bearer {api_key}"},
         timeout=timeout_seconds,

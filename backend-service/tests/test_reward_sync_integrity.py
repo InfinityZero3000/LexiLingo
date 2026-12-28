@@ -223,6 +223,31 @@ async def test_reconciliation_dry_run_and_repeated_apply_do_not_reaward_xp(
     await _assert_totals(db_session, test_user.id, 80)
 
 
+async def test_a_pruned_attempt_does_not_block_the_repair_of_a_recent_one(
+    db_session, test_user, test_lesson_attempt
+):
+    from app.models.course import Lesson
+    from app.services.reward_reconciliation import reconcile_rewards
+
+    recent = await db_session.get(Lesson, test_lesson_attempt.lesson_id)
+    old = Lesson(course_id=recent.course_id, unit_id=recent.unit_id, title='Old', order_index=99)
+    db_session.add(old)
+    await db_session.flush()
+    # The old lesson was paid; only its completion is left once its attempt is pruned.
+    db_session.add_all([
+        LessonCompletion(user_id=test_user.id, lesson_id=old.id, is_passed=True, best_score=90),
+        XPTransaction(user_id=test_user.id, source='lesson', source_id=str(old.id), amount=80, base_amount=80,
+                      learner_day=datetime.now(timezone.utc).date()),
+    ])
+    test_user.total_xp = 160
+    test_lesson_attempt.passed = True
+    test_lesson_attempt.finished_at = datetime.now(timezone.utc)
+    test_lesson_attempt.xp_earned = 80
+    await db_session.commit()
+    preview = await reconcile_rewards(db_session, test_user.id)
+    assert preview['candidate_xp'] == 80, preview
+
+
 async def test_reconciliation_preserves_unexplained_legacy_xp(db_session, test_user):
     from app.services.reward_reconciliation import reconcile_rewards
 

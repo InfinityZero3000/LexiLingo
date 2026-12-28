@@ -44,7 +44,7 @@ def _service(push=True, email=True):
     return ReminderService(fsrs_scheduler=fsrs, push_service=sender, email_service=mail)
 
 
-async def _learner(db, name="r", *, email=False, late=5, zone="Asia/Ho_Chi_Minh", mirrored="UTC") -> User:
+async def _learner(db, name="r", *, email=False, late=5, zone="Asia/Ho_Chi_Minh") -> User:
     user = User(
         email=f"{name}@gmail.com", username=name, hashed_password="x", is_active=True, is_verified=True,
         timezone=zone, previous_timezone="UTC", timezone_effective_at=datetime(2026, 1, 1, tzinfo=UTC),
@@ -55,7 +55,7 @@ async def _learner(db, name="r", *, email=False, late=5, zone="Asia/Ho_Chi_Minh"
         UserDevice(user_id=user.id, device_id=name, device_type="android", fcm_token=f"tok-{name}"),
         UserReminderPreference(
             user_id=user.id, enabled=True, push_enabled=True, email_enabled=email, reminder_time_local="09:00",
-            timezone=mirrored, next_check_at=NOW - timedelta(minutes=late),
+            next_check_at=NOW - timedelta(minutes=late),
         ),
     ])
     await db.commit()

@@ -19,9 +19,8 @@ router = APIRouter(prefix="/users/me/reminder-preferences", tags=["Reminder Pref
 
 
 def _response(preference: UserReminderPreference, user: User) -> ReminderPreferenceResponse:
-    # users.timezone is the one zone; the column here is only kept for the previous release.
-    preference_data = ReminderPreferenceResponse.model_validate(preference)
-    return preference_data.model_copy(update={"timezone": learner_clock(user).current})
+    fields = {name: getattr(preference, name) for name in ReminderPreferenceResponse.model_fields if name != "timezone"}
+    return ReminderPreferenceResponse(**fields, timezone=learner_clock(user).current)
 
 
 async def _get_or_create_preferences(
@@ -42,7 +41,6 @@ async def _get_or_create_preferences(
         enabled=True,
         push_enabled=True,
         reminder_time_local="09:00",
-        timezone=zone,
         next_check_at=next_local_time("09:00", zone, datetime.now(timezone.utc)),
     )
     try:
@@ -82,7 +80,7 @@ async def update_reminder_preferences(
     """Update current user's FSRS review reminder preferences."""
     preference = await _get_or_create_preferences(db, current_user)
     update_data = update.model_dump(exclude_unset=True)
-    # users.timezone is the one zone: it moves the learner's day and mirrors into this row.
+    # users.timezone is the one zone: it moves the learner's day; reminders follow it.
     zone = update_data.pop("timezone", None)
     if zone is not None:
         from app.services.xp_service import lock_reward_user

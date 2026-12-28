@@ -20,6 +20,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cefr import CEFR_CATALOG
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.proxy_cache import (
@@ -46,14 +47,6 @@ GUTENDEX_BASE = "https://gutendex.com/books"
 OPEN_LIBRARY_BASE = "https://openlibrary.org"
 
 # ── CEFR Level Definitions ───────────────────────────────────────
-CEFR_LEVELS = {
-    "A1": {"label": "Beginner", "color": "#4CAF50"},
-    "A2": {"label": "Elementary", "color": "#8BC34A"},
-    "B1": {"label": "Intermediate", "color": "#FFC107"},
-    "B2": {"label": "Upper Intermediate", "color": "#FF9800"},
-    "C1": {"label": "Advanced", "color": "#FF5722"},
-    "C2": {"label": "Proficiency", "color": "#9C27B0"},
-}
 
 # ── CEFR by Subject (ordered list — more specific keywords checked first) ──
 _CEFR_BY_SUBJECT: list[tuple[str, str]] = [
@@ -558,7 +551,7 @@ def _normalize_gutendex_book(book: dict) -> dict:
         "download_url": download_url,
         "language": "en",
         "cefr_level": cefr,
-        "cefr_info": CEFR_LEVELS.get(cefr, {}),
+        "cefr_info": CEFR_CATALOG.get(cefr, {}),
         "subject": subjects[0] if subjects else "",
         "topic": topic,
         "download_count": book.get("download_count", 0),
@@ -593,7 +586,7 @@ def _normalize_open_library_book(work: dict) -> dict:
         "download_url": f"https://openlibrary.org/works/{ol_key}",
         "language": "en",
         "cefr_level": cefr,
-        "cefr_info": CEFR_LEVELS.get(cefr, {}),
+        "cefr_info": CEFR_CATALOG.get(cefr, {}),
         "subject": subjects[0] if subjects else "",
         "topic": topic,
         "download_count": work.get("edition_count", 0),
@@ -823,12 +816,12 @@ async def get_recommended_books(
     Served from hardcoded data — zero API cost, always available offline.
     """
     books = CURATED_BOOKS
-    if level and level.upper() in CEFR_LEVELS:
+    if level and level.upper() in CEFR_CATALOG:
         books = [b for b in CURATED_BOOKS if b["cefr_level"] == level.upper()]
 
     return {
         "books": [
-            _proxy_book_urls({**b, "cefr_info": CEFR_LEVELS.get(b["cefr_level"], {})}, request)
+            _proxy_book_urls({**b, "cefr_info": CEFR_CATALOG.get(b["cefr_level"], {})}, request)
             for b in books
         ],
         "total": len(books),
@@ -851,10 +844,10 @@ async def search_books(
     Results are merged, deduplicated by title, and CEFR-estimated from subjects
     and descriptions. Responses are cached 24h (Redis) + 7d (DB).
     """
-    if level and level.upper() not in CEFR_LEVELS:
+    if level and level.upper() not in CEFR_CATALOG:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid CEFR level. Valid: {list(CEFR_LEVELS.keys())}",
+            detail=f"Invalid CEFR level. Valid: {list(CEFR_CATALOG.keys())}",
         )
 
     cache_key = f"books:search:{q.lower().strip()}:t:{topic or 'all'}:p:{page}"
@@ -933,10 +926,10 @@ async def browse_books(
     scrolls to the end of a level section. Cached 24h (Redis) + 7d (DB).
     """
     level = level.upper()
-    if level not in CEFR_LEVELS:
+    if level not in CEFR_CATALOG:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid level. Valid: {list(CEFR_LEVELS.keys())}",
+            detail=f"Invalid level. Valid: {list(CEFR_CATALOG.keys())}",
         )
 
     search_topic = topic or LEVEL_DEFAULT_TOPICS.get(level, "fiction")

@@ -9,7 +9,6 @@ from typing import List
 
 logger = logging.getLogger(__name__)
 
-_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 _MAX_INPUT_CHARS = 600
 _MAX_OPTIONS = 3
 _MAX_OPTION_CHARS = 120
@@ -65,6 +64,7 @@ async def suggest_replies(tutor_text: str) -> List[str]:
         record_groq_key_usage,
         resolve_groq_model,
     )
+    from api.core.groq_endpoint import groq_chat_url
     from api.services.trace_cag.llm_client import _throttled_post_json
 
     key = await get_available_groq_key(estimated_tokens=_TOKEN_ESTIMATE)
@@ -73,7 +73,7 @@ async def suggest_replies(tutor_text: str) -> List[str]:
     try:
         resp = await _throttled_post_json(
             provider="groq",
-            url=_GROQ_URL,
+            url=groq_chat_url(),
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
             payload={
                 "model": resolve_groq_model(),

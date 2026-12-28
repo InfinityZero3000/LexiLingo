@@ -18,6 +18,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, status, Requ
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.bounded_pool import BoundedPool
+from app.core.cefr import CEFR_CATALOG
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.proxy_cache import get_cached_image, put_cached_image
@@ -39,14 +40,8 @@ NEWSAPI_BASE = "https://newsapi.org/v2"
 NEWSDATA_BASE = "https://newsdata.io/api/1"
 
 # ── CEFR Level Definitions ──────────────────────────────────────
-CEFR_LEVELS = {
-    "A1": {"label": "Beginner", "color": "#4CAF50", "max_words": 120},
-    "A2": {"label": "Elementary", "color": "#8BC34A", "max_words": 200},
-    "B1": {"label": "Intermediate", "color": "#FFC107", "max_words": 350},
-    "B2": {"label": "Upper Intermediate", "color": "#FF9800", "max_words": 500},
-    "C1": {"label": "Advanced", "color": "#FF5722", "max_words": 800},
-    "C2": {"label": "Proficiency", "color": "#9C27B0", "max_words": 1500},
-}
+_MAX_WORDS = {"A1": 120, "A2": 200, "B1": 350, "B2": 500, "C1": 800, "C2": 1500}
+_CEFR_INFO = {level: {**info, "max_words": _MAX_WORDS[level]} for level, info in CEFR_CATALOG.items()}
 
 # ── Curated Categories ──────────────────────────────────────────
 NEWS_CATEGORIES = [
@@ -86,10 +81,10 @@ async def get_news(
     
     Returns articles with cefrLevel, estimated reading time, and highlighted words.
     """
-    if level and level not in CEFR_LEVELS:
+    if level and level not in _CEFR_INFO:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid CEFR level: {level}. Valid: {list(CEFR_LEVELS.keys())}",
+            detail=f"Invalid CEFR level: {level}. Valid: {list(_CEFR_INFO.keys())}",
         )
     
     # Build cache key
@@ -123,7 +118,7 @@ async def get_news(
         for article in articles:
             if "cefr_level" not in article:
                 article["cefr_level"] = _estimate_cefr(article)
-                article["cefr_info"] = CEFR_LEVELS.get(article["cefr_level"], {})
+                article["cefr_info"] = _CEFR_INFO.get(article["cefr_level"], {})
                 article["reading_time_min"] = _estimate_reading_time(article)
                 article["highlighted_words"] = _extract_highlight_words(article)
         

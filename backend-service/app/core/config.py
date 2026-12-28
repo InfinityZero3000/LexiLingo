@@ -346,6 +346,9 @@ class Settings(BaseSettings):
     RANKING_AGENT_MAX_ACTIVE_JOBS_PER_ADMIN: int = 3
     RANKING_AGENT_AI_INSIGHTS_TIMEOUT_SECONDS: float = 30.0
 
+    # Off: the nightly retention task only logs how many rows are past their window.
+    RETENTION_DELETE_ENABLED: bool = False
+
     # Notification Campaign Agent
     # Sends the tasks in celery_app.LONG_TASKS to the `long` queue. Turn on only while
     # backend-long-worker runs: nobody else reads that queue.
