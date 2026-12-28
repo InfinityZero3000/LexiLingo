@@ -51,6 +51,14 @@ def _count_by(expr: Any, name: str = "turns") -> list[dict[str, Any]]:
     return [{"$group": {"_id": expr, name: {"$sum": 1}}}]
 
 
+# A turn asked the cache only with a real cache_hit and no bypass: the Lexi stream stores None for a
+# skipped turn, the graph stores False with cache_bypass set (topic chat runs with the cache off).
+_OBSERVED_CACHE = {"$and": [
+    {"$in": ["$cache_hit", [True, False]]},
+    {"$in": [{"$ifNull": ["$cache_bypass", ""]}, [""]]},
+]}
+
+
 def build_chat_pipeline(since: datetime, window: Window) -> list[dict[str, Any]]:
     latency = {field: _percentiles(field) for field in _LATENCY_FIELDS}
     return [
@@ -62,6 +70,7 @@ def build_chat_pipeline(since: datetime, window: Window) -> list[dict[str, Any]]
                 "errors": {"$sum": {"$cond": [{"$eq": ["$error", True]}, 1, 0]}},
                 "degraded": {"$sum": {"$cond": [{"$eq": ["$learner_state_degraded", True]}, 1, 0]}},
                 "hits": {"$sum": {"$cond": [{"$eq": ["$cache_hit", True]}, 1, 0]}},
+                "observed": {"$sum": {"$cond": [_OBSERVED_CACHE, 1, 0]}},
                 "topic_turns": {"$sum": {"$cond": [_TOPIC_CHAT, 1, 0]}},
                 "prompt_sum": {"$sum": _measured("prompt_tokens")},
                 "completion_sum": {"$sum": _measured("completion_tokens")},
@@ -214,7 +223,7 @@ def shape_chat_report(
             "usage_source": _share_map(raw.get("usage_source") or [], turns),
         },
         "cache": {
-            "hit_rate": _rate(totals.get("hits", 0), turns),
+            "hit_rate": _rate(totals.get("hits", 0), totals.get("observed", 0)),
             "layers": _share_map(raw.get("layers") or [], turns),
             "bypass": _share_map([r for r in raw.get("bypass") or [] if r["_id"]], turns),
             "l1_shadow": {
