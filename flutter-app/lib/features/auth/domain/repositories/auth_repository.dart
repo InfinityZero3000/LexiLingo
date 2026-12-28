@@ -53,6 +53,7 @@ abstract class AuthRepository {
     String? avatarUrl,
     String? nativeLanguage,
     String? lexiReplyLanguage,
+    bool? profilePublic,
     String? targetLanguage,
     String? level,
     String? goal,

@@ -1595,7 +1595,9 @@
     "delete_account_confirm_btn": "永久删除",
     "delete_account_error": "无法删除账户，请重试。",
     "delete_account_reauth_title": "请重新登录以继续",
-    "delete_account_reauth_message": "为保护您的安全，只有刚登录后才能删除账号。请退出登录，重新登录后再删除账号。"
+    "delete_account_reauth_message": "为保护您的安全，只有刚登录后才能删除账号。请退出登录，重新登录后再删除账号。",
+    "publicProfile": "公开资料",
+    "publicProfileHint": "其他学习者可以找到并关注你，查看你的等级、连续天数和徽章。每周联赛始终显示你的名字。"
   },
   "notifications": {
     "pageTitle": "通知",
@@ -1819,7 +1821,15 @@
     "refreshNearby": "附近刷新",
     "searchFailed": "无法搜索用户，请重试。",
     "locationPermissionDenied": "位置权限被拒绝。",
-    "locationServicesDisabled": "定位服务已关闭。"
+    "locationServicesDisabled": "定位服务已关闭。",
+    "viewProfile": "查看资料",
+    "profileUnavailable": "该资料已设为私密或不存在。",
+    "badges": "徽章",
+    "noBadgesYet": "还没有徽章",
+    "activityLevelUp": "升到了 {level} 级",
+    "activityAchievement": "解锁了徽章“{name}”",
+    "activityStreak": "保持了 {days} 天连续学习",
+    "activityLeague": "在{league}联赛中获得第 {place} 名"
   },
   "onboarding": {
     "welcome": "欢迎来到 LexiLingo！",
@@ -3107,6 +3117,12 @@
         "subtitle": "复习阅读测验中答错的题目。",
         "action": "复习错题",
         "estimate": "4-8 分钟"
+      },
+      "grammarLibrary": {
+        "title": "语法库",
+        "subtitle": "阅读带清晰例句的短课。",
+        "action": "阅读",
+        "estimate": "3-5 分钟"
       }
     },
     "noFocusHint": "完成几道练习后，你的重点技能会显示在这里。"
@@ -4400,5 +4416,13 @@
     "badgeBonus": "徽章奖励：+{xp} XP · +{gems} 宝石",
     "allMilestones": "全部里程碑",
     "badgesOnly": "徽章"
+  },
+  "grammarLibrary": {
+    "title": "语法库",
+    "searchHint": "搜索语法课",
+    "allLevels": "所有级别",
+    "emptyTitle": "这里还没有课程",
+    "emptyDescription": "换个级别或关键词试试。",
+    "examples": "例句"
   }
 }

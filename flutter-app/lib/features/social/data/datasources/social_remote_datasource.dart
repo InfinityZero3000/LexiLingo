@@ -1,4 +1,5 @@
 import 'package:lexilingo_app/core/network/api_client.dart';
+import 'package:lexilingo_app/features/social/domain/entities/public_profile_entity.dart';
 import 'package:lexilingo_app/features/social/domain/entities/social_entities.dart';
 
 /// Remote data source — thin wrapper around ApiClient.
@@ -36,6 +37,17 @@ class SocialRemoteDataSource {
       );
     }
     return (activities: <ActivityFeedItemEntity>[], hasMore: false);
+  }
+
+  // ── Public profile ───────────────────────────────────────────────────────
+
+  Future<PublicProfileEntity> getPublicProfile(String userId) async {
+    final response = await _apiClient.get(
+      '/gamification/users/$userId/profile',
+    );
+    return PublicProfileEntity.fromJson(
+      _data(response) as Map<String, dynamic>,
+    );
   }
 
   // ── Followers / Following ────────────────────────────────────────────────

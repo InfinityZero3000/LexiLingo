@@ -14,7 +14,7 @@ from app.services.xp_service import NON_LEAGUE_SOURCES, record_xp_reward
 
 async def _user(db, name: str, total_xp: int = 0, active: bool = True) -> User:
     user = User(
-        email=f"{name}@example.com",
+        email=f"{name}.mail@example.com",
         username=name,
         hashed_password="x",
         display_name=name,

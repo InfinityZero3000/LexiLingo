@@ -20,6 +20,7 @@ class UserModel extends UserEntity {
     super.levelVerified,
     super.nativeLanguage,
     super.lexiReplyLanguage,
+    super.profilePublic,
     super.totalXp,
     super.numericLevel,
     super.currentStreak,
@@ -87,6 +88,7 @@ class UserModel extends UserEntity {
           json['lexi_reply_language'] == UserEntity.lexiReplyNative
           ? UserEntity.lexiReplyNative
           : UserEntity.lexiReplyApp,
+      profilePublic: json['profile_visibility'] != 'private',
       totalXp: json['total_xp'] as int? ?? 0,
       numericLevel: json['numeric_level'] as int? ?? 1,
       currentStreak: json['current_streak'] as int? ?? 0,
@@ -128,6 +130,7 @@ class UserModel extends UserEntity {
       'level_verified': levelVerified,
       'native_language': nativeLanguage,
       'lexi_reply_language': lexiReplyLanguage,
+      'profile_visibility': profilePublic ? 'public' : 'private',
       'total_xp': totalXp,
       'numeric_level': numericLevel,
       'current_streak': currentStreak,
@@ -161,6 +164,7 @@ class UserModel extends UserEntity {
       levelVerified: entity.levelVerified,
       nativeLanguage: entity.nativeLanguage,
       lexiReplyLanguage: entity.lexiReplyLanguage,
+      profilePublic: entity.profilePublic,
       totalXp: entity.totalXp,
       numericLevel: entity.numericLevel,
       currentStreak: entity.currentStreak,

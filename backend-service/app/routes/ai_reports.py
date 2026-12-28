@@ -37,11 +37,11 @@ class AiReportCreate(BaseModel):
     reason: Reason
     note: str = Field(default="", max_length=500)
 
-    @field_validator("message_id", "question", "answer", "note")
+    @field_validator("message_id", "question", "answer", "note", mode="before")
     @classmethod
-    def _storable(cls, value: str) -> str:
-        # Postgres text cannot hold NUL.
-        return value.replace("\x00", "")
+    def _storable(cls, value: object) -> object:
+        # Postgres text cannot hold NUL; stripped before the length checks.
+        return value.replace("\x00", "") if isinstance(value, str) else value
 
     @field_validator("question", "answer")
     @classmethod

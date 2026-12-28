@@ -1595,7 +1595,9 @@
     "delete_account_confirm_btn": "Eliminar definitivamente",
     "delete_account_error": "No se pudo eliminar la cuenta. Inténtalo de nuevo.",
     "delete_account_reauth_title": "Vuelve a iniciar sesión para continuar",
-    "delete_account_reauth_message": "Por tu seguridad, una cuenta solo se puede eliminar justo después de iniciar sesión. Cierra sesión, vuelve a iniciarla y elimina tu cuenta."
+    "delete_account_reauth_message": "Por tu seguridad, una cuenta solo se puede eliminar justo después de iniciar sesión. Cierra sesión, vuelve a iniciarla y elimina tu cuenta.",
+    "publicProfile": "Perfil público",
+    "publicProfileHint": "Otros estudiantes pueden encontrarte, seguirte y ver tu nivel, racha e insignias. La liga semanal siempre muestra tu nombre."
   },
   "notifications": {
     "pageTitle": "Notificaciones",
@@ -1819,7 +1821,15 @@
     "refreshNearby": "Actualizar cerca",
     "searchFailed": "No se pudo buscar usuarios. Inténtalo de nuevo.",
     "locationPermissionDenied": "Permiso de ubicación denegado.",
-    "locationServicesDisabled": "Los servicios de ubicación están desactivados."
+    "locationServicesDisabled": "Los servicios de ubicación están desactivados.",
+    "viewProfile": "Ver perfil",
+    "profileUnavailable": "Este perfil es privado o ya no existe.",
+    "badges": "Insignias",
+    "noBadgesYet": "Aún no hay insignias",
+    "activityLevelUp": "alcanzó el nivel {level}",
+    "activityAchievement": "desbloqueó la insignia «{name}»",
+    "activityStreak": "mantuvo una racha de {days} días",
+    "activityLeague": "quedó en el puesto {place} de la liga {league}"
   },
   "onboarding": {
     "welcome": "¡Bienvenido a LexiLingo!",
@@ -3107,6 +3117,12 @@
         "subtitle": "Repasa las preguntas que fallaste en los cuestionarios de lectura.",
         "action": "Repasar errores",
         "estimate": "4-8 min"
+      },
+      "grammarLibrary": {
+        "title": "Biblioteca de gramática",
+        "subtitle": "Lee lecciones cortas con ejemplos claros.",
+        "action": "Leer",
+        "estimate": "3-5 min"
       }
     },
     "noFocusHint": "Completa algunos ejercicios y tus habilidades a reforzar aparecerán aquí."
@@ -4400,5 +4416,13 @@
     "badgeBonus": "Bono de insignia: +{xp} XP · +{gems} gemas",
     "allMilestones": "Todos los hitos",
     "badgesOnly": "Insignias"
+  },
+  "grammarLibrary": {
+    "title": "Biblioteca de gramática",
+    "searchHint": "Buscar lecciones de gramática",
+    "allLevels": "Todos los niveles",
+    "emptyTitle": "Aún no hay lecciones aquí",
+    "emptyDescription": "Prueba otro nivel u otra palabra.",
+    "examples": "Ejemplos"
   }
 }

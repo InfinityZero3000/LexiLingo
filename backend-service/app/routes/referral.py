@@ -208,7 +208,7 @@ async def claim_referral_code(
             referrer.id,
             _REFERRAL_REWARD_GEMS,
             source=_REFERRER_REWARD_SOURCE,
-            description=f"Referral reward for inviting {locked_user.username}",
+            description="Referral reward for inviting a friend",
             commit=False,
         )
     else:

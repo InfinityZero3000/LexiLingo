@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
+import unicodedata
 import uuid
 from functools import lru_cache
 from typing import Any, Dict, Optional
@@ -84,17 +86,14 @@ async def _get_role_id(db: AsyncSession, role_slug: str) -> Optional[uuid.UUID]:
     return role.id if role else None
 
 
-async def _generate_unique_username(db: AsyncSession, base_username: str) -> str:
-    """Generate a unique username for first-time Google/Firebase logins."""
-    username = base_username
-    counter = 1
-
+async def _generate_unique_username(db: AsyncSession, display_name: str | None) -> str:
+    """Other learners see it, so it comes from the name on the account and never from the email address."""
+    folded = unicodedata.normalize("NFKD", display_name or "").encode("ascii", "ignore").decode().lower()
+    base = re.sub(r"[^a-z0-9]+", "_", folded).strip("_")[:40] or "learner"
     while True:
-        result = await db.execute(select(User).where(User.username == username))
-        if not result.scalar_one_or_none():
+        username = f"{base}_{uuid.uuid4().hex[:6]}"
+        if await db.scalar(select(User.id).where(User.username == username)) is None:
             return username
-        username = f"{base_username}{counter}"
-        counter += 1
 
 
 async def revoke_all_refresh_tokens(db: AsyncSession, user_id: uuid.UUID) -> None:
@@ -140,8 +139,7 @@ async def get_or_create_user_from_claims(
     apple.com token stays unsupported, because Apple accounts are matched by `sub`, not email.
     """
     email = claims.get("email")
-    uid = claims.get("uid") or claims.get("sub")
-    display_name = claims.get("name") or (email or "user")
+    display_name = claims.get("name") or None
     avatar_url = claims.get("picture")
     is_verified = claims.get("email_verified") is True
 
@@ -201,8 +199,7 @@ async def get_or_create_user_from_claims(
             await SessionCut.publish(user.id)
         return user
 
-    username_base = (email.split("@", 1)[0]) if "@" in email else (uid or "user")
-    generated_username = await _generate_unique_username(db, username_base)
+    generated_username = await _generate_unique_username(db, display_name)
     role_slug = allowlisted_role or "user"
     role_id = await _get_role_id(db, role_slug)
 
