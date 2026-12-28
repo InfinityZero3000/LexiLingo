@@ -154,6 +154,8 @@ async def request_groq_grade(
         headers={"Authorization": f"Bearer {api_key}"},
         timeout=timeout_seconds,
     )
+    if response is None:
+        raise RuntimeError(f"Groq gave no response for {grader} grading (key cooling down)")
     if response.status_code != 200:
         raise RuntimeError(
             f"Groq returned {response.status_code}: {response.text[:300]}"
