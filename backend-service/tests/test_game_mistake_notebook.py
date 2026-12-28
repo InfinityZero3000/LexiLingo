@@ -21,7 +21,7 @@ async def _play(client, headers, path: str, wrong: int, count: int = 5) -> dict:
     for question in game["questions"][:wrong]:
         await client.post(f"{session}/attempt", headers=headers,
                           json={"item_id": str(question["id"]), "answer": "nonsense"})
-    with patch("app.routes.games.datetime", wraps=datetime) as clock:
+    with patch("app.routes.game_sessions.datetime", wraps=datetime) as clock:
         clock.now.side_effect = lambda tz=None: datetime.now(tz) + timedelta(seconds=30)
         done = await client.post(f"{session}/complete", headers=headers,
                                  json={"answers": [], "client_duration_seconds": 30})
@@ -67,7 +67,7 @@ async def test_unanswered_questions_file_nothing(async_client, auth_headers, db_
 @pytest.mark.asyncio
 async def test_replaying_the_completion_files_nothing_more(async_client, auth_headers, db_session):
     game = await _play(async_client, auth_headers, "grammar-quiz", wrong=1)
-    with patch("app.routes.games.datetime", wraps=datetime) as clock:
+    with patch("app.routes.game_sessions.datetime", wraps=datetime) as clock:
         clock.now.side_effect = lambda tz=None: datetime.now(tz) + timedelta(seconds=30)
         again = await async_client.post(f"{BASE}/sessions/{game['session_id']}/complete",
                                         headers=auth_headers, json={"answers": []})

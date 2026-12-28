@@ -64,7 +64,7 @@ def test_a_long_but_honest_gap_answer_is_not_refused():
 
 
 def test_game_fill_blank_bank_has_one_gap_and_a_listed_answer():
-    from app.routes.games import FILL_BLANK_BANK
+    from app.core.game_banks import FILL_BLANK_BANK
 
     bad = [
         row["sentence"]

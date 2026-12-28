@@ -135,7 +135,7 @@ updated per answer and at completion.
 
 **Written:** one row per *wrong* graded answer, on every graded surface: `record_exercise_results_for_user`
 (`services/exercise_evidence.py`, called from lessons, games, vocabulary, content quizzes and chat evidence) and per wrong
-game item at completion (`routes/games.py`). Via `learner_error_service.record_learner_error`, best effort.
+game item at completion (`routes/game_sessions.py`). Via `learner_error_service.record_learner_error`, best effort.
 Stores `submitted_answer`, `correct_answer`, a JSON `context` (lesson/course/concept ids).
 
 **Readers:** only `services/learning_eval_service.py` (learning-study withdrawal): it loads **all of the user's
@@ -223,7 +223,7 @@ identity), after copying the dedup keys. Both need the owner's sign-off; neither
 and at completion. Sessions that are started and never finished stay with their full `session_data`.
 
 **Readers:**
-- `routes/games.py`: by session id (and user) while a session is open or being completed.
+- `routes/game_sessions.py`: by session id (and user) while a session is open or being completed.
 - `services/achievement_checker_service.py`: `count(*)` of the user's sessions with `completed_at` set and
   `xp_awarded` true, **all time** (`games_completed` achievement progress).
 - `services/reward_reconciliation.py`: all awarded sessions of one user, **all time**.

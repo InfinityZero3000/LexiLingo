@@ -251,7 +251,7 @@ _Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this k
   (`ep:<hash>:<n>`) are grouped per episode by the badge reader, like YouTube's.
   No daily cap: the ids are unverifiable, so the rate is what is bounded.
 - **Game XP is bounded by play time and by the word pool, not by a daily cap**
-  (`routes/games.py` completion, `game_play_service`). In scramble and matching the third
+  (`routes/game_sessions.py` completion, `game_play_service`). In scramble and matching the third
   miss on an item loses it (`MAX_RETRY_MISSES`): free retries let a script enumerate a
   perfect score. A round must last a second per **answered** item (`SECONDS_PER_ITEM`,
   floor 5 s), so leaving early still completes. A round whose play time overlaps a round

@@ -152,7 +152,7 @@ async def scan_question_bank(session, report: list) -> None:
 
 
 def scan_game_banks(report: list) -> None:
-    from app.routes.games import FILL_BLANK_BANK
+    from app.core.game_banks import FILL_BLANK_BANK
 
     for level, rows in FILL_BLANK_BANK.items():
         for row in rows:

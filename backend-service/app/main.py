@@ -54,6 +54,7 @@ from app.routes import (
     gamification_router,
 )
 from app.routes.learning import router as learning_router
+from app.routes.learning_roadmap import router as learning_roadmap_router
 from app.routes.admin_courses import router as admin_courses_router
 from app.routes.admin_course_quality import router as admin_course_quality_router
 from app.routes.admin_content_evidence import router as admin_content_evidence_router
@@ -90,6 +91,7 @@ from app.routes.user_management import router as user_management_router
 from app.routes.youtube import router as youtube_router
 from app.routes.news import router as news_router
 from app.routes.podcasts import router as podcasts_router
+from app.routes.game_sessions import router as game_sessions_router
 from app.routes.games import router as games_router
 from app.routes.xp import router as xp_router
 from app.routes.books import router as books_router
@@ -410,6 +412,7 @@ app.include_router(banners_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Ba
 app.include_router(internal_entitlements_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Internal Entitlements"])
 app.include_router(progress_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Progress"])
 app.include_router(learning_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Learning Sessions"])
+app.include_router(learning_roadmap_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Learning Sessions"])
 app.include_router(vocabulary_router, prefix=f"{settings.API_V1_PREFIX}/vocabulary", tags=["Vocabulary"])
 app.include_router(concepts_router, prefix=f"{settings.API_V1_PREFIX}/concepts", tags=["Concepts"])
 app.include_router(gamification_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Gamification"])
@@ -456,6 +459,7 @@ app.include_router(podcasts_router, prefix=f"{settings.API_V1_PREFIX}", tags=["P
 
 # Phase 3: English Games + XP System
 app.include_router(games_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Games"])
+app.include_router(game_sessions_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Games"])
 app.include_router(xp_router, prefix=f"{settings.API_V1_PREFIX}", tags=["XP System"])
 
 # Phase 5: Book Reading
