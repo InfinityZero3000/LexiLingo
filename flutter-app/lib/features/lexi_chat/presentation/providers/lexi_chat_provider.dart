@@ -28,6 +28,9 @@ import 'package:lexilingo_app/features/voice/domain/entities/pronunciation_score
 import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
 import 'package:lexilingo_app/core/services/spoken_audio_session.dart';
 
+part 'lexi_chat/session_store.dart';
+part 'lexi_chat/turn_recovery.dart';
+
 const _tag = 'LexiChatProvider';
 
 /// Provider for Lexi Chat state management.
@@ -846,56 +849,6 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     _messages[index] = _messages[index].copyWith(syncStatus: 'synced');
   }
 
-  Future<void> _enqueuePendingLexiMessage({
-    required String userId,
-    required String sessionId,
-    required String message,
-    required String idempotencyKey,
-  }) async {
-    final userScope = await UserScopeService.getScopeOrDefault();
-    if (userScope == 'anonymous' || userScope != userId) {
-      return;
-    }
-
-    await _syncQueue.enqueue(
-      userScope: userScope,
-      queueType: 'lexi.chat.send.v1',
-      idempotencyKey: idempotencyKey,
-      payload: {
-        'user_id': userId,
-        'session_id': sessionId,
-        'message': message,
-        'input_type': 'text',
-        'enable_tts': _ttsEnabled,
-        'learner_level': _learnerLevel,
-        'native_language': _nativeLanguage,
-      },
-    );
-  }
-
-  String _buildRequestId(String userId, String sessionId) {
-    final timestamp = DateTime.now().microsecondsSinceEpoch;
-    final sequence = _nextRequestSequence();
-    final userPart = _requestIdPart(userId, fallback: 'user');
-    final sessionPart = _requestIdPart(sessionId, fallback: 'session');
-    return 'lexi-$userPart-$sessionPart-$timestamp-$sequence';
-  }
-
-  int _nextRequestSequence() {
-    _requestSequence = (_requestSequence + 1) & 0x3fffffff;
-    return _requestSequence;
-  }
-
-  String _requestIdPart(String value, {required String fallback}) {
-    final normalized = value
-        .trim()
-        .replaceAll(RegExp(r'[^A-Za-z0-9_.-]+'), '_')
-        .replaceAll(RegExp(r'_+'), '_')
-        .replaceAll(RegExp(r'^_+|_+$'), '');
-    if (normalized.isEmpty) return fallback;
-    return normalized.length <= 48 ? normalized : normalized.substring(0, 48);
-  }
-
   // ── Send Message (streaming / typewriter effect) ───────────────────────────
 
   /// Sends a message and shows the AI response word-by-word (typewriter effect).
@@ -1107,114 +1060,6 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     }
   }
 
-  Future<void> _handleIncompleteStream({
-    required String text,
-    required String userId,
-    required String sessionId,
-    required String requestId,
-    required String placeholderId,
-    required bool accepted,
-  }) async {
-    final idx = _messages.indexWhere((m) => m.id == placeholderId);
-    final partialContent = idx == -1 ? '' : _messages[idx].content.trim();
-
-    if (partialContent.isEmpty && accepted) {
-      _failAcceptedStream(requestId, placeholderId);
-      return;
-    }
-    if (partialContent.isEmpty) {
-      // Nothing reached the server's answer (no 200), so one plain send is safe.
-      await _retryNonStreamingSend(
-        text: text,
-        userId: userId,
-        requestId: requestId,
-        placeholderId: placeholderId,
-        reason: 'stream closed before sending a response',
-      );
-      return;
-    }
-
-    if (idx != -1) {
-      _messages[idx] = _messages[idx].copyWith(syncStatus: 'synced');
-    }
-
-    final userIdx = _messages.indexWhere((m) => m.id == requestId);
-    if (userIdx != -1) {
-      _messages[userIdx] = _messages[userIdx].copyWith(syncStatus: 'synced');
-    }
-
-    _isLexiThinking = false;
-    _isLexiTyping = false;
-    _isSending = false;
-    await _cacheCurrentMessages();
-    _touchSession(sessionId, messageDelta: 2);
-    logWarn(_tag, 'Lexi stream closed without a done event; kept content');
-    notifyListeners();
-  }
-
-  Future<void> _retryNonStreamingSend({
-    required String text,
-    required String userId,
-    required String requestId,
-    required String placeholderId,
-    required String reason,
-  }) async {
-    logWarn(_tag, 'Retry Lexi message without streaming: $reason');
-    _messages.removeWhere((m) => m.id == placeholderId);
-    _messages.removeWhere((m) => m.id == requestId);
-    _isLexiThinking = false;
-    _isLexiTyping = false;
-    _isSending = false;
-
-    if (_isUnauthorizedError(reason)) {
-      _error = UiText.key('errors.sessionExpired');
-      logError(_tag, 'Stream rejected as unauthorized: $reason');
-      notifyListeners();
-      return;
-    }
-
-    if (isMessageTooLongError(reason)) {
-      _error = messageTooLongText();
-      logWarn(_tag, 'Stream rejected as too long: $reason');
-      notifyListeners();
-      return;
-    }
-
-    notifyListeners();
-    await sendMessage(text, userId: userId, retryOfRequestId: requestId);
-  }
-
-  // The server accepted (and charged) the turn and then failed: a resend would
-  // be a second charged turn, so the learner decides whether to send again.
-  void _failAcceptedStream(String requestId, String placeholderId) {
-    _messages.removeWhere((m) => m.id == placeholderId || m.id == requestId);
-    _isLexiThinking = false;
-    _isLexiTyping = false;
-    _isSending = false;
-    _streamFailure = UiText.key('errors.genericRetry');
-    _error = _streamFailure;
-    logWarn(_tag, 'Lexi stream failed after the server accepted the turn');
-    notifyListeners();
-  }
-
-  // A 429 is charged per request: a non-stream retry or a queued resend would
-  // be charged again and be refused again, so neither happens.
-  void _rejectRateLimited(String requestId, RateLimitFailure failure) {
-    _messages.removeWhere((m) => m.id == requestId);
-    _sendLimit = failure;
-    _error = UiText.failure(failure);
-    logWarn(_tag, 'Send refused with 429: ${failure.runtimeType}');
-    notifyListeners();
-  }
-
-  // The server will refuse this text every time, so it is neither queued nor retried.
-  void _rejectTooLongMessage(String requestId, Object cause) {
-    _messages.removeWhere((m) => m.id == requestId);
-    _error = messageTooLongText();
-    logWarn(_tag, 'Send rejected as too long: $cause');
-    notifyListeners();
-  }
-
   Future<void> sendVoiceMessage(String audioBase64, {String? userId}) async {
     if (_isSending) return;
 
@@ -1282,37 +1127,6 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     }
   }
 
-  void _beginLexiResponseState() {
-    _typingStageTimer?.cancel();
-    _isLexiThinking = true;
-    _isLexiTyping = false;
-    _responseStateStartedAt = DateTime.now();
-
-    // Transition to typing state if request takes longer.
-    _typingStageTimer = Timer(const Duration(milliseconds: 700), () {
-      if (!_isSending) return;
-      _isLexiThinking = false;
-      _isLexiTyping = true;
-      notifyListeners();
-    });
-  }
-
-  Future<void> _endLexiResponseState() async {
-    final startedAt = _responseStateStartedAt;
-    if (startedAt != null) {
-      final elapsed = DateTime.now().difference(startedAt);
-      final remaining = _minResponseIndicatorDuration - elapsed;
-      if (remaining > Duration.zero) {
-        await Future<void>.delayed(remaining);
-      }
-    }
-
-    _typingStageTimer?.cancel();
-    _isLexiThinking = false;
-    _isLexiTyping = false;
-    _responseStateStartedAt = null;
-  }
-
   // ── TTS Playback ──────────────────────────────────────────────────────────
   Future<void> _playTtsAudio(String base64Audio) async {
     if (_audioMuted) return;
@@ -1372,43 +1186,6 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     if (message.hasAudio) {
       await _playTtsAudio(message.audioBase64!);
     }
-  }
-
-  Future<void> _onQueueItemProcessed(SyncQueueItem item) async {
-    if (item.queueType != 'lexi.chat.send.v1') return;
-
-    final sessionId = item.payload['session_id']?.toString();
-    if (sessionId == null || sessionId.isEmpty) return;
-    if (_session?.sessionId != sessionId) return;
-
-    final idx = _messages.indexWhere(
-      (m) => m.clientRequestId == item.idempotencyKey && m.isPendingSync,
-    );
-    if (idx == -1) return;
-
-    _messages[idx] = _messages[idx].copyWith(syncStatus: 'synced');
-    await _cacheCurrentMessages();
-    notifyListeners();
-  }
-
-  /// A queued message the server refused for good (the Free cap): it is
-  /// marked failed, not left pending, and the learner is told why.
-  Future<void> _onQueueItemRejected((SyncQueueItem, String) rejection) async {
-    final (item, reason) = rejection;
-    if (item.queueType != 'lexi.chat.send.v1') return;
-    final sessionId = item.payload['session_id']?.toString();
-    if (sessionId == null || _session?.sessionId != sessionId) return;
-    final idx = _messages.indexWhere(
-      (m) => m.clientRequestId == item.idempotencyKey && m.isPendingSync,
-    );
-    if (idx != -1) {
-      _messages[idx] = _messages[idx].copyWith(syncStatus: 'failed');
-      await _cacheCurrentMessages();
-    }
-    if (reason == kFreeChatLimitReason) {
-      _sendLimit = const FreeChatLimitFailure();
-    }
-    notifyListeners();
   }
 
   // ── Settings ──────────────────────────────────────────────────────────────
@@ -1475,35 +1252,6 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     super.dispose();
   }
 
-  String _buildSessionTitle() {
-    final now = DateTime.now();
-    final hh = now.hour.toString().padLeft(2, '0');
-    final mm = now.minute.toString().padLeft(2, '0');
-    final dd = now.day.toString().padLeft(2, '0');
-    final mo = now.month.toString().padLeft(2, '0');
-    return 'Lexi $hh:$mm $dd/$mo';
-  }
-
-  void _upsertSessionSummary(LexiSessionSummary summary) {
-    _sessions.removeWhere((s) => s.sessionId == summary.sessionId);
-    _sessions.insert(0, summary);
-    unawaited(_saveSessions());
-  }
-
-  void _touchSession(String sessionId, {int messageDelta = 0}) {
-    final idx = _sessions.indexWhere((s) => s.sessionId == sessionId);
-    if (idx == -1) return;
-    final current = _sessions.removeAt(idx);
-    final item = current.copyWith(
-      updatedAt: DateTime.now(),
-      messageCount: (current.messageCount + messageDelta)
-          .clamp(0, 1 << 30)
-          .toInt(),
-    );
-    _sessions.insert(0, item);
-    unawaited(_saveSessions());
-  }
-
   Future<void> syncSessions(String userId) async {
     final epoch = resetEpoch;
     try {
@@ -1531,60 +1279,6 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     }
   }
 
-  Future<void> _removeSessionsForOtherUsers(String userId) async {
-    final before = _sessions.length;
-    _sessions.removeWhere((s) => s.userId != userId);
-    if (_sessions.length != before) {
-      await _saveSessions();
-      notifyListeners();
-    }
-  }
-
-  Future<void> _loadSavedSessions() async {
-    if (_isDisposed) return;
-    _isLoadingSessions = true;
-    notifyListeners();
-
-    try {
-      final rawString = await _secureStorage.read(key: _savedSessionsKey);
-      if (rawString == null || rawString.isEmpty) {
-        if (_isDisposed) return;
-        _isLoadingSessions = false;
-        notifyListeners();
-        return;
-      }
-      final raw = (jsonDecode(rawString) as List).cast<dynamic>();
-      _sessions
-        ..clear()
-        ..addAll(
-          raw
-              .map(
-                (e) =>
-                    LexiSessionSummary.fromJson(Map<String, dynamic>.from(e)),
-              )
-              .toList(),
-        );
-    } catch (e) {
-      logWarn(_tag, 'Failed to load saved Lexi sessions: $e');
-    }
-
-    if (_isDisposed) return;
-    _isLoadingSessions = false;
-    notifyListeners();
-  }
-
-  Future<void> _saveSessions() async {
-    try {
-      final raw = jsonEncode(_sessions.map((e) => e.toJson()).toList());
-      await _secureStorage.write(key: _savedSessionsKey, value: raw);
-    } catch (e) {
-      logWarn(_tag, 'Failed to save Lexi sessions: $e');
-    }
-  }
-
-  String _chatFirstPageCacheKey(String sessionId) =>
-      'chat:session:$sessionId:page:first';
-
   Future<_CachedChatPage?> _getCachedFirstPage(
     LexiSessionSummary summary,
   ) async {
@@ -1596,212 +1290,5 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     );
     if (raw == null) return null;
     return _CachedChatPage.fromJson(raw);
-  }
-
-  Future<void> _cacheCurrentMessages() async {
-    if (_session == null) return;
-
-    await _cacheFirstPage(
-      LexiSessionSummary(
-        sessionId: _session!.sessionId,
-        userId: _session!.userId,
-        title: _session!.title ?? _buildSessionTitle(),
-        createdAt: _session!.createdAt,
-        updatedAt: _session!.updatedAt ?? DateTime.now(),
-        messageCount: _messages.length,
-      ),
-      messages: _messages,
-      hasMore: _hasMoreMessages,
-      nextCursor: _nextMessageCursor,
-    );
-  }
-
-  Future<void> _cacheFirstPage(
-    LexiSessionSummary summary, {
-    required List<LexiMessage> messages,
-    required bool hasMore,
-    required String? nextCursor,
-  }) async {
-    final payload = {
-      'messages': messages
-          .map(
-            (m) => {
-              'id': m.id,
-              'role': m.role,
-              'content': m.content,
-              'timestamp': m.timestamp.toIso8601String(),
-              'audio_base64': m.audioBase64,
-              'native_hint': m.nativeHint,
-              'linked_concepts': m.linkedConcepts,
-              'concept_labels': m.conceptLabels,
-              'suggested_practice': m.suggestedPractice == null
-                  ? null
-                  : {
-                      'concept_id': m.suggestedPractice!.conceptId,
-                      'concept_title': m.suggestedPractice!.conceptTitle,
-                      'prompt': m.suggestedPractice!.prompt,
-                    },
-              'suggested_courses': m.suggestedCourses
-                  .map((c) => c.toJson())
-                  .toList(),
-              'scores': m.scores,
-              'sync_status': m.syncStatus,
-              'client_request_id': m.clientRequestId,
-              'corrections': m.corrections
-                  .map(
-                    (c) => {
-                      'error_span': c.errorSpan,
-                      'correction': c.correction,
-                      'error_type': c.errorType,
-                      'explanation': c.explanation,
-                    },
-                  )
-                  .toList(),
-            },
-          )
-          .toList(),
-      'has_more': hasMore,
-      'next_cursor': nextCursor,
-      'message_count': messages.length,
-    };
-
-    await _encryptedCache.putJson(
-      userScope: summary.userId,
-      namespace: _chatNamespace,
-      key: _chatFirstPageCacheKey(summary.sessionId),
-      value: payload,
-    );
-  }
-}
-
-class _CachedChatPage {
-  final List<LexiMessage> messages;
-  final bool hasMore;
-  final String? nextCursor;
-
-  const _CachedChatPage({
-    required this.messages,
-    required this.hasMore,
-    required this.nextCursor,
-  });
-
-  factory _CachedChatPage.fromJson(Map<String, dynamic> json) {
-    final rawMessages = (json['messages'] as List<dynamic>? ?? const []);
-    final messages = rawMessages.map((entry) {
-      final m = Map<String, dynamic>.from(entry as Map);
-      final corrections = (m['corrections'] as List<dynamic>? ?? const [])
-          .map(
-            (c) => LexiCorrection(
-              errorSpan: (c as Map)['error_span']?.toString() ?? '',
-              correction: c['correction']?.toString() ?? '',
-              errorType: c['error_type']?.toString() ?? '',
-              explanation: c['explanation']?.toString() ?? '',
-            ),
-          )
-          .toList();
-      return LexiMessage(
-        id: m['id']?.toString() ?? '',
-        role: m['role']?.toString() ?? 'assistant',
-        content: m['content']?.toString() ?? '',
-        timestamp:
-            DateTime.tryParse(m['timestamp']?.toString() ?? '') ??
-            DateTime.now(),
-        audioBase64: m['audio_base64']?.toString(),
-        corrections: corrections,
-        linkedConcepts: (m['linked_concepts'] as List<dynamic>? ?? const [])
-            .map((e) => e.toString())
-            .toList(),
-        conceptLabels: parseConceptLabels(m['concept_labels']),
-        suggestedPractice: m['suggested_practice'] is Map
-            ? LexiSuggestedPractice(
-                conceptId:
-                    (m['suggested_practice'] as Map)['concept_id']
-                        ?.toString() ??
-                    '',
-                conceptTitle:
-                    (m['suggested_practice'] as Map)['concept_title']
-                        ?.toString() ??
-                    '',
-                prompt:
-                    (m['suggested_practice'] as Map)['prompt']?.toString() ??
-                    '',
-              )
-            : null,
-        suggestedCourses: (m['suggested_courses'] as List<dynamic>? ?? const [])
-            .whereType<Map>()
-            .map(
-              (c) =>
-                  LexiCourseSuggestion.fromJson(Map<String, dynamic>.from(c)),
-            )
-            .toList(),
-        nativeHint: m['native_hint']?.toString(),
-        scores: m['scores'] is Map
-            ? Map<String, dynamic>.from(m['scores'] as Map)
-            : null,
-        syncStatus: m['sync_status']?.toString() ?? 'synced',
-        clientRequestId: m['client_request_id']?.toString(),
-      );
-    }).toList();
-
-    return _CachedChatPage(
-      messages: messages,
-      hasMore: json['has_more'] as bool? ?? false,
-      nextCursor: json['next_cursor'] as String?,
-    );
-  }
-}
-
-class LexiSessionSummary {
-  final String sessionId;
-  final String userId;
-  final String title;
-  final DateTime createdAt;
-  final DateTime updatedAt;
-  final int messageCount;
-
-  const LexiSessionSummary({
-    required this.sessionId,
-    required this.userId,
-    required this.title,
-    required this.createdAt,
-    required this.updatedAt,
-    this.messageCount = 0,
-  });
-
-  LexiSessionSummary copyWith({
-    String? title,
-    DateTime? updatedAt,
-    int? messageCount,
-  }) {
-    return LexiSessionSummary(
-      sessionId: sessionId,
-      userId: userId,
-      title: title ?? this.title,
-      createdAt: createdAt,
-      updatedAt: updatedAt ?? this.updatedAt,
-      messageCount: messageCount ?? this.messageCount,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'session_id': sessionId,
-      'user_id': userId,
-      'title': title,
-      'created_at': createdAt.toIso8601String(),
-      'updated_at': updatedAt.toIso8601String(),
-      'message_count': messageCount,
-    };
-  }
-
-  factory LexiSessionSummary.fromJson(Map<String, dynamic> json) {
-    return LexiSessionSummary(
-      sessionId: json['session_id'] ?? '',
-      userId: json['user_id'] ?? '',
-      title: json['title'] ?? 'Lexi Chat',
-      createdAt: DateTime.tryParse(json['created_at'] ?? '') ?? DateTime.now(),
-      updatedAt: DateTime.tryParse(json['updated_at'] ?? '') ?? DateTime.now(),
-      messageCount: (json['message_count'] as num?)?.toInt() ?? 0,
-    );
   }
 }
