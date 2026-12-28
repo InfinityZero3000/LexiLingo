@@ -52,6 +52,10 @@ class WalletTransactionEntity extends Equatable {
   final String?
   referenceType; // the API's `source`: 'achievement', 'shop_purchase', …
   final String? referenceId;
+
+  /// Achievement slug, challenge id or shop item type behind this row.
+  final String? subjectKey;
+  final Map<String, dynamic> subjectEffects;
   final DateTime createdAt;
 
   const WalletTransactionEntity({
@@ -61,6 +65,8 @@ class WalletTransactionEntity extends Equatable {
     required this.description,
     this.referenceType,
     this.referenceId,
+    this.subjectKey,
+    this.subjectEffects = const {},
     required this.createdAt,
   });
 
@@ -77,6 +83,10 @@ class WalletTransactionEntity extends Equatable {
       referenceType:
           json['source'] ?? json['reference_type'] ?? json['referenceType'],
       referenceId: json['reference_id'] ?? json['referenceId'],
+      subjectKey: json['subject_key'] as String?,
+      subjectEffects: Map<String, dynamic>.from(
+        json['subject_effects'] as Map? ?? const {},
+      ),
       createdAt: json['created_at'] != null
           ? DateTime.parse(json['created_at'])
           : DateTime.now(),

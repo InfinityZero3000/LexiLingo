@@ -4,7 +4,9 @@ import 'package:lexilingo_app/core/l10n/relative_time.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
+import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/wallet.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_inventory_sheet.dart';
 
 /// The ledger stores server text (some of it raw keys), so the title comes from
 /// the source; details are read out of the description where it has them.
@@ -16,6 +18,8 @@ String walletTransactionTitle(WalletTransactionEntity t) {
       value == null
       ? '$prefix.$generic'.tr()
       : '$prefix.$key'.tr(namedArgs: {arg: value});
+  String? translated(String key, String? name) =>
+      name != null && t.subjectKey != null && key.trExists() ? key.tr() : name;
   String fallback() => text.isEmpty || RegExp(r'^\w+:[\w-]+$').hasMatch(text)
       ? '$prefix.other'.tr()
       : text;
@@ -26,7 +30,10 @@ String walletTransactionTitle(WalletTransactionEntity t) {
         'achievementNamed',
         'achievement',
         'name',
-        detail(r'^(?:Unlocked|Achievement): (.+)$'),
+        translated(
+          'achievements.catalog.${t.subjectKey}.name',
+          detail(r'^(?:Unlocked|Achievement): (.+)$'),
+        ),
       );
     case 'daily_streak_reward':
       return named(
@@ -40,7 +47,10 @@ String walletTransactionTitle(WalletTransactionEntity t) {
         'challengeNamed',
         'challenge',
         'name',
-        detail(r'^Challenge completed: (.+)$'),
+        translated(
+          'home.challengeTexts.${t.subjectKey}.title',
+          detail(r'^Challenge completed: (.+)$'),
+        ),
       );
     case 'level_reward':
       return named(
@@ -53,11 +63,18 @@ String walletTransactionTitle(WalletTransactionEntity t) {
       final bought = RegExp(r'^Purchased (\d+)x (.+)$').firstMatch(text);
       if (bought == null) return '$prefix.purchase'.tr();
       final count = bought[1]!;
+      final item = shopItemName(
+        ShopItemEntity.fromJson({
+          'name': bought[2],
+          'item_type': t.subjectKey,
+          'effects': t.subjectEffects,
+        }),
+      );
       return named(
         'purchaseNamed',
         'purchase',
         'name',
-        count == '1' ? bought[2] : '$count× ${bought[2]}',
+        count == '1' ? item : '$count× $item',
       );
     case 'daily_bonus':
       return '$prefix.dailyBonus'.tr();

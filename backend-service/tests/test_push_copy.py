@@ -52,7 +52,7 @@ def test_starter_reward_follows_the_language_and_falls_back_to_english():
 
     assert starter_reward_copy("vi", 100) == (
         "Quà chào mừng!",
-        "100 Gem đã được thêm vào ví của bạn.",
+        "100 đá quý đã được thêm vào ví của bạn.",
     )
     assert starter_reward_copy("ko-KR", 100)[1] == "젬 100개가 지갑에 추가됐어요."
     assert starter_reward_copy(None, 100)[0] == "Welcome gift!"

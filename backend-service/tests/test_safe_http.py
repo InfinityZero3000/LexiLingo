@@ -102,6 +102,8 @@ async def test_safe_get_propagates_request_id_header():
 
 @pytest.mark.asyncio
 async def test_safe_get_omits_request_id_header_when_unset():
+    # A Celery task run earlier in the same process leaves its id behind.
+    set_request_id("-")
     request = httpx.Request("GET", "https://93.184.216.34/article")
     client = _client_for(httpx.Response(200, content=b"ok", request=request))
 

@@ -508,7 +508,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 if (achievement.gemsReward > 0)
                   _buildRewardBadge(
                     Icons.diamond,
-                    '${achievement.gemsReward} Gems',
+                    'achievements.gemsReward'.tr(
+                      namedArgs: {'gems': '${achievement.gemsReward}'},
+                    ),
                     AchievementPalette.cyan,
                   ),
               ],

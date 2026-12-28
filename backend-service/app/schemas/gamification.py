@@ -133,6 +133,9 @@ class WalletTransactionResponse(BaseModel):
     balance_after: int
     source: Optional[str] = None
     description: Optional[str] = None
+    # Achievement slug, challenge id or shop item type, for the app to translate.
+    subject_key: Optional[str] = None
+    subject_effects: Optional[Dict[str, Any]] = None
     created_at: datetime
     
     model_config = ConfigDict(from_attributes=True)

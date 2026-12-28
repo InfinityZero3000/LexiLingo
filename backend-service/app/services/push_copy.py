@@ -41,7 +41,7 @@ _WORD_OF_DAY_TITLE = {
 # Same wording as the app's welcome dialog (gamification.starterReward), so
 # the push, the inbox row and the dialog say one thing.
 _STARTER_REWARD = {
-    "vi": ("Quà chào mừng!", "{gems} Gem đã được thêm vào ví của bạn."),
+    "vi": ("Quà chào mừng!", "{gems} đá quý đã được thêm vào ví của bạn."),
     "en": ("Welcome gift!", "{gems} Gems were added to your wallet."),
     "es": ("¡Regalo de bienvenida!", "Se añadieron {gems} gemas a tu cartera."),
     "fr": ("Cadeau de bienvenue !", "{gems} gemmes ont été ajoutées à votre portefeuille."),
