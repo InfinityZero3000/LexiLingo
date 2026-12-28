@@ -26,13 +26,12 @@ void main() {
         r'(?:(?:AppColors|AppColorRoles|Colors|context\.status|'
         r'(?:theme\.)?colorScheme|scheme)\.\w+|Color\()';
     final inlineLevelMap = RegExp(
-      r"""['"][abc][12]['"]\s*(?:(?:=>|[:,])\s*(?:return\s+)?)""" +
-          colorValue,
+      r"""['"][abc][12]['"]\s*(?:(?:=>|[:,])\s*(?:return\s+)?)""" + colorValue,
       caseSensitive: false,
     );
 
     for (final path in badgeConsumers) {
-      final source = File('lib/features/$path').readAsStringSync();
+      final source = _withParts(File('lib/features/$path'));
       expect(source, contains(RegExp(r'CefrBadge[.(]')), reason: path);
       expect(source, isNot(contains(inlineLevelMap)), reason: path);
       expect(
@@ -54,7 +53,7 @@ void main() {
     ).readAsStringSync();
     final inlineSkillMap = RegExp(
       r"""['"](?:grammar|listening|reading|speaking|writing)['"]\s*"""
-      r'(?:=>|[:,])\s*(?:\(\s*Icons\.\w+,\s*)?' +
+              r'(?:=>|[:,])\s*(?:\(\s*Icons\.\w+,\s*)?' +
           colorValue,
     );
     expect(courseDetail, contains('courseCategoryColor('));
@@ -65,6 +64,18 @@ void main() {
       'lib/features/practice/presentation/widgets/practice_lab_models.dart',
     ).readAsStringSync();
     expect(practice, contains('AppColors.skillColors[skill.name]'));
-    expect(RegExp(r'color: AppColors\.\w+,').allMatches(practice), hasLength(1));
+    expect(
+      RegExp(r'color: AppColors\.\w+,').allMatches(practice),
+      hasLength(1),
+    );
   });
+}
+
+/// A screen's source together with its `part` files.
+String _withParts(File file) {
+  final source = file.readAsStringSync();
+  final parts = RegExp(r"^part '(.+)';$", multiLine: true)
+      .allMatches(source)
+      .map((m) => File('${file.parent.path}/${m[1]}').readAsStringSync());
+  return [source, ...parts].join('\n');
 }
