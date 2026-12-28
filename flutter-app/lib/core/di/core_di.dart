@@ -14,10 +14,8 @@ import 'package:lexilingo_app/core/services/analytics_service.dart';
 import 'package:lexilingo_app/core/services/app_version_service.dart';
 import 'package:lexilingo_app/core/services/entitlement_service.dart';
 import 'package:lexilingo_app/core/services/health_check_service.dart';
-import 'package:lexilingo_app/core/services/firestore_service.dart';
 import 'package:lexilingo_app/core/services/notification_service.dart';
 import 'package:lexilingo_app/core/services/session_expired_service.dart';
-import 'package:lexilingo_app/core/services/streak_service.dart';
 import 'package:lexilingo_app/core/services/dictionary_service.dart';
 import 'package:lexilingo_app/core/services/quick_save_vocabulary_service.dart';
 import 'package:lexilingo_app/core/services/theme_preference_store.dart';
@@ -155,7 +153,6 @@ Future<void> registerCore({required bool skipDatabase}) async {
     () => ThemePreferenceStore(sl<SharedPreferences>()),
   );
 
-  sl.registerLazySingleton<FirestoreService>(() => FirestoreService.instance);
   sl.registerLazySingleton<NetworkInfo>(() => NetworkInfoImpl());
 
   // Register TokenStorage for backend JWT authentication
@@ -217,13 +214,10 @@ Future<void> registerCore({required bool skipDatabase}) async {
     () => QuickSaveVocabularyService(apiClient: sl<ApiClient>()),
   );
   sl.registerLazySingleton<NotificationService>(() => NotificationService());
-  sl.registerLazySingleton<StreakService>(() => StreakService());
   sl.registerLazySingleton<DictionaryService>(() => DictionaryService());
 
   if (!skipDatabase) {
     sl.registerLazySingleton<DatabaseHelper>(() => DatabaseHelper.instance);
-    // Commented out - CourseImportService uses old schema
-    // sl.registerLazySingleton<CourseImportService>(() => CourseImportService(sl()));
   }
 }
 

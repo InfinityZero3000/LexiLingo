@@ -9,17 +9,11 @@ const _allowed = {
   // Caches of server data: a stale write is replaced by the next fetch.
   'core/services/encrypted_local_cache_service.dart': 'cache',
   'features/course/data/datasources/course_local_datasource.dart': 'cache',
-  'features/user/data/datasources/user_local_data_source_web.dart': 'cache',
   'features/user/data/datasources/settings_local_data_source_web.dart': 'cache',
-  'features/user/data/datasources/streak_local_data_source_web.dart': 'cache',
-  'features/user/data/datasources/daily_goal_local_data_source_web.dart':
-      'cache',
   // Convenience state whose loss costs nothing the learner made.
   'features/home/presentation/providers/promo_banner_provider.dart':
       'dismissed banners',
   'features/chat/presentation/providers/story_provider.dart': 'recent topics',
-  'features/chat/data/datasources/chat_local_datasource_web.dart':
-      'local chat copy',
   'features/auth/presentation/widgets/auth_wrapper.dart':
       'one-time onboarding answers',
   // Runs once at sign-in, moving legacy keys.

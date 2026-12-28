@@ -2,13 +2,14 @@ import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/network/envelope.dart';
 import 'package:lexilingo_app/core/state/paginated_list_controller.dart';
 import 'package:lexilingo_app/features/grammar/domain/grammar_lesson.dart';
+import 'package:lexilingo_app/features/grammar/domain/grammar_repository.dart';
 
-class GrammarRemoteDataSource {
+class GrammarRemoteDataSource implements GrammarRepository {
   const GrammarRemoteDataSource(this._api);
 
   final ApiClient _api;
 
-  /// One page, with the levels that have at least one lesson.
+  @override
   Future<({PageResult<GrammarLessonSummary> page, List<String> levels})> list(
     PageRequest request, {
     String? level,
@@ -36,6 +37,7 @@ class GrammarRemoteDataSource {
     );
   }
 
+  @override
   Future<GrammarLesson> read(String id) async => GrammarLesson.fromJson(
     unwrapEnvelope(await _api.get('/grammar/$id')) as Map<String, dynamic>,
   );

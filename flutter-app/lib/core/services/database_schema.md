@@ -360,7 +360,6 @@ Planned additions:
 - [ ] `quiz_sessions` table for assessment tracking
 - [ ] `scheduled_notifications` table for local reminders
 - [ ] Full-text search indices for vocabulary and courses
-- [ ] Offline sync mechanism with Firebase/Firestore
 - [ ] `learning_analytics` table for detailed usage statistics
 
 ## Relationships
