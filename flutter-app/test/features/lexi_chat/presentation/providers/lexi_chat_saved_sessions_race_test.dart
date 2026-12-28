@@ -13,7 +13,9 @@ import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_cha
 class _Repo extends Fake implements LexiChatRepository {
   @override
   Future<LexiSession> createSession({required String userId}) async {
+    creates++;
     await createGate?.future;
+    if (createFails) throw Exception('offline');
     return LexiSession(
       sessionId: 'new-$userId',
       userId: userId,
@@ -23,6 +25,9 @@ class _Repo extends Fake implements LexiChatRepository {
   }
 
   Completer<void>? createGate;
+  Completer<void>? syncGate;
+  bool createFails = false;
+  int creates = 0;
 
   final sent = <String>[];
   final pages = <String, Completer<LexiMessagesPage>>{};
@@ -38,7 +43,10 @@ class _Repo extends Fake implements LexiChatRepository {
   }) => pageOf(sessionId).future;
 
   @override
-  Future<List<LexiSession>> getSessions({required String userId}) async => [];
+  Future<List<LexiSession>> getSessions({required String userId}) async {
+    await syncGate?.future;
+    return [];
+  }
 
   @override
   Future<LexiMessage> sendMessage({
@@ -291,4 +299,44 @@ void main() {
     expect(provider.messages.map((m) => m.content), ['from two']);
     expect(provider.isLoadingMoreMessages, isFalse);
   });
+
+  test(
+    'opening the page never cancels the chat the learner asked for',
+    () async {
+      final repo = _Repo()
+        ..syncGate = Completer()
+        ..createGate = Completer();
+      build(repo);
+      final restoring = provider.restoreLatestSession('user-a');
+      await pumpEventQueue();
+      final asked = provider.startSession('user-a');
+      repo.syncGate!.complete();
+      await restoring;
+      repo.createGate!.complete();
+      await asked;
+
+      expect(provider.session?.sessionId, 'new-user-a');
+      expect(repo.creates, 1);
+      expect(provider.isLoading, isFalse);
+    },
+  );
+
+  test(
+    'a lost session with an older page loading leaves nothing busy',
+    () async {
+      final repo = _Repo();
+      build(repo);
+      await pumpEventQueue();
+      repo.pageOf('one').complete(page('from one', hasMore: true));
+      await provider.selectSession(summary('one'));
+      repo.pages.remove('one');
+      final older = provider.loadOlderMessages();
+      repo.createFails = true;
+      await provider.sendMessage('hello', userId: 'user-a');
+      repo.pageOf('one').complete(page('older one'));
+      await older;
+
+      expect(provider.isLoadingMoreMessages, isFalse);
+    },
+  );
 }

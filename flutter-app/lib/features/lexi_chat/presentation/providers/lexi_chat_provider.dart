@@ -341,6 +341,9 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     }
 
     final epoch = resetEpoch;
+    final asked = _openRequests;
+    // The learner may have asked for a session meanwhile; theirs wins.
+    bool overtaken() => _session != null || asked != _openRequests;
     _isRestoringSession = true;
     _isLoading = true;
     _error = null;
@@ -352,8 +355,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       await _savedSessionsLoaded;
       if (isStale(epoch)) return;
       _removeSessionsForOtherUsers(userId);
-      // The learner may already be talking in a session opened meanwhile.
-      if (_session != null) {
+      if (overtaken()) {
         unawaited(syncSessions(userId));
         return;
       }
@@ -384,7 +386,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
         await sync;
         if (isStale(epoch)) return;
         _removeSessionsForOtherUsers(userId);
-        if (_session != null) return;
+        if (overtaken()) return;
         if (_sessions.isNotEmpty) {
           await selectSession(_sessions.first);
         } else {
@@ -498,9 +500,11 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       if (_isMissingSessionError(e)) {
         _sessions.removeWhere((s) => s.sessionId == summary.sessionId);
         _saveSessions();
+        final retry = _openRequests + 1;
         await startSession(summary.userId);
-        if (isStale(epoch)) return;
+        if (isStale(epoch) || retry != _openRequests) return;
         _error = UiText.key('errors.sessionExpiredOnServer');
+        notifyListeners();
         return;
       }
 
@@ -763,6 +767,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
         _messages.removeWhere((m) => m.id == requestId);
         _sessions.removeWhere((s) => s.sessionId == sessionId);
         _session = null;
+        _isLoadingMoreMessages = false;
         _saveSessions();
         notifyListeners();
         await sendMessage(text, userId: uid, recoveredSession: true);
