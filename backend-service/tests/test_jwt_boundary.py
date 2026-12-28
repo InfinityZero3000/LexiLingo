@@ -25,7 +25,6 @@ from app.core.security import (
     create_refresh_token,
     decode_token,
     decode_verification_token,
-    is_locally_issued_token,
 )
 
 
@@ -176,7 +175,6 @@ def test_token_minted_by_python_jose_still_verifies(jose_secret):
     assert payload is not None
     assert payload["sub"] == "00000000-0000-0000-0000-000000000001"
     assert payload["type"] == "access"
-    assert is_locally_issued_token(_JOSE_ACCESS)
 
 
 def test_expired_python_jose_token_is_rejected(jose_secret):
@@ -199,4 +197,3 @@ def test_unsigned_and_garbage_tokens_are_rejected(jose_secret):
     unsigned = jwt.encode(_base_claims(), None, algorithm="none")
     assert decode_token(unsigned) is None
     assert decode_token("not-a-jwt") is None
-    assert not is_locally_issued_token("not-a-jwt")

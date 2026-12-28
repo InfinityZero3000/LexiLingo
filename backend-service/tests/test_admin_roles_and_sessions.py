@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 
-from app.core import dependencies, firebase_auth, security
+from app.core import firebase_auth, security
 from app.core.config import settings
 from app.core.security import create_access_token, decode_token, get_password_hash
 from app.core.session_cookie import COOKIE_NAME
@@ -244,7 +244,7 @@ async def test_the_only_super_admin_cannot_close_their_own_account(async_client,
 
 async def test_disabling_an_account_ends_its_sessions_for_good(async_client, db_session, super_admin_user):
     member = await _make(db_session)
-    await issue_refresh_token(db_session, member.id)
+    await issue_refresh_token(db_session, member.id, member.hashed_password)
     url = f"{API}/admin/users/{member.id}/status"
     assert (await async_client.put(url, headers=_headers(super_admin_user), json={"is_active": False})).status_code == 200
     rows = (await db_session.execute(select(RefreshToken).where(RefreshToken.user_id == member.id))).scalars().all()
@@ -395,13 +395,12 @@ async def test_reset_password_verifies_the_account_so_google_keeps_the_new_passw
     assert r.status_code == 200
 
 
-async def test_a_raw_firebase_token_does_not_open_admin_routes(async_client, super_admin_user, monkeypatch):
-    claims = _claims(super_admin_user.email)
-    monkeypatch.setattr(dependencies, "verify_firebase_token", lambda token: claims)
+async def test_a_raw_provider_token_is_not_a_session(async_client, super_admin_user, monkeypatch):
+    """Valid at Firebase, still refused: it would outlive a password change."""
+    monkeypatch.setattr("app.core.firebase_auth.verify_firebase_token", lambda token: _claims(super_admin_user.email))
     bearer = {"Authorization": "Bearer not-our-token"}
-    assert (await async_client.get(f"{API}/admin/rbac/roles", headers=bearer)).status_code == 403
-    assert (await async_client.get(f"{API}/admin/rbac/me/permissions", headers=bearer)).status_code == 403
-    assert (await async_client.get(f"{API}/auth/me", headers=bearer)).status_code == 200
+    for path in ("admin/rbac/roles", "auth/me", "users/me"):
+        assert (await async_client.get(f"{API}/{path}", headers=bearer)).status_code == 401, path
 
 
 async def test_users_me_reports_admin_rights(async_client, super_admin_user, admin_user):
@@ -447,7 +446,7 @@ async def test_refreshing_keeps_the_original_sign_in_time(async_client, db_sessi
 
 async def test_a_session_from_before_sign_in_times_stays_unproven_after_refresh(async_client, db_session):
     user = await _make(db_session)
-    legacy = await issue_refresh_token(db_session, user.id)
+    legacy = await issue_refresh_token(db_session, user.id, user.hashed_password)
     renewed = (await async_client.post(f"{API}/auth/refresh", json={"refresh_token": legacy})).json()
     assert "auth_time" not in decode_token(renewed["access_token"])
 
@@ -664,7 +663,7 @@ async def test_a_password_is_removed_only_after_the_grant_is_confirmed(async_cli
     cut = AsyncMock()
     monkeypatch.setattr(SessionCut, "publish", cut)
     target = await _make(db_session, provider=["local", "google"])
-    await issue_refresh_token(db_session, target.id)
+    await issue_refresh_token(db_session, target.id, target.hashed_password)
     old_hash = target.hashed_password
 
     asked = await _grant(async_client, super_admin_user, target)

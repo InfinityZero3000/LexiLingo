@@ -10,6 +10,7 @@ import 'package:lexilingo_app/core/services/facebook_sign_in_service.dart';
 import 'package:lexilingo_app/core/services/google_sign_in_service.dart';
 import 'package:lexilingo_app/core/services/session_expired_service.dart';
 import 'package:lexilingo_app/core/startup/auth_emulator.dart';
+import 'package:lexilingo_app/features/auth/domain/entities/email_confirmation.dart';
 import 'package:lexilingo_app/features/auth/domain/entities/user_entity.dart';
 import 'package:lexilingo_app/features/auth/domain/repositories/auth_repository.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/get_current_user_usecase.dart';
@@ -59,9 +60,12 @@ class _Repo implements AuthRepository {
   }) async => Right(_user(passwordAccount));
 
   @override
-  Future<Either<Failure, UserEntity?>> verifyEmailAndSignIn(
-    String token,
-  ) async => Right(_user(passwordAccount));
+  Future<Either<Failure, EmailConfirmation>> confirmEmail(
+    String token, {
+    required bool signIn,
+    String? password,
+    String? newPassword,
+  }) async => Right(EmailConfirmation.verified(_user(passwordAccount)));
 
   @override
   Future<Either<Failure, void>> linkFacebook(String token) async {

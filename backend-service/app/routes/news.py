@@ -22,7 +22,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.proxy_cache import get_cached_image, put_cached_image
 from app.core.safe_http import image_proxy_response, safe_get as _safe_get, safe_stream_get as _safe_stream_get, validate_public_url
-from app.services.html_text import article_text
+from app.services.article_process import article_text_isolated
 from app.services.content_quiz import NEWS_QUIZ_PREFIX, public_quiz, seal_quiz
 from app.services.api_cache_service import (
     APICacheService,
@@ -281,7 +281,7 @@ async def _scrape_full_article(url: str) -> dict:
             return refused
         response.raise_for_status()
 
-    return {"content": await _ARTICLE_POOL.run(article_text, response.content, response.charset_encoding)}
+    return {"content": await _ARTICLE_POOL.run(article_text_isolated, response.content, response.charset_encoding)}
 
 
 async def _get_public_url(client: httpx.AsyncClient, url: str, **kwargs) -> httpx.Response:

@@ -31,7 +31,22 @@ import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_faceboo
 import 'package:lexilingo_app/core/services/facebook_sign_in_service.dart';
 
 /// What opening an email verification link did.
-enum VerifyEmailOutcome { signedIn, verified, failed }
+enum VerifyEmailOutcome {
+  signedIn,
+  verified,
+
+  /// The link itself is no use any more.
+  failed,
+
+  /// The answer never came or refused this attempt; the link may still work.
+  tryAgain,
+
+  /// Nothing changed yet: ask for the password chosen at registration.
+  needsPassword,
+
+  /// The same, for an account that has no password to confirm.
+  needsNewPassword,
+}
 
 enum FacebookMergeStep { none, proveWithGoogle, confirmFacebook, signInToMerge }
 
@@ -139,6 +154,8 @@ class AuthProvider extends ChangeNotifier {
     final ended = _user?.id;
     // A visitor with no session keeps the merge they are in the middle of.
     if (ended != null) _forgetAccountState();
+    // The server may have dropped this device with the session; the next sign-in registers it again.
+    unawaited(FirebaseMessagingService.instance.clearRegisteredToken());
     _user = null;
     _errorMessage = null;
     _isJustLoggedIn = false;
@@ -777,27 +794,43 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  static const _deadLinkMessages = {
+    'invalid or expired verification token',
+    'user not found',
+    'user account is inactive',
+  };
+
   /// Browser links finish verification without creating a browser session.
-  Future<VerifyEmailOutcome> verifyEmailLink(String token) async {
+  Future<VerifyEmailOutcome> verifyEmailLink(
+    String token, {
+    String? password,
+    String? newPassword,
+  }) async {
     try {
       _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 
-      if (kIsWeb) {
-        final result = await authRepository.verifyEmail(token);
-        return result.fold((failure) {
-          _errorMessage = _getFailureMessage(failure);
-          return VerifyEmailOutcome.failed;
-        }, (_) => VerifyEmailOutcome.verified);
-      }
-      final result = await authRepository.verifyEmailAndSignIn(token);
+      final result = await authRepository.confirmEmail(
+        token,
+        signIn: !kIsWeb,
+        password: password,
+        newPassword: newPassword,
+      );
       return result.fold(
         (failure) {
           _errorMessage = _getFailureMessage(failure);
-          return VerifyEmailOutcome.failed;
+          return _deadLinkMessages.contains(failure.message.toLowerCase())
+              ? VerifyEmailOutcome.failed
+              : VerifyEmailOutcome.tryAgain;
         },
-        (user) {
+        (answer) {
+          if (answer.needsPassword) {
+            return answer.hasPassword
+                ? VerifyEmailOutcome.needsPassword
+                : VerifyEmailOutcome.needsNewPassword;
+          }
+          final user = answer.user;
           if (user == null) return VerifyEmailOutcome.verified;
           _user = user;
           _isJustLoggedIn = true;
@@ -811,7 +844,7 @@ class AuthProvider extends ChangeNotifier {
       );
     } catch (e) {
       _errorMessage = _parseErrorMessage(e.toString());
-      return VerifyEmailOutcome.failed;
+      return VerifyEmailOutcome.tryAgain;
     } finally {
       _isLoading = false;
       notifyListeners();

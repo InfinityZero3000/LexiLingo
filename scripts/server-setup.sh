@@ -24,6 +24,7 @@ STEPS=(packages checkout config data units databases restore start enable)
 UNITS=(lexilingo-auto-deploy.service lexilingo-auto-deploy.timer lexilingo-backup.service lexilingo-backup.timer
   lexilingo-backup-verify.service lexilingo-backup-verify.timer lexilingo-backup-alert@.service
   lexilingo-capacity-watch.service lexilingo-capacity-watch.timer lexilingo-warp-proxy.service)
+WEBHOOK_UNITS=(lexilingo-capacity-watch.service lexilingo-backup-alert@.service lexilingo-auto-deploy.service)
 TIMERS=(lexilingo-backup.timer lexilingo-backup-verify.timer lexilingo-capacity-watch.timer lexilingo-auto-deploy.timer)
 REHEARSAL=false; ONLY=""; SET=""; FORCE_RESTORE=false
 
@@ -149,9 +150,14 @@ step_units() {
   local u
   [[ -d "${UNIT_DIR}" ]] || UNIT_DIR="${ROOT}/deploy/systemd"
   for u in "${UNITS[@]}"; do install -m 644 "${UNIT_DIR}/${u}" "/etc/systemd/system/${u}"; done
-  mkdir -p /etc/systemd/system/lexilingo-capacity-watch.service.d
-  install -m 644 "${UNIT_DIR}/lexilingo-capacity-watch.service.d/webhook.conf" /etc/systemd/system/lexilingo-capacity-watch.service.d/
-  [[ -f /etc/lexilingo-alerts/capacity-watch.env ]] || rm -f /etc/systemd/system/lexilingo-capacity-watch.service.d/webhook.conf
+  # A unit whose EnvironmentFile is missing does not start, so no webhook file means no drop-in.
+  for u in "${WEBHOOK_UNITS[@]}"; do
+    if [[ -f /etc/lexilingo-alerts/capacity-watch.env ]]; then
+      install -D -m 644 "${UNIT_DIR}/${u}.d/webhook.conf" "/etc/systemd/system/${u}.d/webhook.conf"
+    else
+      rm -f "/etc/systemd/system/${u}.d/webhook.conf"
+    fi
+  done
   systemctl daemon-reload
   echo "installed ${#UNITS[@]} units; none enabled yet (step 'enable')"
 }

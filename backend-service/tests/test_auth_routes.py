@@ -115,7 +115,7 @@ def _make_mock_session(
     async def fake_execute(query):
         return mock_result
 
-    async def fake_refresh(obj):
+    async def fake_refresh(obj, attribute_names=None):
         if not getattr(obj, "id", None):
             obj.id = uuid.UUID("550e8400-e29b-41d4-a716-446655440002")
         if not getattr(obj, "created_at", None):
@@ -837,7 +837,12 @@ class TestEmailVerificationEndToEnd:
 
             assert sent.call_count == 1
             token = sent.call_args.args[1]
-            verified = await async_client.post(f"{BASE}/verify-email", json={"token": token})
+            # The app that registered is still signed in, which keeps the password it chose.
+            verified = await async_client.post(
+                f"{BASE}/verify-email",
+                json={"token": token},
+                headers={"Authorization": f"Bearer {renewed.json()['access_token']}"},
+            )
 
         assert verified.status_code == 200
         body = verified.json()

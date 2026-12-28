@@ -37,7 +37,7 @@ updates:
         update-types: ["version-update:semver-major"]
     # A package joins the first group that matches it, so react stays first:
     # react and react-dom must resolve to the exact same version at runtime;
-    # separate PRs (auto-merged) once left react 19.3.1 beside react-dom 19.3.0.
+    # separate PRs once left react 19.3.1 beside react-dom 19.3.0.
     groups:
       react:
         patterns:
