@@ -364,6 +364,28 @@ async def test_late_read_loads_unseen_retrieval_concepts(
 
 
 @pytest.mark.asyncio
+async def test_card_lookup_sees_late_read_states_without_writing_them(monkeypatch: pytest.MonkeyPatch) -> None:
+    from api.services.trace_cag import concept_cards
+
+    concept_id = "concept:grammar.late"
+    persisted = {"mastery_probability": 0.9, "attempt_count": 9}
+    reader = create_autospec(read_learner_state, return_value=LearnerStateResult(states={concept_id: persisted}))
+    monkeypatch.setattr(retrieve_mod.settings, "TRACECAG_CONCEPT_CARD_MODE", "shadow")
+
+    with patch.object(concept_cards, "lookup_for_state", autospec=True, return_value=None) as lookup:
+        result = await _retrieve(
+            monkeypatch, learner_reader=reader,
+            learner_concept_states={"concept:grammar.first": {"mastery_probability": 0.7}},
+            query_nodes=[{"id": concept_id, "title": "Late concept", "score": 0.8}],
+        )
+
+    seen = lookup.await_args.args[0]["learner_concept_states"]
+    assert seen[concept_id] == persisted
+    assert seen["concept:grammar.first"] == {"mastery_probability": 0.7}
+    assert "learner_concept_states" not in result
+
+
+@pytest.mark.asyncio
 async def test_late_read_merges_chat_errors_into_the_signal_without_writing_state(
     monkeypatch: pytest.MonkeyPatch, ranked_overlay: list[dict[str, Any]],
 ) -> None:

@@ -721,7 +721,11 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         try:
             from api.services.trace_cag.concept_cards import lookup_for_state
 
-            outcome = await lookup_for_state(state, query_vec_box[0] if query_vec_box else None)
+            # Late states pick the card band as they pick the ranking; neither is written back to state.
+            outcome = await lookup_for_state(
+                {**state, "learner_concept_states": learner_states},
+                query_vec_box[0] if query_vec_box else None,
+            )
             if outcome is None:
                 card_lookup = {"reason": "error", "served": False}
             else:
