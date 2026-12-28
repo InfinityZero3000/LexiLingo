@@ -19,6 +19,7 @@ import re
 import time
 from typing import Any, Dict
 
+from api.core.groq_endpoint import groq_chat_url
 from api.core.groq_key_pool import resolve_groq_model
 from api.services.trace_cag.env_helpers import _env_float, _env_flag, _env_int
 from api.services.trace_cag.llm_client import usage_counts
@@ -490,7 +491,7 @@ async def _groq_chat_with_retry(
         try:
             resp = await _throttled_post_json(
                 provider="groq",
-                url="https://api.groq.com/openai/v1/chat/completions",
+                url=groq_chat_url(),
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
                 payload={
                     "model": groq_model,
@@ -1150,7 +1151,7 @@ async def _generate_benchmark_qa_response_impl(state: TraceCAGState, start_time:
                         try:
                             resp = await _throttled_post_json(
                                 provider="groq",
-                                url="https://api.groq.com/openai/v1/chat/completions",
+                                url=groq_chat_url(),
                                 headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"},
                                 payload={
                                     "model": groq_model,

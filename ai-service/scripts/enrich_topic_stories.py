@@ -38,6 +38,7 @@ AI_SERVICE_ROOT = Path(__file__).resolve().parents[1]
 if str(AI_SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(AI_SERVICE_ROOT))
 
+from api.core.groq_endpoint import groq_chat_url
 from api.services.story_filler import (  # noqa: E402
     is_placeholder_definition,
     is_template_grammar_explanation,
@@ -51,7 +52,6 @@ from scripts.generate_tracecag_topic_corpus import (  # noqa: E402
 )
 
 TAG = "topic_expansion"
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 PARTS_OF_SPEECH = {
     "noun", "noun phrase", "verb", "verb phrase", "phrasal verb",
     "adjective", "adverb", "preposition", "expression",
@@ -441,7 +441,7 @@ async def _groq_json(
         payload["reasoning_effort"] = effort
     response = await _throttled_post_json(
         provider="groq",
-        url=GROQ_URL,
+        url=groq_chat_url(),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         payload=payload,
         timeout=120.0,

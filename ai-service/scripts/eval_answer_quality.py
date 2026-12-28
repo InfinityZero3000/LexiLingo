@@ -40,6 +40,7 @@ JUDGE_LOCAL = "llama3.1:8b"
 import logging; logging.disable(logging.WARNING)
 import httpx
 import redis.asyncio as _redis
+from api.core.groq_endpoint import groq_chat_url
 from api.core.groq_key_pool import build_groq_key_pool, get_available_groq_key
 import api.services.retrieval_service_v3 as V3
 import api.services.trace_cag.retrieve as R
@@ -83,7 +84,7 @@ async def judge_groq(prompt):
         return None
     resp = await _throttled_post_json(
         provider="groq",
-        url="https://api.groq.com/openai/v1/chat/completions",
+        url=groq_chat_url(),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         payload={"model": "qwen/qwen3.8-27b",
                  "messages": [{"role": "user", "content": prompt}],

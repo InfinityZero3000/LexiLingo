@@ -18,6 +18,7 @@ import asyncio
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -27,8 +28,12 @@ from typing import Any, Iterable
 
 import httpx
 
-
 AI_SERVICE_ROOT = Path(__file__).resolve().parents[1]
+if str(AI_SERVICE_ROOT) not in sys.path:
+    sys.path.insert(0, str(AI_SERVICE_ROOT))
+
+from api.core.groq_endpoint import groq_chat_url  # noqa: E402
+
 DATA_DIR = AI_SERVICE_ROOT / "data"
 DEFAULT_STORIES_PATH = DATA_DIR / "sample_stories.json"
 DEFAULT_TOPIC_GRAPHS_PATH = DATA_DIR / "topic_graphs.json"
@@ -41,7 +46,6 @@ DEFAULT_QUOTA_STATE_PATH = (
 )
 
 DEFAULT_GROQ_MODEL = os.getenv("GROQ_TOPIC_MODEL") or os.getenv("GROQ_MODEL") or "qwen/qwen3.8-27b"
-GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 # crawl4ai reads this at import time. Keep its SQLite/cache files inside the
 # repo so sandboxed runs can write them.
@@ -826,7 +830,7 @@ async def call_groq(
             }
             async with httpx.AsyncClient(timeout=90.0) as client:
                 response = await client.post(
-                    GROQ_CHAT_URL,
+                    groq_chat_url(),
                     headers={
                         "Authorization": f"Bearer {key}",
                         "Content-Type": "application/json",
@@ -836,7 +840,7 @@ async def call_groq(
                 if response.status_code == 400 and "json_validate_failed" in response.text:
                     request_payload.pop("response_format", None)
                     response = await client.post(
-                        GROQ_CHAT_URL,
+                        groq_chat_url(),
                         headers={
                             "Authorization": f"Bearer {key}",
                             "Content-Type": "application/json",

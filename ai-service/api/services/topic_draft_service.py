@@ -13,6 +13,7 @@ import logging
 import os
 from typing import Any, Awaitable, Callable
 
+from api.core.groq_endpoint import groq_chat_url
 from api.services.story_filler import (
     is_placeholder_definition,
     is_template_grammar_explanation,
@@ -23,7 +24,6 @@ from api.services.topic_meta import TOPIC_CATEGORIES, infer_topic_meta
 
 logger = logging.getLogger(__name__)
 
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 PARTS_OF_SPEECH = {
     "noun", "noun phrase", "verb", "verb phrase", "phrasal verb",
     "adjective", "adverb", "preposition", "expression",
@@ -230,7 +230,7 @@ async def groq_json(prompt: str) -> Any:
     }
     response = await _throttled_post_json(
         provider="groq",
-        url=GROQ_URL,
+        url=groq_chat_url(),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         payload=payload,
         timeout=90.0,

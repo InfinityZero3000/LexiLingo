@@ -8,7 +8,6 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 _MAX_INPUT_CHARS = 1500
 _MAX_OUTPUT_TOKENS = 350
 _TOKEN_ESTIMATE = 900
@@ -82,6 +81,7 @@ async def build_visual_card(text: str, level: str, focus: str = "") -> Optional[
         record_groq_key_usage,
         resolve_groq_model,
     )
+    from api.core.groq_endpoint import groq_chat_url
     from api.services.trace_cag.llm_client import _throttled_post_json
 
     key = await get_available_groq_key(estimated_tokens=_TOKEN_ESTIMATE)
@@ -90,7 +90,7 @@ async def build_visual_card(text: str, level: str, focus: str = "") -> Optional[
     try:
         resp = await _throttled_post_json(
             provider="groq",
-            url=_GROQ_URL,
+            url=groq_chat_url(),
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
             payload={
                 "model": resolve_groq_model(),

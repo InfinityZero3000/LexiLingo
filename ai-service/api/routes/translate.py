@@ -16,6 +16,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 
+from api.core.groq_endpoint import groq_chat_url
 from api.core.groq_key_pool import resolve_groq_model
 from api.routes.admin import verify_admin_api_key
 
@@ -28,7 +29,6 @@ _SYSTEM_PROMPT = (
     "Return ONLY valid JSON, no markdown, no explanation."
 )
 
-_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 
 def _build_user_prompt(word: str, lang: str, context: str) -> str:
@@ -82,7 +82,7 @@ async def _translate_via_groq(word: str, lang: str, context: str) -> Optional[di
     try:
         resp = await _throttled_post_json(
             provider="groq",
-            url=_GROQ_URL,
+            url=groq_chat_url(),
             headers={
                 "Authorization": f"Bearer {groq_key}",
                 "Content-Type": "application/json",

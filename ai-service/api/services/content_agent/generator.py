@@ -17,8 +17,9 @@ from typing import Protocol
 import httpx
 from pydantic import ValidationError
 
-from api.core.groq_key_pool import get_available_groq_key
-from api.services.trace_cag.llm_client import _qwen_reasoning_overrides
+from api.core.groq_endpoint import groq_chat_url
+from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage
+from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_used
 from api.models.content_agent import (
     CourseArtifact,
     ExerciseArtifact,
@@ -1024,9 +1025,6 @@ class LLMMissionGenerator(DeterministicCourseGenerator):
         await asyncio.sleep(min(15 * (attempt + 1), 30))
 
 
-_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-
-
 class GroqMissionGenerator(LLMMissionGenerator):
     """The same TBLT prompt, served by the Groq key pool.
 
@@ -1066,11 +1064,6 @@ class GroqMissionGenerator(LLMMissionGenerator):
             "messages": [{"role": "user", "content": prompt}],
             "response_format": {"type": "json_object"},
             "temperature": 0.7 if temperature is None else temperature,
-            # This is the fifth caller that posts to Groq with a raw client, so
-            # it has to spread the override in by hand. Without it qwen writes
-            # <think> prose, Groq's JSON validator answers 400, and every job
-            # degrades to the deterministic template with nothing but a warning.
-            **_qwen_reasoning_overrides(self._model),
         }
         last_error: Exception | None = None
         for attempt in range(self._max_attempts):
@@ -1081,11 +1074,14 @@ class GroqMissionGenerator(LLMMissionGenerator):
                     await self._backoff(attempt)
                 continue
             try:
-                response = await client.post(
-                    _GROQ_URL,
-                    json=payload,
+                # One try each: this loop picks a fresh key and backs off by itself.
+                response = await _throttled_post_json(
+                    provider="groq",
+                    url=groq_chat_url(),
+                    payload=payload,
                     headers={"Authorization": f"Bearer {api_key}"},
                     timeout=self._timeout_seconds,
+                    max_retries=1,
                 )
             except httpx.HTTPError as exc:
                 last_error = exc
@@ -1093,9 +1089,15 @@ class GroqMissionGenerator(LLMMissionGenerator):
                     await self._backoff(attempt)
                 continue
 
+            if response is None:
+                last_error = RuntimeError("This Groq key is cooling down")
+                continue
             if response.status_code == 200:
-                content = response.json()["choices"][0]["message"]["content"]
-                return json.loads(content)
+                data = response.json()
+                await record_groq_key_usage(
+                    groq_key_used(response, api_key), int((data.get("usage") or {}).get("total_tokens") or 2000)
+                )
+                return json.loads(data["choices"][0]["message"]["content"])
             if response.status_code == 429 or response.status_code >= 500:
                 last_error = httpx.HTTPStatusError(
                     f"Groq returned {response.status_code}",
