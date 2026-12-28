@@ -4,7 +4,7 @@ Phase 4: Gamification - Daily challenge system for user engagement
 """
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import List
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -694,6 +694,7 @@ async def claim_daily_bonus(
         user_id=current_user.id,
         challenge_id="daily_bonus",
         claim_date=today_start,
+        claimed_at=clock.now,
         xp_reward=boosted_xp,
         gems_reward=bonus_gems,
     )
@@ -734,7 +735,7 @@ async def claim_daily_bonus(
         data={
             "xp_reward": boosted_xp,
             "gems_reward": bonus_gems,
-            "claimed_at": datetime.now(timezone.utc).isoformat(),
+            "claimed_at": claim.claimed_at.isoformat(),
         }
     )
 
@@ -804,6 +805,7 @@ async def claim_challenge_reward(
         user_id=current_user.id,
         challenge_id=challenge_id,
         claim_date=today_start,
+        claimed_at=clock.now,
         xp_reward=boosted_xp,
         gems_reward=gems_reward,
     )
@@ -866,6 +868,6 @@ async def claim_challenge_reward(
             "xp_base": xp_reward,
             "xp_multiplier": multiplier,
             "gems_reward": gems_reward,
-            "claimed_at": datetime.now(timezone.utc).isoformat(),
+            "claimed_at": claim.claimed_at.isoformat(),
         }
     )
