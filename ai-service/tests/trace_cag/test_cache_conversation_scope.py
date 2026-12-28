@@ -80,6 +80,43 @@ async def test_same_conversation_still_hits_l0():
     assert result["tutor_response"] == "Use 'do' for tasks."
 
 
+@pytest.mark.asyncio
+async def test_a_restart_drops_reuse_and_counts_the_hit_it_lost(monkeypatch):
+    counted: list[str] = []
+
+    class _Telemetry:
+        def increment_counter(self, name: str, value: int = 1) -> None:
+            counted.append(name)
+
+    monkeypatch.setattr("api.services.telemetry.get_telemetry", lambda: _Telemetry())
+    await _write(_state(FOLLOW_UP, history=MAKE_DO), "Use 'do' for tasks.")
+    invalidation.clear_reverse_index()  # a new process: Redis kept the entry, RAM lost the tokens
+
+    result = await cache_mod.cache_gate_node(_state(FOLLOW_UP, history=MAKE_DO, for_gate=True))
+
+    assert result["cache_hit"] is False
+    lost = [name for name in counted if name.startswith("tracecag_cache_token_unavailable_")]
+    assert lost == ["tracecag_cache_token_unavailable_l0_evidence_total"]
+
+
+@pytest.mark.parametrize("reasons, counted", [
+    (("dependency_token_unavailable:kg:tracecag:main",), ["tracecag_cache_token_unavailable_l1_kg_total"]),
+    (("dependency_token_unavailable:odd:x",), ["tracecag_cache_token_unavailable_l1_other_total"]),
+    (("dependency_token_unavailable:kg:tracecag:main", "snapshot_changed_before_serve:policy:p"), []),
+    ((), []),
+])
+def test_only_entries_lost_to_missing_tokens_alone_are_counted(monkeypatch, reasons, counted):
+    seen: list[str] = []
+
+    class _Telemetry:
+        def increment_counter(self, name: str, value: int = 1) -> None:
+            seen.append(name)
+
+    monkeypatch.setattr("api.services.telemetry.get_telemetry", lambda: _Telemetry())
+    cache_mod._count_hit_lost_to_missing_tokens("l1", reasons)
+    assert seen == counted
+
+
 def test_digest_reads_both_history_shapes_and_ignores_message_metadata():
     role_shape = [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}]
     pair_shape = [{"user": "Hi", "ai": "Hello"}]

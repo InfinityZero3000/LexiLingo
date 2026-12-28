@@ -311,6 +311,8 @@ Nó đặt `path="fast"`, `ttft_ms=1`, `models_used=rapid_reuse_*` hoặc `rapid
 
 Cache entry ghi dependency reverse edges. Khi KG/profile/policy mutation phát version mới, hệ thống tìm đúng artifact phụ thuộc và evict thay vì clear toàn bộ cache [S20]. Trước khi serve, dependency snapshot được recheck để chặn mutation xảy ra giữa lúc lookup và trả response.
 
+Dependency token chỉ nằm trong RAM của process (`_MEM_DEPENDENCY_TOKENS`). Sau mỗi lần restart/deploy, entry Redis còn sống bị từ chối với `dependency_token_unavailable:<key>` (fail-closed) cho tới khi slow path chạy lại đúng scope đó. Số hit bị mất vì vậy đếm ở `tracecag_cache_token_unavailable_{l0|l1|l1_shadow}_{kind}_total` (`GET /api/v1/ai/monitoring/dashboard`, `telemetry.counters`, cần admin key). Counter cũng ở trong RAM: về 0 mỗi lần deploy, nên đọc trước deploy kế tiếp; mẫu số (số hit) lấy từ turn metrics. Chỉ làm snapshot token khi con số này đáng kể.
+
 ## 8. Bước 3 — `kg_diagnose_node`: ba nhánh song song
 
 Khi cache miss, wrapper chạy:

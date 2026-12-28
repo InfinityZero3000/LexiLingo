@@ -141,6 +141,24 @@ async def _concept_hint_unchanged(
 # NODE 1.5: CACHE GATE (Response Cache Check)
 # ============================================================
 
+_TOKEN_KINDS = frozenset({"learner", "kg", "policy", "evidence", "source"})
+_TOKEN_UNAVAILABLE = "dependency_token_unavailable:"
+
+
+def _count_hit_lost_to_missing_tokens(layer: str, reasons: Sequence[str]) -> None:
+    """A servable entry refused only because this process never saw a token (e.g. after a restart)."""
+    if not reasons or not all(r.startswith(_TOKEN_UNAVAILABLE) for r in reasons):
+        return
+    kind = reasons[0][len(_TOKEN_UNAVAILABLE):].split(":", 1)[0]
+    kind = kind if kind in _TOKEN_KINDS else "other"
+    try:
+        from api.services.telemetry import get_telemetry
+
+        get_telemetry().increment_counter(f"tracecag_cache_token_unavailable_{layer}_{kind}_total")
+    except Exception:
+        pass
+
+
 def _gate_bypass(state: TraceCAGState, reason: str, **meta: Any) -> Dict[str, Any]:
     """An early exit from the gate: serve nothing, and say why in `cache_bypass`."""
     logger.info("[cache_gate_node] cache bypass reason=%s session=%s", reason, state.get("session_id"))
@@ -376,14 +394,16 @@ async def cache_gate_node(state: TraceCAGState) -> Dict[str, Any]:
             snapshot_ok, snapshot_reasons = recheck_dependency_snapshot(
                 _certificate_from_entry(entry).get("dependencies") or []
             )
-        if not snapshot_ok:
-            l0_safe = False
-            l0_reasons = tuple(l0_reasons) + snapshot_reasons
-            best_rejection = (1.0, l0_reasons)
-        # Checked only for an entry the gate would serve: it costs a learner-state read.
         servable = l0_safe and (
             rho <= tau_reuse or (enable_patch and rho <= tau_patch and _patch_allowed(entry, fingerprint))
         )
+        if not snapshot_ok:
+            if servable:
+                _count_hit_lost_to_missing_tokens("l0", snapshot_reasons)
+            servable = l0_safe = False
+            l0_reasons = tuple(l0_reasons) + snapshot_reasons
+            best_rejection = (1.0, l0_reasons)
+        # Checked only for an entry the gate would serve: it costs a learner-state read.
         if servable and not await _concept_hint_unchanged(state, entry, concept_reads):
             l0_safe = False
             l0_reasons = tuple(l0_reasons) + ("learner_concept_state_changed",)
@@ -484,6 +504,7 @@ async def cache_gate_node(state: TraceCAGState) -> Dict[str, Any]:
                 _certificate_from_entry(entry).get("dependencies") or []
             )
         if not snapshot_ok:
+            _count_hit_lost_to_missing_tokens("l1_shadow" if l1_mode == "shadow" else "l1", snapshot_reasons)
             best_rejection = (1.0, snapshot_reasons)
             best_candidate = None
     if best_candidate is not None and not await _concept_hint_unchanged(state, best_candidate[1], concept_reads):
