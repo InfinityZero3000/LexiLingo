@@ -9,7 +9,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 
 from app.core.config import settings
 from app.core.database import engine
@@ -243,8 +244,49 @@ async def test_a_wrong_shape_names_the_field_and_never_its_value(redis, caplog, 
     assert "PRIVATE" not in caplog.text + json.dumps(meta) + response.text
 
 
-def test_a_failed_query_does_not_quote_its_parameters():
+def test_the_engine_keeps_bound_values_out_of_errors():
     assert engine.sync_engine.hide_parameters
+
+
+@pytest.mark.parametrize(
+    ("statement", "value", "kept"),
+    [
+        ("INSERT INTO ops_canary VALUES (:v)", "PRIVATE text", "ops_canary_pkey"),
+        ("INSERT INTO ops_canary VALUES (:v)", "PRIVATE TEXT", "ops_canary_word_check"),
+        ("SELECT CAST(CAST(:v AS text) AS integer)", "PRIVATE text", "invalid input syntax for type integer"),
+        ("SELECT CAST(:v AS integer)", "PRIVATE text", "invalid input for query argument $1"),
+    ],
+)
+async def test_a_failed_query_names_the_problem_and_never_the_value(db_session, statement, value, kept):
+    await db_session.execute(text(
+        "CREATE TEMP TABLE ops_canary (word text PRIMARY KEY CHECK (word <> 'PRIVATE TEXT')) ON COMMIT DROP"
+    ))
+    await db_session.execute(text("INSERT INTO ops_canary VALUES ('PRIVATE text')"))
+    with pytest.raises(DBAPIError) as failed:
+        await db_session.execute(text(statement), {"v": value})
+
+    assert "PRIVATE" in str(failed.value)
+    message = ops_errors.error_message(failed.value)
+    assert kept in message
+    assert "PRIVATE" not in message
+
+
+def test_the_text_of_a_failed_task_is_not_overwritten(monkeypatch):
+    pytest.importorskip("celery")
+    from celery.signals import task_failure, task_postrun
+
+    from app.core import celery_app, celery_status
+
+    runs = []
+    monkeypatch.setattr(celery_status, "record_run", lambda name, state, error=None: runs.append((state, error)))
+    monkeypatch.setattr(ops_errors, "record_error_sync", lambda **_: None)
+    assert celery_app.celery_app is not None
+    sender = type("T", (), {"name": "app.tasks.x.y"})()
+    task_failure.send(sender=sender, exception=KeyError("boom"))
+    task_postrun.send(sender=sender, state="FAILURE")
+    task_postrun.send(sender=sender, state="SUCCESS")
+
+    assert runs == [("FAILURE", "KeyError: 'boom'"), ("SUCCESS", None)]
 
 
 async def test_http_exception_503_and_a_direct_503_response_are_each_recorded_once(client, redis):

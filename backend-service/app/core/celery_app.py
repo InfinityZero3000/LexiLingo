@@ -106,7 +106,8 @@ if Celery is not None:
         """Last-run time per task, for the admin Operations Center."""
         from app.core.celery_status import record_run
 
-        record_run(getattr(sender, "name", None), state or "SUCCESS")
+        if state != "FAILURE":  # already recorded by task_failure, with its message
+            record_run(getattr(sender, "name", None), state or "SUCCESS")
 
     @task_failure.connect
     def _record_task_failure(sender=None, exception=None, **_kwargs) -> None:
