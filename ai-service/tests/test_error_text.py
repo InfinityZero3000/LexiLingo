@@ -7,7 +7,7 @@ import logging
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from api.core.error_text import error_message, install_safe_log_records
+from api.core.error_text import clean_sentry_event, error_message, install_safe_log_records
 
 
 # Named, because a traceback prints the source line.
@@ -80,6 +80,63 @@ def test_other_errors_print_as_before(out):
     assert text.rstrip().endswith("ValueError: plain reason")
 
 
+def test_an_error_that_logs_while_it_is_printed_cannot_loop(out):
+    class Chatty(Exception):
+        def __str__(self) -> str:
+            logging.getLogger("x").info("printing")
+            return "chatty"
+
+    try:
+        raise Chatty() from wrong_shape()
+    except Chatty as exc:
+        logging.getLogger("x").error("failed: %s", exc)
+        assert error_message(exc) == "chatty"
+    assert "failed: chatty" in out.getvalue()
+
+
+def test_an_error_that_cannot_be_printed_keeps_the_message(out):
+    class Broken(Exception):
+        def __str__(self) -> str:
+            raise RuntimeError("no text")
+
+    try:
+        raise Broken()
+    except Broken:
+        logging.getLogger("x").error("hello %s", 1)
+    assert out.getvalue() == "hello 1\n"
+
+
+def test_a_cut_or_late_text_and_a_nested_argument_are_covered(out):
+    exc = wrong_shape()
+    late = str(exc)
+    log = logging.getLogger("x")
+    log.error("cut %s", late[:125])
+    log.error(f"late {late}")
+    log.error("gathered %s", [exc])
+    log.error("as a value %s", {"error": exc})
+    assert out.getvalue().count("\n") >= 4
+    assert "PRI" not in out.getvalue()
+
+
+def test_notes_and_a_bad_log_call(out, capsys):
+    exc = wrong_shape()
+    exc.add_note("while grading")
+    log = logging.getLogger("x")
+    log.error("failed", exc_info=exc)
+    log.error("%d answers", exc)
+    assert "while grading" in out.getvalue()
+    assert "PRIVATE" not in out.getvalue() + capsys.readouterr().err
+
+
+def test_sentry_gets_the_same_text():
+    exc = wrong_shape()
+    event = {"exception": {"values": [{"type": "ValidationError", "value": str(exc)}]}, "level": "error"}
+    cleaned = clean_sentry_event(event, {"exc_info": (type(exc), exc, None)})
+    assert cleaned["level"] == "error"
+    assert cleaned["exception"]["values"][0]["value"].startswith("wrong shape at count")
+    assert clean_sentry_event({"message": "ok"}, {}) == {"message": "ok"}
+
+
 def test_installing_twice_keeps_one_layer(out):
     factory = logging.getLogRecordFactory()
     install_safe_log_records()
@@ -90,3 +147,25 @@ def test_the_service_installs_it():
     from pathlib import Path
 
     assert "\ninstall_safe_log_records()\n" in (Path(__file__).resolve().parents[1] / "api" / "main.py").read_text()
+
+
+def test_a_failed_mongo_write_does_not_print_the_document(out):
+    from pymongo.errors import BulkWriteError, DuplicateKeyError, OperationFailure
+
+    duplicate = {
+        "index": 0,
+        "code": 11000,
+        "errmsg": "E11000 duplicate key error collection: db.lexi_messages index: session_id_1 dup key: { id: \"PRIVATE\" }",
+        "op": {"content": "PRIVATE"},
+    }
+    errors = [
+        BulkWriteError({"writeErrors": [duplicate]}),
+        DuplicateKeyError(duplicate["errmsg"], 11000, duplicate),
+        OperationFailure("bad value PRIVATE", 121, {"code": 121, "codeName": "DocumentValidationFailure"}),
+    ]
+    for exc in errors:
+        logging.getLogger("x").error("save failed: %s", exc, exc_info=exc)
+    assert "PRIVATE" not in out.getvalue()
+    assert "index: session_id_1" in error_message(errors[0])
+    assert error_message(errors[0]) == error_message(errors[1])
+    assert error_message(errors[2]) == "mongo error 121 DocumentValidationFailure"

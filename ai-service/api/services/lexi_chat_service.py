@@ -306,7 +306,7 @@ async def run_lexi_pipeline(
                 **retry_meta,
                 "fallback_used": True,
                 "retry_mode": "trace-cag_degraded",
-                "primary_error": str(e),
+                "primary_error_type": type(e).__name__,
             }
             models_used = retry_meta.get("models_used", ["trace-cag_retry"])
             model_used = SAFE_RESPONSE_MODEL if "safe_tutor_fallback" in models_used else ", ".join(models_used)
@@ -316,8 +316,8 @@ async def run_lexi_pipeline(
             metadata["pipeline_steps"].append("trace-cag_failed_hard")
             metadata["trace-cag_metadata"] = {
                 "fallback_used": True,
-                "primary_error": str(e),
-                "retry_error": str(retry_err),
+                "primary_error_type": type(e).__name__,
+                "retry_error_type": type(retry_err).__name__,
             }
             lexi_response = SAFE_FIXED_RESPONSE
             model_used = SAFE_RESPONSE_MODEL

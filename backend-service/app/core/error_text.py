@@ -1,4 +1,4 @@
-"""What an exception may say in a log line, an error report or a job row.
+"""What an exception may say in a log line, an error report, an answer or a job row.
 
 A wrong-shape error and a failed query quote the value they rejected, which can be a learner's
 text. Their type, field, constraint and code location are kept; the value is not.
@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import re
 import sys
+import threading
 import traceback
 from typing import Any
 
@@ -18,19 +19,39 @@ from sqlalchemy.exc import DBAPIError, PendingRollbackError, StatementError
 WRONG_SHAPE = (ResponseValidationError, ValidationError)
 _DRIVER_PREFIX = re.compile(r"^<class '[^']+'>: ")
 _BEFORE_A_VALUE = re.compile(r"^(.*?)(?::|\"|').*$")
+# Texts cut short, or logged after their except block, no longer match the exception.
+_BACKSTOP = re.compile(r"input_value=.*?(?=, input_type=|\n|$)|DETAIL:[^\n]*")
+# Shorter than this, a text is replaced only where it stands alone: "1" is also part of "step 10".
+_MIN_ANYWHERE = 8
+_inside = threading.local()
+
+
+def _text(exc: BaseException) -> str:
+    try:
+        return str(exc)
+    except Exception:  # noqa: BLE001 - an exception may fail to print itself
+        return type(exc).__name__
+
+
+def _repr(exc: BaseException) -> str:
+    try:
+        return repr(exc)
+    except Exception:  # noqa: BLE001
+        return type(exc).__name__
 
 
 def _chain(exc: BaseException) -> list[BaseException]:
     chain: list[BaseException] = []
     seen: set[int] = set()
-    todo: list[BaseException | None] = [exc]
+    todo: list[Any] = [exc]
     while todo:
         current = todo.pop()
-        if current is None or id(current) in seen:
+        if not isinstance(current, BaseException) or id(current) in seen:
             continue
         seen.add(id(current))
         chain.append(current)
         todo.append(current.__cause__ or (None if current.__suppress_context__ else current.__context__))
+        todo.append(getattr(current, "exc", None))  # Celery's Retry
         if isinstance(current, BaseExceptionGroup):
             todo.extend(current.exceptions)
     return chain
@@ -46,12 +67,13 @@ def _is_database_error(exc: BaseException) -> bool:
 
 def _driver_text(exc: BaseException) -> str:
     # DETAIL lines repeat the row.
-    text = _DRIVER_PREFIX.sub("", (str(exc).splitlines() or [""])[0])
+    text = _DRIVER_PREFIX.sub("", (_text(exc).splitlines() or [""])[0])
     state = str(getattr(exc, "sqlstate", None) or "")
-    # Constraint and lock errors quote names; data and syntax errors quote what they were given.
-    if not state or state.startswith("22") or state == "42601":
+    # Constraint, lock and connection errors quote names; data and syntax errors quote what they were given.
+    if state.startswith("22") or state == "42601" or text.startswith("invalid input"):
         text = _BEFORE_A_VALUE.sub(r"\1", text).strip()
-    return f"{text} ({state})" if state else text
+        return f"{text} ({state})" if state else text
+    return text
 
 
 def _own_text(exc: BaseException) -> str:
@@ -66,45 +88,89 @@ def _own_text(exc: BaseException) -> str:
         return f"{type(exc.orig).__name__} while binding a value"
     if _is_driver_error(exc):
         return _driver_text(exc)
-    return str(exc)
+    return _text(exc)
 
 
-def _rewrites(exc: BaseException) -> list[tuple[str, str]]:
-    """Every text in the chain that quotes a value, longest first, with what replaces it."""
-    pairs: dict[str, str] = {}
-    chain = _chain(exc)
-    under_database = {id(e.__cause__) for e in chain if _is_database_error(e) and e.__cause__}
-    for current in chain:
-        raw = str(current)
-        clean = _own_text(current)
-        if id(current) in under_database and not _is_database_error(current):
-            clean = type(current).__name__
-        if raw and raw != clean:
-            pairs[raw] = clean
-    rewrites = sorted(pairs.items(), key=lambda pair: -len(pair[0]))
-    # An error's repr escapes its text, and a wrapper may carry the text of its cause.
-    changed = [e for e in chain if _apply(str(e), rewrites) != str(e)]
-    reprs = [(repr(e), f"{type(e).__name__}({_apply(str(e), rewrites)})") for e in changed]
-    return sorted(reprs + rewrites, key=lambda pair: -len(pair[0]))
+def _pattern(raw: str) -> str:
+    text = re.escape(raw)
+    return text if len(raw) >= _MIN_ANYWHERE else rf"(?:(?<=: )|\A){text}(?=\n|\Z)"
 
 
-def _apply(text: str, rewrites: list[tuple[str, str]]) -> str:
-    for raw, clean in rewrites:
-        text = text.replace(raw, clean)
-    return text
+class _Rewrites:
+    """Every text in a chain that quotes a value, with what replaces it, applied in one pass."""
+
+    def __init__(self, chain: list[BaseException]) -> None:
+        pairs: dict[str, str] = {}
+        under_database = {id(e.__cause__) for e in chain if _is_database_error(e) and e.__cause__}
+        for current in chain:
+            raw, clean = _text(current), _own_text(current)
+            if id(current) in under_database and not _is_database_error(current):
+                clean = type(current).__name__
+            if raw and raw != clean:
+                pairs[raw] = clean
+        self._set(pairs)
+        if pairs:
+            # An error's repr escapes its text, and a wrapper may carry the text of its cause.
+            changed = [e for e in chain if self.apply(_text(e)) != _text(e)]
+            self._set({_repr(e): f"{type(e).__name__}({self.apply(_text(e))})" for e in changed} | pairs)
+
+    def _set(self, pairs: dict[str, str]) -> None:
+        self._pairs = pairs
+        raws = sorted(pairs, key=len, reverse=True)
+        self._regex = re.compile("|".join(map(_pattern, raws))) if raws else None
+
+    def __bool__(self) -> bool:
+        return bool(self._pairs)
+
+    def apply(self, text: str) -> str:
+        return self._regex.sub(lambda m: self._pairs[m.group()], text) if self._regex else text
+
+
+def _rewrites(exc: BaseException) -> _Rewrites:
+    return _Rewrites(_chain(exc))
+
+
+def _withhold(text: str) -> str:
+    if "input_value=" not in text and "DETAIL:" not in text:
+        return text
+    return _BACKSTOP.sub(lambda m: m.group()[: 12 if m.group()[0] == "i" else 7] + "[withheld]", text)
 
 
 def error_message(exc: BaseException) -> str:
     own = _own_text(exc)
-    return _apply(own, _rewrites(exc)) if own == str(exc) else own
+    return _withhold(_rewrites(exc).apply(own)) if own == _text(exc) else own
 
 
-def _format_chain(exc: BaseException, rewrites: list[tuple[str, str]]) -> str:
-    parts = [
-        "".join(traceback.format_tb(e.__traceback__)) + f"{type(e).__name__}: {_apply(str(e), rewrites)}"
-        for e in reversed(_chain(exc))
-    ]
+def _format_chain(exc: BaseException, rewrites: _Rewrites) -> str:
+    parts = []
+    for e in reversed(_chain(exc)):
+        lines = [f"{type(e).__name__}: {_text(e)}", *map(str, getattr(e, "__notes__", ()))]
+        said = "\n".join(_withhold(rewrites.apply(line)) for line in lines)
+        parts.append("".join(traceback.format_tb(e.__traceback__)) + said)
     return "Traceback (most recent call last):\n" + "\n\nThen:\n\n".join(parts)
+
+
+def _errors_in(args: Any) -> list[BaseException]:
+    found: list[BaseException] = []
+    for arg in args.values() if isinstance(args, dict) else args if isinstance(args, tuple) else ():
+        items = arg.values() if isinstance(arg, dict) else arg if isinstance(arg, (list, tuple)) else (arg,)
+        found.extend(item for item in items if isinstance(item, BaseException))
+    return found
+
+
+def _clean_record(record: logging.LogRecord) -> None:
+    logged = record.exc_info[1] if isinstance(record.exc_info, tuple) else None
+    # The exception being handled covers messages built with an f-string.
+    errors = {id(e): e for e in (logged, sys.exc_info()[1], *_errors_in(record.args)) if e is not None}
+    before = message = record.getMessage()
+    for exc in errors.values():
+        rewrites = _rewrites(exc)
+        message = rewrites.apply(message)
+        if exc is logged and rewrites:
+            record.exc_text = _format_chain(exc, rewrites)
+    message = _withhold(message)
+    if message != before:
+        record.msg, record.args = message, ()
 
 
 class _SafeRecordFactory:
@@ -115,21 +181,20 @@ class _SafeRecordFactory:
 
     def __call__(self, *args: Any, **kwargs: Any) -> logging.LogRecord:
         record = self._inner(*args, **kwargs)
-        logged = record.exc_info[1] if isinstance(record.exc_info, tuple) else None
-        in_args = record.args if isinstance(record.args, tuple) else ()
-        # The exception being handled covers messages built with an f-string.
-        errors = {id(e): e for e in (logged, sys.exc_info()[1], *in_args) if isinstance(e, BaseException)}
-        for exc in errors.values():
-            try:
-                rewrites = _rewrites(exc)
-                if not rewrites:
-                    continue
-                record.msg, record.args = _apply(record.getMessage(), rewrites), ()
-                if exc is logged:
-                    record.exc_text = _format_chain(exc, rewrites)
-            except Exception:  # noqa: BLE001 - logging must not fail the caller
-                record.msg, record.args = f"{type(exc).__name__} (text withheld)", ()
-                record.exc_text = type(exc).__name__ if logged else None
+        # An exception or argument that logs while it is printed must not come back in here.
+        if getattr(_inside, "active", False):
+            return record
+        handling = sys.exc_info()[1]
+        _inside.active = True
+        try:
+            _clean_record(record)
+        except Exception:  # noqa: BLE001 - logging must not fail the caller
+            # A badly formatted call is reported by its handler, which prints the arguments.
+            if handling or record.exc_info or _errors_in(record.args):
+                record.msg, record.args = f"{record.msg!s:.80} (arguments withheld)", ()
+                record.exc_text = "(withheld)" if record.exc_info else None
+        finally:
+            _inside.active = False
         return record
 
 
@@ -137,3 +202,20 @@ def install_safe_log_records() -> None:
     current = logging.getLogRecordFactory()
     if not isinstance(current, _SafeRecordFactory):
         logging.setLogRecordFactory(_SafeRecordFactory(current))
+
+
+def clean_sentry_event(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any]:
+    """`before_send` of Sentry, which reads the exception itself rather than a log record."""
+    info = hint.get("exc_info")
+    rewrites = _rewrites(info[1]) if info and info[1] is not None else _Rewrites([])
+
+    def clean(value: Any) -> Any:
+        if isinstance(value, str):
+            return _withhold(rewrites.apply(value))
+        if isinstance(value, dict):
+            return {key: clean(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [clean(item) for item in value]
+        return value
+
+    return clean(event)

@@ -8,7 +8,7 @@ import pytest
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.exc import DataError, IntegrityError, PendingRollbackError, StatementError
 
-from app.core.error_text import error_message, install_safe_log_records
+from app.core.error_text import clean_sentry_event, error_message, install_safe_log_records
 
 
 # Named, because a traceback prints the source line.
@@ -81,6 +81,63 @@ def test_other_errors_print_as_before(out):
     assert text.rstrip().endswith("ValueError: plain reason")
 
 
+def test_an_error_that_logs_while_it_is_printed_cannot_loop(out):
+    class Chatty(Exception):
+        def __str__(self) -> str:
+            logging.getLogger("x").info("printing")
+            return "chatty"
+
+    try:
+        raise Chatty() from wrong_shape()
+    except Chatty as exc:
+        logging.getLogger("x").error("failed: %s", exc)
+        assert error_message(exc) == "chatty"
+    assert "failed: chatty" in out.getvalue()
+
+
+def test_an_error_that_cannot_be_printed_keeps_the_message(out):
+    class Broken(Exception):
+        def __str__(self) -> str:
+            raise RuntimeError("no text")
+
+    try:
+        raise Broken()
+    except Broken:
+        logging.getLogger("x").error("hello %s", 1)
+    assert out.getvalue() == "hello 1\n"
+
+
+def test_a_cut_or_late_text_and_a_nested_argument_are_covered(out):
+    exc = wrong_shape()
+    late = str(exc)
+    log = logging.getLogger("x")
+    log.error("cut %s", late[:125])
+    log.error(f"late {late}")
+    log.error("gathered %s", [exc])
+    log.error("as a value %s", {"error": exc})
+    assert out.getvalue().count("\n") >= 4
+    assert "PRI" not in out.getvalue()
+
+
+def test_notes_and_a_bad_log_call(out, capsys):
+    exc = wrong_shape()
+    exc.add_note("while grading")
+    log = logging.getLogger("x")
+    log.error("failed", exc_info=exc)
+    log.error("%d answers", exc)
+    assert "while grading" in out.getvalue()
+    assert "PRIVATE" not in out.getvalue() + capsys.readouterr().err
+
+
+def test_sentry_gets_the_same_text():
+    exc = wrong_shape()
+    event = {"exception": {"values": [{"type": "ValidationError", "value": str(exc)}]}, "level": "error"}
+    cleaned = clean_sentry_event(event, {"exc_info": (type(exc), exc, None)})
+    assert cleaned["level"] == "error"
+    assert cleaned["exception"]["values"][0]["value"].startswith("wrong shape at count")
+    assert clean_sentry_event({"message": "ok"}, {}) == {"message": "ok"}
+
+
 def test_installing_twice_keeps_one_layer(out):
     factory = logging.getLogRecordFactory()
     install_safe_log_records()
@@ -100,7 +157,9 @@ class _Driver(Exception):
         ('date/time field value out of range: "PRIVATE"', "22008", "date/time field value out of range (22008)"),
         ('value "PRIVATE" is out of range for type integer', "22003", "value (22003)"),
         ('syntax error in tsquery: "PRIVATE"', "42601", "syntax error in tsquery (42601)"),
-        ("canceling statement due to statement timeout", "57014", "canceling statement due to statement timeout (57014)"),
+        ("canceling statement due to statement timeout", "57014", "canceling statement due to statement timeout"),
+        ("cannot perform operation: another operation is in progress", None,
+         "cannot perform operation: another operation is in progress"),
     ],
 )
 def test_database_errors_keep_the_problem_only(text, sqlstate, kept):
@@ -109,7 +168,7 @@ def test_database_errors_keep_the_problem_only(text, sqlstate, kept):
 
 def test_a_constraint_keeps_its_name():
     exc = IntegrityError(None, None, _Driver('duplicate key violates "words_key"\nDETAIL: Key (w)=(PRIVATE)', "23505"))
-    assert error_message(exc) == 'duplicate key violates "words_key" (23505)'
+    assert error_message(exc) == 'duplicate key violates "words_key"'
 
 
 def test_a_value_that_cannot_be_bound_or_a_broken_session_is_not_quoted(out):
@@ -132,11 +191,18 @@ def test_a_failed_celery_task_does_not_print_the_value(out):
     def fails() -> None:
         raise wrong_shape()
 
+    @celery_app.task(name="tests.retries", bind=True, max_retries=3)
+    def retries(self) -> None:
+        raise self.retry(exc=wrong_shape(), countdown=0)
+
     try:
         fails.apply()
+        retries.apply()
     finally:
         celery_app.tasks.pop("tests.wrong_shape")
+        celery_app.tasks.pop("tests.retries")
     assert "tests.wrong_shape" in out.getvalue()
+    assert "tests.retries" in out.getvalue()
     assert "PRIVATE" not in out.getvalue()
 
 
@@ -146,3 +212,13 @@ def test_both_processes_install_it():
     app = Path(__file__).resolve().parents[1] / "app"
     for entry in ("main.py", "core/celery_app.py"):
         assert "\ninstall_safe_log_records()\n" in (app / entry).read_text()
+
+
+def test_a_short_cause_does_not_rewrite_the_rest_of_the_line(out):
+    bind = StatementError("1", None, None, ValueError("1"))
+    bind.__cause__ = bind.orig
+    try:
+        raise bind
+    except StatementError:
+        logging.getLogger("x").error("job 101 step 1 of 12")
+    assert out.getvalue() == "job 101 step 1 of 12\n"

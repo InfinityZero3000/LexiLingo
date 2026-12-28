@@ -121,7 +121,7 @@ async def assess_pronunciation(
                 "user_id": current_user.user_id,
                 "endpoint": "stt.assess_pronunciation",
                 "status": "error",
-                "error": str(exc),
+                "error": error_message(exc),
                 "latency_ms": int((time.time() - start_time) * 1000),
             }
         )

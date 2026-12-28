@@ -204,7 +204,7 @@ async def synthesize_text(
                 "user_id": current_user.user_id,
                 "endpoint": "tts.synthesize",
                 "status": "error",
-                "error": str(exc),
+                "error": error_message(exc),
                 "latency_ms": int((time.time() - start_time) * 1000),
             }
         )
