@@ -42,7 +42,8 @@ hidden until real texts are published.
 
 ## What is left
 
-1. Owner: the list above, the apex redirect (D-022) and old placement levels (D-012).
+1. Owner: the list above, the apex redirect (D-022), old placement levels (D-012), and for D-010 the approval of the
+   first deletion on production and the retention window of the audit log.
 2. Waits for data: D-005, D-011, D-014. Waits for LLM quota: D-006, D-015.
-3. Waits for a first approved deletion on production: D-010, D-025.
+3. D-025: drop the old reminder time-zone column in the next contract migration, after the backfill on production.
 4. Scale ai-service beyond one process (#1293) only when measured load asks for it.
