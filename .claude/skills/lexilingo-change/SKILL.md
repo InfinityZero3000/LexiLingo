@@ -69,6 +69,7 @@ Never re-implement one of these. Extend it, or call it.
 | Progress refresh after a mutation | `ProgressRefreshCoordinator` (`flutter-app/lib/core/services/progress_refresh_coordinator.dart`) | none — convention |
 | Shared widgets (confirm, list, states) | `flutter-app/lib/core/` (`showConfirm`, `ViewStateBody`, `PaginatedListView`, …) | `test/core/navigation/learner_surface_inventory_test.dart` (inventory only) |
 | Flutter layer direction | `data/` → `domain/` → `presentation/` | `test/guards/clean_architecture_layers_guard_test.dart` |
+| Flutter cross-layer imports | baseline that only shrinks (`flutter-app/test/guards/import_ratchet_baseline.json`) | `test/guards/import_ratchet_guard_test.dart` |
 | Bundled image size | `flutter-app/assets/` | `test/guards/bundled_asset_size_test.dart` |
 
 A row marked "none — convention" is a candidate for a guard. If your change makes it easy to

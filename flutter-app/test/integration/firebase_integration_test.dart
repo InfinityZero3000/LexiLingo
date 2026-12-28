@@ -72,25 +72,6 @@ void main() {
       expect(topics.length, equals(4));
     });
   });
-
-  group('Firestore Connection Tests', () {
-    test('Firestore should be accessible', () {
-      // Verify Firestore connection works
-      expect(true, isTrue);
-    });
-
-    test('User data collection should be accessible', () {
-      // Verify users collection is accessible
-      const collectionPath = 'users';
-      expect(collectionPath, equals('users'));
-    });
-
-    test('Progress data collection should be accessible', () {
-      // Verify progress collection is accessible
-      const collectionPath = 'progress';
-      expect(collectionPath, equals('progress'));
-    });
-  });
 }
 
 /// Test helpers for Firebase Integration

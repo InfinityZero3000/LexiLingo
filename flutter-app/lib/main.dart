@@ -58,7 +58,6 @@ import 'package:lexilingo_app/features/course/presentation/screens/course_detail
 import 'package:lexilingo_app/features/gamification/presentation/screens/leaderboard_screen.dart';
 import 'package:lexilingo_app/features/learning/presentation/screens/learning_session_screen.dart';
 import 'package:lexilingo_app/features/auth/presentation/widgets/auth_wrapper.dart';
-import 'package:lexilingo_app/features/chat/presentation/providers/chat_provider.dart';
 import 'package:lexilingo_app/features/chat/presentation/providers/story_provider.dart';
 import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
@@ -84,7 +83,6 @@ import 'package:lexilingo_app/features/vocabulary/presentation/screens/flashcard
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/word_of_day_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
     as vocab_di;
-import 'package:lexilingo_app/features/user/presentation/providers/user_provider.dart';
 import 'package:lexilingo_app/features/user/presentation/providers/settings_provider.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/promo_banner_provider.dart';
@@ -423,11 +421,9 @@ class _LexiLingoAppState extends State<LexiLingoApp>
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => di.sl<AuthProvider>()),
-        UserSessionSync.provider(() => di.sl<UserProvider>()),
         UserSessionSync.provider(() => di.sl<HomeProvider>()),
         ChangeNotifierProvider(create: (_) => di.sl<PromoBannerProvider>()),
         UserSessionSync.provider(() => di.sl<ProfileProvider>()),
-        UserSessionSync.provider(() => di.sl<ChatProvider>()),
         UserSessionSync.provider(() => di.sl<StoryProvider>()),
         UserSessionSync.provider(() => di.sl<CourseProvider>()),
         UserSessionSync.provider(() => di.sl<LearningProvider>()),
