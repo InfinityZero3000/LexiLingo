@@ -78,6 +78,7 @@ def _cache_hit_payload(
     fingerprint: CacheFingerprint,
 ) -> Dict[str, Any]:
     seeds = entry.get("kg_seed_concepts") or []
+    native_hint = entry.get("native_hint") or ""
     return {
         "cache_hit": True,
         "cache_decision": decision,
@@ -92,6 +93,7 @@ def _cache_hit_payload(
         "diagnosis_root_causes": entry.get("diagnosis_root_causes", []),
         # An old entry has none, and an empty list would erase the seeds topic chat passed in.
         **({"kg_seed_concepts": seeds} if seeds else {}),
+        **({"native_hint": native_hint} if native_hint else {}),
         "grammar_score": entry.get("grammar_score", 0.0),
         "fluency_score": entry.get("fluency_score", 0.0),
         "vocabulary_level": entry.get("vocabulary_level", "B1"),
