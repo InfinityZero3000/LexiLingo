@@ -38,13 +38,13 @@ LANGS = {
 
 # Shown beside "Last updated", matching what the in-app pages print.
 UPDATED = {
-    "en": {"privacy": "November 2026", "terms": "June 2025", "deletion": "November 2026"},
-    "vi": {"privacy": "Tháng 11, 2026", "terms": "Tháng 6, 2025", "deletion": "Tháng 11, 2026"},
-    "es": {"privacy": "noviembre de 2026", "terms": "junio de 2025", "deletion": "noviembre de 2026"},
-    "fr": {"privacy": "novembre 2026", "terms": "juin 2025", "deletion": "novembre 2026"},
-    "ja": {"privacy": "2026年11月", "terms": "2025年6月", "deletion": "2026年11月"},
-    "ko": {"privacy": "2026년 11월", "terms": "2025년 6월", "deletion": "2026년 11월"},
-    "zh": {"privacy": "2026年11月", "terms": "2025年6月", "deletion": "2026年11月"},
+    "en": {"privacy": "December 2026", "terms": "June 2025", "deletion": "November 2026"},
+    "vi": {"privacy": "Tháng 12, 2026", "terms": "Tháng 6, 2025", "deletion": "Tháng 11, 2026"},
+    "es": {"privacy": "diciembre de 2026", "terms": "junio de 2025", "deletion": "noviembre de 2026"},
+    "fr": {"privacy": "décembre 2026", "terms": "juin 2025", "deletion": "novembre 2026"},
+    "ja": {"privacy": "2026年12月", "terms": "2025年6月", "deletion": "2026年11月"},
+    "ko": {"privacy": "2026년 12월", "terms": "2025년 6월", "deletion": "2026년 11월"},
+    "zh": {"privacy": "2026年12月", "terms": "2025年6月", "deletion": "2026年11月"},
 }
 
 PAGES = {

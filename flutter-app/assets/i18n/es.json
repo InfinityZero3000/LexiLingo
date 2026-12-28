@@ -1783,6 +1783,27 @@
       "verifyA": "La Tienda requiere un correo verificado. Verifícalo en tu perfil e inténtalo de nuevo.",
       "historyQ": "¿Por qué falta historial antiguo?",
       "historyA": "El historial de más de 12 meses se elimina automáticamente para mantener tus datos ligeros. Tu saldo y tus totales ganados y gastados nunca cambian por ello."
+    },
+    "walletTx": {
+      "achievementNamed": "Logro: {name}",
+      "achievement": "Logro desbloqueado",
+      "streakDay": "Premio de racha, día {day} de 7",
+      "streak": "Premio de racha diaria",
+      "challengeNamed": "Reto: {name}",
+      "challenge": "Premio de reto diario",
+      "dailyBonus": "Todos los retos del día completados",
+      "levelNumbered": "Premio del nivel {level}",
+      "level": "Premio de nivel",
+      "unitComplete": "Unidad completada",
+      "unitScramble": "Reto de vocabulario de la unidad",
+      "leagueWeek": "Premio de la liga semanal",
+      "referralBonus": "Bono de bienvenida por invitación",
+      "referralReward": "Premio por invitar a un amigo",
+      "starterGift": "Regalo para nuevos estudiantes",
+      "purchaseNamed": "Compra: {name}",
+      "purchase": "Compra en la tienda",
+      "lessonComplete": "Lección completada",
+      "other": "Movimiento de gemas"
     }
   },
   "social": {
@@ -2994,7 +3015,7 @@
     "privacy3Title": "3. Almacenamiento y seguridad de datos",
     "privacy3Body": "Tus datos se almacenan en servidores seguros. Usamos cifrado estándar en tránsito (TLS) y en reposo. Firebase Authentication gestiona tus credenciales de acceso.",
     "privacy4Title": "4. Servicios de terceros",
-    "privacy4Body": "LexiLingo se integra con Google (Firebase, YouTube) y, si decides iniciar sesión con Facebook, con Meta (Facebook Login); estos servicios tienen sus propias políticas de privacidad. Cuando inicias sesión con Facebook, recibimos de Meta tu nombre, correo electrónico y foto de perfil, únicamente para crear tu cuenta e iniciar sesión en ella; nunca recibimos tu contraseña de Facebook ni publicamos en tu nombre. Usamos Sentry para supervisar errores; los informes pueden incluir información anonimizada del dispositivo.",
+    "privacy4Body": "LexiLingo se integra con Google (Firebase, YouTube) y, si decides iniciar sesión con Facebook, con Meta (Facebook Login); estos servicios tienen sus propias políticas de privacidad. Cuando inicias sesión con Facebook, recibimos de Meta tu nombre, correo electrónico y foto de perfil, únicamente para crear tu cuenta e iniciar sesión en ella; nunca recibimos tu contraseña de Facebook ni publicamos en tu nombre. Usamos Sentry para supervisar errores; los informes pueden incluir información anonimizada del dispositivo. En el sitio web usamos Cloudflare Web Analytics para medir las visitas y la velocidad de carga; esta herramienta no utiliza cookies.",
     "privacy5Title": "5. Tus derechos",
     "privacy5Body": "Puedes solicitar el acceso, la corrección o la eliminación permanente de tus datos personales en cualquier momento desde Ajustes → Cuenta → Eliminar cuenta. La eliminación es irreversible e inmediata.",
     "privacy6Title": "6. Privacidad de los menores",

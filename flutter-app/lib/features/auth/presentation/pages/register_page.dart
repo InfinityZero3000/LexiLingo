@@ -16,6 +16,7 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/services/apple_sign_in_service.dart';
 import 'package:lexilingo_app/features/auth/presentation/widgets/apple_sign_in_button.dart';
+import 'package:lexilingo_app/features/auth/presentation/widgets/auth_ui.dart';
 import 'package:lexilingo_app/features/auth/presentation/widgets/facebook_sign_in.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -102,6 +103,12 @@ class _RegisterPageState extends State<RegisterPage> {
     return 'learner_${DateTime.now().millisecondsSinceEpoch}';
   }
 
+  static Color _outline(bool isDark) =>
+      isDark ? AppColors.textOnDarkMuted : const Color(0xFFD7DEE7);
+
+  static Color _fill(bool isDark) =>
+      isDark ? AppColors.surfaceDarkInput : AppColors.surfaceLight;
+
   InputDecoration _inputDecoration({
     required BuildContext context,
     required String hint,
@@ -109,15 +116,13 @@ class _RegisterPageState extends State<RegisterPage> {
     Widget? suffixIcon,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final outline = isDark
-        ? AppColors.textOnDarkMuted
-        : const Color(0xFFD7DEE7);
+    final outline = _outline(isDark);
     return InputDecoration(
       hintText: hint,
       prefixIcon: Icon(icon),
       suffixIcon: suffixIcon,
       filled: true,
-      fillColor: Theme.of(context).colorScheme.surface,
+      fillColor: _fill(isDark),
       contentPadding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
         vertical: AppSpacing.lg,
@@ -162,8 +167,15 @@ class _RegisterPageState extends State<RegisterPage> {
         ? AppColors.textOnDarkMuted
         : const Color(0xFF3E536B);
 
+    const navy = Color(0xFF0B132B);
+    final (facebookFill, facebookLabel) = isDark
+        ? (AppColors.onGradient, navy)
+        : (navy, AppColors.onGradient);
+
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: isDark
+          ? AppColors.accentMintDark
+          : AppColors.backgroundLight,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -377,11 +389,6 @@ class _RegisterPageState extends State<RegisterPage> {
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          side: BorderSide(
-                            color: isDark
-                                ? AppColors.textOnDarkMuted
-                                : const Color(0xFFB8C7D9),
-                          ),
                         ),
                         Expanded(
                           child: Padding(
@@ -516,42 +523,14 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
 
                     const SizedBox(height: 28),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Divider(
-                            color: isDark
-                                ? AppColors.textOnDarkMuted
-                                : const Color(0xFFD7DEE7),
-                          ),
-                        ),
-                        Flexible(
-                          flex: 4,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                            ),
-                            child: Text(
-                              'auth.orContinueWith'.tr(),
-                              textAlign: TextAlign.center,
-                              style: textTheme.labelLarge?.copyWith(
-                                color: isDark
-                                    ? AppColors.textOnDarkMuted
-                                    : const Color(0xFF8C9AAF),
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Divider(
-                            color: isDark
-                                ? AppColors.textOnDarkMuted
-                                : const Color(0xFFD7DEE7),
-                          ),
-                        ),
-                      ],
+                    AuthOrDivider(
+                      label: 'auth.orContinueWith'.tr(),
+                      lineColor: _outline(isDark),
+                      style: textTheme.labelLarge?.copyWith(
+                        color: mutedText,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.5,
+                      ),
                     ),
 
                     const SizedBox(height: 18),
@@ -577,15 +556,13 @@ class _RegisterPageState extends State<RegisterPage> {
                           'auth.continueWithGoogle'.tr(),
                           style: Theme.of(context).textTheme.sectionTitle
                               ?.copyWith(
-                                color: Color(0xFF0B132B),
+                                color: strongText,
                                 fontWeight: FontWeight.w700,
                               ),
                         ),
                         style: OutlinedButton.styleFrom(
-                          backgroundColor: Theme.of(
-                            context,
-                          ).colorScheme.surface,
-                          side: const BorderSide(color: Color(0xFFD7DEE7)),
+                          backgroundColor: _fill(isDark),
+                          side: BorderSide(color: _outline(isDark)),
                           shape: RoundedRectangleBorder(
                             borderRadius: AppRadius.mdAll,
                           ),
@@ -616,20 +593,17 @@ class _RegisterPageState extends State<RegisterPage> {
                                   _surfaceAuthError(authProvider);
                                 }
                               },
-                        icon: Icon(
-                          Icons.facebook,
-                          color: Theme.of(context).colorScheme.surface,
-                        ),
+                        icon: Icon(Icons.facebook, color: facebookLabel),
                         label: Text(
                           'auth.continueWithFacebook'.tr(),
                           style: Theme.of(context).textTheme.sectionTitle
                               ?.copyWith(
-                                color: Theme.of(context).colorScheme.surface,
+                                color: facebookLabel,
                                 fontWeight: FontWeight.w700,
                               ),
                         ),
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF0B132B),
+                          backgroundColor: facebookFill,
                           shape: RoundedRectangleBorder(
                             borderRadius: AppRadius.mdAll,
                           ),

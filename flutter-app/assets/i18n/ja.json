@@ -1783,6 +1783,27 @@
       "verifyA": "ショップの利用には確認済みのメールアドレスが必要です。プロフィールで確認してから、もう一度お試しください。",
       "historyQ": "古い履歴が消えたのはなぜ？",
       "historyA": "データを軽く保つため、12か月より古い履歴は自動的に削除されます。残高と獲得・使用の合計が変わることはありません。"
+    },
+    "walletTx": {
+      "achievementNamed": "実績: {name}",
+      "achievement": "実績を解除",
+      "streakDay": "連続学習の報酬（{day}/7日目）",
+      "streak": "連続学習の報酬",
+      "challengeNamed": "チャレンジ: {name}",
+      "challenge": "デイリーチャレンジの報酬",
+      "dailyBonus": "今日の全チャレンジ達成",
+      "levelNumbered": "レベル{level}の報酬",
+      "level": "レベル報酬",
+      "unitComplete": "ユニット完了",
+      "unitScramble": "ユニットの単語チャレンジ",
+      "leagueWeek": "週間リーグの報酬",
+      "referralBonus": "招待コードの特典",
+      "referralReward": "友達招待の報酬",
+      "starterGift": "新規学習者へのギフト",
+      "purchaseNamed": "購入: {name}",
+      "purchase": "ショップでの購入",
+      "lessonComplete": "レッスン完了",
+      "other": "ジェムの取引"
     }
   },
   "social": {
@@ -2994,7 +3015,7 @@
     "privacy3Title": "3. データの保存とセキュリティ",
     "privacy3Body": "データは安全なサーバーに保存されます。通信時（TLS）および保存時に業界標準の暗号化を使用します。ログイン情報は Firebase Authentication が管理します。",
     "privacy4Title": "4. 第三者サービス",
-    "privacy4Body": "LexiLingo は Google（Firebase、YouTube）と、また Facebook でのログインを選択した場合は Meta（Facebook ログイン）と連携しており、これらには独自のプライバシーポリシーがあります。Facebook でログインすると、アカウントの作成とログインのみを目的として、お名前、メールアドレス、プロフィール写真を Meta から受け取ります。Facebook のパスワードを受け取ることはなく、お客様に代わって投稿することもありません。エラー監視には Sentry を使用し、エラーレポートには匿名化された端末情報が含まれる場合があります。",
+    "privacy4Body": "LexiLingo は Google（Firebase、YouTube）と、また Facebook でのログインを選択した場合は Meta（Facebook ログイン）と連携しており、これらには独自のプライバシーポリシーがあります。Facebook でログインすると、アカウントの作成とログインのみを目的として、お名前、メールアドレス、プロフィール写真を Meta から受け取ります。Facebook のパスワードを受け取ることはなく、お客様に代わって投稿することもありません。エラー監視には Sentry を使用し、エラーレポートには匿名化された端末情報が含まれる場合があります。ウェブサイトでは、ページの訪問数と読み込み速度を測定するために Cloudflare Web Analytics を使用しています。Cookie は使用しません。",
     "privacy5Title": "5. お客様の権利",
     "privacy5Body": "設定 → アカウント → アカウント削除 から、いつでも個人データの開示、訂正、完全削除を請求できます。削除は取り消せず、直ちに処理されます。",
     "privacy6Title": "6. 子どものプライバシー",

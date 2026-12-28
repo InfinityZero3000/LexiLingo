@@ -1783,6 +1783,27 @@
       "verifyA": "The Shop needs a verified email address. Verify it in your profile, then try again.",
       "historyQ": "Why is some old history missing?",
       "historyA": "History older than 12 months is removed automatically to keep your data small. Your balance and your earned and spent totals are never changed by this."
+    },
+    "walletTx": {
+      "achievementNamed": "Achievement: {name}",
+      "achievement": "Achievement unlocked",
+      "streakDay": "Streak reward, day {day} of 7",
+      "streak": "Daily streak reward",
+      "challengeNamed": "Challenge: {name}",
+      "challenge": "Daily challenge reward",
+      "dailyBonus": "All daily challenges completed",
+      "levelNumbered": "Level {level} reward",
+      "level": "Level reward",
+      "unitComplete": "Unit completed",
+      "unitScramble": "Unit word challenge",
+      "leagueWeek": "Weekly league reward",
+      "referralBonus": "Referral welcome bonus",
+      "referralReward": "Reward for inviting a friend",
+      "starterGift": "New learner gift",
+      "purchaseNamed": "Bought: {name}",
+      "purchase": "Shop purchase",
+      "lessonComplete": "Lesson completed",
+      "other": "Gem transaction"
     }
   },
   "social": {
@@ -3154,7 +3175,7 @@
     "privacy3Title": "3. Data Storage & Security",
     "privacy3Body": "Your data is stored on secure servers. We use industry-standard encryption in transit (TLS) and at rest. Firebase Authentication manages your login credentials.",
     "privacy4Title": "4. Third-Party Services",
-    "privacy4Body": "LexiLingo integrates with Google (Firebase, YouTube) and, if you choose to sign in with it, Meta (Facebook Login), which have their own privacy policies. When you sign in with Facebook we receive your name, email address and profile picture from Meta, only to create and sign you in to your account; we never receive your Facebook password and never post on your behalf. We use Sentry for error monitoring — error reports may include anonymized device information.",
+    "privacy4Body": "LexiLingo integrates with Google (Firebase, YouTube) and, if you choose to sign in with it, Meta (Facebook Login), which have their own privacy policies. When you sign in with Facebook we receive your name, email address and profile picture from Meta, only to create and sign you in to your account; we never receive your Facebook password and never post on your behalf. We use Sentry for error monitoring — error reports may include anonymized device information. We use Cloudflare Web Analytics to measure page visits and loading speed on the website; it does not use cookies.",
     "privacy5Title": "5. Your Rights",
     "privacy5Body": "You can request access to, correction of, or permanent deletion of your personal data at any time through Settings → Account → Delete Account. Deletion is irreversible and processed immediately.",
     "privacy6Title": "6. Children's Privacy",

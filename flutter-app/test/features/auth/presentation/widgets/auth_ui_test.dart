@@ -85,4 +85,39 @@ void main() {
       );
     }
   });
+
+  for (final (label, scale) in [
+    ('or', 1.0),
+    ('oder mit einem anderen Konto weitermachen und anmelden', 2.0),
+  ]) {
+    testWidgets(
+      'the divider rules are equal and reach the edges at ${scale}x',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: const Size(320, 640),
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: Scaffold(
+                body: AuthOrDivider(label: label, lineColor: Colors.grey),
+              ),
+            ),
+          ),
+        );
+
+        final left = tester.getRect(find.byType(Divider).first);
+        final right = tester.getRect(find.byType(Divider).last);
+        expect(left.left, 0);
+        expect(right.right, 320);
+        expect(left.width, moreOrLessEquals(right.width));
+        expect(left.width, greaterThan(20));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

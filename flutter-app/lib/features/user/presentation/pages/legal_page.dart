@@ -15,7 +15,7 @@ class LegalPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final updated = type == LegalPageType.privacyPolicy
-        ? DateTime(2026, 11)
+        ? DateTime(2026, 12)
         : DateTime(2025, 6);
     final title = type == LegalPageType.privacyPolicy
         ? 'legal.privacy_title'.tr()
