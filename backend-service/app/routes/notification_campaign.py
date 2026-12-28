@@ -118,7 +118,6 @@ async def list_jobs(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_resource("notifications")),
 ):
-    _require_enabled()
     requester_filter = None if _get_user_role_level(admin) >= 2 else admin.id
     jobs = await NotificationCampaignJobService.list_jobs(
         db, limit=limit, offset=offset, requested_by_id=requester_filter
@@ -135,7 +134,6 @@ async def get_job(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_resource("notifications")),
 ):
-    _require_enabled()
     job = await NotificationCampaignJobService.get(db, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Notification-campaign job not found")
@@ -202,7 +200,7 @@ async def cancel_job(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_resource("notifications")),
 ):
-    # No _require_enabled: switching the feature off must not take away the way to stop a campaign.
+    # Reads and cancel work with the feature off: it must not take away the way to stop a campaign.
     job = await NotificationCampaignJobService.get(db, job_id, lock=True)
     if job is None:
         raise HTTPException(status_code=404, detail="Notification-campaign job not found")

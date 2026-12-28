@@ -291,6 +291,8 @@ learner opens. Not yet analysed: confirm what reads it besides the quiz routes a
 One row per user, channel and reminder period (`reminder_service`, UNIQUE `dedupe_key`), so it grows with active learners x days.
 Only the dedupe key for the current period is read; an old row can go once its period has passed. Not yet analysed beyond that.
 
+The word of the day adds one row per learner and day (`reminder_type = word_of_day`), its claim against a second push.
+
 ## 12. `mistake_notebook_entries`
 
 A learner's captured wrong answers (question, selected and correct answer text) from quizzes, games, reading and voice

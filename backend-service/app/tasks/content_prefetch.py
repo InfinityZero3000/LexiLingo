@@ -152,12 +152,12 @@ async def _fetch_rss_feed(feed_url: str) -> list[dict]:
 WORD_OF_DAY_WINDOW_HOURS = 3
 
 
-def _shared_word_key(user_id: uuid.UUID, day: date) -> str:
+def _word_key(user_id: uuid.UUID, day: date) -> str:
     return f"word_of_day:{user_id}:{day.isoformat()}"
 
 
-async def _claim_shared_word(db: AsyncSession, user_id: uuid.UUID, day: date, now: datetime) -> bool:
-    """The shared word has no VocabularyDailyWord row to claim; one delivery row per learner and day."""
+async def _claim_word(db: AsyncSession, user_id: uuid.UUID, day: date, now: datetime) -> bool:
+    """One word a day, personal or shared: a learner can move from one kind to the other between two hours."""
     from sqlalchemy.dialects.postgresql import insert
 
     from app.models.reminder import ReminderDelivery
@@ -166,7 +166,7 @@ async def _claim_shared_word(db: AsyncSession, user_id: uuid.UUID, day: date, no
         insert(ReminderDelivery)
         .values(
             id=uuid.uuid4(), user_id=user_id, channel="push", reminder_type="word_of_day", status="sent",
-            due_count=0, dedupe_key=_shared_word_key(user_id, day), scheduled_for=now, created_at=now,
+            due_count=0, dedupe_key=_word_key(user_id, day), scheduled_for=now, created_at=now,
         )
         .on_conflict_do_nothing(index_elements=["dedupe_key"])
         .returning(ReminderDelivery.id)
@@ -259,7 +259,7 @@ async def send_word_of_day_notification(db: AsyncSession, now: datetime | None =
             if item is None:
                 skipped += len(tokens)
                 continue
-            if not personal and not await _claim_shared_word(db, uid, day, now):
+            if not await _claim_word(db, uid, day, now):
                 skipped += len(tokens)
                 continue
             key = (str(item.id), push_language(language))
@@ -268,11 +268,10 @@ async def send_word_of_day_notification(db: AsyncSession, now: datetime | None =
             grouped[key][1].update(tokens)
             if personal:
                 grouped[key][2].add((uid, day))
-            else:
-                grouped[key][3].add(_shared_word_key(uid, day))
+            grouped[key][3].add(_word_key(uid, day))
         # Persist all day assignments before performing external deliveries.
         await db.commit()
-        for (vocabulary_id, lang), (item, tokens, claimed_users, shared_keys) in grouped.items():
+        for (vocabulary_id, lang), (item, tokens, claimed_users, claims) in grouped.items():
             ok = await push.send_word_of_day(
                 tokens=sorted(tokens), word=item.word, definition=item.definition,
                 lang=lang, pronunciation=item.pronunciation, translation=item.translation,
@@ -288,7 +287,7 @@ async def send_word_of_day_notification(db: AsyncSession, now: datetime | None =
                         tuple_(VocabularyDailyWord.user_id, VocabularyDailyWord.utc_date).in_(claimed_users),
                     ).values(push_claimed_at=None))
                     await db.commit()
-                if ok is False and shared_keys:
-                    await db.execute(delete(ReminderDelivery).where(ReminderDelivery.dedupe_key.in_(shared_keys)))
+                if ok is False:
+                    await db.execute(delete(ReminderDelivery).where(ReminderDelivery.dedupe_key.in_(claims)))
                     await db.commit()
     return {"sent": sent, "skipped": skipped, "ts": now.isoformat()}

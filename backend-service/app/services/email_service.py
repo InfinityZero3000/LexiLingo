@@ -24,6 +24,9 @@ from app.services.push_copy import push_language
 
 logger = logging.getLogger(__name__)
 
+_SMTP_REFUSALS = (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused, smtplib.SMTPNotSupportedError)
+
+
 class DeliveryUnknown(Exception):
     """The SMTP server had the message when the connection failed."""
 
@@ -191,7 +194,7 @@ class EmailService:
 
         timeout = settings.SMTP_TIMEOUT
 
-        handed_over = False
+        handed_over = accepted = False
         client = smtplib.SMTP_SSL if settings.SMTP_USE_SSL else smtplib.SMTP
         try:
             with client(smtp_host, settings.SMTP_PORT, timeout=timeout) as server:
@@ -200,9 +203,12 @@ class EmailService:
                 server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
                 handed_over = True
                 server.send_message(message)
-        except (smtplib.SMTPServerDisconnected, OSError) as exc:
-            # A refusal (SMTPResponseException, SMTPRecipientsRefused) is definite; a broken line is not.
-            if handed_over and not isinstance(exc, (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused)):
+                accepted = True
+        except OSError as exc:  # smtplib.SMTPException is one
+            if accepted:
+                return  # only the goodbye failed
+            # A refusal is definite; a broken line is not.
+            if handed_over and not isinstance(exc, _SMTP_REFUSALS):
                 raise DeliveryUnknown(f"{type(exc).__name__}: {exc}") from exc
             raise
 

@@ -17,13 +17,20 @@ from app.services.email_service import EmailService, SendStatus
         (None, smtplib.SMTPServerDisconnected("gone"), SendStatus.UNKNOWN),
         (None, smtplib.SMTPRecipientsRefused({}), SendStatus.FAILED),
         (None, smtplib.SMTPDataError(554, b"no"), SendStatus.FAILED),
+        (None, smtplib.SMTPNotSupportedError("utf8"), SendStatus.FAILED),
+        (None, "quit", SendStatus.SENT),
     ],
 )
 async def test_outcome_follows_where_the_connection_broke(monkeypatch, login, send, status):
     class Server:
         def __init__(self, *_a, **_k): ...
         def __enter__(self): return self
-        def __exit__(self, *_a): return False
+
+        def __exit__(self, *_a):
+            if send == "quit":
+                raise smtplib.SMTPResponseException(421, b"bye")
+            return False
+
         def starttls(self): ...
 
         def login(self, *_a):
@@ -31,7 +38,7 @@ async def test_outcome_follows_where_the_connection_broke(monkeypatch, login, se
                 raise login
 
         def send_message(self, _message):
-            if send:
+            if isinstance(send, Exception):
                 raise send
 
     monkeypatch.setattr(smtplib, "SMTP", Server)

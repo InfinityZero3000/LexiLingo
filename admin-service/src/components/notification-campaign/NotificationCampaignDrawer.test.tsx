@@ -57,6 +57,14 @@ describe("sending a campaign", () => {
     expect(screen.queryByRole("button", { name: /^(Send|Schedule) campaign$/ })).toBeNull();
   });
 
+  it("confirms a scheduled push with its time, not as a send now", async () => {
+    mount({ ...job, job_type: "scheduled_push", scheduled_at: null, config: { send_at: "2099-01-02T03:04:00Z" } });
+    fireEvent.click(screen.getByRole("button", { name: "Schedule campaign" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("2099");
+    expect(dialog.textContent).not.toContain("cannot be recalled");
+  });
+
   it("names the learners whose outcome is not known", () => {
     mount({ ...job, status: "completed", delivery_stats: { sent: 5, failed: 0, skipped: 0, unknown: 3 } });
     expect(screen.getByRole("note").textContent).toContain("3 learners");

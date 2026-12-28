@@ -233,6 +233,24 @@ async def test_push_is_claimed_once_and_honors_explicit_opt_out(db_session, test
     assert calls[0]["tokens"] == ["allowed"]
 
 
+@pytest.mark.parametrize("order", [(0, 100), (100, 0)])
+async def test_a_learner_gets_one_word_a_day_whichever_kind_comes_first(db_session, test_user, monkeypatch, order):
+    from app.models.user import UserDevice
+    from app.services.push_notification_service import PushNotificationService
+    from app.tasks.content_prefetch import send_word_of_day_notification
+
+    db_session.add_all([_word("harbor"), UserDevice(
+        user_id=test_user.id, device_id="one", device_type="android", fcm_token="one-token")])
+    test_user.level = "B1"
+    await db_session.commit()
+    monkeypatch.setattr(PushNotificationService, "send_word_of_day", AsyncMock(return_value=True))
+    sent = []
+    for hour, rollout in enumerate(order):
+        monkeypatch.setattr(settings, "RECSYS_ROLLOUT_PERCENT", rollout)
+        sent.append((await send_word_of_day_notification(db_session, MORNING + timedelta(hours=hour)))["sent"])
+    assert sent == [1, 0]
+
+
 @pytest.mark.parametrize("rollout", [0, 100])
 @pytest.mark.parametrize(("hours", "sent"), [(-1, 0), (0, 1), (2, 1), (3, 0)])
 async def test_a_late_word_of_the_day_run_still_reaches_the_morning(

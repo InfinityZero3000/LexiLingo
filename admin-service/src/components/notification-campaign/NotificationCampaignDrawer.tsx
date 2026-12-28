@@ -53,10 +53,12 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
   const sendTime = (at: string) => new Date(at).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB");
 
   async function handleApply() {
-    const later = job.job_type === "scheduled_push" && job.scheduled_at && new Date(job.scheduled_at) > new Date();
+    // `scheduled_at` is set by the confirm itself; before that the planned time is in the config.
+    const planned = (job.artifact?.scheduled_for ?? job.config.send_at) as string | undefined;
+    const later = job.job_type === "scheduled_push" && planned && new Date(planned) > new Date();
     const text = later ? nc.schedulePushConfirm : job.job_type === "in_app_broadcast" ? nc.sendInAppConfirm : nc.sendPushConfirm;
     const message = fillText(text, {
-      time: later ? sendTime(job.scheduled_at!) : "",
+      time: later ? sendTime(planned) : "",
       audience: String(job.artifact?.audience_size ?? "?"),
       fcm: String(job.artifact?.fcm_eligible ?? "?"),
     });

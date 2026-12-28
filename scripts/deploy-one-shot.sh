@@ -384,11 +384,12 @@ main() {
     wait_for_service "redis" 180
     wait_for_service "ai-service" 300
     wait_for_service "backend-service" 300
-    wait_for_service "backend-reminder-worker" 300
-    wait_for_service "backend-long-worker" 300
     wait_for_service "gateway" 180
 
     refresh_gateway
+    # After the gateway: a sick worker must not keep learners on a stale proxy config.
+    wait_for_service "backend-reminder-worker" 300
+    wait_for_service "backend-long-worker" 300
   fi
 
   if [[ "${SKIP_SMOKE}" == false ]]; then
