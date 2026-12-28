@@ -204,7 +204,7 @@ def test_every_entry_point_installs_it(module):
     )
     root = Path(__file__).resolve().parents[1]
     env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR") if key in os.environ}
-    env["PYTHONPATH"] = str(root)
+    env |= {"PYTHONPATH": str(root), "SECRET_KEY": "test-import-check-not-a-runtime-secret"}
     run = subprocess.run([sys.executable, "-c", code], cwd=root, env=env, capture_output=True, text=True, timeout=120)
     assert run.returncode == 0, run.stderr[-2000:]
 
