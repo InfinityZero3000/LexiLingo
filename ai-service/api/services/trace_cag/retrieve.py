@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 from api.services.trace_cag.state import TraceCAGState
+from api.services.trace_cag.untrusted import inline_quote
 from api.services.document_intelligence import get_doc_intel_service
 from api.services.trace_cag.env_helpers import _env_float, _env_int, _clip01, kg_context_v2
 from api.services.trace_cag.retrieval_ranker import get_retrieval_ranker
@@ -434,7 +435,11 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         evidence_items.append({
             "item_id": f"error:{span or idx}",
             "title": f"Correction: {span}" if span else "Correction",
-            "text": f"Error: '{span}' → '{error.get('correction', '')}' — {error.get('explanation', '')}",
+            # This text reaches the system prompt through retrieved_context.
+            "text": (
+                f"Error: '{inline_quote(span, 120)}' → '{inline_quote(error.get('correction'), 120)}'"
+                f" — {inline_quote(error.get('explanation'), 240)}"
+            ),
             "kg_depth": 0,
             "vec_sim": 0.0,
             "turns_ago": 0,
