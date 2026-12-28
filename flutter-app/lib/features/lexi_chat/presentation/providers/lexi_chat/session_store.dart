@@ -14,7 +14,7 @@ extension _SessionStore on LexiChatProvider {
   void _upsertSessionSummary(LexiSessionSummary summary) {
     _sessions.removeWhere((s) => s.sessionId == summary.sessionId);
     _sessions.insert(0, summary);
-    unawaited(_saveSessions());
+    _saveSessions();
   }
 
   void _touchSession(String sessionId, {int messageDelta = 0}) {
@@ -28,20 +28,21 @@ extension _SessionStore on LexiChatProvider {
           .toInt(),
     );
     _sessions.insert(0, item);
-    unawaited(_saveSessions());
+    _saveSessions();
   }
 
-  Future<void> _removeSessionsForOtherUsers(String userId) async {
+  void _removeSessionsForOtherUsers(String userId) {
     final before = _sessions.length;
     _sessions.removeWhere((s) => s.userId != userId);
     if (_sessions.length != before) {
-      await _saveSessions();
+      _saveSessions();
       notifyListeners();
     }
   }
 
   Future<void> _loadSavedSessions() async {
     if (_isDisposed) return;
+    final epoch = resetEpoch;
     _isLoadingSessions = true;
     notifyListeners();
 
@@ -49,6 +50,7 @@ extension _SessionStore on LexiChatProvider {
       final rawString = await LexiChatProvider._secureStorage.read(
         key: LexiChatProvider._savedSessionsKey,
       );
+      if (isStale(epoch)) return;
       if (rawString == null || rawString.isEmpty) {
         if (_isDisposed) return;
         _isLoadingSessions = false;
@@ -56,35 +58,52 @@ extension _SessionStore on LexiChatProvider {
         return;
       }
       final raw = (jsonDecode(rawString) as List).cast<dynamic>();
-      _sessions
-        ..clear()
-        ..addAll(
-          raw
-              .map(
-                (e) =>
-                    LexiSessionSummary.fromJson(Map<String, dynamic>.from(e)),
-              )
-              .toList(),
-        );
+      // Added to, not replaced: a session may have been opened during the read.
+      final known = _sessions.map((s) => s.sessionId).toSet();
+      _sessions.addAll(
+        raw
+            .map(
+              (e) => LexiSessionSummary.fromJson(Map<String, dynamic>.from(e)),
+            )
+            .where((s) => !known.contains(s.sessionId)),
+      );
     } catch (e) {
       logWarn(_tag, 'Failed to load saved Lexi sessions: $e');
     }
 
-    if (_isDisposed) return;
+    if (_isDisposed || isStale(epoch)) return;
     _isLoadingSessions = false;
     notifyListeners();
   }
 
-  Future<void> _saveSessions() async {
-    try {
-      final raw = jsonEncode(_sessions.map((e) => e.toJson()).toList());
-      await LexiChatProvider._secureStorage.write(
+  /// Not awaitable: no step needs the copy on the device, and a wait here is a
+  /// gap in which another learner may sign in.
+  void _saveSessions() {
+    final raw = jsonEncode(_sessions.map((e) => e.toJson()).toList());
+    _changeSavedSessions(
+      () => LexiChatProvider._secureStorage.write(
         key: LexiChatProvider._savedSessionsKey,
         value: raw,
-      );
-    } catch (e) {
-      logWarn(_tag, 'Failed to save Lexi sessions: $e');
-    }
+      ),
+    );
+  }
+
+  void _deleteSavedSessions() => _changeSavedSessions(
+    () => LexiChatProvider._secureStorage.delete(
+      key: LexiChatProvider._savedSessionsKey,
+    ),
+  );
+
+  /// One change at a time, in the order asked: a slow save must not land after
+  /// the delete of a sign-out.
+  void _changeSavedSessions(Future<void> Function() change) {
+    _savedSessionsChange = _savedSessionsChange.then((_) async {
+      try {
+        await change();
+      } catch (e) {
+        logWarn(_tag, 'Failed to store Lexi sessions: $e');
+      }
+    });
   }
 
   String _chatFirstPageCacheKey(String sessionId) =>

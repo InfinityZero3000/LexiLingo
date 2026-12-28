@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'source_with_parts.dart';
+
 /// On the web each tab reads its own cached copy of the shared localStorage.
 /// A file that stores lists or JSON usually reads, changes and writes back, so
 /// it must say which side it is on: `freshPreferences()`, or a reason below.
@@ -29,15 +31,18 @@ void main() {
   test('stored collections are rewritten from fresh preferences', () {
     final writes = RegExp(r'\.(setString|setStringList)\(');
     final collection = RegExp(r'jsonDecode|json\.decode|getStringList');
+    bool unsafeSource(String source) =>
+        writes.hasMatch(source) &&
+        collection.hasMatch(source) &&
+        !source.contains('freshPreferences');
+    // Alone and with its parts: a write may sit in one file and the read in another.
     final unsafe = <String>[
       for (final file in _dartFiles())
-        if (!file.path.startsWith('lib/features/admin/'))
-          if (file.readAsStringSync() case final source
-              when writes.hasMatch(source) &&
-                  collection.hasMatch(source) &&
-                  !source.contains('freshPreferences') &&
-                  !_allowed.containsKey(file.path.substring(4)))
-            file.path,
+        if (!file.path.startsWith('lib/features/admin/') &&
+            !_allowed.containsKey(file.path.substring(4)) &&
+            (unsafeSource(file.readAsStringSync()) ||
+                unsafeSource(sourceWithParts(file))))
+          file.path,
     ];
 
     expect(
