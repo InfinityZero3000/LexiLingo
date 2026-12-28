@@ -21,7 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Request
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from fastapi.exceptions import ResponseValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -63,7 +64,18 @@ _LONG_NUMBER = re.compile(r"\d{6,}")
 _RECIPIENT = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 _APP_DIR = str(Path(__file__).resolve().parents[1]) + os.sep
 
+WRONG_SHAPE = (ResponseValidationError, ValidationError)
+
 _last_unavailable_warning = 0.0
+
+
+def error_message(exc: BaseException) -> str:
+    """What may be logged or stored. A wrong-shape error quotes the rejected value, which can be a
+    learner's text: name the fields only."""
+    if isinstance(exc, WRONG_SHAPE):
+        fields = [f"{'.'.join(map(str, e.get('loc', ())))}: {e.get('type')}" for e in exc.errors()[:5]]
+        return "wrong shape at " + "; ".join(fields)
+    return str(exc)
 
 
 def redact(text: str | None, limit: int = 300) -> str | None:
@@ -218,7 +230,7 @@ async def record_request_error(
             service="backend", kind=kind, method=request.method, route=route_template(request),
             status=status, error_type=type(exc).__name__ if exc else None,
             location=location_from_exc(exc),
-            message=message if message is not None else (str(exc) if exc else None),
+            message=message if message is not None else (error_message(exc) if exc else None),
             request_id=getattr(request.state, "request_id", None),
         )
     except Exception as err:  # noqa: BLE001

@@ -4,14 +4,14 @@ Returns error responses in the consistent ErrorResponse envelope format.
 """
 
 import logging
-from fastapi import Request, status, HTTPException
+from fastapi import FastAPI, Request, status, HTTPException
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.schemas.common import ErrorResponse, ErrorDetail, ErrorCodes, RequestMeta
-from app.services.ops_errors import record_request_error
+from app.services.ops_errors import WRONG_SHAPE, error_message, record_request_error
 
 logger = logging.getLogger(__name__)
 
@@ -78,14 +78,17 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Catch-all for any unhandled exceptions."""
-    logger.exception(f"Unhandled exception: {exc}")
+    if isinstance(exc, WRONG_SHAPE):  # its traceback quotes the value too
+        logger.error("Unhandled %s: %s", type(exc).__name__, error_message(exc))
+    else:
+        logger.exception(f"Unhandled exception: {exc}")
     await record_request_error(request, status.HTTP_500_INTERNAL_SERVER_ERROR, exc)
 
     error_response = ErrorResponse(
         error=ErrorDetail(
             code=ErrorCodes.INTERNAL_ERROR,
             message="An internal server error occurred",
-            details={"type": type(exc).__name__, **({"message": str(exc)} if settings.DEBUG else {})}
+            details={"type": type(exc).__name__, **({"message": error_message(exc)} if settings.DEBUG else {})}
         ),
         meta=RequestMeta(
             request_id=getattr(request.state, "request_id", "unknown")
@@ -96,3 +99,12 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content=error_response.model_dump(mode="json")
     )
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(HTTPException, http_exception_handler)
+    app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(Exception, unhandled_exception_handler)
+    # Named, so they are answered inside the app: after the catch-all the server logs the whole error.
+    for wrong_shape in WRONG_SHAPE:
+        app.add_exception_handler(wrong_shape, unhandled_exception_handler)

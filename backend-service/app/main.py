@@ -36,13 +36,8 @@ from app.core.middleware import (
     ForwardedProtoMiddleware,
     RequestBodyLimitMiddleware,
 )
-from app.core.exceptions import (
-    http_exception_handler,
-    validation_exception_handler,
-    unhandled_exception_handler
-)
-from fastapi.exceptions import RequestValidationError
-from fastapi import Depends, HTTPException
+from app.core.exceptions import register_exception_handlers
+from fastapi import Depends
 from app.routes import (
     health_router,
     auth_router,
@@ -350,9 +345,7 @@ app.add_middleware(PrivateNetworkAccessMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 
 # ===== EXCEPTION HANDLERS =====
-app.add_exception_handler(HTTPException, http_exception_handler)
-app.add_exception_handler(RequestValidationError, validation_exception_handler)
-app.add_exception_handler(Exception, unhandled_exception_handler)
+register_exception_handlers(app)
 
 
 app.add_middleware(ForwardedProtoMiddleware)

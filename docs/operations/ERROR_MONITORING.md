@@ -32,7 +32,9 @@ headers are never read.
 3. `send_error_digest` (every 5 min) mails groups whose `total_count > reported_count` once
    `digest_interval_minutes` has passed since the last digest. 4xx groups only count past their threshold.
    Nothing is sent when nothing is new.
-4. A `resolved` group that recurs reopens and is flagged `REGRESSED`. `muted` groups are never mailed.
+4. A wrong-shape error (a pydantic or response-model mismatch) keeps only the field names and error types: its own
+   text quotes the rejected value, which can be a learner's words. Failed queries hide their parameters.
+5. A `resolved` group that recurs reopens and is flagged `REGRESSED`. `muted` groups are never mailed.
 
 ## Settings
 

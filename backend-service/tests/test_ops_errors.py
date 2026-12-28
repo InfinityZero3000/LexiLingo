@@ -8,10 +8,12 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from httpx import ASGITransport, AsyncClient
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.core.exceptions import http_exception_handler, unhandled_exception_handler
+from app.core.database import engine
+from app.core.exceptions import register_exception_handlers
 from app.core.middleware import RequestIDMiddleware, RequestLoggingMiddleware
 from app.core.redis import RedisClient
 from app.models.ops_error import OpsErrorCount, OpsErrorGroup
@@ -157,10 +159,13 @@ def test_location_is_the_last_frame_inside_the_app_package():
     assert location_from_exc(None) is None
 
 
+class Shape(BaseModel):
+    count: int
+
+
 def make_app() -> FastAPI:
     app = FastAPI()
-    app.add_exception_handler(HTTPException, http_exception_handler)
-    app.add_exception_handler(Exception, unhandled_exception_handler)
+    register_exception_handlers(app)
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(RequestIDMiddleware)
 
@@ -171,6 +176,14 @@ def make_app() -> FastAPI:
     @app.get("/unavailable")
     async def unavailable():
         raise HTTPException(503, "upstream down")
+
+    @app.get("/wrong-shape", response_model=Shape)
+    async def wrong_shape():
+        return {"count": "PRIVATE learner text"}
+
+    @app.get("/wrong-model")
+    async def wrong_model():
+        return Shape(count="PRIVATE learner text")
 
     @app.get("/direct-503")
     async def direct():
@@ -214,6 +227,24 @@ async def test_two_ids_on_one_route_make_one_group_and_a_failing_request_counts_
     assert meta["message"].endswith("for [email]")
     assert "owner@mail.com" not in meta["message"]
     assert meta["request_id"]
+
+
+@pytest.mark.parametrize("path", ["/wrong-shape", "/wrong-model"])
+async def test_a_wrong_shape_names_the_field_and_never_its_value(redis, caplog, path):
+    # raise_app_exceptions: an error that reaches the server is logged there with its value.
+    transport = ASGITransport(app=make_app(), raise_app_exceptions=True)
+    async with AsyncClient(transport=transport, base_url="http://test") as c:
+        response = await c.get(path)
+
+    assert response.status_code == 500
+    (meta,) = metas(redis)
+    assert "count: int_parsing" in meta["message"]
+    assert "count: int_parsing" in caplog.text
+    assert "PRIVATE" not in caplog.text + json.dumps(meta) + response.text
+
+
+def test_a_failed_query_does_not_quote_its_parameters():
+    assert engine.sync_engine.hide_parameters
 
 
 async def test_http_exception_503_and_a_direct_503_response_are_each_recorded_once(client, redis):

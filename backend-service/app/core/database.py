@@ -31,6 +31,7 @@ if _is_sqlite:
     engine: AsyncEngine = create_async_engine(
         _db_url,
         echo=settings.DB_ECHO,
+        hide_parameters=True,  # a failed query must not quote learner data in logs and error mails
         poolclass=NullPool,
         connect_args={"timeout": 30},  # wait up to 30s for a locked DB
     )
@@ -38,6 +39,7 @@ else:
     engine: AsyncEngine = create_async_engine(
         _db_url,
         echo=settings.DB_ECHO,
+        hide_parameters=True,  # a failed query must not quote learner data in logs and error mails
         pool_size=settings.effective_pool_size,
         max_overflow=settings.effective_max_overflow,
         pool_recycle=1800,          # recycle connections every 30 min to avoid stale handles
