@@ -27,6 +27,7 @@ LONG_TASKS = (
     "app.tasks.notification_campaign.deliver_campaign",
     "app.tasks.notification_campaign.run_notification_campaign_job",
     "app.tasks.ranking_agent.run_ranking_agent_job",
+    "app.tasks.retention.prune_old_rows",
 )
 # Below Redis' one-hour visibility timeout, after which an unacknowledged task is delivered again,
 # and below JOB_STALE_AFTER, which fails the job. Enforced by the long worker's prefork pool.

@@ -316,7 +316,6 @@ async def set_learner_timezone(
     effective_before = _column(user, "timezone_effective_at", datetime)
     configured = _column(user, "timezone", str) or default_zone_name()
     if same_zone(new, configured):
-        await _mirror_reminder_zone(db, user.id, new, now)
         return TimezoneChange("unchanged", clock.switch_at, change_available_at(clock, effective_before))
     available = None if bypass_cooldown else change_available_at(clock, effective_before)
     if available is not None:
@@ -334,7 +333,7 @@ async def set_learner_timezone(
     user.previous_timezone = in_force
     user.timezone = new
     user.timezone_effective_at = effective
-    await _mirror_reminder_zone(db, user.id, new, now)
+    await _move_reminder_check(db, user.id, new, now)
 
     from app.services.admin_audit import build_audit_log
 
@@ -369,20 +368,19 @@ def log_cutover() -> None:
     )
 
 
-async def _mirror_reminder_zone(db: AsyncSession, user_id: uuid.UUID, zone: str, now: datetime) -> None:
+async def _move_reminder_check(db: AsyncSession, user_id: uuid.UUID, zone: str, now: datetime) -> None:
     """Reminder times are local times; they follow the learner's zone at once."""
     from app.models.reminder import UserReminderPreference
 
     preference = (
         await db.execute(select(UserReminderPreference).where(UserReminderPreference.user_id == user_id))
     ).scalar_one_or_none()
-    if preference is None or preference.timezone == zone:
+    if preference is None:
         return
     await db.execute(
         update(UserReminderPreference)
         .where(UserReminderPreference.user_id == user_id)
         .values(
-            timezone=zone,
             next_check_at=next_local_time(preference.reminder_time_local, zone, now),
             updated_at=now,
         )
