@@ -27,6 +27,9 @@ class UserEntity {
   final String lexiReplyLanguage;
   static const lexiReplyApp = 'app';
   static const lexiReplyNative = 'native';
+
+  /// Whether other learners can find, open and follow this profile.
+  final bool profilePublic;
   final int totalXp;
   final int numericLevel;
   final int currentStreak;
@@ -61,6 +64,7 @@ class UserEntity {
     this.levelVerified = true,
     this.nativeLanguage = 'vi',
     this.lexiReplyLanguage = lexiReplyApp,
+    this.profilePublic = true,
     this.totalXp = 0,
     this.numericLevel = 1,
     this.currentStreak = 0,
@@ -90,6 +94,7 @@ class UserEntity {
     bool? levelVerified,
     String? nativeLanguage,
     String? lexiReplyLanguage,
+    bool? profilePublic,
     int? totalXp,
     int? numericLevel,
     int? currentStreak,
@@ -119,6 +124,7 @@ class UserEntity {
       levelVerified: levelVerified ?? this.levelVerified,
       nativeLanguage: nativeLanguage ?? this.nativeLanguage,
       lexiReplyLanguage: lexiReplyLanguage ?? this.lexiReplyLanguage,
+      profilePublic: profilePublic ?? this.profilePublic,
       totalXp: totalXp ?? this.totalXp,
       numericLevel: numericLevel ?? this.numericLevel,
       currentStreak: currentStreak ?? this.currentStreak,

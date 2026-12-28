@@ -5,8 +5,11 @@ from uuid import UUID
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.public_profile import public_name, public_username, visible_to
 from app.models.user import User
-from app.models.gamification import UserFollowing
+
+SEARCH_BATCH = 100
+SEARCH_BATCHES = 10
 
 
 class UserCRUD:
@@ -29,33 +32,30 @@ class UserCRUD:
     async def search(
         db: AsyncSession,
         query: str,
-        exclude_id: UUID | str | None = None,
+        viewer_id: UUID,
         limit: int = 20,
     ) -> list[User]:
-        pattern = f"%{query}%"
-        stmt = (
+        """A username taken from an email address does not match: it would confirm the address."""
+        text = query.strip()
+        wanted = text.lower()
+        rows = (
             select(User)
             .where(
-                User.is_active == True,
-                or_(User.username.ilike(pattern), User.display_name.ilike(pattern)),
+                visible_to(viewer_id),
+                User.id != viewer_id,
+                or_(
+                    User.display_name.icontains(text, autoescape=True),
+                    User.username.icontains(text, autoescape=True),
+                ),
             )
-            .limit(limit)
+            .order_by(User.total_xp.desc(), User.id)
+            .limit(SEARCH_BATCH)
         )
-        if exclude_id is not None:
-            stmt = stmt.where(User.id != exclude_id)
-        result = await db.execute(stmt)
-        return list(result.scalars().all())
-
-    @staticmethod
-    async def get_following_ids(
-        db: AsyncSession, follower_id: UUID | str, user_ids: list
-    ) -> set:
-        if not user_ids:
-            return set()
-        result = await db.execute(
-            select(UserFollowing.following_id).where(
-                UserFollowing.follower_id == follower_id,
-                UserFollowing.following_id.in_(user_ids),
-            )
-        )
-        return {row[0] for row in result.all()}
+        # Hidden matches must not use up the limit: a short answer would give them away.
+        found: list[User] = []
+        for batch in range(SEARCH_BATCHES):
+            users = list(await db.scalars(rows.offset(batch * SEARCH_BATCH)))
+            found += [u for u in users if wanted in public_name(u).lower() or wanted in public_username(u).lower()]
+            if len(found) >= limit or len(users) < SEARCH_BATCH:
+                break
+        return found[:limit]

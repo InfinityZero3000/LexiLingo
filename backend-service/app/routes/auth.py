@@ -694,7 +694,7 @@ async def google_login(
     claims = {
         "email": email,
         "email_verified": email_verified,
-        "name": google_info.get("name") or email.split("@")[0],
+        "name": google_info.get("name"),
         "picture": google_info.get("picture"),
         "firebase": {"sign_in_provider": "google.com"},
     }

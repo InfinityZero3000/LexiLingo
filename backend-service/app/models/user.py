@@ -21,6 +21,10 @@ class User(Base):
             "lexi_reply_language IN ('app', 'native')",
             name="ck_users_lexi_reply_language",
         ),
+        CheckConstraint(
+            "profile_visibility IN ('public', 'private')",
+            name="ck_users_profile_visibility",
+        ),
     )
     
     # Primary key
@@ -40,6 +44,11 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(String(100), nullable=True)
     avatar_url: Mapped[str] = mapped_column(String(500), nullable=True)
     
+    # Whether other learners can find this account; read it through core/public_profile.py.
+    profile_visibility: Mapped[str] = mapped_column(
+        String(10), default="public", server_default="public", nullable=False
+    )
+
     # Learning preferences
     native_language: Mapped[str] = mapped_column(String(10), default="vi")
     target_language: Mapped[str] = mapped_column(String(10), default="en")

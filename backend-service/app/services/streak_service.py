@@ -12,6 +12,7 @@ from app.models.progress import DEFAULT_DAILY_GOAL_XP, DailyActivity, Streak
 from app.models.learner_state import LearnerObservationEvent
 from app.core.cache import build_cache_key, delete_cached
 from app.services import check_achievements_for_user
+from app.services.social_feed import publish_streak
 
 logger = logging.getLogger(__name__)
 
@@ -374,6 +375,7 @@ async def update_user_streak(
     # Ensure a DailyActivity record exists for today so weekly_activity is accurate
     if streak_increased:
         await get_or_create_daily_activity(db, user_id, today)
+        publish_streak(db, user_id, streak.current_streak)
 
     await db.flush() # flush to DB before check_achievements
     

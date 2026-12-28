@@ -11,28 +11,27 @@ SkillScore _score(
   double score = 0,
   int exercises = 0,
   double confidence = 0,
-}) =>
-    SkillScore(
-      skill: skill,
-      score: score,
-      confidence: confidence,
-      estimatedLevel: 'A1',
-      accuracy: 0,
-      trend: 'stable',
-      exercisesCompleted: exercises,
-    );
+}) => SkillScore(
+  skill: skill,
+  score: score,
+  confidence: confidence,
+  estimatedLevel: 'A1',
+  accuracy: 0,
+  trend: 'stable',
+  exercisesCompleted: exercises,
+);
 
 ProficiencyProfile _profile(List<SkillScore> scores) => ProficiencyProfile(
-      userId: 'u1',
-      assessedLevel: 'A1',
-      overallScore: 0,
-      totalXp: 0,
-      skills: {for (final s in scores) s.skill: s},
-      exercisesCompleted: 0,
-      correctExercises: 0,
-      accuracy: 0,
-      lessonsCompleted: 0,
-    );
+  userId: 'u1',
+  assessedLevel: 'A1',
+  overallScore: 0,
+  totalXp: 0,
+  skills: {for (final s in scores) s.skill: s},
+  exercisesCompleted: 0,
+  correctExercises: 0,
+  accuracy: 0,
+  lessonsCompleted: 0,
+);
 
 void main() {
   group('weakest skills need evidence', () {
@@ -207,7 +206,13 @@ void main() {
 
     test('each card sits on the destination the shared table names', () {
       for (final item in buildPracticeLabItems()) {
-        if (item.destination == PracticeLabDestination.mistakeNotebook) continue;
+        // Extra cards beside a skill's own one.
+        if (const {
+          PracticeLabDestination.mistakeNotebook,
+          PracticeLabDestination.grammarLibrary,
+        }.contains(item.destination)) {
+          continue;
+        }
         expect(
           item.destination,
           practiceDestinationForSkill(item.skill),

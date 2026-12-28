@@ -221,7 +221,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       message.content.isNotEmpty &&
       !_revealedCaptions.contains(message.id);
 
-  // Live turns use underscores; the server persists the same turn with hyphens.
+  // Turns written by older app versions use underscores.
   static bool _isVoiceAssistantId(String id) =>
       id.startsWith('voice_assistant_') || id.startsWith('voice-assistant-');
 

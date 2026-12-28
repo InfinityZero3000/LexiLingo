@@ -275,6 +275,7 @@ TodayPlanDestination _destinationForSkill(SkillType skill) {
     case PracticeLabDestination.lexi:
       return TodayPlanDestination.lexi;
     case PracticeLabDestination.mistakeNotebook:
+    case PracticeLabDestination.grammarLibrary:
       // Not reachable from a skill, and Today's Plan has no slot for it.
       return TodayPlanDestination.games;
   }

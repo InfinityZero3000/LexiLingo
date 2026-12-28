@@ -31,7 +31,7 @@ async def test_question_seed_fills_an_empty_database_and_is_repeatable(db_sessio
         )
 
     written = sum(len(items) for items in seed.GRAMMAR_QUESTIONS.values())
-    assert counts == [(written, len(seed.GRAMMAR_TOPICS))] * 2
+    assert counts == [(written, len(seed.grammar_library.load_drafts()))] * 2
 
 
 def test_every_seeded_question_can_be_answered_from_its_options() -> None:
