@@ -1,0 +1,135 @@
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/error/user_error_text.dart';
+import 'package:lexilingo_app/core/l10n/ui_text.dart';
+import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/widgets/app_back_button.dart';
+import 'package:lexilingo_app/core/widgets/app_surface.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
+import 'package:lexilingo_app/core/widgets/content_width.dart';
+import 'package:lexilingo_app/core/widgets/quick_save_selection_area.dart';
+import 'package:lexilingo_app/core/widgets/view_state.dart';
+import 'package:lexilingo_app/features/grammar/data/grammar_remote_datasource.dart';
+import 'package:lexilingo_app/features/grammar/domain/grammar_lesson.dart';
+
+class GrammarLessonPage extends StatefulWidget {
+  const GrammarLessonPage({
+    super.key,
+    required this.lesson,
+    required this.source,
+  });
+
+  final GrammarLessonSummary lesson;
+  final GrammarRemoteDataSource source;
+
+  @override
+  State<GrammarLessonPage> createState() => _GrammarLessonPageState();
+}
+
+class _GrammarLessonPageState extends State<GrammarLessonPage> {
+  GrammarLesson? _lesson;
+  UiText? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (!_loading) setState(() => _loading = true);
+    GrammarLesson? lesson;
+    UiText? error;
+    try {
+      lesson = await widget.source.read(widget.lesson.id);
+    } catch (e) {
+      error = UiText.raw(userErrorText(e));
+    }
+    if (!mounted) return;
+    setState(() {
+      _lesson = lesson ?? _lesson;
+      _error = error;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final body = theme.textTheme.bodyLarge?.copyWith(height: 1.55);
+    return Scaffold(
+      appBar: AppBar(leading: const AppBackButton()),
+      body: SafeArea(
+        top: false,
+        child: ViewStateBody(
+          isLoading: _loading,
+          hasData: _lesson != null,
+          error: _error,
+          onRetry: _load,
+          builder: (context) => ContentWidth(
+            maxWidth: ContentWidth.reading,
+            child: QuickSaveSelectionArea(
+              sourceType: 'grammar',
+              sourceReference: widget.lesson.id,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  0,
+                  AppSpacing.lg,
+                  AppSpacing.xxl,
+                ),
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: CefrBadge(level: _lesson!.card.level),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    _lesson!.card.title,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (_lesson!.card.summary.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      _lesson!.card.summary,
+                      style: body?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xl),
+                  for (final part in _lesson!.content.split(RegExp(r'\n\s*\n')))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                      child: Text(part.trim(), style: body),
+                    ),
+                  if (_lesson!.examples.isNotEmpty)
+                    AppSurface(
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: AppSpacing.md,
+                        children: [
+                          Text(
+                            'grammarLibrary.examples'.tr(),
+                            style: theme.textTheme.sectionTitle?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          for (final example in _lesson!.examples)
+                            Text(example, style: body),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

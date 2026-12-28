@@ -1821,4 +1821,29 @@ abstract class LocaleKeys {
   static const aiReport_sent = 'aiReport.sent';
   static const aiReport_limit = 'aiReport.limit';
   static const aiReport_failed = 'aiReport.failed';
+  static const social_viewProfile = 'social.viewProfile';
+  static const social_profileUnavailable = 'social.profileUnavailable';
+  static const social_badges = 'social.badges';
+  static const social_noBadgesYet = 'social.noBadgesYet';
+  static const social_activityLevelUp = 'social.activityLevelUp';
+  static const social_activityAchievement = 'social.activityAchievement';
+  static const social_activityStreak = 'social.activityStreak';
+  static const social_activityLeague = 'social.activityLeague';
+  static const settings_publicProfile = 'settings.publicProfile';
+  static const settings_publicProfileHint = 'settings.publicProfileHint';
+  static const practiceLab_skills_grammarLibrary_title =
+      'practiceLab.skills.grammarLibrary.title';
+  static const practiceLab_skills_grammarLibrary_subtitle =
+      'practiceLab.skills.grammarLibrary.subtitle';
+  static const practiceLab_skills_grammarLibrary_action =
+      'practiceLab.skills.grammarLibrary.action';
+  static const practiceLab_skills_grammarLibrary_estimate =
+      'practiceLab.skills.grammarLibrary.estimate';
+  static const grammarLibrary_title = 'grammarLibrary.title';
+  static const grammarLibrary_searchHint = 'grammarLibrary.searchHint';
+  static const grammarLibrary_allLevels = 'grammarLibrary.allLevels';
+  static const grammarLibrary_emptyTitle = 'grammarLibrary.emptyTitle';
+  static const grammarLibrary_emptyDescription =
+      'grammarLibrary.emptyDescription';
+  static const grammarLibrary_examples = 'grammarLibrary.examples';
 }

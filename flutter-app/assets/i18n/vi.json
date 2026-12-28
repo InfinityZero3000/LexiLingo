@@ -1595,7 +1595,9 @@
     "delete_account_confirm_btn": "Xoá vĩnh viễn",
     "delete_account_error": "Không thể xoá tài khoản. Vui lòng thử lại.",
     "delete_account_reauth_title": "Đăng nhập lại để tiếp tục",
-    "delete_account_reauth_message": "Để bảo vệ bạn, chỉ xóa được tài khoản ngay sau khi đăng nhập. Hãy đăng xuất, đăng nhập lại rồi xóa tài khoản."
+    "delete_account_reauth_message": "Để bảo vệ bạn, chỉ xóa được tài khoản ngay sau khi đăng nhập. Hãy đăng xuất, đăng nhập lại rồi xóa tài khoản.",
+    "publicProfile": "Hồ sơ công khai",
+    "publicProfileHint": "Người học khác có thể tìm, theo dõi bạn và xem cấp độ, chuỗi ngày, huy hiệu của bạn. Bảng xếp hạng tuần luôn hiện tên bạn."
   },
   "notifications": {
     "pageTitle": "Thông báo",
@@ -1819,7 +1821,15 @@
     "refreshNearby": "Làm mới người học gần đây",
     "searchFailed": "Không tìm kiếm được người dùng. Vui lòng thử lại.",
     "locationPermissionDenied": "Quyền truy cập vị trí bị từ chối.",
-    "locationServicesDisabled": "Dịch vụ vị trí đang tắt."
+    "locationServicesDisabled": "Dịch vụ vị trí đang tắt.",
+    "viewProfile": "Xem hồ sơ",
+    "profileUnavailable": "Hồ sơ này đang ở chế độ riêng tư hoặc không còn tồn tại.",
+    "badges": "Huy hiệu",
+    "noBadgesYet": "Chưa có huy hiệu",
+    "activityLevelUp": "đã lên cấp {level}",
+    "activityAchievement": "đã mở khóa huy hiệu “{name}”",
+    "activityStreak": "đã giữ chuỗi {days} ngày",
+    "activityLeague": "về hạng {place} ở giải {league}"
   },
   "onboarding": {
     "welcome": "Chào mừng đến với LexiLingo!",
@@ -2054,6 +2064,12 @@
         "subtitle": "Ôn lại các câu bạn làm sai trong quiz đọc.",
         "action": "Ôn lỗi sai",
         "estimate": "4-8 phút"
+      },
+      "grammarLibrary": {
+        "title": "Thư viện ngữ pháp",
+        "subtitle": "Đọc bài ngắn, có ví dụ rõ ràng.",
+        "action": "Đọc",
+        "estimate": "3-5 phút"
       }
     },
     "noFocusHint": "Hoàn thành vài bài tập, kỹ năng trọng tâm của bạn sẽ hiện ở đây."
@@ -4400,5 +4416,13 @@
     "badgeBonus": "Thưởng huy hiệu: +{xp} XP · +{gems} gems",
     "allMilestones": "Tất cả mốc",
     "badgesOnly": "Huy hiệu"
+  },
+  "grammarLibrary": {
+    "title": "Thư viện ngữ pháp",
+    "searchHint": "Tìm bài ngữ pháp",
+    "allLevels": "Mọi cấp độ",
+    "emptyTitle": "Chưa có bài nào ở đây",
+    "emptyDescription": "Thử cấp độ hoặc từ khóa khác.",
+    "examples": "Ví dụ"
   }
 }

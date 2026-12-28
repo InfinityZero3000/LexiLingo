@@ -7,13 +7,14 @@ void main() {
     test('buildPracticeLabItems returns skill labs plus mistake notebook', () {
       final items = buildPracticeLabItems();
 
-      expect(items, hasLength(7));
+      expect(items, hasLength(8));
       expect(items.map((item) => item.destination), [
         PracticeLabDestination.vocabularyReview,
         PracticeLabDestination.voicePractice,
         PracticeLabDestination.podcast,
         PracticeLabDestination.news,
         PracticeLabDestination.games,
+        PracticeLabDestination.grammarLibrary,
         PracticeLabDestination.mistakeNotebook,
         PracticeLabDestination.lexi,
       ]);
@@ -22,6 +23,7 @@ void main() {
         SkillType.speaking,
         SkillType.listening,
         SkillType.reading,
+        SkillType.grammar,
         SkillType.grammar,
         SkillType.reading,
         SkillType.writing,
@@ -57,7 +59,11 @@ void main() {
           .map((item) => item.skill)
           .toList();
 
-      expect(recommended, [SkillType.grammar, SkillType.writing]);
+      expect(recommended, [
+        SkillType.grammar,
+        SkillType.grammar,
+        SkillType.writing,
+      ]);
     });
 
     test(

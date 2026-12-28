@@ -126,6 +126,8 @@ import 'package:lexilingo_app/features/books/presentation/screens/book_library_s
     deferred as book_library;
 import 'package:lexilingo_app/features/mistakes/presentation/pages/mistake_notebook_page.dart'
     deferred as mistakes;
+import 'package:lexilingo_app/features/grammar/presentation/pages/grammar_library_page.dart'
+    deferred as grammar;
 import 'package:lexilingo_app/features/offline/presentation/pages/offline_sync_center_page.dart'
     deferred as offline_sync;
 import 'package:lexilingo_app/features/premium/presentation/screens/paywall_screen.dart';
@@ -528,6 +530,12 @@ class _LexiLingoAppState extends State<LexiLingoApp>
               (context) => DeferredPage(
                 loadLibrary: mistakes.loadLibrary,
                 builder: (_) => mistakes.MistakeNotebookPage(),
+              ),
+            ),
+            '/grammar': LearnerRoute.builder(
+              (context) => DeferredPage(
+                loadLibrary: grammar.loadLibrary,
+                builder: (_) => grammar.GrammarLibraryPage(),
               ),
             ),
             '/profile': LearnerRoute.builder(

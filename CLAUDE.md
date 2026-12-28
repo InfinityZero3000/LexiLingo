@@ -237,6 +237,19 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   learner → admin (`lock_users`) → `replayed_response`; one commit. New hand-out routes follow the same order.
 - Flutter refreshes built providers after a progress mutation through `ProgressRefreshCoordinator` (`docs/xp-progress-sync.md`).
 
+## Other learners' profiles, the feed and the grammar library
+
+- What one learner sees of another goes through `app/core/public_profile.py` (`public_name`, `public_username`,
+  `visible_to`): never an email, a location or a username made from the email
+  (`test_other_learners_are_named_through_public_profile`, `tests/test_public_profiles.py`).
+- `users.profile_visibility = "private"` hides an account from search, suggestions, nearby, the feed and its profile
+  page, and nobody new can follow it. The weekly league still shows the name; the setting's text says so.
+- `ActivityFeed` rows are written only by `app/services/social_feed.py`, in the caller's transaction; the app writes the
+  line from `activity_type` + `activity_data` (`activityText`), `message` is the fallback.
+- Learners read a grammar lesson only once `is_published`; every admin write passes `grammar_library.ensure_publishable`
+  (summary, 200 characters, 3 examples). Reading is no evidence. Drafts live in `backend-service/content/grammar/lessons.json`;
+  `scripts/fill_grammar_library.py` (dry-run default) adds them unpublished (`tests/test_grammar_library.py`).
+
 ## Data growth
 
 - Every new table gets an entry in `TABLE_GROWTH` (`backend-service/app/core/table_growth.py`): `catalog`,

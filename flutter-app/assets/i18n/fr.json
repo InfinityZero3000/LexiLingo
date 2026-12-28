@@ -1595,7 +1595,9 @@
     "delete_account_confirm_btn": "Supprimer définitivement",
     "delete_account_error": "Impossible de supprimer le compte. Veuillez réessayer.",
     "delete_account_reauth_title": "Reconnectez-vous pour continuer",
-    "delete_account_reauth_message": "Pour votre sécurité, un compte ne peut être supprimé que juste après la connexion. Déconnectez-vous, reconnectez-vous, puis supprimez votre compte."
+    "delete_account_reauth_message": "Pour votre sécurité, un compte ne peut être supprimé que juste après la connexion. Déconnectez-vous, reconnectez-vous, puis supprimez votre compte.",
+    "publicProfile": "Profil public",
+    "publicProfileHint": "Les autres apprenants peuvent te trouver, te suivre et voir ton niveau, ta série et tes badges. La ligue hebdomadaire affiche toujours ton nom."
   },
   "notifications": {
     "pageTitle": "Notifications",
@@ -1819,7 +1821,15 @@
     "refreshNearby": "Actualiser à proximité",
     "searchFailed": "Impossible de rechercher des utilisateurs. Veuillez réessayer.",
     "locationPermissionDenied": "Autorisation de localisation refusée.",
-    "locationServicesDisabled": "Les services de localisation sont désactivés."
+    "locationServicesDisabled": "Les services de localisation sont désactivés.",
+    "viewProfile": "Voir le profil",
+    "profileUnavailable": "Ce profil est privé ou n’existe plus.",
+    "badges": "Badges",
+    "noBadgesYet": "Pas encore de badge",
+    "activityLevelUp": "a atteint le niveau {level}",
+    "activityAchievement": "a débloqué le badge « {name} »",
+    "activityStreak": "a gardé une série de {days} jours",
+    "activityLeague": "a terminé à la place {place} de la ligue {league}"
   },
   "onboarding": {
     "welcome": "Bienvenue sur LexiLingo !",
@@ -3107,6 +3117,12 @@
         "subtitle": "Révisez les questions manquées dans les quiz de lecture.",
         "action": "Revoir les erreurs",
         "estimate": "4-8 min"
+      },
+      "grammarLibrary": {
+        "title": "Bibliothèque de grammaire",
+        "subtitle": "Lis de courtes leçons avec des exemples clairs.",
+        "action": "Lire",
+        "estimate": "3-5 min"
       }
     },
     "noFocusHint": "Terminez quelques exercices et vos compétences à travailler apparaîtront ici."
@@ -4400,5 +4416,13 @@
     "badgeBonus": "Bonus du badge : +{xp} XP · +{gems} gemmes",
     "allMilestones": "Toutes les étapes",
     "badgesOnly": "Badges"
+  },
+  "grammarLibrary": {
+    "title": "Bibliothèque de grammaire",
+    "searchHint": "Chercher une leçon de grammaire",
+    "allLevels": "Tous les niveaux",
+    "emptyTitle": "Pas encore de leçon ici",
+    "emptyDescription": "Essaie un autre niveau ou un autre mot.",
+    "examples": "Exemples"
   }
 }
