@@ -18,7 +18,6 @@ LEAGUE = "league week: UTC by design (app/core/weeks.py), never a learner day"
 CAP = "invisible cap or budget: a UTC day nobody sees, not a learner day"
 OPS = "ops/analytics: a UTC day by API contract"
 ADMIN_FILTER = "admin date filter, UTC by API contract"
-LATER = "later (DEBT_REGISTER: word of the day / weekly summary on learner days)"
 
 # path[::function] -> why its day is UTC on purpose.
 ALLOWED: dict[str, str] = {
@@ -32,15 +31,12 @@ ALLOWED: dict[str, str] = {
     "routes/admin_courses.py::list_vocabulary": ADMIN_FILTER,
     "routes/admin_gem_ledger.py::list_gem_grants": ADMIN_FILTER,
     "routes/user_management.py::list_users": ADMIN_FILTER,
-    "routes/vocabulary.py::submit_review": CAP + " (30 paid first reviews a day)",
-    "routes/vocabulary.py::get_word_of_day": LATER + "; public, one word per UTC day",
-    "services/vocabulary_discovery.py::personalized_word_of_day": LATER,
+    "routes/vocabulary.py::get_word_of_day": OPS + " (public, one word per UTC day)",
     "services/nurture_service.py::_sent_today": OPS + " (send budget per UTC day)",
     "services/quota_manager.py::_utc_today": CAP + " (external API quota resets at UTC midnight)",
     "services/quota_manager.py::_redis_key": CAP + " (external API quota resets at UTC midnight)",
     "tasks/content_prefetch.py::prefetch_news": OPS + " (cache key)",
     "tasks/content_prefetch.py::prefetch_podcasts": OPS + " (cache key)",
-    "tasks/content_prefetch.py::send_word_of_day_notification": LATER,
 }
 
 TODAY_NAMES = {"utc_today", "_utc_today", "today_utc"}
@@ -212,18 +208,6 @@ def _imports_learner_time(node: ast.AST) -> bool:
     )
 
 
-@pytest.mark.parametrize(
-    "rel, func",
-    [("routes/referral.py", None), ("services/gem_limits.py", None), ("routes/vocabulary.py", "submit_review")],
-)
-def test_invisible_caps_stay_on_utc(rel: str, func: str | None) -> None:
-    tree = ast.parse((APP / rel).read_text(encoding="utf-8"))
-    if func is None:
-        assert not _imports_learner_time(tree)
-        return
-    target = next(
-        n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == func
-    )
-    assert not _imports_learner_time(target)
-    module_level = [n for n in tree.body if isinstance(n, ast.ImportFrom)]
-    assert not any(n.module == "app.core.learner_time" for n in module_level)
+@pytest.mark.parametrize("rel", ["routes/referral.py", "services/gem_limits.py"])
+def test_invisible_caps_stay_on_utc(rel: str) -> None:
+    assert not _imports_learner_time(ast.parse((APP / rel).read_text(encoding="utf-8")))

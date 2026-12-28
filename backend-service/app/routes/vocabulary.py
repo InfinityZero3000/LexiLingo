@@ -16,7 +16,7 @@ import asyncio
 import logging
 import math
 import uuid
-from datetime import UTC, datetime, time, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Awaitable, Callable, List, Optional
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -25,6 +25,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.client_time import MAX_ANSWER_MS, elapsed_ms
+from app.core.learner_time import learner_clock
 from app.core.database import get_db, release_read_transaction
 from app.core.dependencies import get_current_user
 from app.core.cache import build_cache_key, get_cached, set_cached, delete_cached
@@ -241,7 +242,7 @@ async def get_personal_word_of_day(
     from app.services.vocabulary_discovery import personalized_word_of_day
 
     profile = await discovery_profile(db, current_user.id)
-    item = await personalized_word_of_day(db, current_user.id, profile)
+    item = await personalized_word_of_day(db, current_user.id, profile, day=learner_clock(current_user).today)
     if item is None:
         return await get_word_of_day(db)
     # get_db rolls back the assignment and impression if validation fails.
@@ -744,7 +745,6 @@ async def get_due_vocabulary(
     # Calculate progress
     total_due = await vocabulary_crud.count_due_vocabulary(db, current_user.id)
     daily_target = 20
-    from app.core.learner_time import learner_clock
 
     clock = learner_clock(current_user)
     reviewed_today = await vocabulary_crud.count_reviewed_on(db, current_user.id, *clock.bounds(clock.today))
@@ -863,7 +863,8 @@ async def submit_review(
     # passed since its last review (re-saving a word makes it due again), never
     # for a placeholder word, and only so many cards are new each day.
     now = datetime.now(timezone.utc)
-    day_start = datetime.combine(now.date(), time.min, tzinfo=timezone.utc)
+    clock = learner_clock(current_user, now)
+    day_start = clock.bounds(clock.today)[0]
     last_review_at = await db.scalar(
         select(func.max(VocabularyReview.reviewed_at)).where(
             VocabularyReview.user_vocabulary_id == user_vocabulary_id

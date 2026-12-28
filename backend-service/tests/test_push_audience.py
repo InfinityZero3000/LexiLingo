@@ -1,6 +1,7 @@
 """A learner who turned push off is never pushed to, and dead tokens are forgotten."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -8,6 +9,7 @@ import pytest
 from firebase_admin import messaging
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import settings
 from app.models.reminder import UserReminderPreference
 from app.models.user import User, UserDevice
 from app.services import nurture_service, push_devices
@@ -101,8 +103,12 @@ async def test_word_of_the_day_skips_opt_outs_and_seed_accounts(db_session, monk
     send = AsyncMock(return_value=True)
     monkeypatch.setattr(PushNotificationService, "send_word_of_day", send)
 
-    await send_word_of_day_notification(db_session)
+    morning = datetime(2026, 12, 1, settings.WORD_OF_DAY_LOCAL_HOUR, tzinfo=UTC)
+    await send_word_of_day_notification(db_session, morning)
     assert [t for call in send.await_args_list for t in call.kwargs["tokens"]] == ["t-on"]
+    # A later hour of the window does not repeat the shared word.
+    await send_word_of_day_notification(db_session, morning + timedelta(hours=1))
+    assert send.await_count == 1
 
 
 async def test_the_starter_gift_push_respects_the_opt_out(db_session, monkeypatch):

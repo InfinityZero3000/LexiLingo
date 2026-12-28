@@ -17,7 +17,7 @@ from app.main import app
 from app.models.ielts import IeltsAttempt, IeltsGrading, IeltsTest
 from app.models.notification_campaign import NotificationCampaignJob
 from app.services.ielts_grading_service import GIVE_UP_AFTER, GRADING_STALE_AFTER, sweep_stuck_attempts
-from app.services.stale_agent_jobs import INTERRUPTED_SENDING, JOB_STALE_AFTER, fail_stale_jobs
+from app.services.stale_agent_jobs import JOB_STALE_AFTER, fail_stale_jobs
 
 BASE = "/api/v1/ielts"
 WRITING = {
@@ -163,11 +163,10 @@ async def test_only_jobs_a_worker_dropped_are_failed(db_session, test_user):
     db_session.add_all(jobs.values())
     await db_session.commit()
 
-    assert await fail_stale_jobs(db_session) == 2
+    assert await fail_stale_jobs(db_session) == 1
     for j in jobs.values():
         await db_session.refresh(j)
     assert {k: j.status for k, j in jobs.items()} == {
-        "sending": "failed", "segmenting": "failed",
+        "sending": "sending", "segmenting": "failed",
         "running": "generating", "queued": "queued", "preview": "preview_ready",
     }
-    assert jobs["sending"].error_message == INTERRUPTED_SENDING

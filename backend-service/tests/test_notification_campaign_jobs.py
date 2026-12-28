@@ -49,7 +49,7 @@ def test_active_and_terminal_statuses_are_disjoint() -> None:
 
 
 def test_all_allowed_transition_sources_covered() -> None:
-    all_statuses = ACTIVE_STATUSES | TERMINAL_STATUSES
+    all_statuses = ACTIVE_STATUSES | TERMINAL_STATUSES | {"scheduled"}  # confirmed: waits for its time
     for source in ALLOWED_TRANSITIONS:
         assert source in all_statuses, f"{source!r} not in known statuses"
 
@@ -95,9 +95,12 @@ async def test_transition_validating_to_preview_ready() -> None:
 
 
 @pytest.mark.asyncio
-async def test_transition_preview_ready_to_sending() -> None:
+async def test_a_campaign_is_sent_only_after_it_was_confirmed() -> None:
     job = _make_job("preview_ready")
     db = FakeDB()
+    with pytest.raises(ValueError):
+        await NotificationCampaignJobService.transition(db, job, "sending")
+    await NotificationCampaignJobService.transition(db, job, "scheduled", percent=0)
     await NotificationCampaignJobService.transition(db, job, "sending", percent=0)
     assert job.status == "sending"
 
@@ -224,31 +227,3 @@ async def test_retry_from_failed_to_queued() -> None:
     db = FakeDB()
     await NotificationCampaignJobService.transition(db, job, "queued")
     assert job.status == "queued"
-
-
-# ---------------------------------------------------------------------------
-# set_delivery_stats()
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_set_delivery_stats_stores_values() -> None:
-    job = _make_job("sending")
-    db = FakeDB()
-    await NotificationCampaignJobService.set_delivery_stats(
-        db, job, sent=100, failed=3, skipped=7
-    )
-    assert job.delivery_stats["sent"] == 100
-    assert job.delivery_stats["failed"] == 3
-    assert job.delivery_stats["skipped"] == 7
-    assert job.delivery_stats["total"] == 110
-
-
-@pytest.mark.asyncio
-async def test_set_delivery_stats_zero_is_valid() -> None:
-    job = _make_job("sending")
-    db = FakeDB()
-    await NotificationCampaignJobService.set_delivery_stats(
-        db, job, sent=0, failed=0, skipped=0
-    )
-    assert job.delivery_stats["total"] == 0

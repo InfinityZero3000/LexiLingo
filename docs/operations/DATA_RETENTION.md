@@ -23,6 +23,7 @@ section below saying what must move before it can be pruned.
 | Refresh tokens | spent + 1 d grace | `app.tasks.auth_tokens.prune_refresh_tokens` (02:15) | rotation writes a row per refresh |
 | Learner observations | payload 90 d, audit 365 d; pending/retry/dead rows never expire | `learner_state.cleanup_learner_observations` (02:30) | evidence still waiting to ship is kept |
 | `admin_request_receipts` | none; one small row per keyed admin gift or wallet adjustment | `services/admin_receipts.py` | a row only matters while a client may still resend; safe to delete after a few days if it ever grows |
+| `notification_campaign_recipients` | 90 d after the campaign ended | `app.tasks.notification_campaign.prune_campaign_recipients` | the totals stay on the job (`delivery_stats`); a retry only makes sense while the campaign is recent |
 | Ops error counts | 30 d | `ops_errors.RETENTION_DAYS` | digest mail carries the history |
 
 The shape to copy: a Celery beat task, deletion in batches of a few thousand primary keys with one commit per
@@ -289,6 +290,8 @@ learner opens. Not yet analysed: confirm what reads it besides the quiz routes a
 
 One row per user, channel and reminder period (`reminder_service`, UNIQUE `dedupe_key`), so it grows with active learners x days.
 Only the dedupe key for the current period is read; an old row can go once its period has passed. Not yet analysed beyond that.
+
+The word of the day adds one row per learner and day (`reminder_type = word_of_day`), its claim against a second push.
 
 ## 12. `mistake_notebook_entries`
 

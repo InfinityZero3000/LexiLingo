@@ -214,7 +214,7 @@ class VocabularyFeedback(Base):
 
 
 class VocabularyDailyWord(Base):
-    """One durable daily discovery assignment per learner and UTC date."""
+    """One durable daily discovery assignment per learner and learner day (`utc_date` is its old name)."""
 
     __tablename__ = "vocabulary_daily_words"
     user_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)

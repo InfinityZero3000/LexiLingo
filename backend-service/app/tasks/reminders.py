@@ -30,6 +30,5 @@ async def _scan_fsrs_reminders() -> dict:
             db,
             now_utc=datetime.now(timezone.utc),
         )
-        await db.commit()
         logger.info("FSRS reminder scan result: %s", result)
         return result

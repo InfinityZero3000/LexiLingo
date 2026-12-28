@@ -20,8 +20,9 @@ ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "segmenting": {"generating", "cancelled", "failed"},
     "generating": {"validating", "cancelled", "failed"},
     "validating": {"preview_ready", "cancelled", "failed"},
-    "preview_ready": {"sending", "cancelled"},
-    "sending": {"completed", "failed"},
+    "preview_ready": {"scheduled", "cancelled"},
+    "scheduled": {"sending", "cancelled", "failed"},
+    "sending": {"completed", "failed", "cancelled"},
     "failed": {"queued"},
     "cancelled": {"queued"},
     "completed": set(),
@@ -146,22 +147,4 @@ class NotificationCampaignJobService:
     ) -> None:
         await NotificationCampaignJobService.transition(db, job, "failed")
         job.error_message = error
-        await db.flush()
-
-    @staticmethod
-    async def set_delivery_stats(
-        db: AsyncSession,
-        job: NotificationCampaignJob,
-        *,
-        sent: int,
-        failed: int,
-        skipped: int,
-    ) -> None:
-        job.delivery_stats = {
-            "sent": sent,
-            "failed": failed,
-            "skipped": skipped,
-            "total": sent + failed + skipped,
-        }
-        job.updated_at = _utcnow()
         await db.flush()
