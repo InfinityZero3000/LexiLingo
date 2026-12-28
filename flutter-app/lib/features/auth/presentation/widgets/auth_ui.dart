@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -183,6 +185,40 @@ class AuthNotice extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// "Or continue with": equal rules to both edges around a label that wraps.
+class AuthOrDivider extends StatelessWidget {
+  const AuthOrDivider({
+    super.key,
+    required this.label,
+    required this.lineColor,
+    this.style,
+  });
+
+  final String label;
+  final Color lineColor;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    // Not a LayoutBuilder: the login sliver asks for intrinsic heights.
+    final width = math.min(MediaQuery.sizeOf(context).width, 480.0);
+    final line = Expanded(child: Divider(color: lineColor));
+    return Row(
+      children: [
+        line,
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: width * 0.65),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            child: Text(label, textAlign: TextAlign.center, style: style),
+          ),
+        ),
+        line,
+      ],
     );
   }
 }

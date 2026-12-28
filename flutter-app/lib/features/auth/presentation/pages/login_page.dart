@@ -558,40 +558,14 @@ class _LoginPageState extends State<LoginPage> {
                           ],
 
                           SizedBox(height: gap(24, 12)),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Divider(
-                                  color: isDark
-                                      ? AppColors.surfaceDarkMuted
-                                      : AppColors.slate200,
-                                ),
-                              ),
-                              Flexible(
-                                flex: 3,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.md,
-                                  ),
-                                  child: Text(
-                                    'auth.orLoginWith'.tr(),
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: isDark
-                                          ? AppColors.textMuted
-                                          : AppColors.textMuted,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Divider(
-                                  color: isDark
-                                      ? AppColors.surfaceDarkMuted
-                                      : AppColors.slate200,
-                                ),
-                              ),
-                            ],
+                          AuthOrDivider(
+                            label: 'auth.orLoginWith'.tr(),
+                            lineColor: isDark
+                                ? AppColors.surfaceDarkMuted
+                                : AppColors.slate200,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: AppColors.textMuted,
+                            ),
                           ),
 
                           SizedBox(height: gap(16, 10)),

@@ -24,5 +24,6 @@ void clearEmailLinkToken() {
     queryParameters: query.isEmpty ? null : query,
     fragment: cleanFragment.isEmpty ? null : cleanFragment,
   );
-  web.window.history.replaceState(null, '', url.toString());
+  // The engine keeps its own bookkeeping in history.state and throws without it.
+  web.window.history.replaceState(web.window.history.state, '', url.toString());
 }
