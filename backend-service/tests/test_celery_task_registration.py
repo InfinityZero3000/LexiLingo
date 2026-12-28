@@ -129,3 +129,26 @@ def test_the_result_read_detector_sees_the_usual_forms():
     assert not _reads_a_task_result("result = run_job.delay(job_id)\njob.celery_task_id = result.id")
     assert not _reads_a_task_result("value = payload.get('x')")
     assert not _reads_a_task_result("result = run_job.delay(1)\nresult = run()\nresult.get('n', 0)")
+
+
+def test_long_tasks_have_their_own_queue_limits_and_worker(registered_tasks: set[str]):
+    """The default worker is one thread with no time limits, so minutes-long jobs run elsewhere."""
+    from app.core.celery_app import (
+        LONG_HARD_LIMIT_SECONDS,
+        LONG_QUEUE,
+        LONG_SOFT_LIMIT_SECONDS,
+        LONG_TASKS,
+        long_task_routes,
+    )
+
+    assert set(LONG_TASKS) <= registered_tasks
+    assert long_task_routes(False) == {}
+    assert long_task_routes(True) == {name: {"queue": LONG_QUEUE} for name in LONG_TASKS}
+    # Redis hands an unacknowledged task to another worker after an hour.
+    assert LONG_SOFT_LIMIT_SECONDS < LONG_HARD_LIMIT_SECONDS < 3600
+
+    compose = (TASKS_DIR.parents[2] / "docker-compose.yml").read_text()
+    routed = compose.count('CELERY_LONG_QUEUE_ENABLED: "true"')
+    assert routed and re.search(rf"worker -Q {LONG_QUEUE} .*--pool=prefork", compose), (
+        "tasks routed to the long queue need a prefork worker that reads it"
+    )

@@ -7,7 +7,7 @@ import hashlib
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import and_, delete, exists, func, select
@@ -207,11 +207,31 @@ async def select_streak_risk(
     return [r for r in out if (r.user_id, r.period) not in sent]
 
 
+def weekly_sunday(local: datetime) -> date | None:
+    """The Sunday whose week is due at this local time: Sunday evening and Monday, in waking hours."""
+    if not 8 <= local.hour < 21:
+        return None
+    if local.weekday() == 6 and local.hour >= settings.NURTURE_WEEKLY_LOCAL_HOUR:
+        return local.date()
+    return local.date() - timedelta(days=1) if local.weekday() == 0 else None
+
+
 async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
-    today = now.date()
-    year, week, _ = today.isocalendar()
+    due = [r for sunday in weekly_candidates(now) for r in await _select_week(db, now, sunday)]
+    # Shuffled per week: the daily budget would otherwise serve the same first ids every time.
+    return sorted(due, key=lambda r: hashlib.sha256(f"{r.period}:{r.user_id}".encode()).digest())
+
+
+def weekly_candidates(now: datetime) -> list[date]:
+    """Every Sunday that is due somewhere on Earth at this instant (at most one)."""
+    offsets = (timezone(timedelta(hours=h)) for h in range(-12, 15))
+    return sorted({s for tz in offsets if (s := weekly_sunday(now.astimezone(tz))) is not None})
+
+
+async def _select_week(db: AsyncSession, now: datetime, sunday: date) -> list[Recipient]:
+    year, week, _ = sunday.isocalendar()
     period = f"{year}-W{week:02d}"
-    week_start = today - timedelta(days=6)
+    this_week = DailyActivity.activity_date.between(sunday - timedelta(days=6), sunday)
     rows = (
         await db.execute(
             select(
@@ -221,13 +241,13 @@ async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
                 User.native_language,
                 func.coalesce(
                     select(func.sum(DailyActivity.xp_earned))
-                    .where(DailyActivity.user_id == User.id, DailyActivity.activity_date >= week_start)
+                    .where(DailyActivity.user_id == User.id, this_week)
                     .scalar_subquery(),
                     0,
                 ).label("xp"),
                 func.coalesce(
                     select(func.sum(DailyActivity.vocabulary_reviewed))
-                    .where(DailyActivity.user_id == User.id, DailyActivity.activity_date >= week_start)
+                    .where(DailyActivity.user_id == User.id, this_week)
                     .scalar_subquery(),
                     0,
                 ).label("words"),
@@ -246,14 +266,17 @@ async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
                 *_eligible_user(),
                 exists().where(
                     DailyActivity.user_id == User.id,
-                    DailyActivity.activity_date >= today - timedelta(days=14),
+                    DailyActivity.activity_date >= sunday - timedelta(days=14),
                 ),
             )
         )
     ).all()
-    rows = [r for r in rows if not is_undeliverable(r.email)]
-    # Shuffled per week: the daily budget would otherwise serve the same first ids every time.
-    rows.sort(key=lambda r: hashlib.sha256(f"{period}:{r.id}".encode()).digest())
+    clocks = {
+        r.id: clock_from_columns(r.timezone, r.previous_timezone, r.timezone_effective_at, now)
+        for r in rows
+        if not is_undeliverable(r.email)
+    }
+    rows = [r for r in rows if r.id in clocks and weekly_sunday(clocks[r.id].local_now) == sunday]
     done = await _already_sent(db, [r.id for r in rows], WEEKLY, period)
     return [
         Recipient(
@@ -261,9 +284,7 @@ async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
             r.email,
             r.display_name,
             period,
-            streak_days=clock_from_columns(
-                r.timezone, r.previous_timezone, r.timezone_effective_at, now
-            ).streak_days(r.streak, r.streak_last_day),
+            streak_days=clocks[r.id].streak_days(r.streak, r.streak_last_day),
             xp=r.xp,
             words=r.words,
             lang=r.native_language,

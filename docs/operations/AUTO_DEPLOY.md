@@ -51,6 +51,8 @@ out of the checkout (a data move, done separately with a fresh backup), then a s
 - **Images only after green tests.** The old `cd.yml` job pushed `backend:dev` on every push, tests or not.
   It is gone; `images` in `ci.yml` needs all seven test jobs (incl. the deploy-script tests), so a green CI run for a SHA means its images exist.
 - **Only the newest CI run counts.** An older green commit never ships while a newer one is running or red.
+- **A service an older commit does not define is skipped.** `LATER_SERVICES` lists the ones added since; going back past one stops
+  its container instead of leaving it on the bad image. Add new application services there.
 - **Per-service tags.** A backend-only commit keeps ai-service on its old tag, so ai-service is not
   restarted (its cold start rebuilds the embedding index).
 - **Backup before a migration.** Putting the old image back does not undo a schema change, so a diff that touches
@@ -121,7 +123,7 @@ Roll back by hand to the previous images:
 cd /opt/lexilingo
 docker compose -f docker-compose.yml -f docker-compose.images.yml --env-file .env.production \
   --env-file .env.production.secrets --env-file /var/lib/lexilingo/auto-deploy/image-tags.env.prev \
-  up -d --no-deps --no-build backend-service backend-reminder-worker ai-service
+  up -d --no-deps --no-build backend-service backend-reminder-worker backend-long-worker ai-service
 ```
 
 State in `/var/lib/lexilingo/auto-deploy/`: `image-tags.env` (+ `.prev`), `last_deployed`, `failed_sha`,

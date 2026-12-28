@@ -53,6 +53,7 @@ TABLE_GROWTH: dict[str, str] = {
     "media_resources": "catalog",
     "mistake_notebook_entries": "open:DATA_RETENTION#12-mistake_notebook_entries",
     "notification_campaign_jobs": "catalog",
+    "notification_campaign_recipients": "pruned:prune-campaign-recipients",
     "notifications": "open:DATA_RETENTION#9-notifications",
     "ops_error_counts": "pruned:prune-error-counts",
     "ops_error_groups": "rollup",  # one row per error fingerprint

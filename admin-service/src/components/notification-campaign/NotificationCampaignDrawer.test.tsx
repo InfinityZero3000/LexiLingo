@@ -20,11 +20,11 @@ const job = {
   config: {}, artifact: { audience_size: 420, fcm_eligible: 300 }, warnings: [], blocking_errors: [], delivery_stats: {},
 } as unknown as NotificationCampaignJob;
 
-const mount = () =>
+const mount = (shown = job) =>
   render(
     <I18nProvider>
       <ConfirmProvider>
-        <NotificationCampaignDrawer job={job} onClose={vi.fn()} onJobUpdated={vi.fn()} />
+        <NotificationCampaignDrawer job={shown} onClose={vi.fn()} onJobUpdated={vi.fn()} />
       </ConfirmProvider>
     </I18nProvider>,
   );
@@ -48,5 +48,17 @@ describe("sending a campaign", () => {
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Send campaign" }));
     await waitFor(() => expect(api.applyNotificationCampaignJob).toHaveBeenCalledWith(job.id));
     expect((screen.getByRole("button", { name: "Sending…" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("says when a scheduled campaign goes out and lets it be cancelled", () => {
+    mount({ ...job, job_type: "scheduled_push", status: "scheduled", scheduled_at: "2099-01-02T03:04:00Z" });
+    expect(screen.getByText(/2099/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^(Send|Schedule) campaign$/ })).toBeNull();
+  });
+
+  it("names the learners whose outcome is not known", () => {
+    mount({ ...job, status: "completed", delivery_stats: { sent: 5, failed: 0, skipped: 0, unknown: 3 } });
+    expect(screen.getByRole("note").textContent).toContain("3 learners");
   });
 });

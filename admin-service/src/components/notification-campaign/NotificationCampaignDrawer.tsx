@@ -26,6 +26,7 @@ import {
   getNotificationCampaignJob,
   canCancelNotificationCampaignJob,
   isNotificationCampaignJobActive,
+  isNotificationCampaignJobMoving,
   retryNotificationCampaignJob,
   type NotificationCampaignJob,
 } from "../../lib/notificationCampaignApi";
@@ -38,12 +39,13 @@ type Props = {
 
 export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props) {
   const confirm = useConfirm();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const nc = t.notificationCampaigns;
+  const sendAction = job.job_type === "scheduled_push" ? nc.scheduleAction : nc.sendAction;
   const [previewExpanded, setPreviewExpanded] = useState(true);
   const { runAction, pending, actionError } = useJobActions(
     job.id,
-    isNotificationCampaignJobActive(job.status),
+    isNotificationCampaignJobMoving(job.status),
     getNotificationCampaignJob,
     onJobUpdated,
   );
@@ -53,7 +55,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
       audience: String(job.artifact?.audience_size ?? "?"),
       fcm: String(job.artifact?.fcm_eligible ?? "?"),
     });
-    if (!(await confirm({ message, confirmLabel: nc.sendAction }))) return;
+    if (!(await confirm({ message, confirmLabel: sendAction }))) return;
     await runAction(() => applyNotificationCampaignJob(job.id), nc.applyFailed);
   }
   const handleRetry = () => runAction(() => retryNotificationCampaignJob(job.id), nc.retryFailed);
@@ -70,6 +72,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
     validating: "info",
     sending: "warning",
     preview_ready: "warning",
+    scheduled: "info",
     completed: "success",
     failed: "danger",
     cancelled: "neutral",
@@ -158,11 +161,24 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
           </div>
         )}
 
-        {job.job_type === "scheduled_push" && !["completed", "cancelled"].includes(job.status) && (
-          <div className="notification-callout warning" role="note">
-            <p>{t.notificationCampaigns.manualSendNote}</p>
+        {job.job_type === "scheduled_push" && job.status === "preview_ready" && (
+          <div className="notification-callout" role="note">
+            <p>{nc.scheduleNote}</p>
           </div>
         )}
+
+        {job.status === "scheduled" && (
+          <div className="notification-job-loading">
+            <Clock size={32} aria-hidden="true" />
+            <p>
+              {job.scheduled_at && new Date(job.scheduled_at) > new Date()
+                ? fillText(nc.scheduledAt, { time: new Date(job.scheduled_at).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB") })
+                : nc.sending}
+            </p>
+          </div>
+        )}
+
+        {job.status === "sending" && <DeliveryStats stats={job.delivery_stats} />}
 
         {job.blocking_errors.length > 0 && (
           <div className="notification-callout danger">
@@ -223,6 +239,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
             {job.error_message && (
               <p>{job.error_message}</p>
             )}
+            <DeliveryStats stats={job.delivery_stats} />
           </div>
         )}
 
@@ -264,7 +281,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
             className="primary-button"
             style={{ borderRadius: 9999 }}
           >
-            {pending ? nc.sending : nc.sendAction}
+            {pending ? nc.sending : sendAction}
           </button>
         )}
       </div>
@@ -352,11 +369,15 @@ function Stat({
 function DeliveryStats({ stats }: { stats: Record<string, unknown> }) {
   const nc = useI18n().t.notificationCampaigns;
   if (!Object.keys(stats).length) return null;
+  const unknown = Number(stats.unknown ?? 0);
   return (
+    <>
     <div className="notification-stat-grid three-columns">
       <Stat label={nc.sent} value={String(stats.sent ?? 0)} tone="success" />
       <Stat label={nc.failed} value={String(stats.failed ?? 0)} tone="danger" />
       <Stat label={nc.skipped} value={String(stats.skipped ?? 0)} tone="muted" />
     </div>
+    {unknown > 0 && <p role="note">{fillText(nc.unknownOutcome, { n: unknown })}</p>}
+    </>
   );
 }

@@ -243,6 +243,9 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   Never prune `xp_transactions` with a plain DELETE: it is the dedup guard and the balance ledger.
 - `ExerciseAttempt` is write-only, pruned after 90 days (`prune_exercise_attempts`); read history from `SkillDailyStat`
   (one UPSERT row per user, day, skill).
+- A task that can run for minutes goes into `LONG_TASKS` (`celery_app.py`): its own queue, worker and time limits; the other worker has one thread and no limits.
+- Anything that sends to learners in the background claims and commits **before** sending, and never resends an unknown outcome
+  (`notification_campaign/delivery.py`, `reminder_service._claim`; `test_notification_campaign_delivery.py`, `test_reminder_delivery.py`).
 - Celery stores no task results (`task_ignore_result=True`, `result_expires=3600`): unread `celery-task-meta-*` keys were
   95% of prod Redis. A task whose result is read needs `ignore_result=False` (`test_celery_task_registration.py`).
 - One backend process polls the learner-state outbox: the API worker holding a Postgres advisory lock (`OutboxLeader`,

@@ -1,4 +1,4 @@
-"""Celery task: Word of the Day push notification at 08:00 UTC."""
+"""Celery task: Word of the Day push, hourly, each in the learner's own morning."""
 
 from __future__ import annotations
 

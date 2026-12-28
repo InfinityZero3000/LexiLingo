@@ -349,7 +349,7 @@ async def test_weekly_covers_the_last_fourteen_days_and_sends_once_per_iso_week(
     kwargs = senders.weekly.call_args.kwargs
     assert (kwargs["xp"], kwargs["words_learned"], kwargs["streak_days"]) == (150, 10, 2)
     row = (await db_session.execute(select(Notification).where(Notification.type == "weekly_summary"))).scalar_one()
-    assert row.dedupe_key == "2026-W47"
+    assert row.dedupe_key == "2026-W46"  # the week that ended on Sunday
 
     await nurture.run_weekly(db_session, NOW + timedelta(days=7))
     assert senders.weekly.call_count == 2

@@ -154,6 +154,10 @@ class LearnerClock:
     def zone_now(self) -> str:
         return self.zone_at(self.now)
 
+    @property
+    def local_now(self) -> datetime:
+        return self.now.astimezone(_zone(self.zone_now))
+
     def _first(self, day: date) -> datetime:
         in_previous = first_instant_of(day, self.previous)
         if in_previous < self.switch_at:

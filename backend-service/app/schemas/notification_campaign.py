@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -83,6 +83,10 @@ class ScheduledPushConfig(BaseModel):
     audience: AudienceConfig = Field(default_factory=AudienceConfig)
     content: NotificationContent
     send_at: datetime = Field(..., description="UTC datetime to send the push")
+
+    @property
+    def send_at_utc(self) -> datetime:
+        return self.send_at.replace(tzinfo=UTC) if self.send_at.tzinfo is None else self.send_at.astimezone(UTC)
 
 
 # ---------------------------------------------------------------------------

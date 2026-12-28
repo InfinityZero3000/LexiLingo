@@ -9,7 +9,7 @@ estimated, and say where they come from.
 |---|---|---|
 | VPS | 4 vCPU, 7.7 GB RAM, 8 GB swap (3.3 GB in use on 2026-12-06) | shared with other projects (`MULTI_PROJECT_VPS.md`) |
 | LXD container `lexilingo` | `limits.cpu=3`, `limits.memory=5GB` (4 GB until 2026-12-16; set on the instance, so `lxc config unset lexilingo limits.memory` returns to the profile), root disk quota 40 GiB (btrfs; 30 GiB until 2026-12-06) | `df` shows the storage pool size (44 GiB loop device), **not** the 30 GiB quota |
-| Compose memory limits | 7.4 GiB summed (ai 2 G, two backends 1 G each, redis 768 M, postgres/mongo/prometheus/grafana/worker 512 M, gateway 128 M) | more than the container's 5 GB: the limits only hold while services stay far under them (about 1.6 GB used at idle), and swap absorbs the rest |
+| Compose memory limits | 7.9 GiB summed (ai 2 G, two backends 1 G each, redis 768 M, postgres/mongo/prometheus/grafana/both workers 512 M, gateway 128 M) | more than the container's 5 GB: the limits only hold while services stay far under them (about 1.6 GB used at idle), and swap absorbs the rest |
 | Compose memory reservations | ai 512 M, each backend 256 M, postgres 128 M (2026-12-25) | soft floors below measured use (ai ~640 MiB, each backend 150-200 MiB, postgres ~100 MiB on 2026-12-27): the kernel reclaims from unreserved containers first under host pressure; they never cap anything |
 | Container logs | every service `json-file`, 5 x 10 MB (`x-logging` anchor in `docker-compose.yml`) | mongodb, redis, prometheus and grafana had no cap until 2026-12-25, so their logs grew without bound; mongodb's healthcheck runs every 30 s (was 15 s, each one a `mongosh` process) |
 | Postgres | `max_connections=100`, `shared_buffers=128MB` | 15 client connections at idle (2026-12-27) |
@@ -100,7 +100,7 @@ quota decide it, see CLAUDE.md).
 
 Per backend worker the pool is 15 + 5 overflow (`effective_pool_size`, `effective_max_overflow`), so
 
-    backend containers x UVICORN_WORKERS x 20 <= 100 - (reminder worker pool + admin/psql sessions)
+    backend containers x UVICORN_WORKERS x 20 <= 100 - (worker pools + admin/psql sessions)
 
 Two containers (`backend-service`, `backend-service-b`) with one worker each use at most 40 of 100; idle on 2026-12-27
 there were 15 client connections. It was 25 + 10 (70 of 100) until 2026-12-07: the 250-300 VU runs showed postgres at
@@ -109,6 +109,25 @@ rest being idle connections at roughly 5-10 MiB each. At 250 VU the peak was 20 
 across both workers, which 2 x 20 covers; a worker that runs out waits `pool_timeout` (30 s) rather than failing.
 More workers need PgBouncer (transaction pooling) or smaller pools first. The worker pool was not measured
 here; read the live count with `scripts/capacity-watch.sh --report`.
+
+### Two workers
+
+| Container | Queue | Runs | Pool |
+|---|---|---|---|
+| `lexilingo-reminder-worker` | `celery` (default) + beat | every short task | one thread; no time limits |
+| `lexilingo-long-worker` | `long` | `LONG_TASKS` in `app/core/celery_app.py`: content agent, ranking agent, campaigns | 2 processes; 50 min soft, 55 min hard limit |
+
+A task that can take minutes goes into `LONG_TASKS`. The 55 minutes stay under Redis' one-hour visibility timeout, after
+which an unacknowledged task is delivered a second time. `CELERY_LONG_QUEUE_ENABLED` (set in `docker-compose.yml`, off by
+default in code) routes them; without the container, turn it off or those jobs wait forever.
+
+### Which queries are slow
+
+`pg_stat_statements` is preloaded. On a new database run `CREATE EXTENSION IF NOT EXISTS pg_stat_statements;` once (a
+restored dump already carries it), then:
+
+    SELECT calls, round(mean_exec_time) AS mean_ms, round(total_exec_time) AS total_ms, left(query, 120)
+    FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20;
 
 ## Incident 2026-12-05 (about 07:00-07:35 UTC)
 

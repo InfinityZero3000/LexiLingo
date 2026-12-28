@@ -35,10 +35,10 @@ expect "older green, newer red" "red ddd" "$(run_json '{"workflow_runs":[
 expect "cancelled counts as red" "red eee" "$(run_json '{"workflow_runs":[
   {"created_at":"2026-11-13T12:00:00Z","status":"completed","conclusion":"cancelled","head_sha":"eee"}]}')"
 
-expect "backend change" "backend-service backend-reminder-worker" \
+expect "backend change" "backend-service backend-reminder-worker backend-long-worker" \
   "$(printf 'backend-service/app/main.py\n' | services_for_changes)"
 expect "ai change" "ai-service" "$(printf 'ai-service/api/main.py\n' | services_for_changes)"
-expect "both" "backend-service backend-reminder-worker ai-service" \
+expect "both" "backend-service backend-reminder-worker backend-long-worker ai-service" \
   "$(printf 'ai-service/x.py\nbackend-service/requirements.txt\n' | services_for_changes)"
 expect "flutter and admin only" "" "$(printf 'flutter-app/lib/a.dart\nadmin-service/src/b.tsx\n' | services_for_changes)"
 expect "tests and docs do not rebuild" "" \
@@ -142,6 +142,13 @@ expect "two containers: one at a time" \
   "$(swap "backend-service backend-service-b" "" backend-service backend-reminder-worker ai-service)"
 expect "a sick second container leaves the first alone" "up:backend-service-b wait:${B}-b failed" \
   "$(swap "backend-service backend-service-b" "${B}-b" backend-service backend-reminder-worker)"
+expect "the long worker moves with the backend" "up:backend-service backend-reminder-worker backend-long-worker ok" \
+  "$(swap "backend-service backend-reminder-worker backend-long-worker" "" backend-service backend-reminder-worker backend-long-worker)"
+expect "a commit without the long worker is not asked for it" "up:backend-service backend-reminder-worker ok" \
+  "$(swap "backend-service backend-reminder-worker" "" backend-service backend-reminder-worker backend-long-worker)"
+expected() { ( defined="$2"; compose_img() { tr ' ' '\n' <<<"${defined}"; }; CORE_CONTAINERS=core; expected_containers "$1" ) }
+expect "the long worker must be healthy where it is defined" "core lexilingo-long-worker" "$(expected tags "backend-long-worker")"
+expect "and is not expected where it is not" "core" "$(expected tags "backend-service")"
 expect "ai-only change does not touch the backend" "up:ai-service ok" \
   "$(swap "backend-service backend-service-b" "" ai-service)"
 

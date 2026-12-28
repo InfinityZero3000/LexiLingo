@@ -17,10 +17,11 @@ Phase 0 Infrastructure: Background data population.
 """
 
 import logging
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.services.api_cache_service import APICacheService
 from app.services.quota_manager import Priority
 
@@ -146,12 +147,11 @@ async def _fetch_rss_feed(feed_url: str) -> list[dict]:
 #  Word of the Day Notification
 # ──────────────────────────────────────────────────────────
 
-async def send_word_of_day_notification(db: AsyncSession) -> dict:
-    """Select by learner, then batch FCM by vocabulary ID and copy language."""
-    from datetime import UTC, datetime
+async def send_word_of_day_notification(db: AsyncSession, now: datetime | None = None) -> dict:
+    """Learners whose own clock reads WORD_OF_DAY_LOCAL_HOUR; FCM batched by word and copy language."""
+    from sqlalchemy import exists, select, tuple_, update
 
-    from sqlalchemy import exists, select, update
-
+    from app.core.learner_time import clock_from_columns
     from app.core.real_users import real_user_clause
     from app.models.user import User, UserDevice
     from app.models.vocabulary import VocabularyDailyWord
@@ -163,13 +163,16 @@ async def send_word_of_day_notification(db: AsyncSession) -> dict:
     from app.services.vocabulary_discovery import personalized_word_of_day
 
     sent = skipped = 0
-    day = datetime.now(UTC).date()
+    now = now or datetime.now(UTC)
     cursor = None
     legacy = None
     legacy_loaded = False
     push = PushNotificationService()
     while True:
-        query = select(User.id, User.native_language).where(
+        query = select(
+            User.id, User.native_language,
+            User.timezone, User.previous_timezone, User.timezone_effective_at,
+        ).where(
             User.is_active.is_(True),
             push_allowed_clause(),
             real_user_clause(),
@@ -179,18 +182,26 @@ async def send_word_of_day_notification(db: AsyncSession) -> dict:
         ).order_by(User.id).limit(200)
         if cursor is not None:
             query = query.where(User.id > cursor)
-        users = (await db.execute(query)).all()
-        if not users:
+        page = (await db.execute(query)).all()
+        if not page:
             break
+        cursor = page[-1][0]
+        users = []
+        for uid, language, zone, previous, effective_at in page:
+            clock = clock_from_columns(zone, previous, effective_at, now)
+            if clock.local_now.hour == settings.WORD_OF_DAY_LOCAL_HOUR:
+                users.append((uid, language, clock.today))
+        if not users:
+            continue
         devices = (await db.execute(select(UserDevice.user_id, UserDevice.fcm_token).where(
-            UserDevice.user_id.in_([uid for uid, _ in users]), UserDevice.fcm_token.isnot(None),
+            UserDevice.user_id.in_([uid for uid, _, _ in users]), UserDevice.fcm_token.isnot(None),
         ))).all()
         tokens_by_user: dict = {}
         for uid, token in devices:
             if token:
                 tokens_by_user.setdefault(uid, set()).add(token)
         grouped: dict = {}
-        for uid, language in users:
+        for uid, language, day in users:
             tokens = tokens_by_user.get(uid, set())
             if not tokens:
                 continue
@@ -225,7 +236,7 @@ async def send_word_of_day_notification(db: AsyncSession) -> dict:
                 grouped[key] = (item, set(), set())
             grouped[key][1].update(tokens)
             if personal:
-                grouped[key][2].add(uid)
+                grouped[key][2].add((uid, day))
         # Persist all day assignments before performing external deliveries.
         await db.commit()
         for (vocabulary_id, lang), (item, tokens, claimed_users) in grouped.items():
@@ -241,9 +252,7 @@ async def send_word_of_day_notification(db: AsyncSession) -> dict:
                 if ok is False and claimed_users:
                     # Only definitive rejection of the whole group permits retry.
                     await db.execute(update(VocabularyDailyWord).where(
-                        VocabularyDailyWord.user_id.in_(claimed_users),
-                        VocabularyDailyWord.utc_date == day,
+                        tuple_(VocabularyDailyWord.user_id, VocabularyDailyWord.utc_date).in_(claimed_users),
                     ).values(push_claimed_at=None))
                     await db.commit()
-        cursor = users[-1][0]
-    return {"sent": sent, "skipped": skipped, "ts": day.isoformat()}
+    return {"sent": sent, "skipped": skipped, "ts": now.isoformat()}

@@ -1,6 +1,7 @@
 """Discovery operates on reviewable catalogue words and durable learner exclusions."""
 import uuid
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import func, select
@@ -20,6 +21,9 @@ from app.services.vocabulary_discovery import fresh_vocabulary, personalized_wor
 
 pytestmark = pytest.mark.asyncio
 PROFILE = {"level": "B1", "allow_stretch": False}
+# Before the learner-day cutover, so a learner without a zone of their own is on UTC.
+MORNING = datetime(2026, 12, 1, settings.WORD_OF_DAY_LOCAL_HOUR, 15, tzinfo=UTC)
+TODAY = MORNING.date()
 
 
 def _word(word, level="B1", **kw):
@@ -97,9 +101,9 @@ async def test_known_skip_impressions_and_saved_are_not_discoverable(db_session,
 async def test_daily_assignment_is_stable_and_does_not_create_saved_words(db_session, test_user):
     db_session.add_all([_word(f"daily-{i}") for i in range(10)])
     await db_session.commit()
-    first = await personalized_word_of_day(db_session, test_user.id, PROFILE)
+    first = await personalized_word_of_day(db_session, test_user.id, PROFILE, day=TODAY)
     await db_session.commit()
-    second = await personalized_word_of_day(db_session, test_user.id, PROFILE)
+    second = await personalized_word_of_day(db_session, test_user.id, PROFILE, day=TODAY)
     assert first.id == second.id
     assert await db_session.scalar(select(func.count()).select_from(VocabularyDailyWord)) == 1
     assert await db_session.scalar(select(func.count()).select_from(ProductEvent)) == 1
@@ -184,11 +188,11 @@ async def test_personal_push_uses_same_daily_id_and_batches_by_word_language(db_
         calls.append(kwargs)
         return True
     monkeypatch.setattr(PushNotificationService, "send_word_of_day", capture)
-    result = await send_word_of_day_notification(db_session)
+    result = await send_word_of_day_notification(db_session, MORNING)
     assert result["sent"] == 3
     assert len(calls) == 1
     assert set(calls[0]["tokens"]) == {"a", "b", "c"}
-    selected = await personalized_word_of_day(db_session, test_user.id, PROFILE)
+    selected = await personalized_word_of_day(db_session, test_user.id, PROFILE, day=TODAY)
     assert calls[0]["vocabulary_id"] == str(selected.id)
 
 
@@ -196,12 +200,12 @@ async def test_revoked_daily_assignment_is_not_returned(db_session, test_user):
     item = _word("revocable")
     db_session.add(item)
     await db_session.commit()
-    selected = await personalized_word_of_day(db_session, test_user.id, PROFILE)
+    selected = await personalized_word_of_day(db_session, test_user.id, PROFILE, day=TODAY)
     await db_session.commit()
     assert selected.id == item.id
     item.definition = "#N/A"
     await db_session.commit()
-    assert await personalized_word_of_day(db_session, test_user.id, PROFILE) is None
+    assert await personalized_word_of_day(db_session, test_user.id, PROFILE, day=TODAY) is None
 
 
 async def test_push_is_claimed_once_and_honors_explicit_opt_out(db_session, test_user, monkeypatch):
@@ -223,8 +227,8 @@ async def test_push_is_claimed_once_and_honors_explicit_opt_out(db_session, test
         calls.append(kwargs)
         return True
     monkeypatch.setattr(PushNotificationService, "send_word_of_day", capture)
-    assert (await send_word_of_day_notification(db_session))["sent"] == 1
-    assert (await send_word_of_day_notification(db_session))["sent"] == 0
+    assert (await send_word_of_day_notification(db_session, MORNING))["sent"] == 1
+    assert (await send_word_of_day_notification(db_session, MORNING))["sent"] == 0
     assert len(calls) == 1
     assert calls[0]["tokens"] == ["allowed"]
 
@@ -241,7 +245,7 @@ async def test_simultaneous_daily_requests_commit_one_assignment_and_impression(
     async def choose():
         async with sessions() as session:
             await ready.wait()
-            item = await personalized_word_of_day(session, test_user.id, PROFILE)
+            item = await personalized_word_of_day(session, test_user.id, PROFILE, day=TODAY)
             await session.commit()
             return item.id
     chosen = await asyncio.wait_for(asyncio.gather(choose(), choose()), timeout=10)
@@ -267,8 +271,6 @@ async def test_mastered_learner_concepts_are_excluded_before_limit(db_session, t
 async def test_daily_push_retry_only_on_definite_failure(
     db_session, test_user, monkeypatch, outcome, expected_calls
 ):
-    from unittest.mock import AsyncMock
-
     from app.services.push_notification_service import PushNotificationService
     from app.tasks.content_prefetch import send_word_of_day_notification
 
@@ -281,7 +283,7 @@ async def test_daily_push_retry_only_on_definite_failure(
     send = AsyncMock(side_effect=[outcome, True])
     monkeypatch.setattr(PushNotificationService, "send_word_of_day", send)
     for _ in range(3):
-        await send_word_of_day_notification(db_session)
+        await send_word_of_day_notification(db_session, MORNING)
     assert send.await_count == expected_calls
 
 
@@ -297,3 +299,23 @@ async def test_topic_pool_keeps_only_the_tagged_words_and_shuffles_by_learner(db
     again = await fresh_vocabulary(db_session, test_user.id, PROFILE, 12, tag="travel")
     assert [item.id for item in again] == [item.id for item in result]
     assert await fresh_vocabulary(db_session, test_user.id, PROFILE, 12, tag="food") == []
+
+
+async def test_the_daily_push_waits_for_each_learners_own_morning(db_session, test_user, monkeypatch):
+    from app.services.push_notification_service import PushNotificationService
+    from app.tasks.content_prefetch import send_word_of_day_notification
+
+    monkeypatch.setattr(settings, "RECSYS_ROLLOUT_PERCENT", 100)
+    test_user.level = "B1"
+    test_user.timezone, test_user.previous_timezone = "Asia/Ho_Chi_Minh", "UTC"
+    test_user.timezone_effective_at = datetime(2026, 1, 1, tzinfo=UTC)
+    db_session.add_all([_word("morning"), UserDevice(
+        user_id=test_user.id, device_id="m", device_type="android", fcm_token="token"
+    )])
+    await db_session.commit()
+    monkeypatch.setattr(PushNotificationService, "send_word_of_day", AsyncMock(return_value=True))
+    sent = [
+        (await send_word_of_day_notification(db_session, datetime(2026, 12, 1, hour, tzinfo=UTC)))["sent"]
+        for hour in range(24)
+    ]
+    assert [hour for hour, count in enumerate(sent) if count] == [1], "08:00 in Vietnam is 01:00 UTC"

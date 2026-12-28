@@ -35,7 +35,7 @@ PG_USER="${PG_USER:-lexilingo}"
 PG_DB="${PG_DB:-lexilingo}"
 BACKEND_CONTAINER="${BACKEND_CONTAINER:-lexilingo-backend-service}"
 # Containers whose image can send mail, first one that answers.
-MAIL_CONTAINERS="${MAIL_CONTAINERS:-lexilingo-backend-service lexilingo-backend-service-b lexilingo-reminder-worker}"
+MAIL_CONTAINERS="${MAIL_CONTAINERS:-lexilingo-backend-service lexilingo-backend-service-b lexilingo-reminder-worker lexilingo-long-worker}"
 HEALTH_CONSECUTIVE="${HEALTH_CONSECUTIVE:-2}"
 # Volumes no container uses. One leaked backup check leaves three.
 VOLUMES_WARN_COUNT="${VOLUMES_WARN_COUNT:-3}"

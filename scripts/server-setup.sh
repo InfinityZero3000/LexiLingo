@@ -189,9 +189,9 @@ step_restore() {
 
 step_start() {
   if [[ "${REHEARSAL}" == true ]]; then
-    # Everything but the reminder worker: it sends mail and pushes from its own schedule.
+    # Everything but the workers: they send mail and pushes on their own.
     local services
-    services="$(compose config --services | grep -vx backend-reminder-worker | tr '\n' ' ')"
+    services="$(compose config --services | grep -vxE 'backend-(reminder|long)-worker' | tr '\n' ' ')"
     # shellcheck disable=SC2086
     pull_images ${services}
     # shellcheck disable=SC2086

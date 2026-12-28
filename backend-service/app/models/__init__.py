@@ -128,7 +128,7 @@ from app.models.content_agent import (
 from app.models.ranking_agent import RankingAgentJob
 
 # Notification Campaign Agent models
-from app.models.notification_campaign import NotificationCampaignJob
+from app.models.notification_campaign import NotificationCampaignJob, NotificationCampaignRecipient
 
 # Durable learner error history
 from app.models.learner_error import LearnerError
@@ -253,6 +253,7 @@ __all__ = [
     "RankingAgentJob",
     # Notification Campaign Agent
     "NotificationCampaignJob",
+    "NotificationCampaignRecipient",
     # Learner error history
     "LearnerError",
     # Learner state

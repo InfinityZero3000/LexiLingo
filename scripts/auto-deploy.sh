@@ -14,13 +14,17 @@ HEALTH_TIMEOUT_SEC="${HEALTH_TIMEOUT_SEC:-300}"
 ALERT_WEBHOOK_URL="${ALERT_WEBHOOK_URL:-}"
 DRY_RUN="${DRY_RUN:-false}"
 
-APP_SERVICES="backend-service backend-reminder-worker ai-service"
+BACKEND_SERVICES="backend-service backend-reminder-worker backend-long-worker"
+APP_SERVICES="${BACKEND_SERVICES} ai-service"
 CORE_CONTAINERS="lexilingo-gateway lexilingo-postgres lexilingo-mongodb lexilingo-redis lexilingo-backend-service lexilingo-reminder-worker lexilingo-ai-service"
 
 # Two backend containers answer behind the same name, so one can be replaced while the other serves.
 # The second is changed first: the first keeps its old image until the new one has proved healthy.
 BACKEND_REPLICA="backend-service-b"
 BACKEND_REPLICA_CONTAINER="lexilingo-backend-service-b"
+# Added after the first deploys, so a commit we roll back to may not define them: "service container".
+LATER_SERVICES="${BACKEND_REPLICA} ${BACKEND_REPLICA_CONTAINER}
+backend-long-worker lexilingo-long-worker"
 
 log() { printf '[auto-deploy] %s\n' "$*"; }
 
@@ -58,7 +62,7 @@ services_for_changes() {
     esac
   done
   local out=""
-  if [[ "${backend}" == 1 ]]; then out="backend-service backend-reminder-worker"; fi
+  if [[ "${backend}" == 1 ]]; then out="${BACKEND_SERVICES}"; fi
   if [[ "${ai}" == 1 ]]; then out="${out:+${out} }ai-service"; fi
   printf '%s\n' "${out}"
 }
@@ -191,10 +195,21 @@ wait_healthy() {
 
 # Read whole, then searched: `grep -q` in the pipe closes it at the match, compose dies of SIGPIPE and pipefail
 # calls that "no replica", now and then. On 2026-12-27 it left the second container on the old image.
-has_replica() {
+has_service() {
   local names
   names="$(compose_img "$1" config --services 2>/dev/null)" || return 1
-  grep -qx "${BACKEND_REPLICA}" <<<"${names}"
+  grep -qx "$2" <<<"${names}"
+}
+has_replica() { has_service "$1" "${BACKEND_REPLICA}"; }
+
+# $1: tags file. $2: services. stdout: those the compose file defines; naming another fails the whole `up`.
+defined_services() {
+  local svc out=""
+  for svc in $2; do
+    if grep -q "^${svc} " <<<"${LATER_SERVICES}" && ! has_service "$1" "${svc}"; then continue; fi
+    out="${out:+${out} }${svc}"
+  done
+  printf '%s\n' "${out}"
 }
 
 # Runs once, before any serving container changes, so two starting containers never migrate together.
@@ -206,7 +221,8 @@ migrate_schema() {
 # --no-deps: only these services restart, the databases are never touched. --no-build: never compile here.
 # $1: tags file. $2: services.
 swap_services() {
-  local tags="$1" services="$2" svc rest=""
+  local tags="$1" services svc rest=""
+  services="$(defined_services "$1" "$2")"
   if [[ " ${services} " != *" backend-service "* ]] || ! has_replica "${tags}"; then
     # shellcheck disable=SC2086
     compose_img "${tags}" up -d --no-deps --no-build ${services}
@@ -227,8 +243,11 @@ swap_services() {
 
 # $1: tags file. stdout: the containers that must be healthy.
 expected_containers() {
+  local svc container
   printf '%s' "${CORE_CONTAINERS}"
-  if has_replica "$1"; then printf ' %s' "${BACKEND_REPLICA_CONTAINER}"; fi
+  while read -r svc container; do
+    if has_service "$1" "${svc}"; then printf ' %s' "${container}"; fi
+  done <<<"${LATER_SERVICES}"
 }
 
 # Every core container, not just the swapped ones: on 2026-11-13 a swap of three services left
@@ -280,13 +299,13 @@ prune_images() {
 # Returns 0 deployed, 1 failed verification (rolled back), 2 could not pull or back up (nothing touched),
 # 3 the migration failed (serving containers untouched; retrying the same commit would fail again).
 deploy() {
-  local sha="$1" services="$2" last="$3" migrates="$4" tags="${STATE_DIR}/image-tags.env" new="${STATE_DIR}/image-tags.env.next" first=false
+  local sha="$1" services="$2" last="$3" migrates="$4" tags="${STATE_DIR}/image-tags.env" new="${STATE_DIR}/image-tags.env.next" first=false svc container
   [[ -s "${tags}" ]] || first=true
   next_tags "${services}" "${sha}" < <(cat "${tags}" 2>/dev/null || true) > "${new}"
 
   # Pull before touching anything: a failed download leaves the running containers as they were.
-  # shellcheck disable=SC2086
-  if ! compose_img "${new}" pull ${services}; then
+  # shellcheck disable=SC2046
+  if ! compose_img "${new}" pull $(defined_services "${new}" "${services}"); then
     rm -f "${new}"
     alert "pull:${sha}" "could not pull images for ${sha} (${services}); nothing was changed"
     return 2
@@ -317,10 +336,12 @@ deploy() {
   if [[ "${first}" == true ]]; then
     compose_local up -d --no-deps --no-build ${services}
   else
-    # The commit going back may predate the second container; it must not stay behind on the bad image.
-    if ! has_replica "${tags}" && docker inspect "${BACKEND_REPLICA_CONTAINER}" >/dev/null 2>&1; then
-      docker stop "${BACKEND_REPLICA_CONTAINER}" >/dev/null || true
-    fi
+    # The commit going back may predate a container; it must not stay behind on the bad image.
+    while read -r svc container; do
+      if ! has_service "${tags}" "${svc}" && docker inspect "${container}" >/dev/null 2>&1; then
+        docker stop "${container}" >/dev/null </dev/null || true
+      fi
+    done <<<"${LATER_SERVICES}"
     swap_services "${tags}" "${services}" || true
   fi
   if verify_stack "${tags}"; then
