@@ -8,6 +8,8 @@ This state flows through all nodes in the TraceCAG pipeline.
 from typing import TypedDict, List, Optional, Any, Dict, Annotated, Union
 from operator import add
 
+DIAGNOSIS_INTENTS = frozenset({"correct", "explain", "practice", "ask"})
+
 
 class LearnerProfile(TypedDict, total=False):
     """Learner profile from Redis cache."""

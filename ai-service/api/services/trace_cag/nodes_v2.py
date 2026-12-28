@@ -24,7 +24,7 @@ from typing import Dict, Any, List, Optional, Sequence
 from api.core.groq_key_pool import resolve_groq_model
 from api.core.groq_endpoint import groq_chat_url
 from api.core.config import settings
-from api.services.trace_cag.state import TraceCAGState, DiagnosisError
+from api.services.trace_cag.state import DIAGNOSIS_INTENTS, TraceCAGState, DiagnosisError
 from api.services.lexi_memory import clean_facts
 from api.services.trace_cag.evaluation_agent import EvaluationAgent
 from api.services.trace_cag.dependencies import (
@@ -144,6 +144,12 @@ def is_pedagogical_error(span: Any, correction: Any, error_type: Any) -> bool:
     if normalize_diagnosis_label(error_type) in _NON_PEDAGOGICAL_ERROR_TYPES:
         return False
     return True
+
+
+def _diagnosis_intent(value: Any) -> str:
+    """A model's JSON can hold any text here, and turn metrics store this field."""
+    intent = value.strip().lower() if isinstance(value, str) else ""
+    return intent if intent in DIAGNOSIS_INTENTS else "correct"
 
 
 def _unit_score(value: Any, default: float) -> float:
@@ -922,7 +928,7 @@ async def diagnose_node(state: TraceCAGState) -> Dict[str, Any]:
                     ))
 
                 root_causes = root_causes_for(errors, bridge)
-                intent = ai_data.get("intent", "correct")
+                intent = _diagnosis_intent(ai_data.get("intent"))
                 confidence = _unit_score(ai_data.get("confidence"), 0.9)
                 grammar_score = _unit_score(ai_data.get("grammar_score"), 0.8)
                 fluency_score = _unit_score(ai_data.get("fluency_score"), 0.8)

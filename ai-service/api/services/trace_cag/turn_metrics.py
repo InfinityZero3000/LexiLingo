@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 from api.services.production_telemetry import context_fields, health
 
+from api.services.trace_cag.state import DIAGNOSIS_INTENTS
 from api.services.trace_cag.struggling import struggling_concept
 
 logger = logging.getLogger(__name__)
@@ -17,6 +18,10 @@ RETENTION_SECONDS = 90 * 24 * 3600
 
 _index_ready = False
 _pending: set[asyncio.Task[None]] = set()
+
+
+def _closed_intent(value: Any) -> str | None:
+    return value if isinstance(value, str) and (value in DIAGNOSIS_INTENTS or value == "unknown") else None
 
 
 def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
@@ -67,7 +72,7 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "generation_policy": state.get("generation_policy"),
         "seed_concepts": list(state.get("kg_seed_concepts") or [])[:5],
         "root_causes": list(state.get("diagnosis_root_causes") or [])[:3],
-        "intent": state.get("diagnosis_intent"),
+        "intent": _closed_intent(state.get("diagnosis_intent")),
         "card_key": card.get("key") or None,
         "card_concept_source": card.get("concept_source"),
         "card_question_sim": card.get("question_sim"),
