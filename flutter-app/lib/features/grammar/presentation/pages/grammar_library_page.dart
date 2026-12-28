@@ -28,7 +28,7 @@ class GrammarLibraryPage extends StatefulWidget {
 class _GrammarLibraryPageState extends State<GrammarLibraryPage> {
   late final _source =
       widget.source ?? GrammarRemoteDataSource(sl<ApiClient>());
-  late final _lessons = PaginatedListController<GrammarLessonCard>(
+  late final _lessons = PaginatedListController<GrammarLessonSummary>(
     pageSize: 30,
     fetcher: FunctionPageFetcher((request, filters) async {
       final result = await _source.list(
@@ -94,7 +94,7 @@ class _GrammarLibraryPageState extends State<GrammarLibraryPage> {
                     _pick(level == null || level.isEmpty ? null : level),
               ),
             Expanded(
-              child: PaginatedListView<GrammarLessonCard>(
+              child: PaginatedListView<GrammarLessonSummary>(
                 controller: _lessons,
                 emptyIcon: Icons.menu_book_rounded,
                 emptyTitle: 'grammarLibrary.emptyTitle'.tr(),
@@ -122,7 +122,7 @@ class _GrammarLibraryPageState extends State<GrammarLibraryPage> {
 class _LessonTile extends StatelessWidget {
   const _LessonTile({required this.lesson, required this.onTap});
 
-  final GrammarLessonCard lesson;
+  final GrammarLessonSummary lesson;
   final VoidCallback onTap;
 
   @override

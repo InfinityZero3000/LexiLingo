@@ -1,5 +1,5 @@
-class GrammarLessonCard {
-  const GrammarLessonCard({
+class GrammarLessonSummary {
+  const GrammarLessonSummary({
     required this.id,
     required this.title,
     required this.level,
@@ -7,8 +7,8 @@ class GrammarLessonCard {
     this.summary = '',
   });
 
-  factory GrammarLessonCard.fromJson(Map<String, dynamic> json) =>
-      GrammarLessonCard(
+  factory GrammarLessonSummary.fromJson(Map<String, dynamic> json) =>
+      GrammarLessonSummary(
         id: json['id'] as String,
         title: json['title'] as String? ?? '',
         level: json['level'] as String? ?? 'A1',
@@ -31,12 +31,12 @@ class GrammarLesson {
   });
 
   factory GrammarLesson.fromJson(Map<String, dynamic> json) => GrammarLesson(
-    card: GrammarLessonCard.fromJson(json),
+    card: GrammarLessonSummary.fromJson(json),
     content: json['content'] as String? ?? '',
     examples: [for (final e in json['examples'] as List? ?? const []) '$e'],
   );
 
-  final GrammarLessonCard card;
+  final GrammarLessonSummary card;
   final String content;
   final List<String> examples;
 }

@@ -9,7 +9,7 @@ class GrammarRemoteDataSource {
   final ApiClient _api;
 
   /// One page, with the levels that have at least one lesson.
-  Future<({PageResult<GrammarLessonCard> page, List<String> levels})> list(
+  Future<({PageResult<GrammarLessonSummary> page, List<String> levels})> list(
     PageRequest request, {
     String? level,
     String query = '',
@@ -28,7 +28,7 @@ class GrammarRemoteDataSource {
     return (
       page: PageResult.fromBody(
         data,
-        (json) => GrammarLessonCard.fromJson(json as Map<String, dynamic>),
+        (json) => GrammarLessonSummary.fromJson(json as Map<String, dynamic>),
       ),
       levels: [
         for (final l in (data as Map)['levels'] as List? ?? const []) '$l',

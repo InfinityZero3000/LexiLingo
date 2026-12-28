@@ -19,7 +19,7 @@ class GrammarLessonPage extends StatefulWidget {
     required this.source,
   });
 
-  final GrammarLessonCard lesson;
+  final GrammarLessonSummary lesson;
   final GrammarRemoteDataSource source;
 
   @override
