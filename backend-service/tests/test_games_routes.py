@@ -108,14 +108,14 @@ class TestGameConstants:
         assert TIMER_BY_LEVEL["C1"] <= TIMER_BY_LEVEL["A1"]
 
     def test_fill_blank_bank_has_a1_c2_levels(self):
-        from app.routes.games import FILL_BLANK_BANK
+        from app.core.game_banks import FILL_BLANK_BANK
 
         for level in ["A1", "A2", "B1", "B2", "C1", "C2"]:
             assert level in FILL_BLANK_BANK
             assert len(FILL_BLANK_BANK[level]) > 0
 
     def test_each_fill_blank_question_has_required_fields(self):
-        from app.routes.games import FILL_BLANK_BANK
+        from app.core.game_banks import FILL_BLANK_BANK
 
         for level, questions in FILL_BLANK_BANK.items():
             for q in questions:
@@ -126,20 +126,20 @@ class TestGameConstants:
                 assert len(q["options"]) == 4
 
     def test_correct_answer_in_options(self):
-        from app.routes.games import FILL_BLANK_BANK
+        from app.core.game_banks import FILL_BLANK_BANK
 
         for level, questions in FILL_BLANK_BANK.items():
             for q in questions:
                 assert q["correct_answer"] in q["options"]
 
     def test_game_words_seed_has_multiple_levels(self):
-        from app.routes.games import GAME_WORDS_SEED
+        from app.core.game_banks import GAME_WORDS_SEED
 
         levels_present = {w["cefr_level"] for w in GAME_WORDS_SEED}
         assert len(levels_present) >= 3
 
     def test_game_words_seed_has_required_fields(self):
-        from app.routes.games import GAME_WORDS_SEED
+        from app.core.game_banks import GAME_WORDS_SEED
 
         required = [
             "word", "definition", "hint", "cefr_level",
@@ -580,11 +580,11 @@ class TestGameSessionCompletion:
         xp_result.to_dict.return_value = {"xp_awarded": 0}
 
         with patch(
-            "app.routes.games.get_game_session_for_update",
+            "app.routes.game_sessions.get_game_session_for_update",
             new_callable=AsyncMock,
             return_value=session,
         ), patch(
-            "app.routes.games.award_xp_transaction",
+            "app.routes.game_sessions.award_xp_transaction",
             new_callable=AsyncMock,
             return_value=xp_result,
         ), patch(
@@ -596,20 +596,20 @@ class TestGameSessionCompletion:
             "app.services.game_completion_service.record_game_vocab_lapse",
             autospec=True,
         ) as lapse_mock, patch(
-            "app.routes.games.update_user_streak",
+            "app.routes.game_sessions.update_user_streak",
             new_callable=AsyncMock,
         ), patch(
-            "app.routes.games.check_achievements_for_user",
+            "app.routes.game_sessions.check_achievements_for_user",
             new_callable=AsyncMock,
             return_value=[],
         ), patch(
-            "app.routes.games.lock_reward_user", new_callable=AsyncMock,
+            "app.routes.game_sessions.lock_reward_user", new_callable=AsyncMock,
         ), patch(
             "app.services.game_completion_service.overlaps_a_paid_session", autospec=True, return_value=False,
         ), patch(
             "app.services.game_completion_service.reward_keys_paid_since", autospec=True, return_value=Counter(),
         ), patch(
-            "app.routes.games.invalidate_reward_caches",
+            "app.routes.game_sessions.invalidate_reward_caches",
             new_callable=AsyncMock,
         ):
             response = await auth_client.post(
@@ -629,7 +629,7 @@ class TestGameSessionCompletion:
 
     @pytest.mark.asyncio
     async def test_completes_session_with_server_verified_score(self):
-        from app.routes.games import complete_game_session
+        from app.routes.game_sessions import complete_game_session
         from app.schemas.games import GameSessionCompleteRequest
 
         session_id = uuid.uuid4()
@@ -666,29 +666,29 @@ class TestGameSessionCompletion:
         }
 
         with patch(
-            "app.routes.games.get_game_session_for_update",
+            "app.routes.game_sessions.get_game_session_for_update",
             new_callable=AsyncMock,
             return_value=session,
         ), patch(
-            "app.routes.games.award_xp_transaction",
+            "app.routes.game_sessions.award_xp_transaction",
             new_callable=AsyncMock,
             return_value=xp_result,
         ) as award_mock, patch(
-            "app.routes.games.ItemEffectsService.get_xp_multiplier",
+            "app.routes.game_sessions.ItemEffectsService.get_xp_multiplier",
             new_callable=AsyncMock,
             return_value=1.0,
         ) as multiplier_mock, patch(
-            "app.routes.games.check_achievements_for_user",
+            "app.routes.game_sessions.check_achievements_for_user",
             new_callable=AsyncMock,
             return_value=[],
         ) as achievement_mock, patch(
-            "app.routes.games.lock_reward_user", new_callable=AsyncMock,
+            "app.routes.game_sessions.lock_reward_user", new_callable=AsyncMock,
         ), patch(
             "app.services.game_completion_service.overlaps_a_paid_session", autospec=True, return_value=False,
         ), patch(
             "app.services.game_completion_service.reward_keys_paid_since", autospec=True, return_value=Counter(),
         ), patch(
-            "app.routes.games.invalidate_reward_caches",
+            "app.routes.game_sessions.invalidate_reward_caches",
             new_callable=AsyncMock,
         ):
             response = await complete_game_session(
@@ -724,7 +724,7 @@ class TestGameSessionCompletion:
 
     @pytest.mark.asyncio
     async def test_returns_existing_award_for_completed_session(self):
-        from app.routes.games import complete_game_session
+        from app.routes.game_sessions import complete_game_session
         from app.schemas.games import GameSessionCompleteRequest
 
         session = MagicMock()
@@ -751,15 +751,15 @@ class TestGameSessionCompletion:
         }
 
         with patch(
-            "app.routes.games.get_game_session_for_update",
+            "app.routes.game_sessions.get_game_session_for_update",
             new_callable=AsyncMock,
             return_value=session,
         ), patch(
-            "app.routes.games.get_existing_xp_award",
+            "app.routes.game_sessions.get_existing_xp_award",
             new_callable=AsyncMock,
             return_value=existing_award,
         ), patch(
-            "app.routes.games.check_achievements_for_user",
+            "app.routes.game_sessions.check_achievements_for_user",
             new_callable=AsyncMock,
         ) as achievement_mock:
             response = await complete_game_session(
@@ -778,7 +778,7 @@ class TestGameSessionCompletion:
     @pytest.mark.asyncio
     async def test_rejects_expired_session(self):
         from fastapi import HTTPException
-        from app.routes.games import complete_game_session
+        from app.routes.game_sessions import complete_game_session
         from app.schemas.games import GameSessionCompleteRequest
 
         session = MagicMock()
@@ -791,7 +791,7 @@ class TestGameSessionCompletion:
         user.id = session.user_id
 
         with patch(
-            "app.routes.games.get_game_session_for_update",
+            "app.routes.game_sessions.get_game_session_for_update",
             new_callable=AsyncMock,
             return_value=session,
         ):
@@ -808,7 +808,7 @@ class TestGameSessionCompletion:
     @pytest.mark.asyncio
     async def test_rejects_another_users_session(self):
         from fastapi import HTTPException
-        from app.routes.games import complete_game_session
+        from app.routes.game_sessions import complete_game_session
         from app.schemas.games import GameSessionCompleteRequest
 
         session = MagicMock()
@@ -817,7 +817,7 @@ class TestGameSessionCompletion:
         user.id = uuid.uuid4()
 
         with patch(
-            "app.routes.games.get_game_session_for_update",
+            "app.routes.game_sessions.get_game_session_for_update",
             new_callable=AsyncMock,
             return_value=session,
         ):

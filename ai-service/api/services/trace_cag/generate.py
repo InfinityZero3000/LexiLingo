@@ -38,7 +38,8 @@ from api.services.trace_cag.llm_client import (
     groq_refusal_seconds,
     provider_usage,
 )
-from api.services.trace_cag.cache_utils import _write_cache_entry, struggling_concept as _struggling_concept
+from api.services.trace_cag.cache_store import _write_cache_entry
+from api.services.trace_cag.struggling import struggling_concept as _struggling_concept
 from api.services.trace_cag.dependencies import dependency_record, policy_version_token
 
 from api.services.trace_cag.benchmark.ranking import _update_ranker_from_generation

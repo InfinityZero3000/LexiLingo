@@ -267,7 +267,7 @@ back to full reconstruction when uncertainty is too high.
 ## 11. PCC And SCAR-L1 Relationship
 
 PCC means "profile/context/certificate" style safety checking around reuse. In
-the current app, PCC logic also lives in `api/services/trace_cag/cache_utils.py`
+the current app, PCC logic also lives in `api/services/trace_cag/cache_{keys,certificates,store,utils}.py`
 and includes Redis-backed L0/L1 orchestration, bucket versions, cache writes,
 and benchmark-aware policy hooks.
 

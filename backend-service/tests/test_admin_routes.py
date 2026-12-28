@@ -579,7 +579,7 @@ class TestAdminVocabulary:
         from tests.test_admin_write_validation import VOCAB_HEADER, VOCAB_ROW
 
         csv_text = f"{VOCAB_HEADER}\n{VOCAB_ROW.replace('ok,', 'pdfword,', 1)}"
-        with patch("app.routes.admin_courses._extract_pdf_text", return_value=csv_text):
+        with patch("app.services.admin_import._extract_pdf_text", return_value=csv_text):
             response = await async_client.post(
                 "/api/v1/admin/vocabulary/bulk-import",
                 headers=admin_headers,
@@ -590,12 +590,12 @@ class TestAdminVocabulary:
         assert response.json()["data"]["created"] == 1
 
     def test_extract_pdf_text_joins_pages(self):
-        from app.routes.admin_courses import _extract_pdf_text
+        from app.services.admin_import import _extract_pdf_text
 
         pages = [MagicMock(), MagicMock()]
         pages[0].extract_text.return_value = "page one"
         pages[1].extract_text.return_value = "page two"
-        with patch("app.routes.admin_courses.PdfReader") as reader:
+        with patch("app.services.admin_import.PdfReader") as reader:
             reader.return_value.pages = pages
             assert _extract_pdf_text(b"pdf") == "page one\npage two"
 
@@ -605,7 +605,7 @@ class TestAdminVocabulary:
         async_client: AsyncClient,
         admin_headers: dict,
     ):
-        with patch("app.routes.admin_courses._extract_pdf_text", return_value="# PDF Course"):
+        with patch("app.services.admin_import._extract_pdf_text", return_value="# PDF Course"):
             response = await async_client.post(
                 "/api/v1/admin/import/extract-pdf-text",
                 headers=admin_headers,

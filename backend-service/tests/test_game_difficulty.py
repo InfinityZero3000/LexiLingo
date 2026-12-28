@@ -9,14 +9,15 @@ from sqlalchemy import select
 from app.models.games import GameSession, GameWord
 from app.models.proficiency import ExerciseAttempt, SkillDailyStat, SkillType, UserSkillScore
 from app.routes import games
+from app.core import game_banks
 from app.routes.challenges import calculate_challenge_progress
 from app.services.recommendation_service import discovery_profile
 
 BASE = "/api/v1/games"
 LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
 QUIZZES = {
-    "fill-blank": (games.FILL_BLANK_BANK, "sentence", "grammar_tip"),
-    "grammar-quiz": (games.GRAMMAR_QUIZ_BANK, "question", "explanation"),
+    "fill-blank": (game_banks.FILL_BLANK_BANK, "sentence", "grammar_tip"),
+    "grammar-quiz": (game_banks.GRAMMAR_QUIZ_BANK, "question", "explanation"),
 }
 GAMES = ("word-scramble", "matching", "spelling-bee", "hangman", *QUIZZES)
 

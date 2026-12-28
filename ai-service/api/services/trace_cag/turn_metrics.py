@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 from api.services.production_telemetry import context_fields, health
 
-from api.services.trace_cag.cache_utils import struggling_concept
+from api.services.trace_cag.struggling import struggling_concept
 
 logger = logging.getLogger(__name__)
 

@@ -1,4 +1,4 @@
-from api.services.trace_cag.cache_utils import _benchmark_cache_scope, _build_cache_key
+from api.services.trace_cag.cache_keys import _benchmark_cache_scope, _build_cache_key
 
 
 def test_two_benchmark_modes_do_not_share_a_cache_entry():

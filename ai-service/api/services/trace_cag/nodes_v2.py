@@ -47,18 +47,15 @@ from api.services.trace_cag.llm_client import (
 )
 
 # PCC cache R/W helpers used by the generation path
-from api.services.trace_cag.cache_utils import _detect_native_request, publish_dependency_version
+from api.services.trace_cag.cache_keys import _detect_native_request
+from api.services.trace_cag.cache_store import publish_dependency_version
 
 # Façade re-exports: graph.py imports cache_gate_node from this module, and the
 # cache-gate tests reach these helpers through the nodes_v2 namespace.
-from api.services.trace_cag.cache_utils import (  # noqa: F401
-    cache_gate_node,
-    _build_graph_bucket,
-    _extract_lightweight_graph_concepts,
-    _infer_intent_pre_diagnosis,
-    _profile_epoch,
+from api.services.trace_cag.cache_keys import (
     prompt_profile_version,
 )
+from api.services.trace_cag.cache_utils import cache_gate_node  # noqa: F401
 
 # retrieve_node / generate_node live in their own modules (Phase 4 split) —
 # re-exported here so existing `from nodes_v2 import ...` call sites keep working.

@@ -300,7 +300,7 @@ ALLOWED_DUPLICATE_CONSTANTS: dict[str, tuple[frozenset[str], str]] = {
         "different verification passes (blind answer vs blind evidence)",
     ),
     "SECONDS_PER_ITEM": (
-        frozenset({"routes/games.py", "services/learning_eval_study.py"}),
+        frozenset({"routes/game_sessions.py", "services/learning_eval_study.py"}),
         "minimum game round pace vs study paper time limit per item",
     ),
     "SUBMIT_GRACE": (
@@ -312,7 +312,7 @@ ALLOWED_DUPLICATE_CONSTANTS: dict[str, tuple[frozenset[str], str]] = {
         "each route strips the answer fields its own payload carries",
     ),
     "_CONTRACTIONS": (
-        frozenset({"core/free_form_writing.py", "routes/learning.py"}),
+        frozenset({"core/free_form_writing.py", "services/answer_matching.py"}),
         "different expansions: tokenising suffixes vs normalising whole words for exact grading",
     ),
     "_QUOTED": (frozenset({"core/free_form_writing.py", "services/template_fit.py"}), "different quote patterns"),

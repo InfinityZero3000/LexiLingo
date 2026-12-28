@@ -7,7 +7,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from app.routes.learning import _answers_match  # noqa: E402
+from app.services.answer_matching import _answers_match  # noqa: E402
 
 
 def test_arrange_answer_ignores_punctuation_the_word_bank_never_had():

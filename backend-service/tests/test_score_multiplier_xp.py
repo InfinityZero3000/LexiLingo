@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.routes.games import MAX_COMBINED_ITEM_MULTIPLIER, combined_item_multiplier
+from app.routes.game_sessions import MAX_COMBINED_ITEM_MULTIPLIER, combined_item_multiplier
 
 
 @pytest.mark.parametrize(

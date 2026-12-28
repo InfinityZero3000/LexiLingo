@@ -16,10 +16,7 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.core.free_form_writing import shape_problems  # noqa: E402
-from app.routes.learning import (  # noqa: E402
-    _answers_match,
-    _is_free_form_writing,
-)
+from app.services.answer_matching import _answers_match, _is_free_form_writing
 
 MODEL = "The cartels want to use soccer to gain power"
 

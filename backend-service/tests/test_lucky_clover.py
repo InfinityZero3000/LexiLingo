@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import HTTPException
 
-from app.routes.games import complete_game_session
+from app.routes.game_sessions import complete_game_session
 from app.schemas.games import GameSessionCompleteRequest
 from app.services import game_play_service as play
 from app.services.item_effects_service import ItemEffectsService
@@ -17,7 +17,7 @@ from app.services.item_effects_service import ItemEffectsService
 @pytest.fixture(autouse=True)
 def _no_other_sessions():
     """Completion reads the learner's other sessions (overlap, decay); a mock db has none."""
-    with patch("app.routes.games.lock_reward_user", new_callable=AsyncMock), patch(
+    with patch("app.routes.game_sessions.lock_reward_user", new_callable=AsyncMock), patch(
         "app.services.game_completion_service.overlaps_a_paid_session", autospec=True, return_value=False,
     ), patch(
         "app.services.game_completion_service.reward_keys_paid_since", autospec=True, return_value=Counter(),
@@ -212,26 +212,26 @@ async def _complete(session, user_id, rescued_ids, *, answers=None):
     xp_result = MagicMock(xp_awarded=0)
     xp_result.to_dict.return_value = {}
     with patch(
-        "app.routes.games.get_game_session_for_update",
+        "app.routes.game_sessions.get_game_session_for_update",
         new_callable=AsyncMock, return_value=session,
     ), patch(
-        "app.routes.games.award_xp_transaction",
+        "app.routes.game_sessions.award_xp_transaction",
         new_callable=AsyncMock, return_value=xp_result,
     ) as award, patch(
         "app.services.game_completion_service.record_learner_error", autospec=True
     ) as lapse, patch(
         "app.services.game_completion_service.record_game_vocab_lapse", autospec=True
     ), patch(
-        "app.routes.games.ItemEffectsService.get_xp_multiplier",
+        "app.routes.game_sessions.ItemEffectsService.get_xp_multiplier",
         new_callable=AsyncMock, return_value=1.0,
     ), patch(
-        "app.routes.games.update_user_streak", new_callable=AsyncMock
+        "app.routes.game_sessions.update_user_streak", new_callable=AsyncMock
     ), patch(
         "app.services.exercise_evidence.record_exercise_results_for_user", new_callable=AsyncMock
     ), patch(
-        "app.routes.games.check_achievements_for_user",
+        "app.routes.game_sessions.check_achievements_for_user",
         new_callable=AsyncMock, return_value=[],
-    ), patch("app.routes.games.invalidate_reward_caches", new_callable=AsyncMock):
+    ), patch("app.routes.game_sessions.invalidate_reward_caches", new_callable=AsyncMock):
         answers = answers if answers is not None else [
             {"id": "1", "answer": "is"},
             {"id": "2", "answer": "wrong"},
@@ -310,10 +310,10 @@ class TestCompletionWithRescue:
         awarded = MagicMock(xp_awarded=17, base_xp=17)
         awarded.to_dict.return_value = {}
         with patch(
-            "app.routes.games.get_game_session_for_update",
+            "app.routes.game_sessions.get_game_session_for_update",
             new=AsyncMock(return_value=session),
         ), patch(
-            "app.routes.games.get_existing_xp_award",
+            "app.routes.game_sessions.get_existing_xp_award",
             new=AsyncMock(return_value=awarded),
         ):
             replay = await complete_game_session(
@@ -379,10 +379,10 @@ class TestCompletionWithRescue:
         award.to_dict.return_value = {}
         user = MagicMock(id=uid)
         with patch(
-            "app.routes.games.get_game_session_for_update",
+            "app.routes.game_sessions.get_game_session_for_update",
             new_callable=AsyncMock, return_value=s,
         ), patch(
-            "app.routes.games.get_existing_xp_award",
+            "app.routes.game_sessions.get_existing_xp_award",
             new_callable=AsyncMock, return_value=award,
         ):
             again = await complete_game_session(

@@ -21,6 +21,8 @@ from api.core import groq_key_pool
 from api.core.config import Settings, settings
 from api.core.redis_client import RedisClient
 import api.services.trace_cag.cache_utils as cache_mod
+from api.services.trace_cag import cache_certificates
+from api.services.trace_cag import cache_store
 from api.services.document_intelligence import DocumentIntelligenceService
 from api.services.model_gateway import ModelGateway
 from api.services.retrieval_service_v3 import RetrievalServiceV3
@@ -371,7 +373,7 @@ def test_policy_token_is_distinct_for_every_flag_combination(monkeypatch):
 
 def test_default_certificate_and_request_carry_policy_v3(monkeypatch):
     _flags(monkeypatch)
-    certificate = cache_mod._build_admissibility_certificate(
+    certificate = cache_certificates._build_admissibility_certificate(
         state={"user_input": "Who founded ExampleCo?"},
         fingerprint={"query_norm": "who founded exampleco?", "intent": "ask", "level": "B1"},
         profile_epoch=1,
@@ -380,7 +382,7 @@ def test_default_certificate_and_request_carry_policy_v3(monkeypatch):
         user_scope="u",
     )
     assert certificate["policy_version"] == "policy_v3"
-    override = cache_mod._build_admissibility_certificate(
+    override = cache_certificates._build_admissibility_certificate(
         state={"user_input": "Who founded ExampleCo?"},
         fingerprint={"query_norm": "who founded exampleco?", "intent": "ask", "level": "B1"},
         profile_epoch=1,
@@ -432,9 +434,9 @@ async def test_l0_entry_written_under_one_flag_value_is_rejected_after_the_flip(
         return fake
 
     monkeypatch.setattr(RedisClient, "get_instance", get_instance)
-    cache_mod._MEM_RESPONSE_CACHE.clear()
+    cache_store._MEM_RESPONSE_CACHE.clear()
 
-    await cache_mod._write_cache_entry(
+    await cache_store._write_cache_entry(
         dict(GATE_STATE), "Ada Example founded ExampleCo.", "qa", [], 1.0, "", model_used="groq/x"
     )
     assert fake.store, "nothing was written"
