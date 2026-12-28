@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'source_with_parts.dart';
+
 void main() {
   test('CEFR and skill colors come from the shared palettes', () {
     const badgeConsumers = [
@@ -31,7 +33,7 @@ void main() {
     );
 
     for (final path in badgeConsumers) {
-      final source = _withParts(File('lib/features/$path'));
+      final source = sourceWithParts(File('lib/features/$path'));
       expect(source, contains(RegExp(r'CefrBadge[.(]')), reason: path);
       expect(source, isNot(contains(inlineLevelMap)), reason: path);
       expect(
@@ -69,13 +71,4 @@ void main() {
       hasLength(1),
     );
   });
-}
-
-/// A screen's source together with its `part` files.
-String _withParts(File file) {
-  final source = file.readAsStringSync();
-  final parts = RegExp(r"^part '(.+)';$", multiLine: true)
-      .allMatches(source)
-      .map((m) => File('${file.parent.path}/${m[1]}').readAsStringSync());
-  return [source, ...parts].join('\n');
 }

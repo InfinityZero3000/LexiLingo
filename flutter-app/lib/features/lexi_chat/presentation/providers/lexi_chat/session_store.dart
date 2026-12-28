@@ -42,6 +42,7 @@ extension _SessionStore on LexiChatProvider {
 
   Future<void> _loadSavedSessions() async {
     if (_isDisposed) return;
+    final epoch = resetEpoch;
     _isLoadingSessions = true;
     notifyListeners();
 
@@ -49,6 +50,7 @@ extension _SessionStore on LexiChatProvider {
       final rawString = await LexiChatProvider._secureStorage.read(
         key: LexiChatProvider._savedSessionsKey,
       );
+      if (isStale(epoch)) return;
       if (rawString == null || rawString.isEmpty) {
         if (_isDisposed) return;
         _isLoadingSessions = false;
@@ -70,22 +72,37 @@ extension _SessionStore on LexiChatProvider {
       logWarn(_tag, 'Failed to load saved Lexi sessions: $e');
     }
 
-    if (_isDisposed) return;
+    if (_isDisposed || isStale(epoch)) return;
     _isLoadingSessions = false;
     notifyListeners();
   }
 
-  Future<void> _saveSessions() async {
-    try {
-      final raw = jsonEncode(_sessions.map((e) => e.toJson()).toList());
-      await LexiChatProvider._secureStorage.write(
+  Future<void> _saveSessions() {
+    final raw = jsonEncode(_sessions.map((e) => e.toJson()).toList());
+    return _changeSavedSessions(
+      () => LexiChatProvider._secureStorage.write(
         key: LexiChatProvider._savedSessionsKey,
         value: raw,
-      );
-    } catch (e) {
-      logWarn(_tag, 'Failed to save Lexi sessions: $e');
-    }
+      ),
+    );
   }
+
+  Future<void> _deleteSavedSessions() => _changeSavedSessions(
+    () => LexiChatProvider._secureStorage.delete(
+      key: LexiChatProvider._savedSessionsKey,
+    ),
+  );
+
+  /// One change at a time, in the order asked: a slow save must not land after
+  /// the delete of a sign-out.
+  Future<void> _changeSavedSessions(Future<void> Function() change) =>
+      _savedSessionsChange = _savedSessionsChange.then((_) async {
+        try {
+          await change();
+        } catch (e) {
+          logWarn(_tag, 'Failed to store Lexi sessions: $e');
+        }
+      });
 
   String _chatFirstPageCacheKey(String sessionId) =>
       'chat:session:$sessionId:page:first';

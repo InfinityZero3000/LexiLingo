@@ -56,6 +56,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
   StreamSubscription<(SyncQueueItem, String)>? _syncRejectSub;
   bool _isDisposed = false;
   late final Future<void> _savedSessionsLoaded;
+  Future<void> _savedSessionsChange = Future.value();
 
   LexiChatProvider({
     required this.repository,
@@ -636,7 +637,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     _streamFailure = null;
     _learnerLevel = 'B1';
     _nativeLanguage = 'vi';
-    unawaited(_secureStorage.delete(key: _savedSessionsKey).catchError((_) {}));
+    unawaited(_deleteSavedSessions());
     notifyListeners();
   }
 
