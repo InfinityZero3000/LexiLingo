@@ -25,6 +25,7 @@ class _Repository implements AuthRepository {
   int resetCalls = 0;
   int verifyCalls = 0;
   bool asksPassword = false;
+  Failure? failWith;
   bool hasPassword = true;
   String? submittedToken;
   String? submittedPassword;
@@ -46,6 +47,8 @@ class _Repository implements AuthRepository {
     resetCalls++;
     submittedToken = token;
     submittedPassword = newPassword;
+    final failure = failWith;
+    if (failure != null) return Left(failure);
     return const Right(null);
   }
 
@@ -59,6 +62,8 @@ class _Repository implements AuthRepository {
     verifyCalls++;
     submittedToken = token;
     submittedPassword = newPassword;
+    final failure = failWith;
+    if (failure != null) return Left(failure);
     final proven = password == 'right-password' || newPassword != null;
     return Right(
       asksPassword && !proven
@@ -256,5 +261,37 @@ void main() {
     await _show(tester, auth, const VerifyEmailPage(token: 'mail-token'));
     expect(find.text('auth.verifyEmailNewPasswordMessage'), findsOneWidget);
     expect(find.text('auth.verifyEmailUseOldPassword'), findsNothing);
+  });
+
+  testWidgets('a lost connection keeps the password form', (tester) async {
+    final repository = _Repository()..asksPassword = true;
+    final auth = _provider(repository);
+    addTearDown(auth.dispose);
+    await _show(tester, auth, const VerifyEmailPage(token: 'mail-token'));
+    repository.failWith = const NetworkFailure();
+    await tester.enterText(find.byType(TextField), 'right-password');
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(find.text('auth.verifyEmailTryAgain'), findsOneWidget);
+
+    repository.failWith = null;
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(find.text('auth.verifyEmailDoneTitle'), findsOneWidget);
+  });
+
+  testWidgets('only a refused link is called dead', (tester) async {
+    final repository = _Repository()..failWith = const NetworkFailure();
+    final auth = _provider(repository);
+    addTearDown(auth.dispose);
+    await _show(tester, auth, const VerifyEmailPage(token: 'mail-token'));
+    expect(find.text('auth.verifyEmailTryAgainTitle'), findsOneWidget);
+
+    repository.failWith = const ServerFailure(
+      'Invalid or expired verification token',
+    );
+    await tester.tap(find.text('common.retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('auth.verifyEmailFailedTitle'), findsOneWidget);
   });
 }

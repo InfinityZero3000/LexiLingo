@@ -17,6 +17,7 @@ import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
 import 'package:lexilingo_app/core/services/known_words_service.dart';
 import 'package:lexilingo_app/core/services/quick_save_vocabulary_service.dart';
+import '../../data/web/csp_safe_player.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/entities/youtube_entities.dart';
 import '../../domain/services/playback_progress.dart';
@@ -88,6 +89,7 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
 
     _tabController = TabController(length: 2, vsync: this);
 
+    useCspSafePlayer();
     _ytController = YoutubePlayerController(
       // A video-id key makes the package fetch a thumbnail directly from
       // ytimg.com, which rejects CanvasKit's cross-origin image requests.

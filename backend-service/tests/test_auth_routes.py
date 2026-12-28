@@ -115,7 +115,7 @@ def _make_mock_session(
     async def fake_execute(query):
         return mock_result
 
-    async def fake_refresh(obj):
+    async def fake_refresh(obj, **_kwargs):
         if not getattr(obj, "id", None):
             obj.id = uuid.UUID("550e8400-e29b-41d4-a716-446655440002")
         if not getattr(obj, "created_at", None):

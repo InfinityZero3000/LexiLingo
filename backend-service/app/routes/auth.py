@@ -33,6 +33,7 @@ from app.core.session_cookie import (
 )
 from app.core.redis import RedisClient
 from app.core.security import (
+    password_still_matches,
     get_password_hash,
     get_password_hash_async,
     create_user_access_token,
@@ -55,6 +56,7 @@ from app.services.auth_service import (
     revoke_refresh_family,
     issue_token_pair,
     is_registrant,
+    lock_signed_in_user,
     replace_unproven_credentials,
 )
 from app.schemas.auth import (
@@ -496,6 +498,11 @@ async def refresh_token(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found or inactive"
         )
+    if not password_still_matches(payload, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired refresh token"
+        )
 
     # Unverified accounts may keep their session, as at /login; see the note there.
 
@@ -522,7 +529,7 @@ async def refresh_token(
         user.id, user.hashed_password, auth_time=auth_time, amr=amr
     )
     new_refresh_token = await issue_refresh_token(
-        db, user.id, db_token.family_id, commit=False, auth_time=auth_time, amr=amr
+        db, user.id, user.hashed_password, db_token.family_id, commit=False, auth_time=auth_time, amr=amr
     )
     await db.commit()
 
@@ -863,6 +870,7 @@ async def link_facebook(
             "This Facebook account uses a different email address.",
             {"reason": "email_mismatch"},
         )
+    await lock_signed_in_user(db, current_user)
     if "facebook" not in (current_user.provider or []):
         current_user.add_provider("facebook")
         db.add(build_audit_log(
@@ -974,7 +982,9 @@ async def change_password(
         )
     
     # Update password
-    current_user.hashed_password = await get_password_hash_async(request.new_password)
+    new_hash = await get_password_hash_async(request.new_password)
+    await lock_signed_in_user(db, current_user)
+    current_user.hashed_password = new_hash
     current_user.updated_at = datetime.now(timezone.utc)
     await _revoke_all_refresh_tokens(db, current_user.id)
     await db.commit()
@@ -1091,7 +1101,7 @@ async def reset_password(
     # the next Google sign-in would treat the new password as unproven and drop it.
     if not user.is_verified:
         from app.core.firebase_auth import drop_unproven_credentials
-        await drop_unproven_credentials(user)
+        await drop_unproven_credentials(db, user)
         user.is_verified = True
 
     # Update password
@@ -1166,7 +1176,9 @@ async def verify_email(
             message="Email already verified"
         )
     
-    if not await is_registrant(user, authorization=authorization, password=request.password):
+    if request.new_password is not None or not await is_registrant(
+        user, authorization=authorization, password=request.password
+    ):
         if request.new_password is None and (request.ask_password or request.password is not None):
             return VerifyEmailResponse(
                 verified=False,

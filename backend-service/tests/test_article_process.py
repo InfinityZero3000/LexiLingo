@@ -3,8 +3,10 @@
 import subprocess
 import time
 
+import pytest
+
 from app.services import article_process
-from app.services.article_process import article_text_isolated
+from app.services.article_process import ArticleUnreadable, article_text_isolated
 
 SENTENCES = " ".join(f"Sentence number {n} tells the reader something new." for n in range(40))
 
@@ -19,19 +21,16 @@ def test_a_tag_with_very_many_attributes_is_killed(monkeypatch):
     monkeypatch.setattr(article_process, "TIME_LIMIT_SECONDS", 3)
     attributes = " ".join(f"a{n}=1" for n in range(120_000))
     started = time.monotonic()
-    article_text_isolated(f"<html><body><p {attributes}>{SENTENCES}</p></body></html>".encode(), "utf-8")
+    with pytest.raises(ArticleUnreadable, match="not read within 3 s"):
+        article_text_isolated(f"<html><body><p {attributes}>{SENTENCES}</p></body></html>".encode(), "utf-8")
     assert time.monotonic() - started < 6
 
 
-def test_a_timeout_and_a_crash_both_leave_the_excerpt(monkeypatch):
-    def too_slow(*_args, **_kwargs):
-        raise subprocess.TimeoutExpired("python", 10)
-
-    monkeypatch.setattr(article_process.subprocess, "run", too_slow)
-    assert article_text_isolated(b"<p>x</p>", None) == ""
+def test_a_crash_is_not_an_empty_article(monkeypatch):
     failed = subprocess.CompletedProcess([], 1, b"half", b"MemoryError")
     monkeypatch.setattr(article_process.subprocess, "run", lambda *_a, **_k: failed)
-    assert article_text_isolated(b"<p>x</p>", None) == ""
+    with pytest.raises(ArticleUnreadable, match="MemoryError"):
+        article_text_isolated(b"<p>x</p>", None)
 
 
 def test_the_child_gets_no_secrets(monkeypatch):

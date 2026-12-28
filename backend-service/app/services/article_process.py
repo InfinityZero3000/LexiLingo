@@ -7,20 +7,21 @@ thousands of attributes), and a thread cannot be stopped. A process can. Synchro
 
 from __future__ import annotations
 
-import logging
 import subprocess
 import sys
 from pathlib import Path
 
-logger = logging.getLogger(__name__)
-
 TIME_LIMIT_SECONDS = 10
-MEMORY_LIMIT_BYTES = 768 * 1024 * 1024
+MEMORY_LIMIT_BYTES = 512 * 1024 * 1024
 _ROOT = Path(__file__).resolve().parents[2]
 
 
+class ArticleUnreadable(Exception):
+    """The reader was stopped or crashed: nothing is known about the article itself."""
+
+
 def article_text_isolated(body: bytes, charset: str | None) -> str:
-    """The article, or "" when it cannot be read in time, so the app keeps the excerpt."""
+    """The article text, "" when the page has none. Not a sandbox: it bounds time and memory only."""
     try:
         done = subprocess.run(
             [sys.executable, "-m", "app.services.article_process", charset or ""],
@@ -31,18 +32,20 @@ def article_text_isolated(body: bytes, charset: str | None) -> str:
             env={"PYTHONPATH": str(_ROOT), "PYTHONIOENCODING": "utf-8", "HOME": "/tmp"},
             check=False,
         )
-    except subprocess.TimeoutExpired:
-        logger.warning("Article not read within %s s (%s bytes)", TIME_LIMIT_SECONDS, len(body))
-        return ""
+    except subprocess.TimeoutExpired as exc:
+        raise ArticleUnreadable(f"not read within {TIME_LIMIT_SECONDS} s ({len(body)} bytes)") from exc
     if done.returncode != 0:
-        logger.error("Article reader failed (%s): %s", done.returncode, done.stderr[-500:].decode("utf-8", "replace"))
-        return ""
+        raise ArticleUnreadable(f"exit {done.returncode}: {done.stderr[-500:].decode('utf-8', 'replace')}")
     return done.stdout.decode("utf-8", "replace")
 
 
 def _limit_memory() -> None:
     import resource
 
+    try:  # If the container runs out anyway, the kernel must stop this process and not the API.
+        Path("/proc/self/oom_score_adj").write_text("1000")
+    except OSError:
+        pass
     try:
         resource.setrlimit(resource.RLIMIT_AS, (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
     except (ValueError, OSError):  # macOS refuses this limit

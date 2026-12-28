@@ -2,12 +2,14 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from fastapi import HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.firebase_auth import drop_unproven_credentials, revoke_all_refresh_tokens
+from app.core.firebase_auth import drop_unproven_credentials
 from app.core.security import (
+    password_fingerprint,
     create_user_access_token,
     create_refresh_token,
     decode_token,
@@ -95,6 +97,7 @@ async def refresh_lifetime_days(db: AsyncSession, user_id: uuid.UUID) -> int:
 async def issue_refresh_token(
     db: AsyncSession,
     user_id: uuid.UUID,
+    hashed_password: str | None,
     family_id: uuid.UUID | None = None,
     *,
     commit: bool = True,
@@ -107,7 +110,9 @@ async def issue_refresh_token(
     route that issues a session goes through this instead of pairing the two calls itself.
     """
     days = await refresh_lifetime_days(db, user_id)
-    claims = {"sub": str(user_id)}
+    # Dies with the password, as access tokens do: a sign-in that was in flight during a password
+    # change stores its row after the others were revoked.
+    claims = {"sub": str(user_id), "pwv": password_fingerprint(hashed_password)}
     if auth_time is not None:
         claims["auth_time"] = auth_time
     if amr is not None:
@@ -181,7 +186,7 @@ async def issue_token_pair(
     now = int(time.time())
     return (
         create_user_access_token(user_id, hashed_password, auth_time=now, amr=method),
-        await issue_refresh_token(db, user_id, auth_time=now, amr=method),
+        await issue_refresh_token(db, user_id, hashed_password, auth_time=now, amr=method),
     )
 
 
@@ -201,10 +206,18 @@ async def is_registrant(user: User, *, authorization: str | None, password: str 
 
 async def replace_unproven_credentials(db: AsyncSession, user: User, new_password: str | None) -> None:
     """End every way in that was set before the address was proven. The caller holds the row and commits."""
-    await drop_unproven_credentials(user)
+    await drop_unproven_credentials(db, user)
     if new_password is not None:
         user.hashed_password = await get_password_hash_async(new_password)
     if new_password is not None or not user.provider:
         # Facebook was the only way in: "local" lets the inbox set a password through a reset.
         user.add_provider("local")
-    await revoke_all_refresh_tokens(db, user.id)
+
+
+async def lock_signed_in_user(db: AsyncSession, user: User) -> None:
+    """Lock the caller's row before changing how they sign in. A password that changed since this
+    request was authenticated has ended their session, so the request must not undo that."""
+    seen = user.hashed_password
+    await db.refresh(user, with_for_update={"key_share": True})
+    if user.hashed_password != seen:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended. Please sign in again.")

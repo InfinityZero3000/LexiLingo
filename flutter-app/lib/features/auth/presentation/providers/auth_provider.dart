@@ -34,7 +34,12 @@ import 'package:lexilingo_app/core/services/facebook_sign_in_service.dart';
 enum VerifyEmailOutcome {
   signedIn,
   verified,
+
+  /// The link itself is no use any more.
   failed,
+
+  /// The answer never came or refused this attempt; the link may still work.
+  tryAgain,
 
   /// Nothing changed yet: ask for the password chosen at registration.
   needsPassword,
@@ -787,6 +792,12 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  static const _deadLinkMessages = {
+    'invalid or expired verification token',
+    'user not found',
+    'user account is inactive',
+  };
+
   /// Browser links finish verification without creating a browser session.
   Future<VerifyEmailOutcome> verifyEmailLink(
     String token, {
@@ -807,7 +818,9 @@ class AuthProvider extends ChangeNotifier {
       return result.fold(
         (failure) {
           _errorMessage = _getFailureMessage(failure);
-          return VerifyEmailOutcome.failed;
+          return _deadLinkMessages.contains(failure.message.toLowerCase())
+              ? VerifyEmailOutcome.failed
+              : VerifyEmailOutcome.tryAgain;
         },
         (answer) {
           if (answer.needsPassword) {
@@ -829,7 +842,7 @@ class AuthProvider extends ChangeNotifier {
       );
     } catch (e) {
       _errorMessage = _parseErrorMessage(e.toString());
-      return VerifyEmailOutcome.failed;
+      return VerifyEmailOutcome.tryAgain;
     } finally {
       _isLoading = false;
       notifyListeners();

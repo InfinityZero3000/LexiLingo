@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/features/auth/presentation/auth_navigation.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -70,6 +72,11 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
       setState(() => _passwordError = 'auth.passwordMinLength'.tr());
       return;
     }
+    // bcrypt reads 72 bytes, so the server refuses more.
+    if (_choosingNew && utf8.encode(typed).length > 72) {
+      setState(() => _passwordError = 'auth.passwordTooLong'.tr());
+      return;
+    }
     if (typed.isEmpty) return;
     setState(() {
       _confirming = true;
@@ -88,7 +95,16 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
       setState(() => _passwordError = 'auth.verifyEmailWrongPassword'.tr());
       return;
     }
+    if (outcome == VerifyEmailOutcome.tryAgain) {
+      setState(() => _passwordError = 'auth.verifyEmailTryAgain'.tr());
+      return;
+    }
     _show(outcome);
+  }
+
+  void _retry() {
+    setState(() => _outcome = null);
+    _verify();
   }
 
   void _chooseNew(bool value) => setState(() {
@@ -158,6 +174,11 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
                 : 'auth.verifyEmailPasswordMessage')
             .tr(),
       ),
+      VerifyEmailOutcome.tryAgain => (
+        Icons.cloud_off_rounded,
+        'auth.verifyEmailTryAgainTitle'.tr(),
+        'auth.verifyEmailTryAgain'.tr(),
+      ),
       VerifyEmailOutcome.failed => (
         Icons.link_off_rounded,
         'auth.verifyEmailFailedTitle'.tr(),
@@ -224,7 +245,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
                         controller: _passwordController,
                         obscureText: true,
                         autofocus: true,
-                        enabled: !_confirming,
+                        readOnly: _confirming,
                         autofillHints: [
                           _choosingNew
                               ? AutofillHints.newPassword
@@ -268,6 +289,14 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
                         ),
                       ],
                     ],
+                    if (outcome == VerifyEmailOutcome.tryAgain)
+                      FilledButton(
+                        onPressed: _retry,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                        child: Text('common.retry'.tr()),
+                      ),
                     if (outcome == VerifyEmailOutcome.failed) ...[
                       TextField(
                         controller: _emailController,

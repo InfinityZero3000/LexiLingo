@@ -5,10 +5,15 @@ import time
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.core.firebase_auth import get_or_create_user_from_claims
 from app.core.security import create_user_access_token, get_password_hash
-from app.models.user import User
+from app.models.user import User, UserDevice
 from app.routes import auth
+from app.services.auth_service import issue_refresh_token, lock_signed_in_user
 from app.services.email_service import EmailService
 
 BASE = "/api/v1/auth"
@@ -122,3 +127,68 @@ async def test_a_facebook_only_account_keeps_a_way_in(async_client, db_session):
 
     await db_session.refresh(user)
     assert user.provider == ["local"], "a reset link must work for the inbox owner"
+
+
+async def test_an_early_facebook_session_cannot_link_itself_back(async_client, db_session, monkeypatch):
+    """The account has no password, so its access token must die some other way."""
+    user, token = await _account(db_session, provider=("facebook",))
+    planted = _bearer(user)
+    db_session.add(UserDevice(user_id=user.id, device_id="theirs", device_type="android", fcm_token="their-phone"))
+    await db_session.commit()
+
+    await async_client.post(f"{BASE}/verify-email", json={"token": token})
+
+    assert (await async_client.get(f"{BASE}/me", headers=planted)).status_code == 401
+    linked = await async_client.post(f"{BASE}/facebook/link", json={"id_token": "x" * 40}, headers=planted)
+    assert linked.status_code == 401
+    assert await db_session.scalar(select(UserDevice.fcm_token).execution_options(populate_existing=True)) is None
+
+
+async def test_google_ends_an_early_facebook_session_too(async_client, db_session):
+    user, _ = await _account(db_session, provider=("facebook",))
+    planted = _bearer(user)
+
+    await get_or_create_user_from_claims(db_session, {
+        "email": user.email, "email_verified": True, "uid": "g", "firebase": {"sign_in_provider": "google.com"},
+    })
+
+    assert (await async_client.get(f"{BASE}/me", headers=planted)).status_code == 401
+    await db_session.refresh(user)
+    assert user.provider == ["google"]
+
+
+async def test_the_password_stays_when_facebook_was_linked_beside_it(async_client, db_session):
+    user, token = await _account(db_session, provider=("local", "facebook"))
+    await async_client.post(f"{BASE}/verify-email", json={"token": token, "new_password": OWN})
+    await db_session.refresh(user)
+    assert user.provider == ["local"]
+
+
+async def test_a_new_password_is_stored_even_when_the_session_is_proof(async_client, db_session):
+    user, token = await _account(db_session)
+    done = await async_client.post(
+        f"{BASE}/verify-email", json={"token": token, "ask_password": True, "new_password": OWN}, headers=_bearer(user)
+    )
+    assert done.json()["verified"] is True
+    assert (await _login(async_client, OWN)).status_code == 200
+
+
+async def test_a_sign_in_in_flight_during_the_cut_gets_no_lasting_session(async_client, db_session):
+    user, token = await _account(db_session)
+    first_hash = user.hashed_password
+    await async_client.post(f"{BASE}/verify-email", json={"token": token})
+    # The login checked the old password first and stores its row only now.
+    late = await issue_refresh_token(db_session, user.id, first_hash)
+
+    assert (await async_client.post(f"{BASE}/refresh", json={"refresh_token": late})).status_code == 401
+
+
+async def test_a_request_authenticated_before_the_cut_cannot_undo_it(db_session, db_engine):
+    user, _ = await _account(db_session)
+    async with async_sessionmaker(db_engine, expire_on_commit=False)() as other:
+        owner = await other.get(User, user.id)
+        owner.hashed_password = get_password_hash(OWN)
+        await other.commit()
+    with pytest.raises(HTTPException) as ended:
+        await lock_signed_in_user(db_session, user)
+    assert ended.value.status_code == 401

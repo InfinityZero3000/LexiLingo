@@ -244,7 +244,7 @@ async def test_the_only_super_admin_cannot_close_their_own_account(async_client,
 
 async def test_disabling_an_account_ends_its_sessions_for_good(async_client, db_session, super_admin_user):
     member = await _make(db_session)
-    await issue_refresh_token(db_session, member.id)
+    await issue_refresh_token(db_session, member.id, member.hashed_password)
     url = f"{API}/admin/users/{member.id}/status"
     assert (await async_client.put(url, headers=_headers(super_admin_user), json={"is_active": False})).status_code == 200
     rows = (await db_session.execute(select(RefreshToken).where(RefreshToken.user_id == member.id))).scalars().all()
@@ -446,7 +446,7 @@ async def test_refreshing_keeps_the_original_sign_in_time(async_client, db_sessi
 
 async def test_a_session_from_before_sign_in_times_stays_unproven_after_refresh(async_client, db_session):
     user = await _make(db_session)
-    legacy = await issue_refresh_token(db_session, user.id)
+    legacy = await issue_refresh_token(db_session, user.id, user.hashed_password)
     renewed = (await async_client.post(f"{API}/auth/refresh", json={"refresh_token": legacy})).json()
     assert "auth_time" not in decode_token(renewed["access_token"])
 
@@ -663,7 +663,7 @@ async def test_a_password_is_removed_only_after_the_grant_is_confirmed(async_cli
     cut = AsyncMock()
     monkeypatch.setattr(SessionCut, "publish", cut)
     target = await _make(db_session, provider=["local", "google"])
-    await issue_refresh_token(db_session, target.id)
+    await issue_refresh_token(db_session, target.id, target.hashed_password)
     old_hash = target.hashed_password
 
     asked = await _grant(async_client, super_admin_user, target)
