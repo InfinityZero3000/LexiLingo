@@ -1,7 +1,7 @@
 """A learner who turned push off is never pushed to, and dead tokens are forgotten."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -106,6 +106,9 @@ async def test_word_of_the_day_skips_opt_outs_and_seed_accounts(db_session, monk
     morning = datetime(2026, 12, 1, settings.WORD_OF_DAY_LOCAL_HOUR, tzinfo=UTC)
     await send_word_of_day_notification(db_session, morning)
     assert [t for call in send.await_args_list for t in call.kwargs["tokens"]] == ["t-on"]
+    # A later hour of the window does not repeat the shared word.
+    await send_word_of_day_notification(db_session, morning + timedelta(hours=1))
+    assert send.await_count == 1
 
 
 async def test_the_starter_gift_push_respects_the_opt_out(db_session, monkeypatch):

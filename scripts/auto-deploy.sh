@@ -165,7 +165,7 @@ preflight() {
     alert "disk:${free_gb}" "only ${free_gb}GB free on / (need ${need_gb}GB for ${services}); not deploying"
     return 1
   fi
-  down="$(docker ps -a --filter status=exited --filter status=created --filter status=dead --format '{{.Names}}' | grep '^lexilingo-' | tr '\n' ' ' || true)"
+  down="$(docker ps -a --filter status=exited --filter status=created --filter status=dead --format '{{.Names}}' | grep '^lexilingo-' | still_defined || true)"
   if [[ -n "${down}" ]]; then
     alert "down:${down}" "containers not running before deploy: ${down}; fix them first"
     return 1
@@ -202,6 +202,25 @@ has_service() {
 }
 has_replica() { has_service "$1" "${BACKEND_REPLICA}"; }
 
+# $1: tags file. stdout: services the compose file defines whose container was never created here, as after
+# the deploy that introduced them. verify_stack expects them, so whatever is deployed next creates them.
+missing_services() {
+  local svc container
+  while read -r svc container; do
+    if has_service "$1" "${svc}" && ! docker inspect "${container}" >/dev/null 2>&1 </dev/null; then printf '%s ' "${svc}"; fi
+  done <<<"${LATER_SERVICES}"
+}
+
+# stdin: stopped containers. stdout: those the compose file still defines; a rollback leaves the others behind.
+still_defined() {
+  local name svc
+  while read -r name; do
+    svc="$(sed -n "s/^\([^ ]*\) ${name}\$/\1/p" <<<"${LATER_SERVICES}")"
+    if [[ -n "${svc}" ]] && ! has_service "${STATE_DIR}/image-tags.env" "${svc}"; then continue; fi
+    printf '%s ' "${name}"
+  done
+}
+
 # $1: tags file. $2: services. stdout: those the compose file defines; naming another fails the whole `up`.
 defined_services() {
   local svc out=""
@@ -223,6 +242,9 @@ migrate_schema() {
 swap_services() {
   local tags="$1" services svc rest=""
   services="$(defined_services "$1" "$2")"
+  for svc in $(missing_services "$1"); do
+    if [[ " ${services} " != *" ${svc} "* && "${svc}" != "${BACKEND_REPLICA}" ]]; then services="${services} ${svc}"; fi
+  done
   if [[ " ${services} " != *" backend-service "* ]] || ! has_replica "${tags}"; then
     # shellcheck disable=SC2086
     compose_img "${tags}" up -d --no-deps --no-build ${services}

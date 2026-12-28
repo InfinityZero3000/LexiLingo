@@ -120,6 +120,7 @@ swap() {  # $1: services in the compose file, $2: container that never gets heal
       if [[ "$1" == config ]]; then tr ' ' '\n' <<<"${defined}"; return; fi
       shift 4; printf 'up:%s ' "$*"
     }
+    docker() { [[ "$*" != *"${MISSING:-nothing}"* ]]; }
     wait_healthy() { printf 'wait:%s ' "$1"; [[ "$1" != "${sick}" ]]; }
     UPSTREAM_SETTLE_SEC=0
     if swap_services tags "$*"; then printf 'ok'; else printf 'failed'; fi
@@ -151,6 +152,12 @@ expect "the long worker must be healthy where it is defined" "core lexilingo-lon
 expect "and is not expected where it is not" "core" "$(expected tags "backend-service")"
 expect "ai-only change does not touch the backend" "up:ai-service ok" \
   "$(swap "backend-service backend-service-b" "" ai-service)"
+
+expect "an ai-only change creates a worker the last deploy could not" "up:ai-service backend-long-worker ok" \
+  "$(MISSING=lexilingo-long-worker swap "backend-service backend-long-worker" "" ai-service)"
+stopped() { ( defined="$1"; compose_img() { tr ' ' '\n' <<<"${defined}"; }; printf '%s\n' lexilingo-long-worker lexilingo-redis | still_defined ) }
+expect "a worker a rollback left stopped does not block the next deploy" "lexilingo-redis " "$(stopped "backend-service")"
+expect "a stopped worker that is still defined does" "lexilingo-long-worker lexilingo-redis " "$(stopped "backend-long-worker")"
 
 # Data lives in named volumes and bind mounts; nothing in the deploy path may be able to remove it.
 # `run --rm` is exempt: it removes only the one-off container it created itself.

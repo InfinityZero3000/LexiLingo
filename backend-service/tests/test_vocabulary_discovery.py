@@ -233,6 +233,27 @@ async def test_push_is_claimed_once_and_honors_explicit_opt_out(db_session, test
     assert calls[0]["tokens"] == ["allowed"]
 
 
+@pytest.mark.parametrize("rollout", [0, 100])
+@pytest.mark.parametrize(("hours", "sent"), [(-1, 0), (0, 1), (2, 1), (3, 0)])
+async def test_a_late_word_of_the_day_run_still_reaches_the_morning(
+    db_session, test_user, monkeypatch, hours, sent, rollout
+):
+    from app.models.user import UserDevice
+    from app.services.push_notification_service import PushNotificationService
+    from app.tasks.content_prefetch import send_word_of_day_notification
+
+    db_session.add_all([_word("morning"), UserDevice(
+        user_id=test_user.id, device_id="late", device_type="android", fcm_token="late-token")])
+    monkeypatch.setattr(settings, "RECSYS_ROLLOUT_PERCENT", rollout)
+    test_user.level = "B1"
+    await db_session.commit()
+
+    async def ok(self, **_kwargs):
+        return True
+    monkeypatch.setattr(PushNotificationService, "send_word_of_day", ok)
+    assert (await send_word_of_day_notification(db_session, MORNING + timedelta(hours=hours)))["sent"] == sent
+
+
 async def test_simultaneous_daily_requests_commit_one_assignment_and_impression(db_engine, db_session, test_user):
     import asyncio
 

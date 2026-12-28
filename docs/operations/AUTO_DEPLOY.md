@@ -117,7 +117,8 @@ cat /var/lib/lexilingo/auto-deploy/image-tags.env    # what is running
 systemctl disable --now lexilingo-auto-deploy.timer  # pause
 ```
 
-Roll back by hand to the previous images:
+Roll back by hand to the previous images. Before going back past #1309, cancel the scheduled campaigns and let the
+sending ones finish: the older code fails `scheduled` jobs after an hour, and its Retry pushes to everyone again.
 
 ```bash
 cd /opt/lexilingo

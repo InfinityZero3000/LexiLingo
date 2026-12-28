@@ -18,7 +18,7 @@ describe("which jobs can be cancelled", () => {
 
   it("keeps the rules for running and finished jobs", () => {
     expect(canCancelNotificationCampaignJob("generating")).toBe(true);
-    expect(canCancelNotificationCampaignJob("sending")).toBe(false);
+    expect(canCancelNotificationCampaignJob("sending")).toBe(true);
     expect(canCancelNotificationCampaignJob("completed")).toBe(false);
     expect(canCancelRankingAgentJob("calculating")).toBe(true);
     expect(canCancelRankingAgentJob("applying")).toBe(false);

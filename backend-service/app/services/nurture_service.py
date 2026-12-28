@@ -23,7 +23,7 @@ from app.models.notification import Notification
 from app.models.progress import DailyActivity, LessonCompletion, Streak, UserProgress
 from app.models.reminder import UserReminderPreference
 from app.models.user import User, UserDevice
-from app.services.email_service import EmailService, is_undeliverable
+from app.services.email_service import EmailService, SendOutcome, SendStatus, is_undeliverable
 from app.services.push_copy import nudge_copy
 from app.services.push_devices import push_allowed_clause
 from app.services.push_notification_service import PushNotificationService
@@ -345,17 +345,23 @@ async def _tokens(db: AsyncSession, user_id: uuid.UUID) -> list[str]:
 
 
 _NURTURE_KINDS = (D1, D3, STREAK_RISK, WEEKLY)
+# The weekly summary can wait a day; the others are about today, so it may take half the budget at most.
+WEEKLY_BUDGET_SHARE = 0.5
 
 
-async def _sent_today(db: AsyncSession) -> int:
+async def _sent_today(db: AsyncSession, kinds: tuple[str, ...] = _NURTURE_KINDS) -> int:
     start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     return (
         await db.execute(
             select(func.count())
             .select_from(Notification)
-            .where(Notification.type.in_(_NURTURE_KINDS), Notification.created_at >= start)
+            .where(Notification.type.in_(kinds), Notification.created_at >= start)
         )
     ).scalar_one()
+
+
+def _may_have_arrived(outcome: object) -> bool:
+    return isinstance(outcome, SendOutcome) and outcome.status is SendStatus.UNKNOWN
 
 
 async def _deliver(
@@ -366,9 +372,12 @@ async def _deliver(
     route: str,
     send,
 ) -> dict[str, int]:
-    """Claim, send, and give the claim back when nothing went out."""
-    result = {"selected": len(recipients), "sent": 0, "duplicate": 0, "failed": 0, "deferred": 0}
+    """Claim, send, and give the claim back when certainly nothing went out."""
+    result = {"selected": len(recipients), "sent": 0, "duplicate": 0, "failed": 0, "unknown": 0, "deferred": 0}
     room = max(0, settings.NURTURE_DAILY_BUDGET - await _sent_today(db))
+    if kind == WEEKLY:
+        share = int(settings.NURTURE_DAILY_BUDGET * WEEKLY_BUDGET_SHARE)
+        room = min(room, max(0, share - await _sent_today(db, (WEEKLY,))))
     batch = recipients[: min(settings.NURTURE_MAX_PER_RUN, room)]
     result["deferred"] = len(recipients) - len(batch)
     if result["deferred"]:
@@ -388,6 +397,8 @@ async def _deliver(
             delivered = False
         if delivered:
             result["sent"] += 1
+        elif _may_have_arrived(delivered):
+            result["unknown"] += 1  # the claim stays: a second mail is worse than none
         else:
             result["failed"] += 1
             await _release(db, recipient, kind)
@@ -426,7 +437,7 @@ async def run_activation(db: AsyncSession, kind: str, now: datetime | None = Non
         pushed = bool(tokens) and await push.send_nurture(
             tokens=tokens, kind=kind, title=title, body=body, route=route
         )
-        return bool(emailed or pushed)
+        return True if pushed else emailed
 
     return {"kind": kind, "mode": "live", **await _deliver(db, recipients, kind, copy, route, send)}
 

@@ -50,8 +50,13 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
     onJobUpdated,
   );
 
+  const sendTime = (at: string) => new Date(at).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB");
+
   async function handleApply() {
-    const message = fillText(job.job_type === "in_app_broadcast" ? nc.sendInAppConfirm : nc.sendPushConfirm, {
+    const later = job.job_type === "scheduled_push" && job.scheduled_at && new Date(job.scheduled_at) > new Date();
+    const text = later ? nc.schedulePushConfirm : job.job_type === "in_app_broadcast" ? nc.sendInAppConfirm : nc.sendPushConfirm;
+    const message = fillText(text, {
+      time: later ? sendTime(job.scheduled_at!) : "",
       audience: String(job.artifact?.audience_size ?? "?"),
       fcm: String(job.artifact?.fcm_eligible ?? "?"),
     });
@@ -61,7 +66,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
   const handleRetry = () => runAction(() => retryNotificationCampaignJob(job.id), nc.retryFailed);
 
   async function handleCancel() {
-    const ok = await confirm({ message: t.deletion.cancelJob, confirmLabel: t.deletion.cancelJobAction, danger: true });
+    const ok = await confirm({ message: job.status === "sending" ? nc.cancelSending : t.deletion.cancelJob, confirmLabel: t.deletion.cancelJobAction, danger: true });
     if (ok) await runAction(() => cancelNotificationCampaignJob(job.id), nc.cancelFailed);
   }
 
@@ -172,7 +177,7 @@ export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props
             <Clock size={32} aria-hidden="true" />
             <p>
               {job.scheduled_at && new Date(job.scheduled_at) > new Date()
-                ? fillText(nc.scheduledAt, { time: new Date(job.scheduled_at).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB") })
+                ? fillText(nc.scheduledAt, { time: sendTime(job.scheduled_at) })
                 : nc.sending}
             </p>
           </div>

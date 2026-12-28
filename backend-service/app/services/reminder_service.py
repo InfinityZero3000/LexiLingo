@@ -16,7 +16,7 @@ from app.core.real_users import real_user_clause
 from app.models.notification import Notification
 from app.models.reminder import ReminderDelivery, UserReminderPreference
 from app.models.user import User, UserDevice
-from app.services.email_service import EmailService
+from app.services.email_service import EmailService, SendOutcome, SendStatus
 from app.services.fsrs_scheduler_service import FSRSSchedulerService
 from app.services.push_copy import review_reminder_copy
 from app.services.push_notification_service import PushNotificationService
@@ -56,6 +56,7 @@ class _Outgoing:
     to_email: str = ""
     display_name: str = ""
     lang: str | None = None
+    previous_sent_at: datetime | None = None
 
 
 class ReminderService:
@@ -200,9 +201,12 @@ class ReminderService:
             delivery.status = "dry_run"
             return "dry_run"
         if channel == "email":
+            # With the claim, so a worker that dies after sending still starts the cadence.
+            previous, preference.last_email_sent_at = preference.last_email_sent_at, now_utc
             return _Outgoing(
                 delivery.id, user.id, channel, due_count,
                 to_email=user.email, display_name=user.display_name or user.username, lang=user.native_language,
+                previous_sent_at=previous,
             )
         title, body = await self._push_title_body(db, user=user, due_count=due_count, now_utc=now_utc)
         db.add(
@@ -238,7 +242,8 @@ class ReminderService:
                     due_count=item.due_count,
                     lang=item.lang,
                 )
-                status = "sent" if sent else "failed"
+                unknown = isinstance(sent, SendOutcome) and sent.status is SendStatus.UNKNOWN
+                status = "sent" if sent else "unknown" if unknown else "failed"
                 error = None if sent else "SMTP unavailable or send failed"
         except Exception as exc:
             logger.exception("Reminder %s failed for user %s", item.channel, item.user_id)
@@ -249,11 +254,12 @@ class ReminderService:
             .where(ReminderDelivery.id == item.delivery_id)
             .values(status=status, error=error, sent_at=sent_at)
         )
-        if sent_at is not None:
+        # An email counts from its claim; a definite failure gives the cadence back.
+        if sent_at is not None or (item.channel == "email" and status == "failed"):
             await db.execute(
                 update(UserReminderPreference)
                 .where(UserReminderPreference.user_id == item.user_id)
-                .values({f"last_{item.channel}_sent_at": sent_at})
+                .values({f"last_{item.channel}_sent_at": sent_at or item.previous_sent_at})
             )
         await db.commit()
         return status

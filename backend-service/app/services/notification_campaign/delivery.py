@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.notification import Notification
 from app.models.notification_campaign import NotificationCampaignJob, NotificationCampaignRecipient
 from app.models.user import User, UserDevice
@@ -30,6 +31,9 @@ CLAIM_STALE_AFTER = timedelta(minutes=15)
 # A job nobody advanced for this long is picked up again by the beat scan.
 RESUME_AFTER = timedelta(minutes=5)
 CAMPAIGN_GIVE_UP_AFTER = timedelta(hours=24)
+# A message written for 20:00 is not sent the next morning: past this it is failed for a person to look at.
+START_WITHIN = timedelta(hours=2)
+RECIPIENTS_KEPT = timedelta(days=90)
 
 _R = NotificationCampaignRecipient
 
@@ -47,6 +51,8 @@ def _copy(job: NotificationCampaignJob) -> dict[str, str | None]:
 
 async def due_job_ids(db: AsyncSession, now: datetime) -> list[uuid.UUID]:
     """Confirmed campaigns whose time has come, and sends that stopped half way."""
+    if not settings.NOTIFICATION_CAMPAIGN_ENABLED:
+        return []
     job = NotificationCampaignJob
     rows = await db.execute(
         select(job.id)
@@ -137,7 +143,7 @@ async def _in_app_batch(
 ) -> None:
     """Inbox rows and their outcome share one transaction, so they cannot disagree."""
     copy = _copy(job)
-    alive = set((await db.execute(select(User.id).where(User.id.in_(users)))).scalars())
+    alive = set((await db.execute(select(User.id).where(User.id.in_(users), User.is_active.is_(True)))).scalars())
     rows = [
         {
             "id": uuid.uuid4(),
@@ -155,6 +161,7 @@ async def _in_app_batch(
     if rows:
         await db.execute(insert(Notification), rows)
     await _settle(db, job.id, [r["user_id"] for r in rows], "sent")
+    await _settle(db, job.id, [uid for uid in users if uid not in alive], "skipped")
 
 
 async def _counts(db: AsyncSession, job_id: uuid.UUID) -> dict[str, int]:
@@ -191,7 +198,7 @@ async def deliver(db: AsyncSession, job_id: uuid.UUID, now: datetime | None = No
     """Advance one campaign until it is finished. Safe to run twice at once."""
     clock = (lambda: now) if now else (lambda: datetime.now(UTC))
     job = await NotificationCampaignJobService.get(db, job_id, lock=True)
-    if job is None or job.status not in ("scheduled", "sending"):
+    if job is None or job.status not in ("scheduled", "sending") or not settings.NOTIFICATION_CAMPAIGN_ENABLED:
         status = job.status if job else None  # a rollback expires the row
         await db.rollback()
         return {"job_id": str(job_id), "status": status}
@@ -199,6 +206,13 @@ async def deliver(db: AsyncSession, job_id: uuid.UUID, now: datetime | None = No
         if job.scheduled_at and job.scheduled_at > clock():
             await db.rollback()
             return {"job_id": str(job_id), "status": "scheduled"}
+        # Before the audience is read, so a start that keeps failing ends here too.
+        if job.scheduled_at and job.scheduled_at < clock() - START_WITHIN:
+            await NotificationCampaignJobService.set_failed(
+                db, job, "The campaign could not start within 2 hours of its time, so it was not sent."
+            )
+            await db.commit()
+            return {"job_id": str(job_id), "status": "failed"}
         await _start(db, job, clock())
     elif not await _counts(db, job_id):
         # Started by a release that sent inside the request and kept no list of who was reached.
@@ -217,26 +231,35 @@ async def deliver(db: AsyncSession, job_id: uuid.UUID, now: datetime | None = No
     else:
         await db.commit()
 
-    while users := await _claim(db, job_id, clock()):
+    while True:
+        # Read again before every batch: a cancel or the off switch stops the rest.
+        job = await NotificationCampaignJobService.get(db, job_id, lock=True)
+        if job is None or job.status != "sending" or not settings.NOTIFICATION_CAMPAIGN_ENABLED:
+            await db.commit()
+            return {"job_id": str(job_id), "status": job.status if job else None}
+        users = await _claim(db, job_id, clock())
+        if not users:
+            break
         if job.job_type == "in_app_broadcast":
             await _in_app_batch(db, job, users, clock())
         else:
             await _push_batch(db, job, users)
-        await _report(db, job, clock())
+        job = await NotificationCampaignJobService.get(db, job_id, lock=True)
+        if job is not None:
+            await _report(db, job, clock())
         await db.commit()
 
-    job = await NotificationCampaignJobService.get(db, job_id, lock=True)
-    if job is not None and job.status == "sending" and await _report(db, job, clock()):
+    if await _report(db, job, clock()):
         await NotificationCampaignJobService.transition(db, job, "completed", percent=100)
     await db.commit()
-    return {"job_id": str(job_id), "status": job.status if job else None, **(job.delivery_stats if job else {})}
+    return {"job_id": str(job_id), "status": job.status, **job.delivery_stats}
 
 
-async def prune_recipients(db: AsyncSession, now: datetime, days: int = 90) -> int:
+async def prune_recipients(db: AsyncSession, now: datetime) -> int:
     """Totals stay on the job; who got a campaign months ago is not needed."""
     job = NotificationCampaignJob
     old = select(job.id).where(
-        job.status.in_(("completed", "failed", "cancelled")), job.updated_at < now - timedelta(days=days)
+        job.status.in_(("completed", "failed", "cancelled")), job.updated_at < now - RECIPIENTS_KEPT
     )
     result = await db.execute(_R.__table__.delete().where(_R.job_id.in_(old)))
     await db.commit()

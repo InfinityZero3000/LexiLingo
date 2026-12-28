@@ -17,6 +17,7 @@ Phase 0 Infrastructure: Background data population.
 """
 
 import logging
+import uuid
 from datetime import UTC, date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -147,12 +148,39 @@ async def _fetch_rss_feed(feed_url: str) -> list[dict]:
 #  Word of the Day Notification
 # ──────────────────────────────────────────────────────────
 
+# A run that was missed or late is caught up by the next hours; the daily claim stops a second push.
+WORD_OF_DAY_WINDOW_HOURS = 3
+
+
+def _shared_word_key(user_id: uuid.UUID, day: date) -> str:
+    return f"word_of_day:{user_id}:{day.isoformat()}"
+
+
+async def _claim_shared_word(db: AsyncSession, user_id: uuid.UUID, day: date, now: datetime) -> bool:
+    """The shared word has no VocabularyDailyWord row to claim; one delivery row per learner and day."""
+    from sqlalchemy.dialects.postgresql import insert
+
+    from app.models.reminder import ReminderDelivery
+
+    claimed = await db.scalar(
+        insert(ReminderDelivery)
+        .values(
+            id=uuid.uuid4(), user_id=user_id, channel="push", reminder_type="word_of_day", status="sent",
+            due_count=0, dedupe_key=_shared_word_key(user_id, day), scheduled_for=now, created_at=now,
+        )
+        .on_conflict_do_nothing(index_elements=["dedupe_key"])
+        .returning(ReminderDelivery.id)
+    )
+    return claimed is not None
+
+
 async def send_word_of_day_notification(db: AsyncSession, now: datetime | None = None) -> dict:
-    """Learners whose own clock reads WORD_OF_DAY_LOCAL_HOUR; FCM batched by word and copy language."""
-    from sqlalchemy import exists, select, tuple_, update
+    """Learners in the WORD_OF_DAY_WINDOW_HOURS from WORD_OF_DAY_LOCAL_HOUR on their own clock; FCM batched by word and copy language."""
+    from sqlalchemy import delete, exists, select, tuple_, update
 
     from app.core.learner_time import clock_from_columns
     from app.core.real_users import real_user_clause
+    from app.models.reminder import ReminderDelivery
     from app.models.user import User, UserDevice
     from app.models.vocabulary import VocabularyDailyWord
     from app.routes.vocabulary import get_word_of_day
@@ -189,7 +217,7 @@ async def send_word_of_day_notification(db: AsyncSession, now: datetime | None =
         users = []
         for uid, language, zone, previous, effective_at in page:
             clock = clock_from_columns(zone, previous, effective_at, now)
-            if clock.local_now.hour == settings.WORD_OF_DAY_LOCAL_HOUR:
+            if 0 <= clock.local_now.hour - settings.WORD_OF_DAY_LOCAL_HOUR < WORD_OF_DAY_WINDOW_HOURS:
                 users.append((uid, language, clock.today))
         if not users:
             continue
@@ -231,15 +259,20 @@ async def send_word_of_day_notification(db: AsyncSession, now: datetime | None =
             if item is None:
                 skipped += len(tokens)
                 continue
+            if not personal and not await _claim_shared_word(db, uid, day, now):
+                skipped += len(tokens)
+                continue
             key = (str(item.id), push_language(language))
             if key not in grouped:
-                grouped[key] = (item, set(), set())
+                grouped[key] = (item, set(), set(), set())
             grouped[key][1].update(tokens)
             if personal:
                 grouped[key][2].add((uid, day))
+            else:
+                grouped[key][3].add(_shared_word_key(uid, day))
         # Persist all day assignments before performing external deliveries.
         await db.commit()
-        for (vocabulary_id, lang), (item, tokens, claimed_users) in grouped.items():
+        for (vocabulary_id, lang), (item, tokens, claimed_users, shared_keys) in grouped.items():
             ok = await push.send_word_of_day(
                 tokens=sorted(tokens), word=item.word, definition=item.definition,
                 lang=lang, pronunciation=item.pronunciation, translation=item.translation,
@@ -254,5 +287,8 @@ async def send_word_of_day_notification(db: AsyncSession, now: datetime | None =
                     await db.execute(update(VocabularyDailyWord).where(
                         tuple_(VocabularyDailyWord.user_id, VocabularyDailyWord.utc_date).in_(claimed_users),
                     ).values(push_claimed_at=None))
+                    await db.commit()
+                if ok is False and shared_keys:
+                    await db.execute(delete(ReminderDelivery).where(ReminderDelivery.dedupe_key.in_(shared_keys)))
                     await db.commit()
     return {"sent": sent, "skipped": skipped, "ts": now.isoformat()}

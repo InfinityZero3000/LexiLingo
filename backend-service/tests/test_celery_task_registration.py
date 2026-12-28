@@ -152,3 +152,6 @@ def test_long_tasks_have_their_own_queue_limits_and_worker(registered_tasks: set
     assert routed and re.search(rf"worker -Q {LONG_QUEUE} .*--pool=prefork", compose), (
         "tasks routed to the long queue need a prefork worker that reads it"
     )
+    assert re.search(r"worker -Q celery --beat", compose), (
+        "without -Q the beat worker also reads `long` after a Redis reconnect"
+    )

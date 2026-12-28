@@ -158,6 +158,51 @@ async def test_a_scheduled_campaign_waits_for_its_time(db_session, phone):
     assert (await deliver(db_session, job_id, at))["status"] == "completed"
 
 
+async def test_a_campaign_that_missed_its_time_is_failed_not_sent_late(db_session, phone, monkeypatch):
+    await _audience(db_session, 2)
+    late = await _job(db_session, at=NOW - delivery.START_WITHIN - timedelta(minutes=1))
+    assert (await deliver(db_session, late, NOW))["status"] == "failed"
+    assert phone.pushed == []
+    assert await due_job_ids(db_session, NOW) == []
+
+    # A start that raises is tried again until then, and ends there.
+    async def broken(*_a, **_k):
+        raise RuntimeError("segment")
+
+    job_id = await _job(db_session, at=NOW)
+    monkeypatch.setattr(delivery, "segment_users", broken)
+    with pytest.raises(RuntimeError):
+        await deliver(db_session, job_id, NOW)
+    await db_session.rollback()
+    assert await due_job_ids(db_session, NOW) == [job_id]
+    later = NOW + delivery.START_WITHIN + timedelta(minutes=1)
+    assert (await deliver(db_session, job_id, later))["status"] == "failed"
+
+
+@pytest.mark.parametrize("stop", ["cancel", "switch"])
+async def test_a_running_campaign_stops_before_the_next_batch(sessions, db_session, phone, monkeypatch, stop):
+    await _audience(db_session, 5)
+    job_id = await _job(db_session)
+    real = delivery.push_to_tokens
+
+    async def then_stop(tokens, **copy):
+        if stop == "switch":
+            monkeypatch.setattr(delivery.settings, "NOTIFICATION_CAMPAIGN_ENABLED", False)
+        else:
+            async with sessions() as other:
+                job = await NotificationCampaignJobService.get(other, job_id, lock=True)
+                await NotificationCampaignJobService.transition(other, job, "cancelled")
+                await other.commit()
+        return await real(tokens, **copy)
+
+    monkeypatch.setattr(delivery, "push_to_tokens", then_stop)
+    result = await deliver(db_session, job_id, NOW)
+    assert result["status"] == ("cancelled" if stop == "cancel" else "sending")
+    assert len(phone.pushed) == delivery.BATCH_USERS
+    if stop == "switch":
+        assert await due_job_ids(db_session, NOW + timedelta(hours=1)) == []
+
+
 async def test_in_app_needs_no_device_and_writes_one_row_each(db_session, phone):
     await _audience(db_session, 3)
     db_session.add(User(email="no@gmail.com", username="no", hashed_password="x", is_active=True, is_verified=True))

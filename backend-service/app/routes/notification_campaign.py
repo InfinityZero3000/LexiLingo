@@ -21,6 +21,7 @@ from app.schemas.notification_campaign import (
     ScheduledPushConfig,
 )
 from app.schemas.response import ApiResponse
+from app.services.notification_campaign.delivery import RECIPIENTS_KEPT
 from app.services.notification_campaign_jobs import (
     ACTIVE_STATUSES,
     NotificationCampaignJobService,
@@ -201,13 +202,13 @@ async def cancel_job(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_resource("notifications")),
 ):
-    _require_enabled()
+    # No _require_enabled: switching the feature off must not take away the way to stop a campaign.
     job = await NotificationCampaignJobService.get(db, job_id, lock=True)
     if job is None:
         raise HTTPException(status_code=404, detail="Notification-campaign job not found")
     _require_job_owner(job, admin)
 
-    if job.status != "scheduled" and (job.status not in ACTIVE_STATUSES or job.status == "sending"):
+    if job.status != "scheduled" and job.status not in ACTIVE_STATUSES:
         raise HTTPException(
             status_code=409,
             detail=f"Cannot cancel job in status '{job.status}'.",
@@ -240,6 +241,12 @@ async def retry_job(
         raise HTTPException(
             status_code=409,
             detail=f"Can only retry 'failed' or 'cancelled' jobs (current: '{job.status}').",
+        )
+
+    if job.delivery_stats and job.updated_at < datetime.now(UTC) - RECIPIENTS_KEPT:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Too old to retry: who already received it is no longer known. Create a new campaign.",
         )
 
     await NotificationCampaignJobService.transition(db, job, "queued")

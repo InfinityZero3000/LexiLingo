@@ -135,3 +135,22 @@ async def test_a_reminder_that_is_hours_late_is_skipped(db_session):
     service.push_service.send_review_reminder.assert_not_awaited()
     assert await _next(db_session, user) > NOW
     assert await db_session.scalar(select(Notification.id)) is None
+
+
+async def test_an_email_counts_from_its_claim_and_a_failure_gives_the_cadence_back(db_session):
+    async def last(user):
+        return await db_session.scalar(
+            select(UserReminderPreference.last_email_sent_at).where(UserReminderPreference.user_id == user.id)
+        )
+
+    failed = await _learner(db_session, "mailfail", email=True)
+    await _service(email=False).scan_due_preferences(db_session, now_utc=NOW)
+    assert await last(failed) is None
+
+    killed = await _learner(db_session, "mailkill", email=True)
+    service = _service()
+    service.email_service.send_vocabulary_review_reminder_email.side_effect = asyncio.CancelledError()
+    with pytest.raises(asyncio.CancelledError):
+        await service.scan_due_preferences(db_session, now_utc=NOW)
+    await db_session.rollback()
+    assert await last(killed) == NOW

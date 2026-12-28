@@ -232,9 +232,10 @@ services:
       - no-new-privileges:true
     # Worker and beat in one container, about 180 MB (310 MB as two). The threads pool keeps beat the only
     # extra process; it cannot enforce time limits, so tasks that need one run in backend-long-worker.
-    # Only ever one replica: a second one would send every scheduled task twice.
+    # Only ever one replica: a second one would send every scheduled task twice. -Q: without it a worker
+    # that sent a task to `long` also reads `long` after its next Redis reconnect.
     mem_limit: 512m
-    command: celery -A app.core.celery_app:celery_app worker --beat --schedule=/tmp/celerybeat-schedule --pool=threads --concurrency=1 --loglevel=INFO
+    command: celery -A app.core.celery_app:celery_app worker -Q celery --beat --schedule=/tmp/celerybeat-schedule --pool=threads --concurrency=1 --loglevel=INFO
     env_file:
       - .env.production
       - .env.production.secrets
@@ -251,6 +252,9 @@ services:
       REMINDERS_ENABLED: ${REMINDERS_ENABLED:-false}
       REMINDER_DRY_RUN: ${REMINDER_DRY_RUN:-true}
       REFERENCE_CORPUS_DIR: /data/reference-corpus
+      # A task uses one or two connections; the web containers need the rest of max_connections.
+      DB_POOL_SIZE: 2
+      DB_MAX_OVERFLOW: 3
       CELERY_LONG_QUEUE_ENABLED: "true"
     depends_on:
       postgres:
@@ -282,6 +286,8 @@ services:
     command: celery -A app.core.celery_app:celery_app worker -Q long -n long@%h --pool=prefork --concurrency=2 --max-tasks-per-child=20 --loglevel=INFO
     # A send in progress gets time to record what it did.
     stop_grace_period: 60s
+    volumes:
+      - ./backend-service/firebase-service-account.json:/run/secrets/firebase-service-account.json:ro
     healthcheck:
       test: ["CMD-SHELL", "celery -A app.core.celery_app:celery_app inspect ping -d long@$$HOSTNAME --timeout 5 || exit 1"]
       interval: 60s

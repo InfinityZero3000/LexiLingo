@@ -56,7 +56,7 @@ export function isNotificationCampaignJobActive(
 
 /** Cancel is offered while running (not mid-send), while a preview waits, and until a scheduled send starts. */
 export function canCancelNotificationCampaignJob(status: NotificationCampaignJobStatus): boolean {
-  return (isNotificationCampaignJobActive(status) && status !== "sending") || status === "preview_ready" || status === "scheduled";
+  return isNotificationCampaignJobActive(status) || status === "preview_ready" || status === "scheduled";
 }
 
 export function canApplyNotificationCampaignJob(job: NotificationCampaignJob): boolean {

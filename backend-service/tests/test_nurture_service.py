@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy import func, select
@@ -404,3 +404,34 @@ async def test_daily_budget_caps_sends_across_runs_and_reports_the_rest(
     assert (first["sent"], first["deferred"]) == (2, 1)
     assert (second["sent"], second["deferred"]) == (0, 1)
     assert senders.activation.call_count == 2
+
+
+async def test_weekly_mail_leaves_half_the_daily_budget(db_session, live, senders, monkeypatch):
+    from app.services import nurture_service as ns
+
+    monkeypatch.setattr(settings, "NURTURE_DAILY_BUDGET", 4)
+    monkeypatch.setattr(settings, "NURTURE_SEND_DELAY_SECONDS", 0)
+    people = []
+    for n in range(4):
+        user = User(email=f"wk{n}@gmail.com", username=f"wk{n}", hashed_password="x", is_active=True, is_verified=True)
+        db_session.add(user)
+        await db_session.flush()
+        people.append(ns.Recipient(user_id=user.id, email=user.email, display_name="W", lang="en", period="p"))
+    await db_session.commit()
+    send = AsyncMock(return_value=True)
+    weekly = await ns._deliver(db_session, people, ns.WEEKLY, lambda r: ("t", "b"), "/", send)
+    assert (weekly["sent"], weekly["deferred"]) == (2, 2)
+    risk = await ns._deliver(db_session, people, ns.STREAK_RISK, lambda r: ("t", "b"), "/", send)
+    assert (risk["sent"], risk["deferred"]) == (2, 2)
+
+
+@pytest.mark.asyncio
+async def test_a_mail_that_may_have_arrived_is_not_sent_again(db_session, live, senders):
+    from app.services.email_service import SendOutcome, SendStatus
+
+    await make_user(db_session, "maybe")
+    senders.activation.return_value = SendOutcome(SendStatus.UNKNOWN, "timeout")
+    first = await nurture.run_activation(db_session, nurture.D1, NOW)
+    assert (first["unknown"], first["failed"]) == (1, 0)
+    await nurture.run_activation(db_session, nurture.D1, NOW)
+    assert senders.activation.await_count == 1
