@@ -40,6 +40,7 @@ from app.schemas.gamification import (
     LocationUpdateRequest, LocationUpdateResponse, NearbyUsersResponse,
     StarterRewardResponse,
 )
+from app.routes.challenges import DAILY_CHALLENGE_TEMPLATES
 from app.schemas.response import ApiResponse
 from app.core.shop_catalog import BUNDLE_PACKS
 from app.services.rank_service import heal_stored_rank, rank_for_user, rank_proficiency_level
@@ -47,6 +48,7 @@ from app.services.starter_reward_service import StarterRewardService
 from app.services import level_rewards as level_rewards_service
 from app.services.request_facts import release_after_read
 from app.services.social_profiles import public_profile, social_cards, visible_user
+from app.services.wallet_subjects import wallet_subjects
 
 router = APIRouter(prefix="/gamification", tags=["Gamification"])
 
@@ -337,9 +339,14 @@ async def get_wallet_history(
         db, current_user.id, limit, offset
     )
     
-    response_data = [
-        WalletTransactionResponse.model_validate(t) for t in transactions
-    ]
+    subjects = await wallet_subjects(
+        db, transactions, {t["title"]: t["id"] for t in DAILY_CHALLENGE_TEMPLATES}
+    )
+    response_data = []
+    for t in transactions:
+        row = WalletTransactionResponse.model_validate(t)
+        row.subject_key, row.subject_effects = subjects.get(t.id, (None, None))
+        response_data.append(row)
     
     return ApiResponse(
         success=True,

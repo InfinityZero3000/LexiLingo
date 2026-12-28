@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
+import 'package:easy_localization/easy_localization.dart';
 // ignore: implementation_imports
 import 'package:easy_localization/src/localization.dart';
 // ignore: implementation_imports
@@ -10,13 +11,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/wallet.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/wallet_transaction_row.dart';
 
-String _title(String? source, String description) => walletTransactionTitle(
+String _title(
+  String? source,
+  String description, {
+  String? key,
+  Map<String, dynamic>? effects,
+}) => walletTransactionTitle(
   WalletTransactionEntity.fromJson({
     'id': 'x',
     'transaction_type': 'earn',
     'amount': 5,
     'source': source,
     'description': description,
+    'subject_key': key,
+    'subject_effects': effects,
     'created_at': '2026-11-30T00:00:00Z',
   }),
 );
@@ -61,10 +69,82 @@ Set<String> _backendSources() {
   return sources;
 }
 
+void _load(String language) => Localization.load(
+  Locale(language),
+  translations: Translations(
+    jsonDecode(File('assets/i18n/$language.json').readAsStringSync()),
+  ),
+);
+
 void main() {
-  setUp(() {
-    final en = jsonDecode(File('assets/i18n/en.json').readAsStringSync());
-    Localization.load(const Locale('en'), translations: Translations(en));
+  setUp(() => _load('en'));
+
+  test('names follow the app language when the server says what they are', () {
+    _load('vi');
+    for (final (source, description, key, effects, expected) in [
+      (
+        'achievement',
+        'Unlocked: First Steps',
+        'first_steps',
+        null,
+        'Thành tích: ${'achievements.catalog.first_steps.name'.tr()}',
+      ),
+      (
+        'daily_challenge',
+        'Challenge completed: XP Hunter',
+        'earn_xp',
+        null,
+        'Thử thách: ${'home.challengeTexts.earn_xp.title'.tr()}',
+      ),
+      (
+        'shop_purchase',
+        'Purchased 2x Hint Pack (5)',
+        'hint_pack',
+        {'quantity': 5},
+        'Đã mua: 2× Gói gợi ý (5)',
+      ),
+      (
+        'shop_purchase',
+        'Purchased 1x Shield',
+        'mistake_shield',
+        <String, dynamic>{},
+        'Đã mua: Khiên chắn',
+      ),
+      (
+        'shop_purchase',
+        'Purchased 1x Starter Bundle',
+        'bundle',
+        {'pack': 'starter'},
+        'Đã mua: Starter Bundle',
+      ),
+      (
+        'shop_purchase',
+        'Purchased 1x Sunny Avatar',
+        'avatar',
+        <String, dynamic>{},
+        'Đã mua: Sunny Avatar',
+      ),
+    ]) {
+      final title = _title(source, description, key: key, effects: effects);
+      expect(title, expected);
+      expect(title, isNot(contains('.')));
+    }
+  });
+
+  test('a name the app has no translation for stays as written', () {
+    _load('vi');
+    expect(
+      _title('achievement', 'Unlocked: Brand New', key: 'brand_new'),
+      'Thành tích: Brand New',
+    );
+    expect(
+      _title('shop_purchase', 'Purchased 1x Mystery Box', key: 'mystery'),
+      'Đã mua: Mystery Box',
+    );
+    expect(
+      _title('daily_challenge', 'Challenge completed: Old One'),
+      'Thử thách: Old One',
+    );
   });
 
   test('each source has its own label and keeps the detail', () {
