@@ -24,7 +24,8 @@ CONTRACT_AFTER = "#1313"
 
 
 def upgrade() -> None:
-    op.drop_column("user_reminder_preferences", "timezone")
+    # A database first built by create_all after #1313 never had it.
+    op.execute("ALTER TABLE user_reminder_preferences DROP COLUMN IF EXISTS timezone")
     op.add_column("grammar_items", sa.Column("order_index", sa.Integer(), nullable=True))
 
 

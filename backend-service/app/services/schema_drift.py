@@ -7,6 +7,7 @@ the type never got, and a unique constraint that `ON CONFLICT` or an upsert name
 So did a required column a model stopped naming (`user_reminder_preferences.timezone`): every INSERT
 leaves it out. Make it nullable in the PR that stops naming it, and drop it later. One with a default
 is reported too: a database first built by `create_all` may not have that default.
+After an image rollback, a required column the newer release added is reported here; that is expected.
 
 Read-only. It reports; it never alters anything and never raises to its caller.
 """

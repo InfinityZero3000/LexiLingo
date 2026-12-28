@@ -93,11 +93,15 @@ async def test_an_attempt_past_its_resume_window_takes_no_more_answers(
     async_client, auth_headers, db_session, test_lesson_attempt
 ):
     """Its earlier answers may be pruned, so an answer now could be a second one to the same question."""
-    test_lesson_attempt.started_at = datetime.now(UTC) - RESUME_ATTEMPT_WITHIN - timedelta(hours=1)
+    test_lesson_attempt.started_at = datetime.now(UTC) - RESUME_ATTEMPT_WITHIN - timedelta(days=1, hours=1)
     await db_session.commit()
     response = await async_client.post(
         f"/api/v1/learning/attempts/{test_lesson_attempt.id}/answer",
         json={"question_id": ONE, "question_type": "multiple_choice", "user_answer": "x", "time_spent_ms": 4000},
         headers=auth_headers,
     )
-    assert response.status_code == 400
+    assert response.status_code == 400 and "expired" in response.text
+    hint = await async_client.post(
+        f"/api/v1/learning/attempts/{test_lesson_attempt.id}/hint", json={"question_id": ONE}, headers=auth_headers
+    )
+    assert hint.status_code == 400 and "expired" in hint.text

@@ -451,6 +451,14 @@ async def get_lesson_context(
     )
 
 
+def _ensure_attempt_open(attempt: LessonAttempt) -> None:
+    if attempt.finished_at is not None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lesson completed")
+    # Later its answers may be pruned, and a question is answered once. A day of grace for one just resumed.
+    if attempt.started_at + RESUME_ATTEMPT_WITHIN + timedelta(days=1) < datetime.now(timezone.utc):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This attempt has expired. Start the lesson again.")
+
+
 @router.post("/attempts/{attempt_id}/answer", response_model=ApiResponse[AnswerSubmitResponse])
 async def submit_answer(
     attempt_id: UUID,
@@ -487,9 +495,7 @@ async def submit_answer(
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
     attempt, lesson, previous_answer_at = row
-    # Past the resume window its answers may be pruned, and a question is answered once.
-    if attempt.finished_at is not None or attempt.started_at + RESUME_ATTEMPT_WITHIN < datetime.now(timezone.utc):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lesson completed")
+    _ensure_attempt_open(attempt)
 
     # Read after locking so a concurrent retry sees the first committed answer.
     previous = await db.scalar(
@@ -759,8 +765,7 @@ async def request_hint(
     ).scalar_one_or_none()
     if not attempt:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
-    if attempt.finished_at is not None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lesson completed")
+    _ensure_attempt_open(attempt)
 
     lesson = await _published_lesson(db, attempt.lesson_id)
 

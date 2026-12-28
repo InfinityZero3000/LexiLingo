@@ -5,7 +5,8 @@ UTC), except `audit_logs` (section 7, owner decision) and the tables kept on pur
 Deletion is **on** since 2026-12-29 (`RETENTION_DELETE_ENABLED` defaults to true). To stop it, set the variable to `false`
 in `.env.production` and recreate the worker: the task then only logs how many rows are past their window. A rule that
 would touch more than 1,000 rows and more than 20% of its table is refused, and a refused or failed rule fails the task,
-which reaches Ops Center and the error mail. The sections below keep the analysis; where a window differs from the
+which reaches Ops Center and the error mail. A refused rule stays refused: check its window, then raise the limit in a
+PR, and resolve the error group so the next one is mailed again. The sections below keep the analysis; where a window differs from the
 proposal, this table wins:
 
 | Table | What goes | Note |

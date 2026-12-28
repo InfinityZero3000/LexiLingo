@@ -160,6 +160,13 @@ async def lifespan(app: FastAPI):
         # Running Alembic from inside an active event loop can emit noisy coroutine warnings.
         logger.info("Skipping runtime Alembic check; migrations are managed by entrypoint")
     
+    # Initialize Redis (rate limiting, token blacklist, caching)
+    try:
+        await RedisClient.connect()
+    except Exception as e:
+        logger.warning(f"Redis unavailable — rate limiting will use in-memory fallback: {e}")
+
+    # After Redis: the error record goes through it.
     try:
         from app.core.database import engine as db_engine
         from app.services.schema_drift import check_schema_drift
@@ -177,12 +184,6 @@ async def lifespan(app: FastAPI):
             )
     except Exception as e:
         logger.warning(f"Schema drift check could not run: {e}")
-
-    # Initialize Redis (rate limiting, token blacklist, caching)
-    try:
-        await RedisClient.connect()
-    except Exception as e:
-        logger.warning(f"Redis unavailable — rate limiting will use in-memory fallback: {e}")
 
     if settings.LEARNER_STATE_ENABLED:
         from app.services.learner_state_outbox import (
