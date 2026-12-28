@@ -279,4 +279,21 @@ describe("content lists past the first page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(api.listTestExams).toHaveBeenCalledWith({ limit: 101, offset: 100 }));
   });
+
+  it("publishes a grammar draft with its examples and shows why the server refused", async () => {
+    api.listGrammar.mockResolvedValue({
+      data: [{ id: "g1", title: "Present simple", level: "A1", content: "Use it for habits.", examples: ["I work."], is_active: true, is_published: false }],
+    });
+    api.updateGrammar.mockRejectedValue(new Error("This lesson cannot be published yet: add a summary."));
+    mount();
+    await screen.findByText("Draft");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Examples (one per line)"), { target: { value: "I work.\n\n She works. " } });
+    fireEvent.click(screen.getByLabelText("Show this lesson to learners"));
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() =>
+      expect(api.updateGrammar).toHaveBeenCalledWith("g1", expect.objectContaining({ examples: ["I work.", "She works."], is_published: true })),
+    );
+    await screen.findByText(/add a summary/);
+  });
 });

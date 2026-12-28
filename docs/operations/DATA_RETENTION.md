@@ -262,8 +262,8 @@ retention for admin accountability.
 
 ## 8. `activity_feeds`
 
-**Written:** one `league_change` row per promoted/demoted learner at each weekly league reset
-(`services/ranking_agent/apply.py`). `SocialCRUD.create_activity` has **no caller**; no other writer exists.
+**Written:** by `services/social_feed.py` only: XP level ups, unlocked badges, streak milestones and weekly league
+places. Badges granted in bulk by the ranking agent write none, so one run cannot flood the feed.
 
 **Readers:** `GET /gamification/feed` (`SocialCRUD.get_activity_feed`): newest first for the user and the people
 they follow, `limit <= 50` with `offset`, no date filter.

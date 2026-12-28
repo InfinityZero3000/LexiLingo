@@ -222,6 +222,7 @@ class AuthBackendDataSource {
     String? avatarUrl,
     String? nativeLanguage,
     String? lexiReplyLanguage,
+    bool? profilePublic,
     String? targetLanguage,
     String? level,
     String? goal,
@@ -236,6 +237,8 @@ class AuthBackendDataSource {
         if (avatarUrl != null) 'avatar_url': avatarUrl,
         if (nativeLanguage != null) 'native_language': nativeLanguage,
         if (lexiReplyLanguage != null) 'lexi_reply_language': lexiReplyLanguage,
+        if (profilePublic != null)
+          'profile_visibility': profilePublic ? 'public' : 'private',
         if (targetLanguage != null) 'target_language': targetLanguage,
         if (level != null) 'level': level,
         if (goal != null) 'goal': goal,

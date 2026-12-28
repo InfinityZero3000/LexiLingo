@@ -21,6 +21,7 @@ GUARDED_MODELS = frozenset({
     "UserSkillScore",
     "LearnerConceptState",
     "UserLevelHistory",
+    "ActivityFeed",
 })
 GUARDED_ATTRIBUTES = frozenset({"total_xp", "level", "certified_level", "rank", "assessed_level"})
 LEARNER_NAMES = frozenset({"user", "current_user", "target_user", "profile", "learner", "db_user"})
@@ -64,6 +65,9 @@ ALLOWED_WRITES: dict[str, dict[str, str]] = {
         "profile.assessed_level": "apply_level_change: the working level",
         "user.level": "apply_level_change: the working level",
         "user.certified_level": "apply_level_change: only the level exam moves it, only upward",
+    },
+    "services/social_feed.py": {
+        "new ActivityFeed": "publish_*: every feed line, in the transaction of what it tells",
     },
     "services/rank_service.py": {
         "user.rank": "apply_rank_info_to_user: rank reads the certified level",
@@ -721,3 +725,13 @@ def test_bearer_auth_accepts_only_our_own_tokens():
     """A provider token taken as a session outlives a password change; exchange it at /auth/*."""
     source = (Path(__file__).resolve().parents[1] / "app/core/dependencies.py").read_text()
     assert "firebase_auth" not in source and "google_auth" not in source
+
+
+OTHER_LEARNER_ROUTES = ("routes/gamification.py", "services/social_profiles.py", "crud/user.py", "routes/xp.py")
+
+
+def test_other_learners_are_named_through_public_profile() -> None:
+    """A Google sign-up once got its username from the email address, and every list showed it."""
+    sources = _app_sources()
+    raw = {path: re.findall(r"(?<!current_)user\.(?:username|display_name|email)\b", sources[path]) for path in OTHER_LEARNER_ROUTES}
+    assert not any(raw.values()), f"use public_name()/public_username() from app.core.public_profile: {raw}"

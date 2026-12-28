@@ -1,8 +1,8 @@
 import 'package:lexilingo_app/features/social/data/datasources/social_remote_datasource.dart';
+import 'package:lexilingo_app/features/social/domain/entities/public_profile_entity.dart';
 import 'package:lexilingo_app/features/social/domain/entities/social_entities.dart';
 
 /// Repository layer — isolates Provider from raw API calls.
-/// Converts data-source exceptions into typed [SocialException].
 class SocialRepository {
   final SocialRemoteDataSource _remote;
 
@@ -24,28 +24,16 @@ class SocialRepository {
     int offset = 0,
   }) => _remote.getFollowing(userId, limit: limit, offset: offset);
 
-  /// Returns `true` on success, throws [SocialException] on failure.
-  Future<bool> followUser(String userId) async {
-    try {
-      final ok = await _remote.followUser(userId);
-      if (!ok) throw SocialException('Failed to follow user');
-      return true;
-    } catch (e) {
-      if (e is SocialException) rethrow;
-      throw SocialException('Failed to follow user: ${_message(e)}');
-    }
+  Future<PublicProfileEntity> getPublicProfile(String userId) =>
+      _remote.getPublicProfile(userId);
+
+  /// Throws the API error, or [SocialException] when the server says no.
+  Future<void> followUser(String userId) async {
+    if (!await _remote.followUser(userId)) throw const SocialException('');
   }
 
-  /// Returns `true` on success, throws [SocialException] on failure.
-  Future<bool> unfollowUser(String userId) async {
-    try {
-      final ok = await _remote.unfollowUser(userId);
-      if (!ok) throw SocialException('Failed to unfollow user');
-      return true;
-    } catch (e) {
-      if (e is SocialException) rethrow;
-      throw SocialException('Failed to unfollow user: ${_message(e)}');
-    }
+  Future<void> unfollowUser(String userId) async {
+    if (!await _remote.unfollowUser(userId)) throw const SocialException('');
   }
 
   Future<List<UserSocialProfileEntity>> getSuggestions({
@@ -73,12 +61,6 @@ class SocialRepository {
     longitude: longitude,
     accuracyMeters: accuracyMeters,
   );
-
-  String _message(Object e) {
-    final s = e.toString();
-    // Strip "Exception:" prefix for cleaner user-facing messages
-    return s.startsWith('Exception:') ? s.substring(10).trim() : s;
-  }
 }
 
 class SocialException implements Exception {

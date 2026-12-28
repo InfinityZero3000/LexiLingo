@@ -72,6 +72,7 @@ class GrammarBase(BaseModel):
     examples: list[Any] | None = None
     tags: list[str] | None = None
     is_active: bool = True
+    is_published: bool = False
 
     @field_validator("examples", mode="before")
     @classmethod
@@ -89,7 +90,7 @@ class GrammarCreate(GrammarBase):
 
 
 class GrammarUpdate(BaseModel):
-    _required = not_null("title", "level", "content", "is_active")
+    _required = not_null("title", "level", "content", "is_active", "is_published")
     _level = cefr_field("level")
 
     title: str | None = None
@@ -100,6 +101,7 @@ class GrammarUpdate(BaseModel):
     examples: list[Any] | None = None
     tags: list[str] | None = None
     is_active: bool | None = None
+    is_published: bool | None = None
 
 
 class GrammarResponse(GrammarBase):
@@ -108,6 +110,34 @@ class GrammarResponse(GrammarBase):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class GrammarLessonCard(BaseModel):
+    """A grammar lesson in the learner's list."""
+
+    id: UUID
+    title: str
+    level: str
+    topic: str | None = None
+    summary: str | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class GrammarLesson(GrammarLessonCard):
+    content: str
+    examples: list[str] = Field(default_factory=list)
+
+    @field_validator("examples", mode="before")
+    @classmethod
+    def as_text(cls, value: Any) -> list[str]:
+        return [str(example) for example in value or [] if str(example).strip()]
+
+
+class GrammarLessonList(BaseModel):
+    items: list[GrammarLessonCard]
+    total: int
+    levels: list[str]
 
 
 # ------------------- Question Bank -------------------
