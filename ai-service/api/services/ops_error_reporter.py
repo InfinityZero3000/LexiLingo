@@ -160,9 +160,9 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     except Exception:
         logger.debug("ops error capture failed", exc_info=True)
     if isinstance(exc, WRONG_SHAPE):  # its traceback quotes the value too
-        logger.error("Unhandled %s on %s %s: %s", type(exc).__name__, request.method, request.url.path, error_message(exc))
+        logger.error("Unhandled %s on %s %s: %s", type(exc).__name__, request.scope.get("method", "WS"), request.url.path, error_message(exc))
     else:
-        logger.error("Unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path, exc_info=exc)
+        logger.error("Unhandled %s on %s %s", type(exc).__name__, request.scope.get("method", "WS"), request.url.path, exc_info=exc)
     return JSONResponse({"detail": "Internal server error"}, status_code=500)
 
 

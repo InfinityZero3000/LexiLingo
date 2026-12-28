@@ -33,7 +33,7 @@ headers are never read.
    `digest_interval_minutes` has passed since the last digest. 4xx groups only count past their threshold.
    Nothing is sent when nothing is new.
 4. A wrong-shape error (a pydantic or response-model mismatch) keeps only the field names and error types: its own
-   text quotes the rejected value, which can be a learner's words. Failed queries hide their parameters.
+   text quotes the rejected value, which can be a learner's words. Failed queries leave out SQLAlchemy's parameter list. What is still quoted: D-031.
 5. A `resolved` group that recurs reopens and is flagged `REGRESSED`. `muted` groups are never mailed.
 
 ## Settings
