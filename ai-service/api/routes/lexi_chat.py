@@ -28,6 +28,20 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo.errors import OperationFailure
+from api.models.app_contract import (
+    answers,
+    event_stream,
+    ForgottenFact,
+    ForgottenFacts,
+    RememberedFacts,
+    RenamedSession,
+    SessionAnswer,
+    SessionMessages,
+    SessionMessagesMetadata,
+    SessionMessagesPage,
+    SuggestedReplies,
+    VisualCard,
+)
 from api.core.request_clock import pre_handler_ms
 from api.core.auth import AuthenticatedUser, assert_session_owner, enforce_user_scope, get_current_user
 from api.core.audit_emitter import emit_ai_audit_event
@@ -233,7 +247,7 @@ async def _run_lexi_chat(
     return response
 
 
-@router.post("/stream")
+@router.post("/stream", **event_stream(LexiChatResponse))
 async def lexi_stream_chat(
     request_context: Request,
     request: LexiChatRequest,
@@ -347,7 +361,7 @@ async def lexi_stream_chat(
     )
 
 
-@router.get("/sessions/{session_id}/messages")
+@router.get("/sessions/{session_id}/messages", **answers(SessionMessages))
 async def get_lexi_messages(
     session_id: str,
     limit: int = Query(100, ge=1, le=200),
@@ -431,7 +445,7 @@ async def get_lexi_messages(
     }
 
 
-@router.get("/sessions/{session_id}/messages/paged")
+@router.get("/sessions/{session_id}/messages/paged", **answers(SessionMessagesPage))
 async def get_lexi_messages_paged(
     session_id: str,
     limit: int = 50,
@@ -493,7 +507,7 @@ async def get_lexi_messages_paged(
     }
 
 
-@router.get("/sessions/{session_id}/messages/metadata")
+@router.get("/sessions/{session_id}/messages/metadata", **answers(SessionMessagesMetadata))
 async def get_lexi_messages_metadata(
     session_id: str,
     db: AsyncIOMotorDatabase = Depends(get_database),
@@ -596,7 +610,7 @@ async def list_lexi_sessions(
     return LexiSessionListResponse(sessions=sessions)
 
 
-@router.post("/sessions/{session_id}/rename")
+@router.post("/sessions/{session_id}/rename", **answers(RenamedSession))
 async def rename_lexi_session(
     session_id: str,
     request: LexiSessionRenameRequest,
@@ -626,7 +640,7 @@ async def rename_lexi_session(
     return {"success": True, "session_id": session_id, "title": title}
 
 
-@router.post("/sessions/{session_id}/delete")
+@router.post("/sessions/{session_id}/delete", **answers(SessionAnswer))
 async def delete_lexi_session(
     session_id: str,
     db: AsyncIOMotorDatabase = Depends(get_database),
@@ -645,7 +659,7 @@ class SuggestRepliesRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
-@router.post("/suggest-replies")
+@router.post("/suggest-replies", **answers(SuggestedReplies))
 async def suggest_lexi_replies(
     body: SuggestRepliesRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
@@ -665,7 +679,7 @@ class VisualizeRequest(BaseModel):
     level: str = Field(default="B1", max_length=32)
 
 
-@router.post("/visualize")
+@router.post("/visualize", **answers(VisualCard))
 async def visualize_lexi_message(
     body: VisualizeRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
@@ -677,7 +691,7 @@ async def visualize_lexi_message(
     return {"card": await build_visual_card(body.text, body.level, body.focus)}
 
 
-@router.get("/memory")
+@router.get("/memory", **answers(RememberedFacts))
 async def get_lexi_memory(
     db: AsyncIOMotorDatabase = Depends(get_database),
     current_user: AuthenticatedUser = Depends(get_current_user),
@@ -688,7 +702,7 @@ async def get_lexi_memory(
     return {"facts": await load_facts(db, current_user.user_id)}
 
 
-@router.delete("/memory")
+@router.delete("/memory", **answers(ForgottenFacts))
 async def forget_lexi_memory(
     db: AsyncIOMotorDatabase = Depends(get_database),
     current_user: AuthenticatedUser = Depends(get_current_user),
@@ -699,7 +713,7 @@ async def forget_lexi_memory(
     return {"success": True, "deleted": await forget_facts(db, current_user.user_id)}
 
 
-@router.delete("/memory/{key}")
+@router.delete("/memory/{key}", **answers(ForgottenFact))
 async def forget_lexi_memory_fact(
     key: str,
     db: AsyncIOMotorDatabase = Depends(get_database),

@@ -16,6 +16,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 
+from api.models.app_contract import answers, Translation
 from api.core.groq_endpoint import groq_chat_url
 from api.core.groq_key_pool import resolve_groq_model
 from api.routes.admin import verify_admin_api_key
@@ -155,7 +156,7 @@ async def _translate_via_ollama(word: str, lang: str, context: str) -> Optional[
         return None
 
 
-@router.get("/translate")
+@router.get("/translate", **answers(Translation))
 async def translate_word(
     word: str = Query(..., min_length=1, max_length=100, description="English word to translate"),
     lang: str = Query("vi", description="Target language code (vi, fr, ja, …)"),
