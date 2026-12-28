@@ -11,7 +11,8 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.schemas.common import ErrorResponse, ErrorDetail, ErrorCodes, RequestMeta
-from app.services.ops_errors import WRONG_SHAPE, error_message, record_request_error
+from app.core.error_text import WRONG_SHAPE, error_message
+from app.services.ops_errors import record_request_error
 
 logger = logging.getLogger(__name__)
 

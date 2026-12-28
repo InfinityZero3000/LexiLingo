@@ -26,6 +26,7 @@ from app.core.config import settings
 from app.core.cache import sweep_fallback_caches
 from app.core.database import init_db, close_db
 from app.core.redis import RedisClient
+from app.core.error_text import install_safe_log_records
 from app.core.logging_config import RedactSecretsLogFilter, RequestIDLogFilter
 from app.core.middleware import (
     RateLimitMiddleware,
@@ -118,6 +119,7 @@ from app.core.partner_auth import require_partner_api_key
 from app.clients.ai_service_client import AIServiceClient
 
 # Setup logging
+install_safe_log_records()
 logging.basicConfig(
     level=getattr(logging, settings.LOG_LEVEL),
     format='%(asctime)s - %(name)s - %(levelname)s - [%(request_id)s] - %(message)s'

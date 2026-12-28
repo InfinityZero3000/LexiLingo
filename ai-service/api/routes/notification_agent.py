@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Security, status
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
+from api.core.error_text import error_message
 from api.services.notification_agent.graph import get_notification_agent_pipeline
 
 router = APIRouter(prefix="/api/notification-agent")
@@ -76,7 +77,7 @@ async def generate_notification_content(
         )
     except Exception as exc:
         logger.exception("Notification agent pipeline failed: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail=error_message(exc))
 
     # pipeline.run() returns final_title/final_body (already quality-gated by finalize_node)
     best = NotificationVariantOut(

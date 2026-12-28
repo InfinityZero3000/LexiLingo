@@ -10,6 +10,7 @@ from difflib import SequenceMatcher
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 
+from api.core.error_text import error_message
 from api.models.app_contract import answers, PronunciationAssessment
 from api.core.auth import AuthenticatedUser, get_current_user
 from api.core.audit_emitter import emit_ai_audit_event
@@ -124,4 +125,4 @@ async def assess_pronunciation(
                 "latency_ms": int((time.time() - start_time) * 1000),
             }
         )
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail=error_message(exc)) from exc

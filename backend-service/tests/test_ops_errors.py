@@ -1,6 +1,7 @@
 """Error monitoring: capture, grouping, flush, alerts, digests, settings and routes."""
 
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
@@ -13,6 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.config import settings
+from app.core.error_text import install_safe_log_records
 from app.core.database import engine
 from app.core.exceptions import register_exception_handlers
 from app.core.middleware import RequestIDMiddleware, RequestLoggingMiddleware
@@ -230,6 +232,18 @@ async def test_two_ids_on_one_route_make_one_group_and_a_failing_request_counts_
     assert meta["request_id"]
 
 
+def logged(exc: BaseException) -> str:
+    """What a logger of any library prints for this exception."""
+    factory = logging.getLogRecordFactory()
+    install_safe_log_records()
+    try:
+        info = (type(exc), exc, exc.__traceback__)
+        record = logging.getLogRecordFactory()("uvicorn.error", logging.ERROR, __file__, 1, "failed: %s", (exc,), info)
+        return logging.Formatter().format(record)
+    finally:
+        logging.setLogRecordFactory(factory)
+
+
 @pytest.mark.parametrize("path", ["/wrong-shape", "/wrong-model"])
 async def test_a_wrong_shape_names_the_field_and_never_its_value(redis, caplog, path):
     # raise_app_exceptions: an error that reaches the server is logged there with its value.
@@ -269,6 +283,7 @@ async def test_a_failed_query_names_the_problem_and_never_the_value(db_session, 
     message = ops_errors.error_message(failed.value)
     assert kept in message
     assert "PRIVATE" not in message
+    assert "PRIVATE" not in logged(failed.value)
 
 
 def test_the_text_of_a_failed_task_is_not_overwritten(monkeypatch):

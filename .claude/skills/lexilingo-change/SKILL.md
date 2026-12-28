@@ -48,6 +48,7 @@ Never re-implement one of these. Extend it, or call it.
 | Is this user premium now (read or write an entitlement) | `EntitlementService.is_active` / `require_premium` (`app/services/entitlement_service.py`, `app/core/dependencies.py`) | `tests/test_architecture_guards.py` (`test_premium_is_decided_in_one_place`) |
 | Name or show one learner to another | `public_profile` (`app/core/public_profile.py`), `social_profiles` (`app/services/social_profiles.py`) | `tests/test_architecture_guards.py` (`test_other_learners_are_named_through_public_profile`) |
 | Tell followers about a moment | `social_feed.publish_*` (`app/services/social_feed.py`) | `tests/test_architecture_guards.py` (`ALLOWED_WRITES`) |
+| Text of an exception that is stored, answered or logged | `error_message` (`core/error_text.py` in backend-service and ai-service, change both); logs go through `install_safe_log_records` | `tests/test_error_text.py` in both |
 | API refusals with a reason | `refusal` (`app/core/refusal.py`) | none — convention |
 | Row lock for read-check-write (user row first, then the child row) | `lock_users` / `lock_row` (`app/core/db_locks.py`) | `tests/test_architecture_guards.py` (`SITTING_LOCKS`, sitting paths only) |
 | Daily quest counters | `DAILY_CHALLENGE_TEMPLATES` + `CONTENT_QUEST_SOURCES` (`app/routes/challenges.py`) | `tests/test_challenges_routes.py` |

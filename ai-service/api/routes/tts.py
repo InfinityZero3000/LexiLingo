@@ -14,6 +14,7 @@ from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 import logging
 
+from api.core.error_text import error_message
 from api.core.auth import AuthenticatedUser, get_current_user
 from api.core.audit_emitter import emit_ai_audit_event
 from api.core.quota_guard import default_token_cost_for_endpoint, enforce_user_quota
@@ -207,4 +208,4 @@ async def synthesize_text(
                 "latency_ms": int((time.time() - start_time) * 1000),
             }
         )
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail=error_message(exc))

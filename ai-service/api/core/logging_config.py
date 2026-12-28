@@ -52,7 +52,7 @@ class StructuredFormatter(logging.Formatter):
         
         # Add exception info if present
         if record.exc_info:
-            log_data["exception"] = self.formatException(record.exc_info)
+            log_data["exception"] = record.exc_text or self.formatException(record.exc_info)
             log_data["exc_type"] = record.exc_info[0].__name__ if record.exc_info[0] else None
         
         return json.dumps(log_data)
