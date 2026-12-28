@@ -16,7 +16,6 @@ import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/features/admin/features/users/data/users_repository.dart';
 import 'package:lexilingo_app/features/achievements/presentation/providers/achievement_provider.dart';
 import 'package:lexilingo_app/features/books/presentation/providers/book_provider.dart';
-import 'package:lexilingo_app/features/chat/presentation/providers/chat_provider.dart';
 import 'package:lexilingo_app/features/chat/presentation/providers/story_provider.dart';
 import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
@@ -37,7 +36,6 @@ import 'package:lexilingo_app/features/progress/presentation/providers/daily_cha
 import 'package:lexilingo_app/features/progress/presentation/providers/progress_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
 import 'package:lexilingo_app/features/social/presentation/providers/social_provider.dart';
-import 'package:lexilingo_app/features/user/presentation/providers/user_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/flashcard_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 import 'package:lexilingo_app/features/voice/presentation/providers/speech_recognition_provider.dart';
@@ -163,10 +161,8 @@ abstract final class UserSessionSync {
     // XP and proficiency are gone from memory.
     LocalCacheService.instance.clearUserMemory();
     _resetServices();
-    _reset<UserProvider>(context, (p) => p.reset());
     _reset<HomeProvider>(context, (p) => p.clear());
     _reset<ProfileProvider>(context, (p) => p.clear());
-    _reset<ChatProvider>(context, (p) => p.reset());
     _reset<StoryProvider>(context, (p) => p.reset());
     _reset<CourseProvider>(context, (p) => p.reset());
     _reset<LearningProvider>(context, (p) => p.reset());

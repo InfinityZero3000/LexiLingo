@@ -5,7 +5,7 @@
 (() => {
   const VERSION = '11.9.1';
   window.flutterfire_web_sdk_version = VERSION;
-  const services = {core: 'app', auth: 'auth', messaging: 'messaging', firestore: 'firestore'};
+  const services = {core: 'app', auth: 'auth', messaging: 'messaging'};
   for (const [name, file] of Object.entries(services)) {
     window[`ff_trigger_firebase_${name}`] = async (callback) =>
       callback(await import(`https://www.gstatic.com/firebasejs/${VERSION}/firebase-${file}.js`));

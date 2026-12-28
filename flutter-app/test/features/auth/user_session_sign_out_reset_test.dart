@@ -5,13 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/di/core_di.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/features/auth/presentation/user_session_sync.dart';
-import 'package:lexilingo_app/features/chat/domain/entities/chat_session.dart';
-import 'package:lexilingo_app/features/chat/domain/usecases/create_session_usecase.dart';
-import 'package:lexilingo_app/features/chat/domain/usecases/get_chat_history_usecase.dart';
-import 'package:lexilingo_app/features/chat/domain/usecases/get_paged_chat_history_usecase.dart';
-import 'package:lexilingo_app/features/chat/domain/usecases/get_sessions_usecase.dart';
-import 'package:lexilingo_app/features/chat/domain/usecases/send_message_usecase.dart';
-import 'package:lexilingo_app/features/chat/presentation/providers/chat_provider.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/wallet.dart';
 import 'package:lexilingo_app/features/gamification/domain/repositories/gamification_repository.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
@@ -53,34 +46,12 @@ class _Words extends Fake implements VocabRepository {
   ]);
 }
 
-class _ChatSessions extends Fake implements GetSessionsUseCase {
-  @override
-  Future<Either<Failure, List<ChatSession>>> call(String userId) async =>
-      Right([
-        ChatSession(
-          id: 'c1',
-          userId: userId,
-          title: 'Chat',
-          createdAt: DateTime(2026, 1, 1),
-        ),
-      ]);
-}
-
-class _NoCreate extends Fake implements CreateSessionUseCase {}
-
-class _NoHistory extends Fake implements GetChatHistoryUseCase {}
-
-class _NoPaged extends Fake implements GetPagedChatHistoryUseCase {}
-
-class _NoSend extends Fake implements SendMessageUseCase {}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late GamificationProvider gamification;
   late LexiChatProvider lexi;
   late VocabProvider vocab;
-  late ChatProvider chat;
   late BuildContext context;
 
   setUp(() {
@@ -92,20 +63,12 @@ void main() {
       getWordsUseCase: GetWordsUseCase(_Words()),
       addWordUseCase: AddWordUseCase(_Words()),
     );
-    chat = ChatProvider(
-      createSessionUseCase: _NoCreate(),
-      getSessionsUseCase: _ChatSessions(),
-      getChatHistoryUseCase: _NoHistory(),
-      getPagedChatHistoryUseCase: _NoPaged(),
-      sendMessageUseCase: _NoSend(),
-    );
   });
 
   tearDown(() {
     gamification.dispose();
     lexi.dispose();
     vocab.dispose();
-    chat.dispose();
   });
 
   Future<void> pumpScope(WidgetTester tester) async {
@@ -115,7 +78,6 @@ void main() {
           ChangeNotifierProvider.value(value: gamification),
           ChangeNotifierProvider.value(value: lexi),
           ChangeNotifierProvider.value(value: vocab),
-          ChangeNotifierProvider.value(value: chat),
         ],
         child: Builder(
           builder: (c) {
@@ -127,19 +89,15 @@ void main() {
     );
   }
 
-  testWidgets('signing out empties gems, Lexi, vocabulary and chat', (
-    tester,
-  ) async {
+  testWidgets('signing out empties gems, Lexi and vocabulary', (tester) async {
     await pumpScope(tester);
     await gamification.loadWallet();
     await lexi.startSession('user-a');
     await vocab.loadWords();
-    await chat.loadSessions('user-a');
     expect(gamification.gems, 300);
     expect(lexi.session, isNotNull);
     expect(lexi.sessions, isNotEmpty);
     expect(vocab.words, isNotEmpty);
-    expect(chat.sessions, isNotEmpty);
 
     UserSessionSync.afterSignOut(context);
 
@@ -148,7 +106,6 @@ void main() {
     expect(lexi.sessions, isEmpty);
     expect(lexi.messages, isEmpty);
     expect(vocab.words, isEmpty);
-    expect(chat.sessions, isEmpty);
   });
 
   testWidgets(

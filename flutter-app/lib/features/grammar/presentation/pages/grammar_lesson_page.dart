@@ -9,8 +9,8 @@ import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_selection_area.dart';
 import 'package:lexilingo_app/core/widgets/view_state.dart';
-import 'package:lexilingo_app/features/grammar/data/grammar_remote_datasource.dart';
 import 'package:lexilingo_app/features/grammar/domain/grammar_lesson.dart';
+import 'package:lexilingo_app/features/grammar/domain/grammar_repository.dart';
 
 class GrammarLessonPage extends StatefulWidget {
   const GrammarLessonPage({
@@ -20,7 +20,7 @@ class GrammarLessonPage extends StatefulWidget {
   });
 
   final GrammarLessonSummary lesson;
-  final GrammarRemoteDataSource source;
+  final GrammarRepository source;
 
   @override
   State<GrammarLessonPage> createState() => _GrammarLessonPageState();
