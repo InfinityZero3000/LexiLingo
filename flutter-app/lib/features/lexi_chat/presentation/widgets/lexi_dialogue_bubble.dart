@@ -6,6 +6,7 @@ import 'package:lexilingo_app/core/widgets/quick_save_selection_area.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/lexi_followups.dart';
 import 'package:lexilingo_app/features/chat/presentation/widgets/markdown_message_content.dart';
+import 'package:lexilingo_app/features/chat/presentation/widgets/report_answer_sheet.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/widgets/lexi_course_suggestions.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart';
@@ -39,6 +40,9 @@ class LexiDialogueBubble extends StatelessWidget {
   final VoidCallback? onRevealCaption;
   final VoidCallback? onMisheardTap;
 
+  /// What the learner asked, for a report of this answer.
+  final String? reportQuestion;
+
   const LexiDialogueBubble({
     super.key,
     required this.message,
@@ -56,6 +60,7 @@ class LexiDialogueBubble extends StatelessWidget {
     this.captionHidden = false,
     this.onRevealCaption,
     this.onMisheardTap,
+    this.reportQuestion,
   });
 
   @override
@@ -122,6 +127,15 @@ class LexiDialogueBubble extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
+              ],
+              if (_canReport) ...[
+                const SizedBox(width: AppSpacing.xs),
+                ReportAnswerButton(
+                  source: 'lexi_chat',
+                  messageId: message.id,
+                  question: reportQuestion!,
+                  answer: message.content,
                 ),
               ],
             ],
@@ -227,6 +241,13 @@ class LexiDialogueBubble extends StatelessWidget {
       ],
     );
   }
+
+  bool get _canReport =>
+      reportQuestion != null &&
+      !captionHidden &&
+      message.id != 'greeting' &&
+      message.syncStatus == 'synced' &&
+      message.content.trim().isNotEmpty;
 
   Widget _buildHiddenCaption(BuildContext context, bool isDark) {
     final color = isDark

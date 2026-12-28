@@ -117,6 +117,9 @@ Terms: `docs/LEARNER_MODEL_GLOSSARY.md`. Why each rule below exists: its §10–
   fallback). Games map through `GAME_TYPE_SKILL`. Label new content; `scripts/backfill_content_skill.py` fixes rows.
 - One overall score: `ProficiencyService.weighted_overall`. `SKILL_WEIGHTS`: four skills 20% each, vocabulary and grammar 10%.
 - Placement scores above chance (`chance_corrected_percentage`, `PLACEMENT_LEVEL_THRESHOLDS`); a repeated answer is a 422.
+- A wrong graded lesson answer goes into the mistake notebook (`lesson_mistake_entry`); writing and spoken repeats never do (`test_lesson_mistakes.py`).
+- Deleting a saved word (`remove_from_collection`) keeps its XP and stops the concept's reviews unless another saved sense remains (`test_saved_word_removal.py`).
+- `ai_answer_reports`: one row per learner and message, and admin responses never say who reported (`test_ai_reports.py`).
 - Lexi's suggested practice is a retrieval question in English (`_build_suggested_practice`); its answer is chat activity.
 
 ## Levels, promotion exam, rank, league

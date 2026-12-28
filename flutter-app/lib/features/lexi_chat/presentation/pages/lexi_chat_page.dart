@@ -1410,13 +1410,16 @@ class _LexiChatPageState extends State<LexiChatPage>
                   );
                 }
 
-                final message =
-                    messages[messages.length - 1 - index + typingRows];
+                final at = messages.length - 1 - index + typingRows;
+                final message = messages[at];
                 return Padding(
                   key: ValueKey(message.id),
                   padding: const EdgeInsets.only(bottom: AppSpacing.md),
                   child: LexiDialogueBubble(
                     message: message,
+                    reportQuestion: at > 0 && messages[at - 1].isUser
+                        ? messages[at - 1].content
+                        : '',
                     onPlayAudio: message.hasAudio
                         ? () => provider.replayAudio(message)
                         : null,

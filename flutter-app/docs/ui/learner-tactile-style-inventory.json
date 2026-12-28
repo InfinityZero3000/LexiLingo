@@ -33300,6 +33300,18 @@
           "intermediateFill": null
         }
       }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/report_answer_sheet.dart::ReportAnswerButton::showModalBottomSheet::0",
+      "path": "lib/features/chat/presentation/widgets/report_answer_sheet.dart",
+      "entryPoint": "overlay",
+      "symbol": "ReportAnswerButton",
+      "callKind": "showModalBottomSheet",
+      "ordinal": 0,
+      "line": 34,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried"
     }
   ],
   "boundaries": [

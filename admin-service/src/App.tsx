@@ -12,7 +12,8 @@ import {
   PenTool, BarChart3, Languages, Trophy, ShoppingBag,
   Megaphone, ScrollText, Activity, Settings,
   Shield, Database, Bot, ArrowRight, ArrowLeft, MessageSquare, Swords, Bell,
-  ClipboardCheck, GitBranch, Scale, ListChecks, Gauge, KeyRound, Radar, Tags, Handshake, Gem, Filter
+  ClipboardCheck, GitBranch, Scale, ListChecks, Gauge, KeyRound, Radar, Tags, Handshake, Gem, Filter,
+  Flag,
 } from "lucide-react";
 
 // Lazy-loaded components
@@ -41,6 +42,7 @@ const MonitoringPage = lazy(() => import("./pages/MonitoringPage").then(m => ({ 
 const ContentLabPage = lazy(() => import("./pages/ContentLabPage").then(m => ({ default: m.ContentLabPage })));
 const ContentQaQueuePage = lazy(() => import("./pages/ContentQaQueuePage").then(m => ({ default: m.ContentQaQueuePage })));
 const ProductiveLabelingPage = lazy(() => import("./pages/ProductiveLabelingPage").then(m => ({ default: m.ProductiveLabelingPage })));
+const AiReportsPage = lazy(() => import("./pages/AiReportsPage").then(m => ({ default: m.AiReportsPage })));
 const ProductiveLabelReportPage = lazy(() => import("./pages/ProductiveLabelReportPage").then(m => ({ default: m.ProductiveLabelReportPage })));
 const KgPrerequisitesPage = lazy(() => import("./pages/KgPrerequisitesPage").then(m => ({ default: m.KgPrerequisitesPage })));
 const DatabasePage = lazy(() => import("./pages/DatabasePage").then(m => ({ default: m.DatabasePage })));
@@ -91,6 +93,7 @@ const AppRoutes = () => {
     { to: "/admin/ads", permission: "banners:read", label: t.nav.bannerAds, icon: <Megaphone size={18} />, group: growth },
     { to: "/admin/gem-ledger", permission: "gifts:read", label: t.nav.gemLedger, icon: <Gem size={18} />, group: growth },
     { to: "/admin/ai-quality", permission: "ops:read", label: t.nav.aiQuality, icon: <Gauge size={18} />, group: system },
+    { to: "/admin/ai-reports", permission: "ai_reports:read", label: t.nav.aiReports, icon: <Flag size={18} />, group: system },
     { to: "/admin/ai-monitoring", permission: "ops:read", label: t.nav.aiMonitoring, icon: <Bot size={18} />, group: system },
     { to: "/admin/logs", permission: "rbac:read", label: t.nav.logs, icon: <ScrollText size={18} />, group: system },
     { to: "/admin/roles", permission: "rbac:read", label: t.nav.roles, icon: <KeyRound size={18} />, group: system },
@@ -135,6 +138,7 @@ const AppRoutes = () => {
               <Route path="/admin/content-lab" element={<ContentLabPage />} />
               <Route path="/admin/content-qa" element={<ContentQaQueuePage />} />
               <Route path="/admin/kg/prerequisites" element={<KgPrerequisitesPage />} />
+              <Route path="/admin/ai-reports" element={<AiReportsPage />} />
               <Route path="/admin/productive-labels" element={<ProductiveLabelingPage />} />
               <Route path="/admin/productive-labels/report" element={<ProductiveLabelReportPage />} />
               <Route path="/admin/content-analytics" element={<ContentAnalyticsPage />} />

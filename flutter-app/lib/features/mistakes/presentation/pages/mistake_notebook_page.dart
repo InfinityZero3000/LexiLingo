@@ -989,6 +989,7 @@ class _MistakeCard extends StatelessWidget {
     return switch (sourceType) {
       'book_quiz' => 'mistakeNotebook.sourceBookQuiz'.tr(),
       'news_quiz' => 'mistakeNotebook.sourceNewsQuiz'.tr(),
+      'lesson' => 'mistakeNotebook.sourceLesson'.tr(),
       'game_fill_blank' => 'mistakeNotebook.sourceFillBlank'.tr(),
       'game_grammar_quiz' => 'mistakeNotebook.sourceGrammarQuiz'.tr(),
       'topic_chat' ||
