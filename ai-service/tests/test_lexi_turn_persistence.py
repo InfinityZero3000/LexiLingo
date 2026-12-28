@@ -522,3 +522,28 @@ async def test_cancelled_chat_keeps_the_key_until_its_save_is_done(rig):
     await _settle()
     await _claim(rig)
     await _assert_one_turn(rig)
+
+
+@pytest.mark.asyncio
+async def test_chat_feeds_its_corrections_into_the_common_errors_cache(rig, monkeypatch):
+    """/lexi/chat writes the same common-errors cache /lexi/stream writes; input_node reads it next turn."""
+    async def _process(*args, **kwargs):
+        return {
+            "tutor_response": "Hello there",
+            "metadata": {"models_used": ["groq/m"]},
+            "corrections": [
+                {"error": "I has", "correction": "I have", "type": "subject_verb_agreement"},
+                {"error": "hello", "correction": "Hello", "type": "capitalization"},
+            ],
+        }
+
+    orch_mod.get_orchestrator.return_value.process.side_effect = _process
+    recorded = create_autospec(redis_mod.record_learner_errors)
+    monkeypatch.setattr(redis_mod, "record_learner_errors", recorded)
+
+    await _pipeline(rig, await _claim(rig))
+
+    recorded.assert_awaited_once()
+    user_id, errors = recorded.await_args.args
+    assert user_id == _request().user_id
+    assert errors == [{"type": "subject_verb_agreement"}]

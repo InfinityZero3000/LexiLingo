@@ -262,6 +262,9 @@ async def run_lexi_pipeline(
                 error_type=err_type,
                 explanation=c.get("explanation", ""),
             ))
+        from api.core.redis_client import record_learner_errors
+
+        await record_learner_errors(request.user_id, [{"type": c.error_type} for c in corrections])
         linked_concepts = graph_result.get("linked_concepts", [])
         stated_facts = dict(graph_result.get("learner_facts_stated") or {})
         suggested_practice = _build_suggested_practice(
