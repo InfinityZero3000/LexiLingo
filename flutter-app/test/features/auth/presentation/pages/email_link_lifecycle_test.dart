@@ -167,9 +167,19 @@ void main() {
       expect(repository.submittedToken, 'email-token');
       expect(repository.submittedPassword, 'New-password-42!');
       expect(find.byType(TextFormField), findsNothing);
-      expect(find.byType(FilledButton), findsNothing);
+      expect(find.text('auth.updatePassword'), findsNothing);
       expect(find.text('auth.passwordResetDoneTitle'), findsOneWidget);
-      expect(find.text('auth.emailActionComplete'), findsOneWidget);
+      // Only a browser has a page to close; the app offers the way to sign in.
+      expect(
+        find.text(
+          kIsWeb ? 'auth.emailActionComplete' : 'auth.verifyEmailDoneMessage',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('auth.backToLogin'),
+        kIsWeb ? findsNothing : findsOneWidget,
+      );
     },
   );
 

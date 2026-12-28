@@ -14,11 +14,10 @@ class WalletTransactionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final isEarning = transaction.isEarning;
     final amountColor = isEarning
-        ? AppColors.greenSuccessBright
-        : AppColors.orange;
+        ? context.status.success
+        : theme.colorScheme.onSurface;
     final (icon, tint) = _iconFor(transaction);
 
     return Padding(
@@ -49,7 +48,7 @@ class WalletTransactionRow extends StatelessWidget {
                 Text(
                   relativeTime(transaction.createdAt),
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColorRoles.textMuted(isDark),
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -60,36 +59,28 @@ class WalletTransactionRow extends StatelessWidget {
             '${isEarning ? '+' : '−'}${transaction.amount.abs()}',
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w800,
-              color: AppColorRoles.accent(amountColor, isDark),
+              color: amountColor,
             ),
           ),
           const SizedBox(width: AppSpacing.xs),
-          Icon(
-            Icons.diamond,
-            size: 14,
-            color: AppColorRoles.accent(amountColor, isDark),
-          ),
+          Icon(Icons.diamond, size: 14, color: amountColor),
         ],
       ),
     );
   }
 
-  static (IconData, Color) _iconFor(WalletTransactionEntity t) =>
-      switch (t.referenceType) {
-        'daily_streak_reward' => (Icons.local_fire_department, AppColors.orange),
-        'daily_challenge' ||
-        'daily_bonus' => (Icons.track_changes, AppColors.teal),
-        'achievement' => (Icons.emoji_events, AppColors.purple),
-        'referral_bonus' ||
-        'referral_reward' => (Icons.people, AppColors.primary),
-        'admin_gift' ||
-        'new_user_starter_reward' ||
-        'starter_reward' => (Icons.card_giftcard, AppColors.pink),
-        'shop_purchase' => (Icons.storefront, AppColors.orange),
-        _ when t.isEarning => (
-          Icons.add_circle,
-          AppColors.greenSuccessBright,
-        ),
-        _ => (Icons.remove_circle, AppColors.orange),
-      };
+  static (IconData, Color) _iconFor(
+    WalletTransactionEntity t,
+  ) => switch (t.referenceType) {
+    'daily_streak_reward' => (Icons.local_fire_department, AppColors.orange),
+    'daily_challenge' || 'daily_bonus' => (Icons.track_changes, AppColors.teal),
+    'achievement' => (Icons.emoji_events, AppColors.purple),
+    'referral_bonus' || 'referral_reward' => (Icons.people, AppColors.primary),
+    'admin_gift' ||
+    'new_user_starter_reward' ||
+    'starter_reward' => (Icons.card_giftcard, AppColors.pink),
+    'shop_purchase' => (Icons.storefront, AppColors.orange),
+    _ when t.isEarning => (Icons.add_circle, AppColors.greenSuccessBright),
+    _ => (Icons.remove_circle, AppColors.orange),
+  };
 }

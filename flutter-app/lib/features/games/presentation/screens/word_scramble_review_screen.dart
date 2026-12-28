@@ -1,6 +1,7 @@
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
+import 'package:lexilingo_app/core/widgets/app_surface.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -255,62 +256,56 @@ class _WordScrambleReviewScreenState extends State<WordScrambleReviewScreen> {
             child: ListView(
               padding: const EdgeInsets.all(AppSpacing.lg),
               children: [
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'wordScramble.reviewScore'.tr(
-                            namedArgs: {
-                              'level': result.cefrLevel,
-                              'correct': '${result.correctAnswers}',
-                              'total': '${result.totalQuestions}',
-                            },
+                AppSurface(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'wordScramble.reviewScore'.tr(
+                          namedArgs: {
+                            'level': result.cefrLevel,
+                            'correct': '${result.correctAnswers}',
+                            'total': '${result.totalQuestions}',
+                          },
+                        ),
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Wrap(
+                        spacing: AppSpacing.lg,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          Text(
+                            'wordScramble.reviewSkipped'.tr(
+                              namedArgs: {'count': '${skipped.length}'},
+                            ),
                           ),
-                          style: theme.textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Wrap(
-                          spacing: AppSpacing.lg,
-                          runSpacing: AppSpacing.sm,
-                          children: [
-                            Text(
-                              'wordScramble.reviewSkipped'.tr(
-                                namedArgs: {'count': '${skipped.length}'},
-                              ),
+                          Text(
+                            'wordScramble.reviewTimeout'.tr(
+                              namedArgs: {'count': '${timedOut.length}'},
                             ),
-                            Text(
-                              'wordScramble.reviewTimeout'.tr(
-                                namedArgs: {'count': '${timedOut.length}'},
-                              ),
+                          ),
+                          Text(
+                            'wordScramble.reviewHinted'.tr(
+                              namedArgs: {'count': '${hinted.length}'},
                             ),
-                            Text(
-                              'wordScramble.reviewHinted'.tr(
-                                namedArgs: {'count': '${hinted.length}'},
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          assessment.tr(),
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        if (missed.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.md),
-                          OutlinedButton.icon(
-                            onPressed: _saving
-                                ? null
-                                : () => _practiceMissed(missed),
-                            icon: const Icon(Icons.replay_rounded),
-                            label: Text('wordScramble.practiceMissed'.tr()),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(assessment.tr(), style: theme.textTheme.bodyMedium),
+                      if (missed.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        OutlinedButton.icon(
+                          onPressed: _saving
+                              ? null
+                              : () => _practiceMissed(missed),
+                          icon: const Icon(Icons.replay_rounded),
+                          label: Text('wordScramble.practiceMissed'.tr()),
+                        ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xl),

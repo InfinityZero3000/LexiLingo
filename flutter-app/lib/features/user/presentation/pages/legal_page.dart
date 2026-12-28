@@ -2,7 +2,6 @@ import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
 enum LegalPageType { privacyPolicy, termsOfService }
@@ -14,7 +13,10 @@ class LegalPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final updated = type == LegalPageType.privacyPolicy
+        ? DateTime(2026, 11)
+        : DateTime(2025, 6);
     final title = type == LegalPageType.privacyPolicy
         ? 'legal.privacy_title'.tr()
         : 'legal.terms_title'.tr();
@@ -31,14 +33,10 @@ class LegalPage extends StatelessWidget {
           children: [
             Text(
               'legal.last_updated'.tr(
-                namedArgs: {
-                  'date': type == LegalPageType.privacyPolicy
-                      ? 'November 2026'
-                      : 'June 2025',
-                },
+                namedArgs: {'date': DateFormat.yMMMM().format(updated)},
               ),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColorRoles.textMuted(isDark),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 20),
@@ -100,8 +98,6 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),
       child: Column(
@@ -118,9 +114,7 @@ class _Section extends StatelessWidget {
           Text(
             body,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: isDark
-                  ? AppColors.onGradient.withValues(alpha: 0.7)
-                  : AppColors.textSlate,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               height: 1.6,
             ),
           ),

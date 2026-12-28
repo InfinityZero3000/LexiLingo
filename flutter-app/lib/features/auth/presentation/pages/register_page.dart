@@ -132,7 +132,12 @@ class _RegisterPageState extends State<RegisterPage> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadius.xl),
-        borderSide: const BorderSide(color: AppColors.accentMint, width: 1.6),
+        borderSide: BorderSide(
+          color: AppColorRoles.authAccent(
+            Theme.of(context).brightness == Brightness.dark,
+          ),
+          width: 1.6,
+        ),
       ),
     );
   }
@@ -391,8 +396,8 @@ class _RegisterPageState extends State<RegisterPage> {
                                   TextSpan(
                                     text: 'auth.termsOfService'.tr(),
                                     recognizer: _termsTap,
-                                    style: const TextStyle(
-                                      color: AppColors.accentMint,
+                                    style: TextStyle(
+                                      color: AppColorRoles.authAccent(isDark),
                                       fontWeight: FontWeight.w700,
                                       decoration: TextDecoration.underline,
                                     ),
@@ -401,8 +406,8 @@ class _RegisterPageState extends State<RegisterPage> {
                                   TextSpan(
                                     text: 'auth.privacyPolicy'.tr(),
                                     recognizer: _privacyTap,
-                                    style: const TextStyle(
-                                      color: AppColors.accentMint,
+                                    style: TextStyle(
+                                      color: AppColorRoles.authAccent(isDark),
                                       fontWeight: FontWeight.w700,
                                       decoration: TextDecoration.underline,
                                     ),
@@ -502,7 +507,10 @@ class _RegisterPageState extends State<RegisterPage> {
                             : Text(
                                 'auth.createAccount'.tr(),
                                 style: Theme.of(context).textTheme.sectionTitle
-                                    ?.copyWith(fontWeight: FontWeight.w800),
+                                    ?.copyWith(
+                                      color: AppColors.accentMintDark,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                               ),
                       ),
                     ),
@@ -677,8 +685,8 @@ class _RegisterPageState extends State<RegisterPage> {
                                   ),
                                   TextSpan(
                                     text: 'auth.login'.tr(),
-                                    style: const TextStyle(
-                                      color: AppColors.accentMint,
+                                    style: TextStyle(
+                                      color: AppColorRoles.authAccent(isDark),
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
