@@ -205,6 +205,15 @@ def _assemble_messages(
     return system_prompt, messages
 
 
+def _with_system_prompt(
+    system_prompt: str, messages: List[Dict[str, Any]]
+) -> List[Dict[str, Any]]:
+    """Groq takes the system prompt as a message; callers that pass it only as an argument would lose it."""
+    if not system_prompt.strip() or any(m.get("role") == "system" for m in messages):
+        return messages
+    return [{"role": "system", "content": system_prompt}, *messages]
+
+
 def _gemini_contents(
     messages: List[Dict[str, Any]], user_input: str
 ) -> List[Dict[str, Any]]:
@@ -490,6 +499,7 @@ async def stream_llm_tokens(
     groq_admitted = False
     groq_finished = False
     groq_busy = False
+    chat_messages = _with_system_prompt(system_prompt, messages)
     groq_model_used = resolve_groq_model()
     gemini_model_used = resolve_gemini_model()
     # Groq can bill a turn it then produced nothing for, so each provider keeps its own and the turn pays both.
@@ -499,7 +509,7 @@ async def stream_llm_tokens(
     async def _acquire_groq_key() -> "str | None":
         from api.core.groq_key_pool import get_configured_key_count, try_acquire_groq_key
 
-        estimate = estimate_chat_tokens(messages, max_tokens)
+        estimate = estimate_chat_tokens(chat_messages, max_tokens)
         key = await try_acquire_groq_key(estimated_tokens=estimate)
         # Voice fails fast by design; a text turn waits a moment for a lease instead of reporting an outage.
         if key or not allow_gemini_fallback or get_configured_key_count() == 0:
@@ -524,7 +534,7 @@ async def stream_llm_tokens(
 
         groq_model = groq_model_used
         # Disable Qwen3 thinking mode to prevent thinking tokens consuming max_tokens budget.
-        groq_messages = _qwen_no_think_messages(groq_model, messages)
+        groq_messages = _qwen_no_think_messages(groq_model, chat_messages)
 
         for attempt in range(_GROQ_STREAM_ATTEMPTS):
             if _provider_is_disabled("groq"):
