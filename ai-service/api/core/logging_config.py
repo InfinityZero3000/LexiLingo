@@ -12,6 +12,8 @@ from typing import Dict, Any, Optional
 from datetime import datetime, timezone
 from contextvars import ContextVar
 
+from .error_text import install_safe_log_records
+
 # Context variable for request tracking
 request_context: ContextVar[Optional[Dict[str, Any]]] = ContextVar('request_context', default=None)
 
@@ -183,6 +185,9 @@ def setup_logging(
         )
     
     logger.addHandler(console_handler)
+
+    # Here, not only in main.py: scripts and the content CLI import api.core without it.
+    install_safe_log_records()
 
     # File handler if specified
     if log_file:

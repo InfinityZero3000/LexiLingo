@@ -8,7 +8,6 @@ Initializes resources and includes modular routers.
 import asyncio
 from fastapi import FastAPI, BackgroundTasks, Depends, Request
 from fastapi.exception_handlers import http_exception_handler
-from api.core.error_text import install_safe_log_records
 from api.core.sentry_setup import init_sentry
 from api.core.cors import HttpsOnlyCORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -38,7 +37,6 @@ from api.services.production_telemetry import ProductionMeasurementMiddleware
 from api.services.ops_error_reporter import OpsErrorMiddleware, register_exception_handlers
 
 # Setup logging
-install_safe_log_records()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 

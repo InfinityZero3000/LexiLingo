@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import io
 import logging
+import os
+import subprocess
+import sys
 import time
+from pathlib import Path
 
 import httpx
 import pytest
@@ -190,10 +194,19 @@ def test_installing_twice_keeps_one_layer(out):
     assert logging.getLogRecordFactory() is factory
 
 
-def test_the_service_installs_it():
-    from pathlib import Path
-
-    assert "\ninstall_safe_log_records()\n" in (Path(__file__).resolve().parents[1] / "api" / "main.py").read_text()
+@pytest.mark.parametrize("module", ["api.core", "api.main"])
+def test_every_entry_point_installs_it(module):
+    """Scripts and the content CLI import api.core only; a fresh process has no fixture to help it."""
+    code = (
+        f"import {module}, logging\n"
+        "assert type(logging.getLogRecordFactory()).__name__ == '_SafeRecordFactory'\n"
+        "assert logging.getLogger('httpx').level == logging.WARNING\n"
+    )
+    root = Path(__file__).resolve().parents[1]
+    env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR") if key in os.environ}
+    env["PYTHONPATH"] = str(root)
+    run = subprocess.run([sys.executable, "-c", code], cwd=root, env=env, capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stderr[-2000:]
 
 
 def test_a_failed_mongo_write_does_not_print_the_document(out):
