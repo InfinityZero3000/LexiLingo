@@ -1378,66 +1378,6 @@ def _get_ask_clarify_hint(native_language: str) -> str:
 
 
 # ============================================================
-# NODE 7: TEXT-TO-SPEECH (AI-POWERED via ModelGateway)
-# ============================================================
-
-async def tts_node(state: TraceCAGState) -> Dict[str, Any]:
-    """
-    Convert tutor response to speech using TTS model.
-    
-    Uses ModelGateway to:
-    - Load Piper TTS only when audio is requested
-    - Generate natural speech
-    - Auto-unload after idle timeout
-    """
-    logger.info("[tts_node] Generating speech...")
-    start_time = time.time()
-    
-    tutor_response = state.get("tutor_response", "")
-    if not tutor_response:
-        return {"tts_audio_bytes": None, "tts_audio_url": None}
-    
-    try:
-        gateway = await get_gateway()
-        
-        # Clean response for TTS (remove emojis, etc.)
-        clean_text = re.sub(r'[^\w\s.,!?\'-]', '', tutor_response)
-        clean_text = clean_text[:500]  # Limit length
-        
-        # Call Piper TTS via ModelGateway
-        result = await gateway.execute_task(
-            "tts",
-            {
-                "text": clean_text,
-                "voice_id": "en_US-lessac-medium",
-                "speed": 0.9,  # Slightly slower for learners
-            }
-        )
-        
-        if result.get("success") and result.get("data"):
-            audio_data = result["data"]
-            audio_bytes = audio_data.get("audio_bytes")
-            
-            latency_ms = int((time.time() - start_time) * 1000)
-            logger.info(f"[tts_node] Audio generated in {latency_ms}ms")
-
-            return {
-                "tts_audio_bytes": audio_bytes,
-                "tts_duration_ms": audio_data.get("duration", 0) * 1000,
-                "models_used": ["piper_tts"],
-            }
-        else:
-            return {"tts_audio_bytes": None, "tts_audio_url": None}
-        
-    except Exception as e:
-        logger.warning(f"[tts_node] TTS failed: {e}")
-        return {
-            "tts_audio_bytes": None,
-            "tts_audio_url": None,
-        }
-
-
-# ============================================================
 # NODE 8: ASK CLARIFICATION (Low Confidence Path)
 # ============================================================
 

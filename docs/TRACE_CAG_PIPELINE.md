@@ -146,7 +146,7 @@ input_node
 Lưu ý:
 
 - `kg_expand_node` và `diagnose_node` vẫn được đăng ký riêng nhưng graph chính gọi wrapper `kg_diagnose_node` để chạy đồng thời.
-- `tts_node` và các edge TTS tồn tại trong source nhưng không được add vào graph hiện tại.
+- Graph không có node TTS: Lexi Chat caller tổng hợp giọng nói sau khi có text.
 - `ask_clarify_node` tạo câu trả lời hoàn chỉnh và kết thúc, không retrieval/generation tiếp.
 
 ## 5. Bước 0 — tiền xử lý ngoài TRACE-CAG
@@ -157,7 +157,7 @@ Lưu ý:
 
 ### 5.2 Voice input
 
-Lexi Chat chạy STT trước khi gọi TRACE-CAG. Transcript thành `user_input`; TRACE-CAG chỉ thấy text và metadata `input_type/stt_final`. Vì vậy `route_voice_or_text()` hiện luôn đi tới cache gate [S3][S17].
+Lexi Chat chạy STT trước khi gọi TRACE-CAG. Transcript thành `user_input`; TRACE-CAG chỉ thấy text và metadata `input_type/stt_final`. Vì vậy INPUT luôn đi thẳng tới cache gate [S3][S17].
 
 ### 5.3 Learner context ngoài pipeline
 
@@ -245,7 +245,7 @@ Raw user id không nằm trong key. L1 bucket còn chứa intent, profile epoch,
 
 ### 7.4 Cache certificate
 
-Mỗi cached artifact lưu `CacheAdmissibilityCertificate` schema v4, gồm:
+Mỗi cached artifact lưu `CacheAdmissibilityCertificate` schema v5 (`CERTIFICATE_SCHEMA_VERSION`), gồm:
 
 - normalized query, intent, CEFR, native language;
 - HMAC user scope và profile epoch;
@@ -516,7 +516,7 @@ forgetting_risk = 1 − R(t),  R(t) = (1 + (19/81) · t / S) ^ −0.5     # cùn
 learner_score = 0.50 × relevance                  # fusion_score của retrieval
               + 0.25 × (1 − mastery)              # learner_concept_states[id].mastery_probability, prior 0.5
               + 0.15 × forgetting_risk            # stability_days + last_interacted_at, cùng R(t) với scheduler
-              + 0.10 × recent_error               # candidate.recent_error_signal (hiện chưa ai đặt, mặc định 0)
+              + 0.10 × recent_error               # candidate.recent_error_signal (retrieve_node đặt qua learner_overlay.recent_error_signal)
               − 0.20 × (1 − prerequisite_readiness)   # mục 12.1; 1.0 khi không đo được
 ```
 
@@ -709,7 +709,7 @@ Kích hoạt khi:
 
 #### Local docs ingestion
 
-`DocumentIntelligenceService` đọc `.md/.txt` từ relative path `data/external_docs` [S21]. Chunking:
+`DocumentIntelligenceService` đọc `.md/.txt` từ `ai-service/data/external_docs` (đường dẫn tuyệt đối, `DEFAULT_DOCS_PATH`) [S21]. Chunking:
 
 ```text
 split bằng hai newline
@@ -849,13 +849,10 @@ Nếu user hỏi một câu, prompt bắt buộc trả lời trước rồi mớ
 
 Non-streaming production [S22]:
 
-1. optional local llama.cpp KV path nếu flag bật;
-2. Groq và Gemini được launch đồng thời;
-3. response thành công đầu tiên thắng, task còn lại bị cancel;
-4. nếu cả hai fail, Ollama timeout 15 giây;
-5. cuối cùng `SAFE_TUTOR_FALLBACK`.
-
-Vì vậy docstring “Groq → Gemini → Ollama” không hoàn toàn chính xác: Groq/Gemini là race, không phải tuần tự.
+1. optional local llama.cpp KV path nếu `TRACECAG_ENABLE_LOCAL_LLAMA_KV` bật;
+2. Groq, rồi Gemini nếu Groq không trả lời (tuần tự, không còn race);
+3. Ollama timeout 15 giây, chỉ khi `OLLAMA_ENABLED` (prod tắt);
+4. cuối cùng `SAFE_TUTOR_FALLBACK`.
 
 LLM client dùng persistent HTTP/2 clients, RPM/TPM pacing, per-key lock, retry 429 và provider cooldown [S23]. Qwen trên Groq được đặt `reasoning_effort="none"` cho production structured/concise output.
 
@@ -983,7 +980,7 @@ Streaming không stream trực tiếp toàn bộ LangGraph [S18]:
 2. gọi `analyze_for_streaming(generation_policy="skip")` để chuẩn bị cache/KG/diagnosis/retrieval;
 3. cache hit: chia cached response thành word chunks;
 4. cache miss: `build_generation_prompt()` rồi `stream_llm_tokens()`;
-5. provider token được buffer đầy đủ, sanitize, sau đó mới emit word chunks để marker nội bộ không lọt ra;
+5. `ReplyStreamer` (`lexi_reply_stream.py`) phát dần phần đầu đã sanitize mà bản sanitize toàn văn không thể sửa lại (kết thúc ở khoảng trắng, không còn `<think>`/fence/`**` mở); gặp leak hoặc marker thì ngừng preview, `done` mang bản cuối `sanitize_lexi_response(toàn văn)`;
 6. tự update online ranker và write cache;
 7. TTS sau text chunks;
 8. persist và gửi `done` event.
@@ -995,7 +992,7 @@ thinking → heartbeat* → chunk* → done
                          └──────→ error nếu unrecoverable
 ```
 
-Tên “stream token” vì vậy cần hiểu là provider có stream, nhưng client nhận word chunks sau khi response đã được buffer và sanitize.
+Client thấy chữ trong lúc model còn sinh; bản giữ lại luôn là bản sanitize toàn văn trong `done`.
 
 ## 19. Benchmark/public-QA branch
 
@@ -1139,7 +1136,7 @@ Docstring nói Louvain nhưng code gọi NetworkX greedy modularity; graph lớn
 
 ### 23.4 Provider chain comment lệch code
 
-Non-streaming thực tế race Groq và Gemini. Streaming thử Groq stream rồi Gemini fallback theo implementation của generator.
+Đã sửa: non-streaming chạy tuần tự Groq → Gemini (→ Ollama chỉ khi bật), khớp docstring; streaming thử Groq stream rồi Gemini fallback.
 
 ### 23.5 External “promotion” là response caching
 
@@ -1147,7 +1144,7 @@ Chunk có hit count cao làm toàn response đủ điều kiện cache; chunk ve
 
 ### 23.6 Relative external-doc path
 
-`DocumentIntelligenceService` dùng `data/external_docs` tương đối theo current working directory. Nếu service không chạy từ `ai-service/`, local docs có thể không được load.
+Đã sửa: `DEFAULT_DOCS_PATH` là đường dẫn tuyệt đối tính từ file (`ai-service/data/external_docs`), không còn phụ thuộc working directory.
 
 ### 23.7 Nominal retrieval budget không bao trùm toàn bộ external stage
 
@@ -1155,7 +1152,7 @@ KG/vector/fusion có budget riêng, nhưng external L2 dùng timeout 5 giây. Do
 
 ### 23.8 TTS không nằm trong StateGraph production
 
-`tts_node` tồn tại nhưng graph không nối tới nó. Lexi Chat caller thực hiện TTS sau output text.
+Đã sửa: `tts_node` (không được graph nối tới) đã bị xóa; Lexi Chat caller thực hiện TTS sau output text.
 
 ## 24. Sequence chi tiết của một turn production cache miss
 
@@ -1306,7 +1303,6 @@ NumPy RAM          → concept/external-doc embeddings
 ## 28. Khoảng trống cần kiểm chứng khi triển khai
 
 - Giá trị env production có thể khác defaults trong tài liệu; cần dump config ở container để xác nhận feature nào đang bật.
-- `data/external_docs` phụ thuộc working directory; cần xác nhận Docker `WORKDIR`.
 - Hiệu quả của community rerank trên production graph lớn bị giới hạn vì community detection bị skip trên >3000 nodes.
 - Patch path cần benchmark production riêng vì certificate thường không khai báo patchable slots.
 - Embedding cloud/local phải đồng nhất dimension trong cùng process; code có fallback khi dot-product shape mismatch nhưng mismatch làm candidate score về 0.

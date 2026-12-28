@@ -946,7 +946,7 @@ async def test_edge_routing_decisions():
     Verify edge functions produce correct routing for various states.
     This tests the routing logic in isolation (no pipeline needed).
     """
-    from api.services.trace_cag.edges import route_after_diagnosis, check_cache_hit, should_generate_tts
+    from api.services.trace_cag.edges import route_after_diagnosis, check_cache_hit
 
     print()
     print("=" * 74)
@@ -987,14 +987,6 @@ async def test_edge_routing_decisions():
             all_passed = False
         icon = _green("") if ok else _red("")
         print(f"  {icon} cache_decision={val!s:<6} → {actual}")
-
-    # TTS check (always returns "end")
-    tts_result = should_generate_tts({})
-    ok = tts_result == "end"
-    if not ok:
-        all_passed = False
-    icon = _green("") if ok else _red("")
-    print(f"  {icon} should_generate_tts → {tts_result}")
 
     print()
     if all_passed:
