@@ -1,10 +1,9 @@
-import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/features/auth/presentation/auth_navigation.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'package:lexilingo_app/core/theme/app_theme.dart';
+import '../widgets/auth_ui.dart';
 import '../providers/auth_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
@@ -45,117 +44,36 @@ class _EmailVerificationPendingPageState
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Scaffold(
-      backgroundColor: isDark
-          ? AppColors.accentMintDark
-          : AppColors.backgroundLight,
-      appBar: AppBar(
-        title: Text('auth.emailVerificationTitle'.tr()),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.xl,
-                vertical: AppSpacing.xxl,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Icon(
-                    Icons.mark_email_unread_outlined,
-                    size: 72,
-                    color: isDark
-                        ? AppColors.accentMint
-                        : Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  Text(
-                    'auth.emailVerificationTitle'.tr(),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: isDark
-                          ? AppColors.onGradient
-                          : AppColors.surfaceDarkInput,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    'auth.emailVerificationMessage'.tr(
-                      namedArgs: {'email': widget.email},
-                    ),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: isDark
-                          ? Colors.white70
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xxl),
-                  if (_message != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-                      child: Text(
-                        _message!,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: _isError
-                              ? Theme.of(context).colorScheme.error
-                              : context.status.success,
-                        ),
-                      ),
-                    ),
-                  FilledButton(
-                    onPressed: _resendLoading ? null : _resend,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.accentMint,
-                      foregroundColor: const Color(0xFF0B132B),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: AppRadius.mdAll,
-                      ),
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    child: _resendLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: AppLoader(),
-                          )
-                        : Text(
-                            'auth.emailVerificationResend'.tr(),
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  TextButton(
-                    onPressed: () => openLogin(Navigator.of(context)),
-                    child: Text(
-                      'auth.emailVerificationBackToLogin'.tr(),
-                      style: TextStyle(
-                        color: isDark
-                            ? AppColors.accentMint
-                            : Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+  Widget build(BuildContext context) => AuthPage(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AuthHeader(
+          icon: Icons.mark_email_unread_outlined,
+          title: 'auth.emailVerificationTitle'.tr(),
+          message: 'auth.emailVerificationMessage'.tr(
+            namedArgs: {'email': widget.email},
           ),
         ),
-      ),
-    );
-  }
+        const SizedBox(height: AppSpacing.xl),
+        if (_message != null) ...[
+          AuthNotice(
+            message: _message!,
+            tone: _isError ? AuthNoticeTone.error : AuthNoticeTone.success,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+        AuthSubmitButton(
+          label: 'auth.emailVerificationResend'.tr(),
+          loading: _resendLoading,
+          onPressed: _resend,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        TextButton(
+          onPressed: () => openLogin(Navigator.of(context)),
+          child: Text('auth.emailVerificationBackToLogin'.tr()),
+        ),
+      ],
+    ),
+  );
 }

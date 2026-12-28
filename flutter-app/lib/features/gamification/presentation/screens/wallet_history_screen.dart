@@ -1,7 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/state/paginated_list_controller.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/paginated_list_view.dart';
@@ -47,7 +46,7 @@ class _WalletHistoryScreenState extends State<WalletHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = AppColorRoles.textMuted(theme.brightness == Brightness.dark);
+    final muted = theme.colorScheme.onSurfaceVariant;
     return Scaffold(
       appBar: AppBar(title: Text('gamification.allTransactions'.tr())),
       body: ContentWidth(

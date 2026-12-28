@@ -726,7 +726,9 @@ class _ChoiceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    const accent = AppColors.accentMint;
+    final accent = AppColorRoles.authAccent(
+      theme.brightness == Brightness.dark,
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Semantics(

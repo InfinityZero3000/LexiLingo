@@ -15503,32 +15503,6 @@
       "status": "inventoried"
     },
     {
-      "id": "lib/features/offline/presentation/pages/offline_sync_center_page.dart::_Panel::BoxDecoration::0",
-      "path": "lib/features/offline/presentation/pages/offline_sync_center_page.dart",
-      "entryPoint": "surface",
-      "symbol": "_Panel",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 394,
-      "category": "eligible",
-      "group": 6,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
       "id": "lib/features/offline/presentation/pages/offline_sync_center_page.dart::_QueueCard::Card::0",
       "path": "lib/features/offline/presentation/pages/offline_sync_center_page.dart",
       "entryPoint": "surface",
@@ -16641,10 +16615,10 @@
       "status": "inventoried"
     },
     {
-      "id": "lib/features/premium/presentation/screens/paywall_screen.dart::_PaywallScreenState::BoxDecoration::0",
+      "id": "lib/features/premium/presentation/screens/paywall_screen.dart::_PremiumHero::BoxDecoration::0",
       "path": "lib/features/premium/presentation/screens/paywall_screen.dart",
       "entryPoint": "surface",
-      "symbol": "_PaywallScreenState",
+      "symbol": "_PremiumHero",
       "callKind": "BoxDecoration",
       "ordinal": 0,
       "line": 69,
@@ -30077,32 +30051,6 @@
       "category": "eligible",
       "group": 5,
       "status": "inventoried"
-    },
-    {
-      "id": "lib/features/games/presentation/screens/word_scramble_review_screen.dart::_WordScrambleReviewScreenState::Card::0",
-      "path": "lib/features/games/presentation/screens/word_scramble_review_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_WordScrambleReviewScreenState",
-      "callKind": "Card",
-      "ordinal": 0,
-      "line": 251,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
     },
     {
       "id": "lib/core/widgets/app_icon_tile.dart::AppIconTile::BoxDecoration::0",

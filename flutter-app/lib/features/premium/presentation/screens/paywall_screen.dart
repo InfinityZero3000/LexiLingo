@@ -10,14 +10,14 @@ import 'package:lexilingo_app/core/services/purchases_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
-
-abstract final class _PaywallPalette {
-  static const night = [Color(0xFF1A1A2E), Color(0xFF16213E)];
-  static const violet = [Color(0xFF6C63FF), Color(0xFF3B1F8C)];
-}
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
+import 'package:lexilingo_app/core/widgets/app_surface.dart';
 
 class PaywallScreen extends StatefulWidget {
-  const PaywallScreen({super.key});
+  const PaywallScreen({super.key, @visibleForTesting this.loadPackages});
+
+  /// Defaults to the store's offerings; tests pass their own.
+  final Future<List<Package>> Function()? loadPackages;
 
   @override
   State<PaywallScreen> createState() => _PaywallScreenState();
@@ -27,6 +27,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
   List<Package> _packages = [];
   bool _loading = true;
   bool _purchasing = false;
+  Package? _buying;
   final _availability = PurchasesService.instance.availability;
 
   @override
@@ -46,7 +47,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
     if (!_loading) setState(() => _loading = true);
     List<Package> packages;
     try {
-      packages = await PurchasesService.instance.getOfferings();
+      packages =
+          await (widget.loadPackages ??
+              PurchasesService.instance.getOfferings)();
     } catch (_) {
       packages = const [];
     }
@@ -59,7 +62,10 @@ class _PaywallScreenState extends State<PaywallScreen> {
   }
 
   Future<void> _purchase(Package pkg) async {
-    setState(() => _purchasing = true);
+    setState(() {
+      _purchasing = true;
+      _buying = pkg;
+    });
     try {
       final success = await PurchasesService.instance.purchase(pkg);
       if (!mounted) return;
@@ -79,7 +85,12 @@ class _PaywallScreenState extends State<PaywallScreen> {
       if (!mounted) return;
       AppNotifier.error('premium.purchaseFailed'.tr());
     } finally {
-      if (mounted) setState(() => _purchasing = false);
+      if (mounted) {
+        setState(() {
+          _purchasing = false;
+          _buying = null;
+        });
+      }
     }
   }
 
@@ -103,219 +114,202 @@ class _PaywallScreenState extends State<PaywallScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: isDark ? _PaywallPalette.night : _PaywallPalette.violet,
-          ),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      automaticallyImplyLeading: false,
+      actions: [
+        IconButton(
+          tooltip: 'common.close'.tr(),
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).pop(false),
         ),
-        child: ContentWidth(
-          maxWidth: ContentWidth.reading,
-          child: SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: IntrinsicHeight(
-                    child: Column(
+      ],
+    ),
+    body: SafeArea(
+      child: ContentWidth(
+        maxWidth: 520,
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  0,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Align(
-                          alignment: Alignment.topRight,
-                          child: IconButton(
-                            icon: Icon(
-                              Icons.close,
-                              color: AppColors.onGradient.withValues(
-                                alpha: 0.7,
-                              ),
-                            ),
-                            onPressed: () => Navigator.of(context).pop(false),
-                          ),
-                        ),
-                        const Spacer(),
-                        const Icon(
-                          Icons.workspace_premium_rounded,
-                          size: 80,
-                          color: AppColors.gold,
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg,
-                          ),
-                          child: Text(
-                            'premium.title'.tr(),
-                            style: Theme.of(context).textTheme.headlineMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.onGradient,
-                                ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg,
-                          ),
-                          child: Text(
-                            'premium.subtitle'.tr(),
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(
-                                  color: AppColors.onGradient.withValues(
-                                    alpha: 0.7,
-                                  ),
-                                ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xxl),
-                        _buildFeatureList(),
-                        const Spacer(),
-                        if (!_availability.value)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.lg,
-                            ),
-                            child: Text(
-                              'premium.notAvailableYet'.tr(),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: AppColors.onGradient,
-                              ),
-                            ),
-                          )
-                        else if (_loading)
-                          const AppLoader()
-                        else if (_packages.isEmpty)
-                          Column(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.lg,
-                                ),
-                                child: Text(
-                                  'premium.unavailable'.tr(),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: AppColors.onGradient.withValues(
-                                      alpha: 0.7,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: _loadOfferings,
-                                child: Text(
-                                  'common.retry'.tr(),
-                                  style: const TextStyle(
-                                    color: AppColors.onGradient,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          )
-                        else
-                          ..._packages.map(_buildPackageTile),
-                        const SizedBox(height: AppSpacing.md),
-                        if (_availability.value)
-                          TextButton(
-                            onPressed: _purchasing ? null : _restore,
-                            child: Text(
-                              'premium.restore'.tr(),
-                              style: TextStyle(
-                                color: AppColors.onGradient.withValues(
-                                  alpha: 0.54,
-                                ),
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: AppSpacing.xl),
+                        _PremiumHero(),
+                        SizedBox(height: AppSpacing.lg),
+                        _Benefits(),
                       ],
                     ),
-                  ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xl),
+                      child: _buildPurchase(context),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
         ),
       ),
+    ),
+  );
+
+  Widget _buildPurchase(BuildContext context) {
+    final muted = Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
-  }
-
-  Widget _buildFeatureList() {
-    final features = [
-      ('premium.feature_unlimited', Icons.all_inclusive_rounded),
-      ('premium.feature_ai', Icons.psychology_rounded),
-      ('premium.feature_offline', Icons.download_done_rounded),
-      ('premium.feature_ads', Icons.block_rounded),
-    ];
-
+    if (!_availability.value) {
+      return Text(
+        'premium.notAvailableYet'.tr(),
+        textAlign: TextAlign.center,
+        style: muted,
+      );
+    }
     return Column(
-      children: features
-          .map(
-            (f) => Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.xxl,
-                vertical: 4,
-              ),
-              child: Row(
-                children: [
-                  Icon(f.$2, color: AppColors.gold, size: 20),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Text(
-                      f.$1.tr(),
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: AppColors.onGradient,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          )
-          .toList(),
-    );
-  }
-
-  Widget _buildPackageTile(Package pkg) {
-    final price = pkg.storeProduct.priceString;
-    final title = pkg.packageType == PackageType.monthly
-        ? 'premium.monthly'.tr(namedArgs: {'price': price})
-        : pkg.packageType == PackageType.annual
-        ? 'premium.annual'.tr(namedArgs: {'price': price})
-        : price;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.xl,
-        vertical: 6,
-      ),
-      child: FilledButton(
-        onPressed: _purchasing ? null : () => _purchase(pkg),
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.gold,
-          foregroundColor: AppColors.textDark,
-          minimumSize: const Size(double.infinity, 52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.md),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_loading)
+          const Center(child: AppLoader())
+        else if (_packages.isEmpty) ...[
+          Text(
+            'premium.unavailable'.tr(),
+            textAlign: TextAlign.center,
+            style: muted,
           ),
+          TextButton(
+            onPressed: _loadOfferings,
+            child: Text('common.retry'.tr()),
+          ),
+        ] else
+          for (final (index, pkg) in _packages.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: _buildPackage(pkg, primary: index == 0),
+            ),
+        TextButton(
+          onPressed: _purchasing ? null : _restore,
+          child: Text('premium.restore'.tr()),
         ),
-        child: _purchasing
-            ? SizedBox.square(dimension: 20, child: AppLoader())
-            : Text(
-                title,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
-              ),
+      ],
+    );
+  }
+
+  Widget _buildPackage(Package pkg, {required bool primary}) {
+    final price = pkg.storeProduct.priceString;
+    final label = switch (pkg.packageType) {
+      PackageType.monthly => 'premium.monthly'.tr(namedArgs: {'price': price}),
+      PackageType.annual => 'premium.annual'.tr(namedArgs: {'price': price}),
+      _ => price,
+    };
+    final onPressed = _purchasing ? null : () => _purchase(pkg);
+    final child = _buying == pkg
+        ? const SizedBox.square(dimension: 20, child: AppLoader())
+        : Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          );
+    const size = Size.fromHeight(54);
+    return primary
+        ? FilledButton(
+            onPressed: onPressed,
+            style: FilledButton.styleFrom(minimumSize: size),
+            child: child,
+          )
+        : OutlinedButton(
+            onPressed: onPressed,
+            style: OutlinedButton.styleFrom(minimumSize: size),
+            child: child,
+          );
+  }
+}
+
+class _PremiumHero extends StatelessWidget {
+  const _PremiumHero();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    const ink = AppColors.textDark;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: AppColors.goldGradient,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: AppRadius.xlAll,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.workspace_premium_rounded, size: 56, color: ink),
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            'premium.title'.tr(),
+            style: text.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'premium.subtitle'.tr(),
+            style: text.bodyMedium?.copyWith(color: ink),
+          ),
+        ],
       ),
     );
   }
+}
+
+class _Benefits extends StatelessWidget {
+  const _Benefits();
+
+  static const _rows = [
+    ('feature_unlimited', Icons.all_inclusive_rounded, AppColors.primary),
+    ('feature_ai', Icons.psychology_rounded, AppColors.purple),
+    ('feature_offline', Icons.download_done_rounded, AppColors.teal),
+    ('feature_ads', Icons.block_rounded, AppColors.orange),
+  ];
+
+  @override
+  Widget build(BuildContext context) => AppSurface(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpacing.lg,
+      vertical: AppSpacing.sm,
+    ),
+    child: Column(
+      children: [
+        for (final (key, icon, color) in _rows)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: Row(
+              children: [
+                AppIconTile(icon: icon, color: color, size: 40),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    'premium.$key'.tr(),
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
 }

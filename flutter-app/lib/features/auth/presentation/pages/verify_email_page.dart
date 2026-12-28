@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:lexilingo_app/core/navigation/clear_email_link_token.dart';
 import 'package:provider/provider.dart';
 
-import 'package:lexilingo_app/core/theme/app_theme.dart';
+import '../widgets/auth_ui.dart';
 import '../providers/auth_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
@@ -149,9 +149,14 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final outcome = _outcome;
+    final color = switch (outcome) {
+      VerifyEmailOutcome.signedIn ||
+      VerifyEmailOutcome.verified => context.status.success,
+      VerifyEmailOutcome.failed ||
+      VerifyEmailOutcome.tryAgain => Theme.of(context).colorScheme.error,
+      _ => null,
+    };
 
     final (IconData icon, String title, String? body) = switch (outcome) {
       null => (
@@ -186,168 +191,85 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
       ),
     };
 
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !kIsWeb,
-        title: Text('auth.emailVerificationTitle'.tr()),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xl,
-                  vertical: AppSpacing.xxl,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Icon(icon, size: 72, color: scheme.primary),
-                    const SizedBox(height: AppSpacing.xl),
-                    Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (body != null) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      Text(
-                        body,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.xxl),
-                    if (outcome == null) const Center(child: AppLoader()),
-                    if (!kIsWeb && outcome == VerifyEmailOutcome.verified)
-                      FilledButton(
-                        onPressed: _toLogin,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.accentMint,
-                          foregroundColor: const Color(0xFF0B132B),
-                          minimumSize: const Size.fromHeight(48),
-                        ),
-                        child: Text('auth.login'.tr()),
-                      ),
-                    if (outcome == VerifyEmailOutcome.needsPassword ||
-                        outcome == VerifyEmailOutcome.needsNewPassword) ...[
-                      TextField(
-                        key: ValueKey(_choosingNew),
-                        controller: _passwordController,
-                        obscureText: true,
-                        autofocus: true,
-                        readOnly: _confirming,
-                        autofillHints: [
-                          _choosingNew
-                              ? AutofillHints.newPassword
-                              : AutofillHints.password,
-                        ],
-                        decoration: InputDecoration(
-                          labelText:
-                              (_choosingNew
-                                      ? 'auth.newPassword'
-                                      : 'auth.password')
-                                  .tr(),
-                          errorText: _passwordError,
-                        ),
-                        onSubmitted: (_) => _confirm(),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      FilledButton(
-                        onPressed: _confirming ? null : _confirm,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                        ),
-                        child: _confirming
-                            ? const SizedBox.square(
-                                dimension: 20,
-                                child: AppLoader(),
-                              )
-                            : Text('auth.verifyEmailConfirm'.tr()),
-                      ),
-                      if (outcome == VerifyEmailOutcome.needsPassword) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        TextButton(
-                          onPressed: _confirming
-                              ? null
-                              : () => _chooseNew(!_choosingNew),
-                          child: Text(
-                            (_choosingNew
-                                    ? 'auth.verifyEmailUseOldPassword'
-                                    : 'auth.verifyEmailNotMyPassword')
-                                .tr(),
-                          ),
-                        ),
-                      ],
-                    ],
-                    if (outcome == VerifyEmailOutcome.tryAgain)
-                      FilledButton(
-                        onPressed: _retry,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                        ),
-                        child: Text('common.retry'.tr()),
-                      ),
-                    if (outcome == VerifyEmailOutcome.failed) ...[
-                      TextField(
-                        controller: _emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        autofillHints: const [AutofillHints.email],
-                        decoration: InputDecoration(
-                          labelText: 'auth.email'.tr(),
-                          hintText: 'auth.emailHint'.tr(),
-                        ),
-                        onSubmitted: (_) => _resend(),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      if (_resendMessage != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                          child: Text(
-                            _resendMessage!,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: _resendFailed
-                                  ? scheme.error
-                                  : scheme.primary,
-                            ),
-                          ),
-                        ),
-                      FilledButton(
-                        onPressed: _resending ? null : _resend,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.accentMint,
-                          foregroundColor: const Color(0xFF0B132B),
-                          minimumSize: const Size.fromHeight(48),
-                        ),
-                        child: _resending
-                            ? const SizedBox.square(
-                                dimension: 20,
-                                child: AppLoader(),
-                              )
-                            : Text('auth.emailVerificationResend'.tr()),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      TextButton(
-                        onPressed: _toLogin,
-                        child: Text('auth.emailVerificationBackToLogin'.tr()),
-                      ),
-                    ],
-                  ],
+    return AuthPage(
+      showBack: !kIsWeb,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AuthHeader(icon: icon, title: title, message: body, color: color),
+          const SizedBox(height: AppSpacing.xl),
+          if (outcome == null) const Center(child: AppLoader()),
+          if (!kIsWeb && outcome == VerifyEmailOutcome.verified)
+            AuthSubmitButton(label: 'auth.login'.tr(), onPressed: _toLogin),
+          if (outcome == VerifyEmailOutcome.needsPassword ||
+              outcome == VerifyEmailOutcome.needsNewPassword) ...[
+            AuthPasswordField(
+              key: ValueKey(_choosingNew),
+              controller: _passwordController,
+              label: (_choosingNew ? 'auth.newPassword' : 'auth.password').tr(),
+              isNew: _choosingNew,
+              autofocus: true,
+              readOnly: _confirming,
+              errorText: _passwordError,
+              onSubmitted: (_) => _confirm(),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            AuthSubmitButton(
+              label: 'auth.verifyEmailConfirm'.tr(),
+              loading: _confirming,
+              onPressed: _confirm,
+            ),
+            if (outcome == VerifyEmailOutcome.needsPassword) ...[
+              const SizedBox(height: AppSpacing.sm),
+              TextButton(
+                onPressed: _confirming ? null : () => _chooseNew(!_choosingNew),
+                child: Text(
+                  (_choosingNew
+                          ? 'auth.verifyEmailUseOldPassword'
+                          : 'auth.verifyEmailNotMyPassword')
+                      .tr(),
+                  textAlign: TextAlign.center,
                 ),
               ),
+            ],
+          ],
+          if (outcome == VerifyEmailOutcome.tryAgain)
+            AuthSubmitButton(label: 'common.retry'.tr(), onPressed: _retry),
+          if (outcome == VerifyEmailOutcome.failed) ...[
+            TextField(
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              decoration: authInputDecoration(
+                context,
+                label: 'auth.email'.tr(),
+                hint: 'auth.emailHint'.tr(),
+                icon: Icons.mail_outline,
+              ),
+              onSubmitted: (_) => _resend(),
             ),
-          ),
-        ),
+            const SizedBox(height: AppSpacing.lg),
+            if (_resendMessage != null) ...[
+              AuthNotice(
+                message: _resendMessage!,
+                tone: _resendFailed
+                    ? AuthNoticeTone.error
+                    : AuthNoticeTone.success,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+            AuthSubmitButton(
+              label: 'auth.emailVerificationResend'.tr(),
+              loading: _resending,
+              onPressed: _resend,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextButton(
+              onPressed: _toLogin,
+              child: Text('auth.emailVerificationBackToLogin'.tr()),
+            ),
+          ],
+        ],
       ),
     );
   }
