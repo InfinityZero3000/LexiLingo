@@ -169,7 +169,7 @@ case $choice in
         cd "$(dirname "$0")/.."
         
         # Update .env
-        sed -i.bak 's/USE_OLLAMA=true/USE_OLLAMA=false/' .env
+        sed -i.bak 's/OLLAMA_ENABLED=true/OLLAMA_ENABLED=false/' .env
         sed -i.bak 's/USE_GATEWAY=true/USE_GATEWAY=true/' .env
         
         if ! grep -q "GEMINI_PRIMARY" .env; then

@@ -175,11 +175,11 @@ sys.path[:0]=[sys.argv[1],sys.argv[2]]
 import run_concept_card_eval as runner
 runner.inspect_snapshot(Path(sys.argv[3]),Path(sys.argv[4]),Path(sys.argv[5]))
 from api.core.config import settings
-print(json.dumps({"mongo":settings.MONGODB_URI,"redis_host":settings.REDIS_HOST,"redis_url":settings.REDIS_URL,"learner":settings.LEARNER_STATE_API_URL,"kg":settings.KUZU_DB_PATH,"gemini":settings.GEMINI_API_KEY,"ollama":settings.USE_OLLAMA,"custom":settings.AI_MODEL_API_URL}))
+print(json.dumps({"mongo":settings.MONGODB_URI,"redis_host":settings.REDIS_HOST,"redis_url":settings.REDIS_URL,"learner":settings.LEARNER_STATE_API_URL,"kg":settings.KUZU_DB_PATH,"gemini":settings.GEMINI_API_KEY,"ollama":settings.OLLAMA_ENABLED,"custom":settings.AI_MODEL_API_URL}))
 """
     env = {**os.environ, "MONGODB_URI":"mongodb://sentinel-production", "REDIS_HOST":"sentinel-production",
            "REDIS_URL":"redis://sentinel-production", "LEARNER_STATE_API_URL":"https://sentinel-production",
-           "KUZU_DB_PATH":str(kg), "GEMINI_API_KEY":"sentinel-production-key", "USE_OLLAMA":"true",
+           "KUZU_DB_PATH":str(kg), "GEMINI_API_KEY":"sentinel-production-key", "OLLAMA_ENABLED":"true",
            "AI_MODEL_API_URL":"https://sentinel-production"}
     result = subprocess.run([sys.executable,"-c",program,str(runner.SERVICE_ROOT),str(runner.SERVICE_ROOT / "scripts"),str(root),str(cards),str(kg)],env=env,capture_output=True,text=True,timeout=30)
     assert result.returncode == 0, result.stderr

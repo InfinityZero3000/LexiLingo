@@ -34,10 +34,10 @@ class AnalyzeRequest(BaseModel):
 
 
 async def _require_ollama_enabled_admin(admin_key: str | None) -> None:
-    if not settings.USE_OLLAMA:
+    if not settings.OLLAMA_ENABLED:
         raise HTTPException(
             status_code=503,
-            detail="Ollama service is disabled. Set USE_OLLAMA=true"
+            detail="Ollama service is disabled. Set OLLAMA_ENABLED=true"
         )
     await verify_admin_api_key(admin_key)
 
