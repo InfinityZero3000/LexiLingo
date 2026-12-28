@@ -130,7 +130,7 @@ async def trace_cag_health():
             "pipeline": "TraceCAG",
             "nodes": [
                 "input_node", "kg_expand_node", "diagnose_node",
-                "retrieve_node", "generate_node", "tts_node"
+                "retrieve_node", "generate_node"
             ],
             "backend": "LangGraph StateGraph",
         }
