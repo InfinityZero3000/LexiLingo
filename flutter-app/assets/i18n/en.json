@@ -1595,7 +1595,9 @@
     "delete_account_confirm_btn": "Delete permanently",
     "delete_account_error": "Could not delete the account. Please try again.",
     "delete_account_reauth_title": "Sign in again to continue",
-    "delete_account_reauth_message": "For your security, an account can only be deleted just after signing in. Sign out, sign in again, then delete your account."
+    "delete_account_reauth_message": "For your security, an account can only be deleted just after signing in. Sign out, sign in again, then delete your account.",
+    "publicProfile": "Public profile",
+    "publicProfileHint": "Other learners can find you, follow you and see your level, streak and badges. The weekly league always shows your name."
   },
   "notifications": {
     "pageTitle": "Notifications",
@@ -1819,7 +1821,15 @@
     "refreshNearby": "Refresh nearby",
     "searchFailed": "Could not search users. Please try again.",
     "locationPermissionDenied": "Location permission denied.",
-    "locationServicesDisabled": "Location services are disabled."
+    "locationServicesDisabled": "Location services are disabled.",
+    "viewProfile": "View profile",
+    "profileUnavailable": "This profile is private or no longer exists.",
+    "badges": "Badges",
+    "noBadgesYet": "No badges yet",
+    "activityLevelUp": "reached level {level}",
+    "activityAchievement": "unlocked the badge “{name}”",
+    "activityStreak": "kept a {days}-day streak",
+    "activityLeague": "finished #{place} in the {league} league"
   },
   "onboarding": {
     "welcome": "Welcome to LexiLingo!",
@@ -2054,6 +2064,12 @@
         "subtitle": "Review questions you missed in reading quizzes.",
         "action": "Review mistakes",
         "estimate": "4-8 min"
+      },
+      "grammarLibrary": {
+        "title": "Grammar library",
+        "subtitle": "Read short lessons with clear examples.",
+        "action": "Read",
+        "estimate": "3-5 min"
       }
     },
     "noFocusHint": "Finish a few exercises and your focus skills will show up here."
@@ -4400,5 +4416,13 @@
     "badgeBonus": "Badge bonus: +{xp} XP · +{gems} gems",
     "allMilestones": "All milestones",
     "badgesOnly": "Badges"
+  },
+  "grammarLibrary": {
+    "title": "Grammar library",
+    "searchHint": "Search grammar lessons",
+    "allLevels": "All levels",
+    "emptyTitle": "No lessons here yet",
+    "emptyDescription": "Try another level or search word.",
+    "examples": "Examples"
   }
 }

@@ -1595,7 +1595,9 @@
     "delete_account_confirm_btn": "영구 삭제",
     "delete_account_error": "계정을 삭제하지 못했습니다. 다시 시도해 주세요.",
     "delete_account_reauth_title": "계속하려면 다시 로그인하세요",
-    "delete_account_reauth_message": "보안을 위해 계정은 로그인한 직후에만 삭제할 수 있습니다. 로그아웃한 후 다시 로그인하여 계정을 삭제하세요."
+    "delete_account_reauth_message": "보안을 위해 계정은 로그인한 직후에만 삭제할 수 있습니다. 로그아웃한 후 다시 로그인하여 계정을 삭제하세요.",
+    "publicProfile": "공개 프로필",
+    "publicProfileHint": "다른 학습자가 나를 찾고 팔로우하며 레벨, 연속 학습, 배지를 볼 수 있어요. 주간 리그에는 항상 이름이 표시돼요."
   },
   "notifications": {
     "pageTitle": "알림",
@@ -1819,7 +1821,15 @@
     "refreshNearby": "주변 새로고침",
     "searchFailed": "사용자를 검색할 수 없습니다. 다시 시도해 주세요.",
     "locationPermissionDenied": "위치 권한이 거부되었습니다.",
-    "locationServicesDisabled": "위치 서비스가 꺼져 있습니다."
+    "locationServicesDisabled": "위치 서비스가 꺼져 있습니다.",
+    "viewProfile": "프로필 보기",
+    "profileUnavailable": "비공개이거나 더 이상 없는 프로필입니다.",
+    "badges": "배지",
+    "noBadgesYet": "아직 배지가 없어요",
+    "activityLevelUp": "님이 레벨 {level}에 도달했어요",
+    "activityAchievement": "님이 ‘{name}’ 배지를 획득했어요",
+    "activityStreak": "님이 {days}일 연속 학습을 달성했어요",
+    "activityLeague": "님이 {league} 리그에서 {place}위를 했어요"
   },
   "onboarding": {
     "welcome": "렉시링고에 오신 것을 환영합니다!",
@@ -3107,6 +3117,12 @@
         "subtitle": "읽기 퀴즈에서 틀린 문제를 복습하세요.",
         "action": "오답 복습",
         "estimate": "4~8분"
+      },
+      "grammarLibrary": {
+        "title": "문법 라이브러리",
+        "subtitle": "명확한 예문이 있는 짧은 레슨을 읽어요.",
+        "action": "읽기",
+        "estimate": "3~5분"
       }
     },
     "noFocusHint": "연습 문제를 몇 개 풀면 집중 기술이 여기에 표시됩니다."
@@ -4400,5 +4416,13 @@
     "badgeBonus": "배지 보너스: +{xp} XP · +{gems} 젬",
     "allMilestones": "모든 목표",
     "badgesOnly": "배지"
+  },
+  "grammarLibrary": {
+    "title": "문법 라이브러리",
+    "searchHint": "문법 레슨 검색",
+    "allLevels": "모든 레벨",
+    "emptyTitle": "아직 레슨이 없어요",
+    "emptyDescription": "다른 레벨이나 단어로 찾아보세요.",
+    "examples": "예문"
   }
 }

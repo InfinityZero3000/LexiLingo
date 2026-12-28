@@ -21,6 +21,7 @@ import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider
 import 'package:lexilingo_app/features/user/presentation/pages/legal_page.dart';
 import 'package:lexilingo_app/features/user/presentation/providers/settings_provider.dart';
 import 'package:lexilingo_app/features/user/presentation/widgets/nurture_emails_switch.dart';
+import 'package:lexilingo_app/features/user/presentation/widgets/public_profile_switch.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/network/response_models.dart';
 import 'package:lexilingo_app/core/widgets/confirm_dialog.dart';
@@ -865,6 +866,20 @@ class _SettingsPageState extends State<SettingsPage> {
               height: 1,
               color: Theme.of(context).colorScheme.outlineVariant,
             ),
+
+          if (user != null) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: PublicProfileSwitch(
+                value: user.profilePublic,
+                onChanged: authProvider.updateProfilePublic,
+              ),
+            ),
+            Divider(
+              height: 1,
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+          ],
 
           // Sign out button
           InkWell(

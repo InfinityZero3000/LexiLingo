@@ -1,9 +1,11 @@
 """Learners read published grammar lessons only, and a placeholder cannot be published."""
 
 import pytest
+from sqlalchemy import select
 
+from app.core.cefr import CEFR_LEVELS
 from app.models.content import GrammarItem
-from app.services.grammar_library import ensure_publishable, publish_problems
+from app.services.grammar_library import ensure_publishable, fill_drafts, load_drafts, publish_problems
 
 API = "/api/v1/grammar"
 EXAMPLES = ["She works here.", "Do you work here?", "He does not work here."]
@@ -61,3 +63,28 @@ def test_a_placeholder_cannot_be_published():
     assert refused.value.status_code == 422
     seeded.is_published = False
     ensure_publishable(seeded)
+
+
+def test_every_written_draft_is_complete():
+    drafts = load_drafts()
+    assert len({(d["level"], d["title"]) for d in drafts}) == len(drafts) >= 24
+    for draft in drafts:
+        assert publish_problems(GrammarItem(**draft)) == [], draft["title"]
+        assert len(draft["summary"]) <= 500 and draft["level"] in CEFR_LEVELS
+
+
+async def test_drafts_fill_placeholders_and_leave_written_lessons_alone(db_session):
+    for title in ("Past Simple", "Comparatives"):
+        db_session.add(GrammarItem(title=title, level="A2", content=f"Explanation and guided examples for {title}."))
+    mine = GrammarItem(title="Superlatives", level="A2", content="My own text.")
+    db_session.add(mine)
+    await db_session.commit()
+
+    done = await fill_drafts(db_session)
+    await db_session.commit()
+    assert done["filled"] == ["A2 Past Simple", "A2 Comparatives"] and done["kept"] == ["A2 Superlatives"]
+    rows = list(await db_session.scalars(select(GrammarItem)))
+    assert len(rows) == len(load_drafts()) and not any(row.is_published for row in rows)
+    assert mine.content == "My own text."
+    again = await fill_drafts(db_session)
+    assert not again["added"] and not again["filled"]

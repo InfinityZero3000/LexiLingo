@@ -1030,16 +1030,33 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  /// Saves which language Lexi explains in. The choice shows at once and is
-  /// put back if the server refuses it.
-  Future<bool> updateLexiReplyLanguage(String value) async {
+  /// Saves which language Lexi explains in.
+  Future<bool> updateLexiReplyLanguage(String value) => _saveChoice(
+    (user) => user.copyWith(lexiReplyLanguage: value),
+    () => authRepository.updateProfile(lexiReplyLanguage: value),
+  );
+
+  Future<bool> updateProfilePublic(bool value) => _saveChoice(
+    (user) => user.copyWith(profilePublic: value),
+    () => authRepository.updateProfile(profilePublic: value),
+  );
+
+  /// The choice shows at once and is put back if the server refuses it.
+  Future<bool> _saveChoice(
+    UserEntity Function(UserEntity) change,
+    Future<Either<Failure, UserEntity>> Function() save,
+  ) async {
     final previous = _user;
     if (previous == null) return false;
-    if (previous.lexiReplyLanguage == value) return true;
-    _user = previous.copyWith(lexiReplyLanguage: value);
+    final changed = change(previous);
+    if (changed.lexiReplyLanguage == previous.lexiReplyLanguage &&
+        changed.profilePublic == previous.profilePublic) {
+      return true;
+    }
+    _user = changed;
     notifyListeners();
 
-    final result = await authRepository.updateProfile(lexiReplyLanguage: value);
+    final result = await save();
     return result.fold(
       (failure) {
         _user = previous;

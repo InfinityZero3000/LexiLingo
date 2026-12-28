@@ -21,11 +21,8 @@ class _SearchRemote extends SocialRemoteDataSource {
   }
 }
 
-UserSocialProfileEntity _user(String name) => UserSocialProfileEntity(
-  userId: name,
-  username: name,
-  displayName: name,
-);
+UserSocialProfileEntity _user(String name) =>
+    UserSocialProfileEntity(userId: name, username: name, displayName: name);
 
 void main() {
   test('a slow earlier search cannot overwrite a newer one', () async {

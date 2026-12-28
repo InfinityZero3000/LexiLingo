@@ -45,6 +45,7 @@ class _Repo implements AuthRepository {
     String? avatarUrl,
     String? nativeLanguage,
     String? lexiReplyLanguage,
+    bool? profilePublic,
     String? targetLanguage,
     String? level,
     String? goal,
@@ -52,7 +53,7 @@ class _Repo implements AuthRepository {
     bool? isOnboardingCompleted,
     Map<String, dynamic>? onboardingProfile,
   }) {
-    sent.add(lexiReplyLanguage);
+    sent.add(profilePublic == null ? lexiReplyLanguage : '$profilePublic');
     return (pending = Completer()).future;
   }
 
@@ -153,5 +154,26 @@ void main() {
       );
       expect(repo.sent, isEmpty);
     });
+  });
+
+  test('the public profile switch follows the same path', () async {
+    expect(UserModel.fromJson(_json()).profilePublic, isTrue);
+    expect(
+      UserModel.fromJson({
+        ..._json(),
+        'profile_visibility': 'private',
+      }).toJson()['profile_visibility'],
+      'private',
+    );
+    final repo = _Repo(_user());
+    final auth = await _provider(repo);
+    addTearDown(auth.dispose);
+
+    final saving = auth.updateProfilePublic(false);
+    expect(auth.user!.profilePublic, isFalse);
+    expect(repo.sent, ['false']);
+    repo.pending!.complete(const Left(NetworkFailure()));
+    expect(await saving, isFalse);
+    expect(auth.user!.profilePublic, isTrue);
   });
 }

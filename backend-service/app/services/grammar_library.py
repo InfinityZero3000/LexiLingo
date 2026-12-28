@@ -1,5 +1,7 @@
 """Grammar lessons learners read. Reading is not evidence: nothing here records progress."""
 
+import json
+from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
@@ -11,6 +13,8 @@ from app.models.content import GrammarItem
 
 MIN_CONTENT_CHARS = 200
 MIN_EXAMPLES = 3
+DRAFTS = Path(__file__).resolve().parents[2] / "content" / "grammar" / "lessons.json"
+PLACEHOLDER = "Explanation and guided examples for "
 
 _READABLE = (GrammarItem.is_published.is_(True), GrammarItem.is_active.is_(True))
 
@@ -65,3 +69,30 @@ async def read_lesson(db: AsyncSession, lesson_id: UUID) -> GrammarItem:
 async def levels_with_lessons(db: AsyncSession) -> list[str]:
     found = set(await db.scalars(select(GrammarItem.level).where(*_READABLE).distinct()))
     return [level for level in CEFR_LEVELS if level in found]
+
+
+def load_drafts() -> list[dict]:
+    return json.loads(DRAFTS.read_text(encoding="utf-8"))
+
+
+async def fill_drafts(db: AsyncSession) -> dict[str, list[str]]:
+    """Add the written lessons as unpublished drafts and give seeded placeholders their text.
+
+    Matched on level and title; a lesson somebody wrote or published is never touched. Does not commit.
+    """
+    known = {(row.level, row.title): row for row in await db.scalars(select(GrammarItem))}
+    done: dict[str, list[str]] = {"added": [], "filled": [], "kept": []}
+    for draft in load_drafts():
+        row = known.get((draft["level"], draft["title"]))
+        name = f"{draft['level']} {draft['title']}"
+        if row is None:
+            db.add(GrammarItem(**draft, is_published=False))
+            done["added"].append(name)
+        elif row.content.startswith(PLACEHOLDER) and not row.is_published:
+            for field in ("summary", "content", "examples", "tags"):
+                setattr(row, field, draft[field])
+            done["filled"].append(name)
+        else:
+            done["kept"].append(name)
+    await db.flush()
+    return done
