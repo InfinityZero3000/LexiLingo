@@ -85,6 +85,7 @@ from app.services.vocabulary_translation import (
 )
 from app.services import (
     content_deletion,
+    grammar_library,
     content_evidence,
     exercise_generation,
     level_exam_service,
@@ -1829,7 +1830,9 @@ async def create_grammar_admin(
         examples=payload.examples,
         tags=payload.tags,
         is_active=payload.is_active,
+        is_published=payload.is_published,
     )
+    grammar_library.ensure_publishable(item)
     db.add(item)
     await db.commit()
     await db.refresh(item)
@@ -1850,6 +1853,7 @@ async def update_grammar_admin(
 
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(item, field, value)
+    grammar_library.ensure_publishable(item)
 
     await db.commit()
     await db.refresh(item)

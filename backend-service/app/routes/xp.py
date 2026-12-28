@@ -29,6 +29,7 @@ from app.services.content_xp_policy import (
 )
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.public_profile import public_name, public_username
 from app.models.user import User
 from app.models.games import XPTransaction
 from app.services.level_service import get_numeric_level_progress
@@ -369,8 +370,8 @@ async def get_leaderboard(
         {
             "rank": rank,
             "user_id": str(user.id),
-            "username": user.username,
-            "display_name": user.display_name or user.username,
+            "username": public_username(user),
+            "display_name": public_name(user),
             "total_xp": user.total_xp or 0,
             "numeric_level": user.numeric_level or 1,
             "weekly_xp": int(xp or 0),

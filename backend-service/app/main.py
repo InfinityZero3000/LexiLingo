@@ -107,6 +107,7 @@ from app.routes.learner_state import router as learner_state_router
 from app.routes.concepts import router as concepts_router
 from app.core.admin_audit_middleware import AdminAuditMiddleware
 from app.routes.ai_reports import router as ai_reports_router
+from app.routes.grammar import router as grammar_router
 from app.routes.mistakes import router as mistakes_router
 from app.routes.well_known import router as well_known_router
 from app.routes.product_events import router as product_events_router
@@ -447,6 +448,7 @@ app.include_router(reminders_router, prefix=f"{settings.API_V1_PREFIX}", tags=["
 app.include_router(email_unsubscribe_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(notifications_router, prefix=f"{settings.API_V1_PREFIX}/notifications", tags=["Notifications"])
 app.include_router(ai_reports_router, prefix=f"{settings.API_V1_PREFIX}")
+app.include_router(grammar_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(mistakes_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Mistakes"])
 
 # Content Features

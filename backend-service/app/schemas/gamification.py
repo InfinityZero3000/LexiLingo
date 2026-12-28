@@ -413,6 +413,35 @@ class UserSocialProfile(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PublicBadge(BaseModel):
+    name: str
+    slug: Optional[str] = None
+    description: str
+    badge_icon: Optional[str] = None
+    badge_color: Optional[str] = None
+    rarity: str = "common"
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PublicProfileResponse(BaseModel):
+    """What any signed-in learner may see of another. Never an email address or a location."""
+    user_id: UUID
+    username: str
+    display_name: str
+    avatar_url: Optional[str] = None
+    level: int
+    rank: str
+    total_xp: int
+    current_streak: int
+    followers: int
+    following: int
+    is_following: bool
+    is_self: bool
+    badges: List[PublicBadge]
+    badge_count: int
+
+
 class FollowersListResponse(BaseModel):
     """List of followers/following"""
     users: List[UserSocialProfile]

@@ -5,8 +5,8 @@ from uuid import UUID
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.public_profile import public_name, public_username, visible_to
 from app.models.user import User
-from app.models.gamification import UserFollowing
 
 
 class UserCRUD:
@@ -29,33 +29,23 @@ class UserCRUD:
     async def search(
         db: AsyncSession,
         query: str,
-        exclude_id: UUID | str | None = None,
+        viewer_id: UUID,
         limit: int = 20,
     ) -> list[User]:
-        pattern = f"%{query}%"
-        stmt = (
+        """A username taken from an email address does not match: it would confirm the address."""
+        text = query.strip()
+        users = await db.scalars(
             select(User)
             .where(
-                User.is_active == True,
-                or_(User.username.ilike(pattern), User.display_name.ilike(pattern)),
+                visible_to(viewer_id),
+                User.id != viewer_id,
+                or_(
+                    User.display_name.icontains(text, autoescape=True),
+                    User.username.icontains(text, autoescape=True),
+                ),
             )
+            .order_by(User.total_xp.desc(), User.id)
             .limit(limit)
         )
-        if exclude_id is not None:
-            stmt = stmt.where(User.id != exclude_id)
-        result = await db.execute(stmt)
-        return list(result.scalars().all())
-
-    @staticmethod
-    async def get_following_ids(
-        db: AsyncSession, follower_id: UUID | str, user_ids: list
-    ) -> set:
-        if not user_ids:
-            return set()
-        result = await db.execute(
-            select(UserFollowing.following_id).where(
-                UserFollowing.follower_id == follower_id,
-                UserFollowing.following_id.in_(user_ids),
-            )
-        )
-        return {row[0] for row in result.all()}
+        wanted = text.lower()
+        return [u for u in users if wanted in public_name(u).lower() or wanted in public_username(u).lower()]

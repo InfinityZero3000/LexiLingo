@@ -33,6 +33,7 @@ from app.crud.course import CourseCRUD
 from app.services.start_learning_service import find_start_target
 from app.services.avatar_policy import checked_avatar_url
 from app.services.learner_state import bump_learner_state_epoch
+from app.services.social_profiles import social_cards
 from app.services.lessons_completed import count_completed_lessons
 from app.services.request_facts import read_completed_lessons, release_after_read
 from app.schemas.common import MessageResponse, ApiResponse
@@ -102,6 +103,7 @@ def _serialize_user_response(user: User, lessons_completed: int = 0, rank_info=N
         is_onboarding_completed=bool(
             getattr(user, "is_onboarding_completed", False),
         ),
+        profile_visibility="private" if getattr(user, "profile_visibility", None) == "private" else "public",
         created_at=getattr(user, "created_at"),
         last_login=getattr(user, "last_login", None),
         cefr_level=_safe_str(getattr(user, "cefr_level", None), normalized_level),
@@ -184,7 +186,10 @@ async def update_current_user_profile(
             db, current_user, profile, source="self", working=reported_level
         )
 
+    columns = User.__table__.columns
     for field, value in update_dict.items():
+        if value is None and not columns[field].nullable:
+            continue
         setattr(current_user, field, value)
 
     if {"goal", "interest", "onboarding_profile"} & update_dict.keys():
@@ -325,26 +330,9 @@ async def search_users(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Search users by username or display_name."""
-    users = await UserCRUD.search(db, q, exclude_id=current_user.id, limit=limit)
-    user_ids = [u.id for u in users]
-    following_set = await UserCRUD.get_following_ids(db, current_user.id, user_ids)
-
-    return [
-        {
-            "user_id": str(u.id),
-            "username": u.username or "",
-            "display_name": u.display_name or u.username or "",
-            "avatar_url": u.avatar_url,
-            "total_xp": u.total_xp or 0,
-            "current_streak": 0,
-            "league": "bronze",
-            "is_following": u.id in following_set,
-            "mutual_connections": 0,
-            "suggestion_reasons": [],
-        }
-        for u in users
-    ]
+    """Find other learners with a public profile by name."""
+    users = await UserCRUD.search(db, q, viewer_id=current_user.id, limit=limit)
+    return [card.model_dump(mode="json") for card in await social_cards(db, current_user.id, users)]
 
 
 # =====================

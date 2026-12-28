@@ -50,7 +50,7 @@ const tabs = [
 
 type TabKey = (typeof tabs)[number]["key"];
 
-const emptyGrammarForm = { title: "", level: "A1", topic: "", summary: "", content: "", tags: [] as string[] };
+const emptyGrammarForm = { title: "", level: "A1", topic: "", summary: "", content: "", examples: "", tags: [] as string[], is_published: false };
 const emptyQuestionForm = {
   prompt: "",
   question_type: "mcq",
@@ -223,7 +223,9 @@ export const ContentLabPage = () => {
       topic: row.topic || "",
       summary: row.summary || "",
       content: row.content,
-      tags: row.tags || []
+      examples: (row.examples || []).map(String).join("\n"),
+      tags: row.tags || [],
+      is_published: row.is_published
     });
   };
 
@@ -242,7 +244,9 @@ export const ContentLabPage = () => {
         topic: grammarForm.topic || null,
         summary: grammarForm.summary || null,
         content: grammarForm.content,
-        tags: grammarForm.tags
+        examples: grammarForm.examples.split("\n").map((line) => line.trim()).filter(Boolean),
+        tags: grammarForm.tags,
+        is_published: grammarForm.is_published
       };
       if (editingGrammarId) {
         await updateGrammar(editingGrammarId, payload);
@@ -549,6 +553,16 @@ export const ContentLabPage = () => {
                   align: "center"
                 },
                 {
+                  header: cl.grammarStatus,
+                  sortValue: (row) => (row.is_published ? 1 : 0),
+                  render: (row) => (
+                    <span className={`badge ${row.is_published ? "badge--ok" : "badge--muted"}`}>
+                      {row.is_published ? cl.grammarPublic : cl.grammarDraft}
+                    </span>
+                  ),
+                  align: "center"
+                },
+                {
                   header: t.common.createdAt,
                   sortValue: (row) => row.created_at ?? "",
                   render: (row) => (
@@ -604,7 +618,7 @@ export const ContentLabPage = () => {
               </label>
               <label>
                 Content
-                <textarea rows={4} value={grammarForm.content} onChange={(e) => setGrammarForm({ ...grammarForm, content: e.target.value })} />
+                <textarea rows={10} value={grammarForm.content} onChange={(e) => setGrammarForm({ ...grammarForm, content: e.target.value })} />
               </label>
               <TagInput
                 label={t.contentLab.tags}
@@ -612,6 +626,15 @@ export const ContentLabPage = () => {
                 value={grammarForm.tags}
                 onChange={(tags) => setGrammarForm({ ...grammarForm, tags })}
               />
+              <label>
+                {cl.grammarExamples}
+                <textarea rows={5} value={grammarForm.examples} onChange={(e) => setGrammarForm({ ...grammarForm, examples: e.target.value })} />
+              </label>
+              <label className="checkbox">
+                <input type="checkbox" checked={grammarForm.is_published} onChange={(e) => setGrammarForm({ ...grammarForm, is_published: e.target.checked })} />
+                <span>{cl.grammarPublished}</span>
+              </label>
+              <div className="table-sub">{cl.grammarPublishHint}</div>
               <div className="form-row">
                 <button className="primary-button" type="submit" disabled={lock.busy}>{lock.busy ? cl.saving : editingGrammarId ? t.common.update : t.common.create}</button>
                 {editingGrammarId && (
