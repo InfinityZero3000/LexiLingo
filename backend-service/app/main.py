@@ -56,6 +56,11 @@ from app.routes import (
 from app.routes.learning import router as learning_router
 from app.routes.learning_roadmap import router as learning_roadmap_router
 from app.routes.admin_courses import router as admin_courses_router
+from app.routes.admin_course_import import router as admin_course_import_router
+from app.routes.admin_grammar import router as admin_grammar_router
+from app.routes.admin_questions import router as admin_questions_router
+from app.routes.admin_uploads import router as admin_uploads_router
+from app.routes.admin_vocabulary import router as admin_vocabulary_router
 from app.routes.admin_course_quality import router as admin_course_quality_router
 from app.routes.admin_content_evidence import router as admin_content_evidence_router
 from app.routes.admin_kg_prerequisites import router as admin_kg_prerequisites_router
@@ -419,6 +424,11 @@ app.include_router(concepts_router, prefix=f"{settings.API_V1_PREFIX}/concepts",
 app.include_router(gamification_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Gamification"])
 app.include_router(challenges_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Challenges"])
 app.include_router(admin_courses_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
+app.include_router(admin_course_import_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
+app.include_router(admin_grammar_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
+app.include_router(admin_questions_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
+app.include_router(admin_uploads_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
+app.include_router(admin_vocabulary_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
 app.include_router(admin_course_quality_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_content_evidence_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_kg_prerequisites_router, prefix=f"{settings.API_V1_PREFIX}")
