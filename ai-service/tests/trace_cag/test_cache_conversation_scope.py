@@ -7,6 +7,8 @@ from dataclasses import replace
 import pytest
 
 import api.services.trace_cag.cache_utils as cache_mod
+from api.services.trace_cag import cache_keys
+from api.services.trace_cag import cache_store
 import api.services.trace_cag.invalidation as invalidation
 import api.services.trace_cag.nodes_v2 as nodes_mod
 import api.services.trace_cag.retrieve as retrieve_mod
@@ -33,7 +35,7 @@ def _env(monkeypatch):
         return fake
 
     monkeypatch.setattr(RedisClient, "get_instance", get_instance)
-    for store in (cache_mod._MEM_RESPONSE_CACHE, cache_mod._MEM_GRAPH_BUCKETS, cache_mod._MEM_BUCKET_VERSIONS):
+    for store in (cache_store._MEM_RESPONSE_CACHE, cache_store._MEM_GRAPH_BUCKETS, cache_store._MEM_BUCKET_VERSIONS):
         store.clear()
     invalidation.clear_reverse_index()
 
@@ -55,7 +57,7 @@ def _state(text=QUESTION, *, user="alice", history=None, epoch=5, evidence="evid
 
 
 async def _write(state, text="cached answer"):
-    await cache_mod._write_cache_entry(state, text, "praise", [], 0.8, "ctx", model_used="groq/x")
+    await cache_store._write_cache_entry(state, text, "praise", [], 0.8, "ctx", model_used="groq/x")
 
 
 @pytest.mark.asyncio
@@ -83,16 +85,16 @@ def test_digest_reads_both_history_shapes_and_ignores_message_metadata():
     pair_shape = [{"user": "Hi", "ai": "Hello"}]
     with_metadata = [{**message, "id": "x", "timestamp": "t"} for message in role_shape]
 
-    assert cache_mod._context_digest(role_shape) == cache_mod._context_digest(pair_shape)
-    assert cache_mod._context_digest(role_shape) == cache_mod._context_digest(with_metadata)
-    assert cache_mod._context_digest([{"user": "Bye", "ai": "Hello"}]) != cache_mod._context_digest(pair_shape)
-    assert cache_mod._context_digest([]) == ""
+    assert cache_keys._context_digest(role_shape) == cache_keys._context_digest(pair_shape)
+    assert cache_keys._context_digest(role_shape) == cache_keys._context_digest(with_metadata)
+    assert cache_keys._context_digest([{"user": "Bye", "ai": "Hello"}]) != cache_keys._context_digest(pair_shape)
+    assert cache_keys._context_digest([]) == ""
 
 
 def test_key_without_history_is_byte_identical_to_the_measured_benchmark_key():
     raw = f"scope||{QUESTION.lower()}||B1||mode"
 
-    assert cache_mod._build_cache_key("scope", QUESTION, "B1", "mode") == hashlib.md5(raw.encode()).hexdigest()
+    assert cache_keys._build_cache_key("scope", QUESTION, "B1", "mode") == hashlib.md5(raw.encode()).hexdigest()
 
 
 def test_l1_refuses_a_candidate_from_another_conversation():
@@ -114,7 +116,7 @@ async def test_a_new_profile_version_invalidates_then_the_rewritten_answer_is_se
     await _write(_state(epoch=5))
     assert (await cache_mod.cache_gate_node(_state(epoch=5, for_gate=True)))["cache_decision"] == "reuse"
 
-    await cache_mod.publish_dependency_version("learner:alice:profile", "6")
+    await cache_store.publish_dependency_version("learner:alice:profile", "6")
 
     assert (await cache_mod.cache_gate_node(_state(epoch=6, for_gate=True)))["cache_hit"] is False
     await _write(_state(epoch=6), "answer for epoch 6")
@@ -127,7 +129,7 @@ async def test_late_read_of_an_older_epoch_does_not_roll_the_token_back():
     key = "learner:alice:profile"
     invalidation.observe_dependency_tokens([{"key": key, "version": "6"}])
 
-    await cache_mod.publish_dependency_version(key, "5")
+    await cache_store.publish_dependency_version(key, "5")
 
     assert invalidation._MEM_DEPENDENCY_TOKENS[key] == "6"
 

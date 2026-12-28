@@ -6,6 +6,11 @@ import pytest
 
 import api.services.trace_cag.nodes_v2 as nodes
 import api.services.trace_cag.cache_utils as cache_mod
+from api.services.trace_cag import cache_certificates
+from api.services.trace_cag import l1_state_cache
+from api.services.trace_cag import cache_keys
+from api.services.trace_cag import cache_store
+from api.services.trace_cag import cache_utils
 
 
 @pytest.fixture(autouse=True)
@@ -14,16 +19,16 @@ def _learner_scope(monkeypatch):
     monkeypatch.setattr(cache_mod.settings, "LEARNER_STATE_MODE", "off")
     # With L1 off every rejection test below would pass without reaching the rule it names.
     monkeypatch.setattr(cache_mod.settings, "TRACECAG_L1_MODE", "on")
-    cache_mod._MEM_RESPONSE_CACHE.clear()
-    cache_mod._MEM_GRAPH_BUCKETS.clear()
+    cache_store._MEM_RESPONSE_CACHE.clear()
+    cache_store._MEM_GRAPH_BUCKETS.clear()
 
 
 def _scope() -> str:
-    return cache_mod._user_cache_scope({"user_id": "u1"})
+    return cache_keys._user_cache_scope({"user_id": "u1"})
 
 
 def _key(text: str, level: str) -> str:
-    return cache_mod._build_cache_key(_scope(), text, level)
+    return cache_keys._build_cache_key(_scope(), text, level)
 
 
 HOTPot_RELATION_REGRESSIONS = (
@@ -44,7 +49,7 @@ def test_identical_hotpot_query_accepts_certificate_primary_relation(query):
         query_norm=query.lower(), intent="ask", level="B1",
         native_language="Vietnamese", root_concepts=[], session_turn=0,
     )
-    request = cache_mod._build_l1_request_signature(
+    request = cache_certificates._build_l1_request_signature(
         user_input=query,
         normalized=query.lower(),
         fingerprint=fingerprint,
@@ -54,7 +59,7 @@ def test_identical_hotpot_query_accepts_certificate_primary_relation(query):
         conversation_history=[],
         user_scope=_scope(),
     )
-    certificate = cache_mod._build_admissibility_certificate(
+    certificate = cache_certificates._build_admissibility_certificate(
         state={"user_input": query},
         fingerprint=fingerprint,
         profile_epoch=1,
@@ -62,7 +67,7 @@ def test_identical_hotpot_query_accepts_certificate_primary_relation(query):
         now=now,
         user_scope=_scope(),
     )
-    candidate = cache_mod._build_l1_candidate_signature(
+    candidate = cache_certificates._build_l1_candidate_signature(
         cache_key="cached",
         entry={
             "fingerprint": fingerprint,
@@ -74,7 +79,7 @@ def test_identical_hotpot_query_accepts_certificate_primary_relation(query):
         current_level="B1",
         current_profile={"level": "B1"},
     )
-    decision = cache_mod.decide_l1_reuse(request, candidate, now=now)
+    decision = l1_state_cache.decide_l1_reuse(request, candidate, now=now)
 
     expected_relation = ({certificate["relation_path"]} if certificate["relation_path"] else set())
     assert request.relation_hints == candidate.relation_hints == expected_relation
@@ -90,16 +95,16 @@ def test_explicit_relation_drift_still_rejects_identical_surface_query():
         query_norm=query.lower(), intent="ask", level="B1",
         native_language="Vietnamese", root_concepts=[], session_turn=0,
     )
-    certificate = cache_mod._build_admissibility_certificate(
+    certificate = cache_certificates._build_admissibility_certificate(
         state={"user_input": query}, fingerprint=fingerprint, profile_epoch=1,
         state_hints={"relation_path": "birth"}, now=now, user_scope=_scope(),
     )
-    request = cache_mod._build_l1_request_signature(
+    request = cache_certificates._build_l1_request_signature(
         user_input=query, normalized=query.lower(), fingerprint=fingerprint,
         level="B1", intent_hint="ask", profile_epoch=1, conversation_history=[],
         state_hints={"relation_path": "time_order"}, user_scope=_scope(),
     )
-    candidate = cache_mod._build_l1_candidate_signature(
+    candidate = cache_certificates._build_l1_candidate_signature(
         cache_key="cached",
         entry={
             "fingerprint": fingerprint,
@@ -112,7 +117,7 @@ def test_explicit_relation_drift_still_rejects_identical_surface_query():
         current_profile={"level": "B1"},
     )
 
-    decision = cache_mod.decide_l1_reuse(request, candidate, now=now)
+    decision = l1_state_cache.decide_l1_reuse(request, candidate, now=now)
 
     assert decision.safe_to_reuse is False
     assert decision.decision == "full"
@@ -131,16 +136,16 @@ def test_secondary_relation_drift_rejects_when_primary_relation_is_unchanged():
         query_norm=request_query.lower(), intent="ask", level="B1",
         native_language="Vietnamese", root_concepts=[], session_turn=0,
     )
-    certificate = cache_mod._build_admissibility_certificate(
+    certificate = cache_certificates._build_admissibility_certificate(
         state={"user_input": cached_query}, fingerprint=cached_fingerprint,
         profile_epoch=1, state_hints={}, now=now, user_scope=_scope(),
     )
-    request = cache_mod._build_l1_request_signature(
+    request = cache_certificates._build_l1_request_signature(
         user_input=request_query, normalized=request_query.lower(),
         fingerprint=request_fingerprint, level="B1", intent_hint="ask",
         profile_epoch=1, conversation_history=[], user_scope=_scope(),
     )
-    candidate = cache_mod._build_l1_candidate_signature(
+    candidate = cache_certificates._build_l1_candidate_signature(
         cache_key="cached",
         entry={
             "fingerprint": cached_fingerprint,
@@ -153,7 +158,7 @@ def test_secondary_relation_drift_rejects_when_primary_relation_is_unchanged():
         current_profile={"level": "B1"},
     )
 
-    decision = cache_mod.decide_l1_reuse(request, candidate, now=now)
+    decision = l1_state_cache.decide_l1_reuse(request, candidate, now=now)
 
     assert candidate.relation_hints == {"author|time_order"}
     assert request.relation_hints == {"author"}
@@ -172,11 +177,11 @@ async def test_cache_gate_l1_near_hit_accepts_cache_entry_dict(monkeypatch):
 
     current_key = _key(user_input, level)
     candidate_key = _key(candidate_input, level)
-    profile_epoch = nodes._profile_epoch(profile)
-    bucket = nodes._build_graph_bucket(
+    profile_epoch = cache_keys._profile_epoch(profile)
+    bucket = cache_keys._build_graph_bucket(
         user_input,
         level,
-        nodes._infer_intent_pre_diagnosis(user_input),
+        cache_keys._infer_intent_pre_diagnosis(user_input),
         profile_epoch,
         [],
         user_scope=_scope(),
@@ -186,27 +191,27 @@ async def test_cache_gate_l1_near_hit_accepts_cache_entry_dict(monkeypatch):
             "query_norm": candidate_input.lower(),
             "intent": "correct",
             "level": level,
-            "root_concepts": nodes._extract_lightweight_graph_concepts(user_input),
+            "root_concepts": cache_keys._extract_lightweight_graph_concepts(user_input),
             "session_turn": 0,
         },
         "admissibility_certificate": {
-            "schema_version": cache_mod.CERTIFICATE_SCHEMA_VERSION,
+            "schema_version": l1_state_cache.CERTIFICATE_SCHEMA_VERSION,
             "user_scope": _scope(),
             "required_dimensions": ["intent", "level", "profile_epoch", "policy_version", "kg_version", "answer_target"],
             "query_norm": candidate_input.lower(),
             "intent": "correct",
             "level": level,
             "profile_epoch": profile_epoch,
-            "policy_version": f"policy_v{cache_mod._POLICY_VERSION}",
-            "kg_version": f"kg_schema_v{cache_mod._GRAPH_SCHEMA_VERSION}",
+            "policy_version": f"policy_v{cache_keys._POLICY_VERSION}",
+            "kg_version": f"kg_schema_v{cache_keys._GRAPH_SCHEMA_VERSION}",
             "answer_target": "feedback",
             "native_language": "Vietnamese",
             "concepts": ["entity:school", "entity:yesterday"],
             "patchable_slots": ["concepts", "query"],
-            "factual_projection_hash": cache_mod._projection_hash(
+            "factual_projection_hash": cache_certificates._projection_hash(
                 "Cached feedback from a related past-tense turn."
             ),
-            "provenance_projection_hash": cache_mod._projection_hash([]),
+            "provenance_projection_hash": cache_certificates._projection_hash([]),
         },
         "graph_bucket": bucket,
         "profile_snapshot": profile,
@@ -234,8 +239,8 @@ async def test_cache_gate_l1_near_hit_accepts_cache_entry_dict(monkeypatch):
     async def fake_get_bucket_candidate_keys(_bucket):
         return [candidate_key] if _bucket == bucket else []
 
-    monkeypatch.setattr(cache_mod, "_get_cache_entry", fake_get_cache_entry)
-    monkeypatch.setattr(cache_mod, "_get_bucket_candidate_keys", fake_get_bucket_candidate_keys)
+    monkeypatch.setattr(cache_utils, "_get_cache_entry", fake_get_cache_entry)
+    monkeypatch.setattr(cache_utils, "_get_bucket_candidate_keys", fake_get_bucket_candidate_keys)
 
     result = await nodes.cache_gate_node(
         {
@@ -269,25 +274,25 @@ async def test_cache_gate_l1_patches_safe_qa_paraphrase(monkeypatch):
             "query_norm": candidate_input.lower(),
             "intent": "ask",
             "level": level,
-            "root_concepts": nodes._extract_lightweight_graph_concepts(user_input),
+            "root_concepts": cache_keys._extract_lightweight_graph_concepts(user_input),
             "session_turn": 0,
         },
         "admissibility_certificate": {
-            "schema_version": cache_mod.CERTIFICATE_SCHEMA_VERSION,
+            "schema_version": l1_state_cache.CERTIFICATE_SCHEMA_VERSION,
             "user_scope": _scope(),
             "required_dimensions": ["intent", "level", "profile_epoch", "policy_version", "kg_version", "answer_target"],
             "query_norm": candidate_input.lower(),
             "intent": "ask",
             "level": level,
-            "profile_epoch": nodes._profile_epoch(profile),
-            "policy_version": f"policy_v{cache_mod._POLICY_VERSION}",
-            "kg_version": f"kg_schema_v{cache_mod._GRAPH_SCHEMA_VERSION}",
+            "profile_epoch": cache_keys._profile_epoch(profile),
+            "policy_version": f"policy_v{cache_keys._POLICY_VERSION}",
+            "kg_version": f"kg_schema_v{cache_keys._GRAPH_SCHEMA_VERSION}",
             "answer_target": "person",
             "native_language": "Vietnamese",
             "concepts": [],
             "patchable_slots": ["concepts", "query"],
-            "factual_projection_hash": cache_mod._projection_hash("Steve Jobs"),
-            "provenance_projection_hash": cache_mod._projection_hash([]),
+            "factual_projection_hash": cache_certificates._projection_hash("Steve Jobs"),
+            "provenance_projection_hash": cache_certificates._projection_hash([]),
         },
         "graph_bucket": "test-bucket",
         "profile_snapshot": profile,
@@ -315,8 +320,8 @@ async def test_cache_gate_l1_patches_safe_qa_paraphrase(monkeypatch):
     async def fake_get_bucket_candidate_keys(_bucket):
         return [candidate_key]
 
-    monkeypatch.setattr(cache_mod, "_get_cache_entry", fake_get_cache_entry)
-    monkeypatch.setattr(cache_mod, "_get_bucket_candidate_keys", fake_get_bucket_candidate_keys)
+    monkeypatch.setattr(cache_utils, "_get_cache_entry", fake_get_cache_entry)
+    monkeypatch.setattr(cache_utils, "_get_bucket_candidate_keys", fake_get_bucket_candidate_keys)
 
     result = await nodes.cache_gate_node(
         {
@@ -379,8 +384,8 @@ async def test_cache_gate_l1_rejects_answer_target_shift(monkeypatch):
     async def fake_get_bucket_candidate_keys(_bucket):
         return [candidate_key]
 
-    monkeypatch.setattr(cache_mod, "_get_cache_entry", fake_get_cache_entry)
-    monkeypatch.setattr(cache_mod, "_get_bucket_candidate_keys", fake_get_bucket_candidate_keys)
+    monkeypatch.setattr(cache_utils, "_get_cache_entry", fake_get_cache_entry)
+    monkeypatch.setattr(cache_utils, "_get_bucket_candidate_keys", fake_get_bucket_candidate_keys)
 
     result = await nodes.cache_gate_node(
         {
@@ -406,7 +411,7 @@ async def test_cache_gate_l0_rejects_reuse_across_native_languages(monkeypatch):
     user_input = "She buy a car yesterday and is happy about it now."
     level = "B1"
 
-    await cache_mod._write_cache_entry(
+    await cache_store._write_cache_entry(
         state={
             "user_input": user_input,
             "learner_profile": {"level": level, "native_language": "Vietnamese"},
@@ -446,11 +451,11 @@ async def test_cache_gate_l1_rejects_near_hit_across_native_languages(monkeypatc
 
     current_key = _key(user_input, level)
     candidate_key = _key(candidate_input, level)
-    profile_epoch = nodes._profile_epoch(profile)
-    bucket = nodes._build_graph_bucket(
+    profile_epoch = cache_keys._profile_epoch(profile)
+    bucket = cache_keys._build_graph_bucket(
         user_input,
         level,
-        nodes._infer_intent_pre_diagnosis(user_input),
+        cache_keys._infer_intent_pre_diagnosis(user_input),
         profile_epoch,
         [],
         user_scope=_scope(),
@@ -461,7 +466,7 @@ async def test_cache_gate_l1_rejects_near_hit_across_native_languages(monkeypatc
             "intent": "correct",
             "level": level,
             "native_language": "Vietnamese",
-            "root_concepts": nodes._extract_lightweight_graph_concepts(user_input),
+            "root_concepts": cache_keys._extract_lightweight_graph_concepts(user_input),
             "session_turn": 0,
         },
         "graph_bucket": bucket,
@@ -490,8 +495,8 @@ async def test_cache_gate_l1_rejects_near_hit_across_native_languages(monkeypatc
     async def fake_get_bucket_candidate_keys(_bucket):
         return [candidate_key] if _bucket == bucket else []
 
-    monkeypatch.setattr(cache_mod, "_get_cache_entry", fake_get_cache_entry)
-    monkeypatch.setattr(cache_mod, "_get_bucket_candidate_keys", fake_get_bucket_candidate_keys)
+    monkeypatch.setattr(cache_utils, "_get_cache_entry", fake_get_cache_entry)
+    monkeypatch.setattr(cache_utils, "_get_bucket_candidate_keys", fake_get_bucket_candidate_keys)
 
     result = await nodes.cache_gate_node(
         {

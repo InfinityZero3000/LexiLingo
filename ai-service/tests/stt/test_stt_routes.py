@@ -186,11 +186,11 @@ def test_voice_socket_rejects_bearer_without_single_use_ticket(monkeypatch):
 @pytest.mark.asyncio
 async def test_duplex_session_rejects_missing_owner(monkeypatch):
     from api.core.database import mongodb_manager
-    import api.services.lexi_chat_service as lexi_service
+    from api.services import lexi_turn_store
 
     monkeypatch.setattr(mongodb_manager, "_db", MagicMock())
     monkeypatch.setattr(
-        lexi_service,
+        lexi_turn_store,
         "ensure_session_owner",
         AsyncMock(return_value={"session_id": "s1"}),
     )

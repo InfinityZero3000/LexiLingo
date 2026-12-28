@@ -56,7 +56,7 @@ def test_route_returns_the_card_and_spends_its_own_quota():
     with (
         patch.object(route, "enforce_llm_aux_quota", autospec=True) as quota,
         patch.object(svc, "build_visual_card", autospec=True, return_value=GRAMMAR),
-        patch.object(route.svc, "lexi_store", autospec=True) as store,
+        patch.object(route.lexi_turn_store, "lexi_store", autospec=True) as store,
     ):
         out = asyncio.run(route.visualize_lexi_message(route.VisualizeRequest(text="Hi"), user))
     assert out == {"card": GRAMMAR}

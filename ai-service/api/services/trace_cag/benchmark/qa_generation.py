@@ -965,7 +965,7 @@ async def _generate_benchmark_qa_response_impl(state: TraceCAGState, start_time:
     from api.services.trace_cag.llm_client import (
         _is_qwen_model, _throttled_post_json,
     )
-    from api.services.trace_cag.cache_utils import _write_cache_entry
+    from api.services.trace_cag.cache_store import _write_cache_entry
 
     question = state.get("user_input", "")
     context = state.get("retrieved_context", "") or (state.get("benchmark_context") or "")

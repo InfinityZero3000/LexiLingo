@@ -19,7 +19,7 @@ from api.services.trace_cag.env_helpers import _env_float, _env_int, _clip01, kg
 from api.services.trace_cag.retrieval_ranker import get_retrieval_ranker
 from api.services.learner_overlay import rank_with_learner_overlay, recent_error_signal
 from api.core.config import settings
-from api.services.trace_cag.cache_utils import publish_dependency_version
+from api.services.trace_cag.cache_store import publish_dependency_version
 from api.services.trace_cag.dependencies import dependency_record, stable_version_token
 
 from api.services.trace_cag.kg_utils import (

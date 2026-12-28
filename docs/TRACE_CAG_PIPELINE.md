@@ -1223,7 +1223,10 @@ sequenceDiagram
 | `trace_cag/state.py` | state schema và defaults |
 | `trace_cag/edges.py` | conditional routing |
 | `trace_cag/nodes_v2.py` | input, KG, diagnosis, JIT wrapper, native, clarify |
-| `trace_cag/cache_utils.py` | L0/L1 read/write, certificate, bucket, patch |
+| `trace_cag/cache_utils.py` | `cache_gate_node`: reuse, patch or full |
+| `trace_cag/cache_keys.py` | intent, concepts, scope, cache key, bucket |
+| `trace_cag/cache_certificates.py` | fingerprint, certificate, L1 signature, patch |
+| `trace_cag/cache_store.py` | L0/L1 read/write, bucket versions, invalidation |
 | `trace_cag/l1_state_cache.py` | pure SCAR decision/risk |
 | `trace_cag/dependencies.py` | dependency/version tokens |
 | `trace_cag/invalidation.py` | reverse invalidation |
@@ -1241,7 +1244,10 @@ sequenceDiagram
 | `jit_graph_service.py` | regex query mini-graph |
 | `learner_overlay.py` | personalized mastery/forgetting rerank |
 | `orchestrator.py` | lifecycle + public facade |
-| `lexi_chat_service.py` | STT, context, call pipeline, stream, persist, TTS |
+| `lexi_chat_service.py` | STT, context, call pipeline, stream, TTS |
+| `lexi_turn_store.py` | session ownership, idempotency claims, persisting a turn |
+| `lexi_turn_hints.py` | recap, learner card, suggested practice |
+| `lexi_chat_schemas.py` | request and response models |
 
 ## 26. Kết luận kiến trúc
 
@@ -1272,7 +1278,7 @@ NumPy RAM          → concept/external-doc embeddings
 - **[S2]** `ai-service/api/services/trace_cag/state.py:12-380` — state schema và initial state.
 - **[S3]** `ai-service/api/services/trace_cag/edges.py:12-87` — routing predicates.
 - **[S4]** `ai-service/api/services/trace_cag/nodes_v2.py:121-1305` — input, seeds, KG, diagnosis, concurrent wrapper, native/clarify/TTS.
-- **[S5]** `ai-service/api/services/trace_cag/cache_utils.py:63-1558` — fingerprint, certificate, key/bucket, L0/L1, patch và write.
+- **[S5]** `ai-service/api/services/trace_cag/cache_{keys,certificates,store,utils}.py` — fingerprint, certificate, key/bucket, L0/L1, patch và write.
 - **[S6]** `ai-service/api/services/trace_cag/l1_state_cache.py:14-200` — SCAR weights, hard gates và ternary decision.
 - **[S7]** `ai-service/api/services/trace_cag/retrieve.py:53-705` — hybrid retrieval, external L2, fusion và context.
 - **[S8]** `ai-service/api/services/trace_cag/kg_utils.py:31-85` — query cache và token-budget packing.
@@ -1284,8 +1290,8 @@ NumPy RAM          → concept/external-doc embeddings
 - **[S14]** `ai-service/api/services/jit_graph_service.py:29-320` — JIT entity graph.
 - **[S15]** `ai-service/api/services/trace_cag/evaluation_agent.py:15-347` — CEFR, scoring và metrics.
 - **[S16]** `ai-service/api/services/orchestrator.py:57-275` — lifecycle và public process facade.
-- **[S17]** `ai-service/api/services/lexi_chat_service.py:527-847` — non-streaming product pipeline và persistence.
-- **[S18]** `ai-service/api/services/lexi_chat_service.py:850-1140`; `ai-service/api/routes/lexi_chat.py:257-339` — SSE path.
+- **[S17]** `ai-service/api/services/lexi_chat_service.py` (`run_lexi_pipeline`), `lexi_turn_store.py` — non-streaming product pipeline và persistence.
+- **[S18]** `ai-service/api/services/lexi_chat_service.py` (`_stream_lexi_chat`); `ai-service/api/routes/lexi_chat.py:257-339` — SSE path.
 - **[S19]** `ai-service/api/routes/integration_trace_cag.py`; `ai-service/api/services/trace_cag/external_request_cache.py:17-44` — integration API và idempotency.
 - **[S20]** `ai-service/api/services/trace_cag/dependencies.py:18-84`; `ai-service/api/services/trace_cag/invalidation.py:32-124` — dependency certificates và invalidation.
 - **[S21]** `ai-service/api/services/document_intelligence.py:17-157` — chunking/local/web document retrieval.
