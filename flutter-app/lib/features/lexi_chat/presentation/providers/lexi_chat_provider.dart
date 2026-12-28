@@ -276,15 +276,19 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
   }
 
   // ── Session ────────────────────────────────────────────────────────────────
+  /// The last session the learner asked for wins, whatever answers first.
+  int _openRequests = 0;
+
   Future<void> startSession(String userId) async {
     final epoch = resetEpoch;
+    final request = ++_openRequests;
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
       final created = await repository.createSession(userId: userId);
-      if (isStale(epoch)) return;
+      if (isStale(epoch) || request != _openRequests) return;
       _session = created;
       _upsertSessionSummary(
         LexiSessionSummary(
@@ -314,7 +318,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       unawaited(syncSessions(userId));
       notifyListeners();
     } catch (e) {
-      if (isStale(epoch)) return;
+      if (isStale(epoch) || request != _openRequests) return;
       _error = _isUnauthorizedError(e)
           ? UiText.key('errors.sessionExpired')
           : UiText.key('errors.sessionStartFailed');
@@ -346,9 +350,13 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       // Saved sessions come from local storage; a remote sync landing before
       // them would otherwise be overwritten by the stale local list.
       await _savedSessionsLoaded;
-      // The learner may already be talking in a session opened meanwhile.
-      if (isStale(epoch) || _session != null) return;
+      if (isStale(epoch)) return;
       _removeSessionsForOtherUsers(userId);
+      // The learner may already be talking in a session opened meanwhile.
+      if (_session != null) {
+        unawaited(syncSessions(userId));
+        return;
+      }
 
       // The session list and the shown session's messages are independent
       // requests, so they go out together: on web each one also pays a CORS
@@ -374,8 +382,9 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
         }
       } else {
         await sync;
-        if (isStale(epoch) || _session != null) return;
+        if (isStale(epoch)) return;
         _removeSessionsForOtherUsers(userId);
+        if (_session != null) return;
         if (_sessions.isNotEmpty) {
           await selectSession(_sessions.first);
         } else {
@@ -395,6 +404,8 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
 
   Future<void> selectSession(LexiSessionSummary summary) async {
     final epoch = resetEpoch;
+    _openRequests++;
+    _isLoadingMoreMessages = false;
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -520,6 +531,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
 
     final epoch = resetEpoch;
     final sessionId = _session!.sessionId;
+    bool left() => isStale(epoch) || _session?.sessionId != sessionId;
     _isLoadingMoreMessages = true;
     notifyListeners();
 
@@ -529,21 +541,21 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
         limit: _messagesPageSize,
         cursor: _nextMessageCursor,
       );
-      if (isStale(epoch)) return;
+      if (left()) return;
 
       if (page.messages.isNotEmpty) {
         _messages.insertAll(0, page.messages);
         await _cacheCurrentMessages();
-        if (isStale(epoch)) return;
+        if (left()) return;
       }
       _hasMoreMessages = page.hasMore;
       _nextMessageCursor = page.nextCursor;
     } catch (e) {
-      if (isStale(epoch)) return;
+      if (left()) return;
       _error = UiText.key('errors.loadFailed');
       logWarn(_tag, 'Failed to load older messages: $e');
     } finally {
-      if (!isStale(epoch)) {
+      if (!left()) {
         _isLoadingMoreMessages = false;
         notifyListeners();
       }

@@ -12,13 +12,17 @@ import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_cha
 
 class _Repo extends Fake implements LexiChatRepository {
   @override
-  Future<LexiSession> createSession({required String userId}) async =>
-      LexiSession(
-        sessionId: 'new-$userId',
-        userId: userId,
-        createdAt: DateTime(2026, 1, 1),
-        title: 'Lexi Chat',
-      );
+  Future<LexiSession> createSession({required String userId}) async {
+    await createGate?.future;
+    return LexiSession(
+      sessionId: 'new-$userId',
+      userId: userId,
+      createdAt: DateTime(2026, 1, 1),
+      title: 'Lexi Chat',
+    );
+  }
+
+  Completer<void>? createGate;
 
   final sent = <String>[];
   final pages = <String, Completer<LexiMessagesPage>>{};
@@ -99,6 +103,28 @@ void main() {
     repository: repo ?? _Repo(),
     aiClient: AiApiClient(),
   );
+
+  LexiSessionSummary summary(String id) => LexiSessionSummary(
+    sessionId: id,
+    userId: 'user-a',
+    title: id,
+    createdAt: DateTime(2026),
+    updatedAt: DateTime(2026),
+  );
+  LexiMessagesPage page(String text, {bool hasMore = false}) =>
+      LexiMessagesPage(
+        messages: [
+          LexiMessage(
+            id: text,
+            role: 'user',
+            content: text,
+            timestamp: DateTime(2026),
+          ),
+        ],
+        hasMore: hasMore,
+        nextCursor: hasMore ? 'next' : null,
+        returned: 1,
+      );
 
   test('a list read before sign-out does not come back after it', () async {
     store[key] = saved;
@@ -203,26 +229,6 @@ void main() {
     final repo = _Repo();
     build(repo);
     await pumpEventQueue();
-    LexiSessionSummary summary(String id) => LexiSessionSummary(
-      sessionId: id,
-      userId: 'user-a',
-      title: id,
-      createdAt: DateTime(2026),
-      updatedAt: DateTime(2026),
-    );
-    LexiMessagesPage page(String text) => LexiMessagesPage(
-      messages: [
-        LexiMessage(
-          id: text,
-          role: 'user',
-          content: text,
-          timestamp: DateTime(2026),
-        ),
-      ],
-      hasMore: false,
-      nextCursor: null,
-      returned: 1,
-    );
     final first = provider.selectSession(summary('one'));
     final second = provider.selectSession(summary('two'));
     await pumpEventQueue();
@@ -234,5 +240,55 @@ void main() {
     expect(provider.session?.sessionId, 'two');
     expect(provider.messages.map((m) => m.content), ['from two']);
     expect(provider.isLoading, isFalse);
+  });
+
+  test('a list left by another learner is dropped even then', () async {
+    store[key] = saved;
+    readGate = Completer();
+    build();
+    final restoring = provider.restoreLatestSession('user-b');
+    await provider.startSession('user-b');
+
+    readGate!.complete();
+    await restoring;
+    await pumpEventQueue();
+
+    expect(provider.sessions.map((s) => s.userId), ['user-b']);
+    expect(store[key], isNot(contains('user-a')));
+  });
+
+  test(
+    'a new chat that answers late does not replace the chosen one',
+    () async {
+      final repo = _Repo()..createGate = Completer();
+      build(repo);
+      await pumpEventQueue();
+      final late = provider.startSession('user-a');
+      final chosen = provider.selectSession(summary('one'));
+      repo.pageOf('one').complete(page('from one'));
+      await chosen;
+      repo.createGate!.complete();
+      await late;
+
+      expect(provider.session?.sessionId, 'one');
+      expect(provider.messages.map((m) => m.content), ['from one']);
+    },
+  );
+
+  test('an older page that answers late stays out of the next chat', () async {
+    final repo = _Repo();
+    build(repo);
+    await pumpEventQueue();
+    repo.pageOf('one').complete(page('from one', hasMore: true));
+    await provider.selectSession(summary('one'));
+    repo.pages.remove('one');
+    final older = provider.loadOlderMessages();
+    repo.pageOf('two').complete(page('from two'));
+    await provider.selectSession(summary('two'));
+    repo.pageOf('one').complete(page('older one'));
+    await older;
+
+    expect(provider.messages.map((m) => m.content), ['from two']);
+    expect(provider.isLoadingMoreMessages, isFalse);
   });
 }

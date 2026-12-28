@@ -58,16 +58,15 @@ extension _SessionStore on LexiChatProvider {
         return;
       }
       final raw = (jsonDecode(rawString) as List).cast<dynamic>();
-      _sessions
-        ..clear()
-        ..addAll(
-          raw
-              .map(
-                (e) =>
-                    LexiSessionSummary.fromJson(Map<String, dynamic>.from(e)),
-              )
-              .toList(),
-        );
+      // Added to, not replaced: a session may have been opened during the read.
+      final known = _sessions.map((s) => s.sessionId).toSet();
+      _sessions.addAll(
+        raw
+            .map(
+              (e) => LexiSessionSummary.fromJson(Map<String, dynamic>.from(e)),
+            )
+            .where((s) => !known.contains(s.sessionId)),
+      );
     } catch (e) {
       logWarn(_tag, 'Failed to load saved Lexi sessions: $e');
     }
