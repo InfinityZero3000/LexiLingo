@@ -23,12 +23,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from sqlalchemy import select
+from sqlalchemy import column, select
 
 from app.core.database import AsyncSessionLocal
 from app.core.learner_time import CUTOVER, default_zone_name, set_learner_timezone, utcnow, validate_zone
 from app.models.reminder import UserReminderPreference
 from app.models.user import User
+
+
+# The model no longer names it; the column stays until a contract migration drops it.
+OLD_ZONE = column("timezone", _selectable=UserReminderPreference.__table__)
 
 
 async def backfill(write: bool) -> Counter:
@@ -37,7 +41,7 @@ async def backfill(write: bool) -> Counter:
     async with AsyncSessionLocal() as db:
         rows = (
             await db.execute(
-                select(User, UserReminderPreference.timezone)
+                select(User, OLD_ZONE)
                 .join(UserReminderPreference, UserReminderPreference.user_id == User.id)
                 .where(User.timezone.is_(None))
                 .order_by(User.id)

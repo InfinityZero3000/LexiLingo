@@ -256,8 +256,10 @@ async def start_lesson(
     existing = result.scalar_one_or_none()
 
     now = datetime.now(timezone.utc)
-    if existing and (existing.lives_remaining <= 0 or existing.started_at < now - RESUME_ATTEMPT_WITHIN):
-        existing.finished_at = now
+    resumable_until = existing.started_at + RESUME_ATTEMPT_WITHIN if existing else now
+    if existing and (existing.lives_remaining <= 0 or resumable_until < now):
+        # Its minutes belong to when it was played, not to the day it is closed.
+        existing.finished_at = min(now, resumable_until)
         existing.passed = False
         await db.flush()
         existing = None

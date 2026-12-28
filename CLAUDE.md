@@ -246,7 +246,7 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   UTC day, never `daily_activities`: achievement batches write that row for learners who did not open the app.
 - Retention is one rule per table in `services/retention_service.py` (`test_retention.py`); it only counts until
   `RETENTION_DELETE_ENABLED` is on (owner decision). Windows and readers: `docs/operations/DATA_RETENTION.md`.
-  An all-time number never reads a pruned table.
+  An all-time number never reads a pruned table (finished `game_sessions` rows stay for `games_completed`).
   Never prune `xp_transactions` with a plain DELETE: it is the dedup guard and the balance ledger.
 - `ExerciseAttempt` is write-only, pruned after 90 days (`prune_exercise_attempts`); read history from `SkillDailyStat`
   (one UPSERT row per user, day, skill).
@@ -336,7 +336,7 @@ change that the models do not declare is invisible to it.
 Tests: `tests/test_schema_drift.py`. Declare in the models anything a migration adds.
 A concurrent index build or drop goes through `create_index_concurrently` / `drop_index_concurrently`
 (`app/core/migration_ops.py`), never a hand-written `CONCURRENTLY`: env.py's 5 s `lock_timeout` aborts one half-built,
-so the helper raises it to 15 min (statement 60 min) for the build only; a timeout fails cleanly and the next run replaces the INVALID index.
+so the helper raises it to 15 min (statement 60 min) for the build only, in a revision that does nothing else (`test_migrations_expand_only.py`); a timeout fails cleanly and the next run replaces the INVALID index.
 
 ## Learning-effectiveness evaluation
 

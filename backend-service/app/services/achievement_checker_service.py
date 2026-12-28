@@ -19,7 +19,7 @@ from app.models.gamification import Achievement, UserAchievement, ChallengeRewar
 from app.models.progress import UserCourseProgress, LessonCompletion, Streak, DailyActivity
 from app.models.vocabulary import UserVocabulary, VocabularyStatus
 from app.models.user import User
-from app.models.games import XPTransaction
+from app.models.games import GameSession, XPTransaction
 from app.models.proficiency import SkillDailyStat, SkillType
 from app.models.ielts import IeltsAttempt
 from app.models.mistake import MistakeNotebookEntry
@@ -261,9 +261,10 @@ class AchievementCheckerService:
             columns["total_xp"] = value(User.total_xp, User.id)
         if wanted("game_complete"):
             columns["games_completed"] = count(
-                XPTransaction.id,  # one per paid game, and kept: old game_sessions rows are pruned
-                XPTransaction.user_id == user_id,
-                XPTransaction.source == "game",
+                GameSession.id,
+                GameSession.user_id == user_id,
+                GameSession.completed_at.is_not(None),
+                GameSession.xp_awarded.is_(True),
             )
         if wanted("voice_practice"):
             # Voice and pronunciation practice land here as attempts, one per recording.

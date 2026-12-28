@@ -1091,6 +1091,8 @@ class GroqMissionGenerator(LLMMissionGenerator):
 
             if response is None:
                 last_error = RuntimeError("This Groq key is cooling down")
+                if attempt < self._max_attempts - 1:
+                    await self._backoff(attempt)
                 continue
             if response.status_code == 200:
                 data = response.json()

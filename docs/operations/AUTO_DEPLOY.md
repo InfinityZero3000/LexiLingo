@@ -71,6 +71,9 @@ out of the checkout (a data move, done separately with a fresh backup), then a s
   (`app/core/migration_ops.py`): for the build only they raise that limit to 15 min (statement 60 min), because
   CONCURRENTLY waits for every older transaction and 5 s aborted it half-built. Bounded, not 0: an idle-in-transaction
   session then fails the migration and auto-deploy rolls back instead of hanging. The next run replaces the INVALID leftover.
+  Each revision commits by itself (`transaction_per_migration`), and one that builds an index concurrently does nothing
+  else: the build commits what came before it unstamped, so a second run would trip over it
+  (`test_a_concurrent_index_has_a_revision_of_its_own`).
 - **Healthy once is not enough.** On 2026-12-22 beat died right after a deploy had passed its checks, and the health
   check read the heartbeat the previous container had left. Now beat writes its own key per container
   (`HeartbeatScheduler`, `healthcheck_beat`), which expires about a minute after it stops, and a deploy looks at every

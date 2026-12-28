@@ -12,7 +12,7 @@ where a window differs from the proposal, this table wins:
 | `question_attempts` | answers of attempts started over 90 d ago | an answer holding a productive grade waits until that is cleared (180 d) |
 | `lesson_attempts` | after 400 d | the activation funnel looks back 365 d; a pass with no `LessonCompletion` row is kept. An open lesson is resumed for 30 d, then starts again |
 | `vocabulary_reviews` | after 180 d | |
-| `game_sessions` | never finished: 14 d; `session_data`: 30 d after the end; the row: 400 d | `games_completed` now counts the XP ledger |
+| `game_sessions` | never finished: 14 d; `session_data`: 30 d after the end | the finished row stays (small): `games_completed` counts it, and a game that paid nothing has no ledger row |
 | `notifications` | read 90 d, unread 180 d | |
 | `activity_feeds` | after 90 d | |
 | `content_quiz_attempts` | after 180 d | the XP ledger still refuses to pay the same quiz twice |
@@ -232,14 +232,12 @@ and at completion. Sessions that are started and never finished stay with their 
 `UserAchievement` holds what is already unlocked.
 
 **Proposed window:** abandoned sessions (`completed_at IS NULL`): 14 d. Completed sessions: strip
-`session_data` (set to NULL) after 30 d, delete the row after 365 d.
+`session_data` (set to NULL) after 30 d; the row stays.
 
-**Move first:** point `games_completed` at the ledger (`count(xp_transactions) where source = 'game'`, which is
-never pruned) so achievement progress does not shrink; accept that reconciliation cannot rebuild game rows older
-than the window. `idx_game_sessions_created` already exists.
+**Not deleted:** `games_completed` counts finished games, including those that paid no XP. Only paid games have a
+ledger row, so reading the ledger instead lowered 14 learners' counts (2026-12-28).
 
-**Risk:** low for abandoned rows (the `session_data` is the largest thing in the table), medium for the delete
-because of `games_completed`.
+**Risk:** low.
 
 ## 7. `audit_logs`
 
@@ -354,7 +352,7 @@ never evicted. Grows with days, not learners. A prune of entries older than thei
 |---|---|---|---|---|---|
 | 1 | `learner_errors` | 90 d | time index | small | write-only, free-text answers, written on every graded surface |
 | 2 | `question_attempts` | 90 d (finished attempts) | idle-close of open attempts, time index | small-medium | per-answer volume, resume rule is the only trap |
-| 3 | `game_sessions` | abandoned 14 d; strip `session_data` 30 d; delete 365 d | `games_completed` read from the ledger | medium | bulky JSON on rows nobody reads again |
+| 3 | `game_sessions` | abandoned 14 d; strip `session_data` 30 d | — | medium | bulky JSON on rows nobody reads again |
 | 4 | `vocabulary_reviews` | 180 d | none | small | no reader older than a day; index exists |
 | 5 | `notifications` | read 90 d / unread 180 d | time index | small | user-visible inbox, steady growth |
 | 6 | `activity_feeds` | 90 d | none | trivial | tiny, one writer |

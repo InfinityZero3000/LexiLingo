@@ -101,7 +101,7 @@ RULES: tuple[Rule, ...] = (
         ),
         slim={"session_data": null()},
     ),
-    Rule("game_sessions", GameSession, _older(GameSession.completed_at, 400)),
+    # The finished row itself stays: it is small, and `games_completed` counts all of them.
     Rule("notifications", Notification, _old_notifications),
     Rule("activity_feeds", ActivityFeed, _older(ActivityFeed.created_at, 90)),
     Rule("content_quiz_attempts", ContentQuizAttempt, _older(ContentQuizAttempt.created_at, 180)),

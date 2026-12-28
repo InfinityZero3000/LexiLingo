@@ -464,7 +464,8 @@ async def test_a_lesson_left_open_for_over_30_days_starts_again(async_client, db
     await db_session.commit()
     assert (await async_client.post(path, headers=auth_headers)).json()["data"]["attempt_id"] != first
     await db_session.refresh(attempt)
-    assert attempt.finished_at is not None and attempt.passed is False
+    # Closed on the last day it could be resumed, so its minutes never count for today's quest.
+    assert attempt.finished_at == attempt.started_at + timedelta(days=30) and attempt.passed is False
 
 
 async def test_concurrent_starts_return_same_attempt(

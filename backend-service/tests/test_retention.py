@@ -53,7 +53,7 @@ async def test_counting_removes_nothing_and_applying_removes_the_same_rows(db_se
     assert sum((await run_retention(db_session, NOW, apply=False)).values()) == 0
 
 
-async def test_games_lose_their_state_first_and_the_row_later(db_session, test_user):
+async def test_a_finished_game_loses_its_state_and_keeps_its_row(db_session, test_user):
     def game(done, made):
         return GameSession(
             user_id=test_user.id, game_type="matching", session_data={"items": [1]},
@@ -63,11 +63,12 @@ async def test_games_lose_their_state_first_and_the_row_later(db_session, test_u
     fresh, stale, old, open_new, open_old = game(29, 29), game(31, 31), game(401, 401), game(None, 13), game(None, 15)
     db_session.add_all([fresh, stale, old, open_new, open_old])
     await db_session.commit()
-    ids = {"fresh": fresh.id, "stale": stale.id, "open_new": open_new.id}
+    ids = {"fresh": fresh.id, "stale": stale.id, "old": old.id, "open_new": open_new.id}
     await run_retention(db_session, NOW, apply=True)
     db_session.expire_all()
     rows = {r.id: r.session_data for r in (await db_session.scalars(select(GameSession))).all()}
-    assert rows == {ids["fresh"]: {"items": [1]}, ids["stale"]: None, ids["open_new"]: {"items": [1]}}
+    played = {"items": [1]}
+    assert rows == {ids["fresh"]: played, ids["stale"]: None, ids["old"]: None, ids["open_new"]: played}
 
 
 async def test_lesson_history_keeps_graded_answers_and_passes_recorded_nowhere_else(
