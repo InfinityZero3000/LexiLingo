@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 from app.core.weeks import week_range_of
 from uuid import UUID
-from sqlalchemy import select, func, and_, desc
+from sqlalchemy import select, func, and_, desc, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
@@ -764,7 +764,7 @@ class SocialCRUD:
             .where(
                 and_(
                     ActivityFeed.user_id.in_(following_ids),
-                    ActivityFeed.is_public == True,
+                    or_(ActivityFeed.is_public.is_(True), ActivityFeed.user_id == user_id),
                     visible_to(user_id),
                 )
             )

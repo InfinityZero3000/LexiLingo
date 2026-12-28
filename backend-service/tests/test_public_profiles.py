@@ -231,3 +231,10 @@ def test_an_old_referral_row_does_not_name_the_invited_account():
         description="Referral reward for inviting linh.pham", created_at=datetime.now(timezone.utc),
     )
     assert row.description == "Referral reward for inviting a friend"
+
+
+async def test_a_private_learner_still_sees_their_own_moments(async_client, auth_headers, db_session, test_user):
+    await _hide(db_session, test_user)
+    publish_streak(db_session, test_user.id, 7)
+    await db_session.commit()
+    assert "7-day" in str(await _get(async_client, auth_headers, "/gamification/feed"))

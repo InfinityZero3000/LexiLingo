@@ -9,7 +9,7 @@ from app.core.learner_time import learner_clock
 from app.core.public_profile import PUBLIC, public_name, public_username, visible_to
 from app.core.refusal import refusal
 from app.crud.gamification import SocialCRUD
-from app.models.gamification import Achievement, UserAchievement, UserFollowing
+from app.models.gamification import Achievement, UserAchievement
 from app.models.progress import Streak
 from app.models.user import User
 from app.schemas.gamification import PublicBadge, PublicProfileResponse, UserSocialProfile
