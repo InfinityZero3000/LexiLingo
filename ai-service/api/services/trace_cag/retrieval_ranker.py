@@ -14,7 +14,10 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 
+from api.services.trace_cag.bounded import LRUDict
 from api.services.trace_cag.env_helpers import _clip01, _env_float, _env_int
+
+_MAX_TRACKED_ITEMS = 10_000
 
 
 def _sigmoid(value: float) -> float:
@@ -67,7 +70,7 @@ class OnlinePairwiseRetrievalRanker:
             "recency_signal": 0.03,
             "external_penalty": -0.05,
         }
-        self._item_seen: Dict[str, int] = {}
+        self._item_seen: LRUDict = LRUDict(_MAX_TRACKED_ITEMS)
         self._updates: int = 0
         self._lock = threading.Lock()
 
@@ -143,7 +146,8 @@ class OnlinePairwiseRetrievalRanker:
 
             for entry in labeled:
                 item_id = entry.get("item_id") or ""
-                if item_id:
+                # An "error:" id is the learner's own words from one turn: never seen again, never kept.
+                if item_id and not item_id.startswith("error:"):
                     self._item_seen[item_id] = int(self._item_seen.get(item_id, 0)) + 1
 
             self._updates += 1

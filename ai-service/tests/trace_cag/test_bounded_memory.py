@@ -123,3 +123,37 @@ async def test_reading_an_entry_from_redis_does_not_copy_it_into_process_memory(
 
     assert entry["response"] == "hello"
     assert "cache-key" not in cache_store._MEM_RESPONSE_CACHE
+
+
+def _ranker(monkeypatch, cap):
+    from api.services.trace_cag import retrieval_ranker
+
+    monkeypatch.setattr(retrieval_ranker, "_MAX_TRACKED_ITEMS", cap)
+    return retrieval_ranker.OnlinePairwiseRetrievalRanker(retrieval_ranker.RankerConfig(
+        learning_rate=0.05, l2_penalty=0.0, exploration=0.1, max_training_items=20, min_pairs=1,
+    ))
+
+
+def _pair(pos_id, neg_id):
+    return [
+        {"item_id": pos_id, "label": 1.0, "features": {"base_score": 0.9}},
+        {"item_id": neg_id, "label": 0.0, "features": {"base_score": 0.1}},
+    ]
+
+
+def test_ranker_item_counts_are_capped(monkeypatch):
+    ranker = _ranker(monkeypatch, 3)
+
+    for n in range(10):
+        ranker.observe(_pair(f"concept:a{n}", f"concept:b{n}"))
+
+    assert ranker.snapshot()["tracked_items"] == 3
+
+
+def test_ranker_never_keeps_a_learners_correction_span(monkeypatch):
+    ranker = _ranker(monkeypatch, 100)
+
+    ranker.observe(_pair("error:I goes to school", "concept:grammar.verb"))
+
+    assert ranker.snapshot()["tracked_items"] == 1
+    assert "goes" not in repr(ranker._item_seen)
