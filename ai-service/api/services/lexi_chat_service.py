@@ -1,10 +1,11 @@
 """
 Lexi chat pipeline service — owns the actual conversation turn orchestration
-(session bootstrapping, STT, TraceCAG, TTS, persistence) so the route module
+(STT, TraceCAG, TTS) so the route module
 only has to parse requests and shape responses.
 
 Extracted from api/routes/lexi_chat.py so /chat and /stream share one
-implementation without the orchestration living in a route handler.
+implementation without the orchestration living in a route handler. Sessions and
+persistence are in lexi_turn_store.
 """
 
 import asyncio

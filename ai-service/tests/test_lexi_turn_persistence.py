@@ -364,6 +364,8 @@ async def test_normal_stream_order_and_done_match_what_is_stored(rig):
 
     assert names[0] == "thinking" and names[-1] == "done"
     assert set(names[1:-1]) == {"chunk"}
+    # `success` is the one field the stream never sent.
+    assert set(lexi_chat_schemas.LexiChatResponse.model_fields) - {"success"} <= set(done)
     assert done["message_id"] == rig.messages.docs[1]["id"]
     assert done["audio_base64"] == "QVVESU8="
     await _assert_one_turn(rig)

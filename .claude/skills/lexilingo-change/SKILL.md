@@ -57,6 +57,7 @@ Never re-implement one of these. Extend it, or call it.
 | Live DB vs models | `app/services/schema_drift.py` | `tests/test_schema_drift.py` |
 | LLM quota (abuse ceiling + Free cap) | `enforce_llm_quota` (`ai-service/api/core/quota_guard.py`); one shared counter `llm.free_tier`, charged per chat turn and per duplex voice turn (ticket only checks). A route reaching an `LLM_ENTRYPOINTS` name charges it or is classified in `LLM_QUOTA_EXEMPT` (admin/internal, or abuse ceiling only by design); add a new LLM service to `LLM_ENTRYPOINTS` | `ai-service/tests/test_architecture_guards.py` (`test_every_route_reaching_an_llm_is_classified`) |
 | Groq request options | `_qwen_reasoning_overrides` / `_throttled_post_json` (`ai-service/api/services/trace_cag/llm_client.py`) | `ai-service/tests/test_architecture_guards.py` |
+| Shape of an ai-service answer the app reads | `answers` / `event_stream` (`ai-service/api/models/app_contract.py`) | `ai-service/tests/test_app_contract.py` |
 | Optional ai-service subsystem at boot | `lifespan` (`ai-service/api/main.py`) | `ai-service/tests/test_main_lifespan.py` |
 | Observation payload allowlist | `app/schemas/learner_state.py` **and** `ai-service/api/services/learner_observation_spool.py` | none — change both by hand |
 | Per-account reset (Flutter) | `UserSessionSync` (`flutter-app/lib/features/auth/presentation/user_session_sync.dart`) | `test/features/auth/user_session_sync_guard_test.dart` |

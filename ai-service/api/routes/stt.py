@@ -25,6 +25,7 @@ from fastapi import (
 )
 from fastapi.websockets import WebSocketDisconnect
 
+from api.models.app_contract import answers, Transcription
 from api.core.auth import AuthenticatedUser, _decode_backend_jwt, get_current_user
 from api.core.auth_revocation import revocation_reason
 from api.core.config import settings
@@ -437,7 +438,7 @@ async def stream_audio(websocket: WebSocket):
         manager.release_connection(user_id)
 
 
-@router.post("/transcribe")
+@router.post("/transcribe", **answers(Transcription))
 async def transcribe_audio(
     request_context: Request,
     audio: UploadFile = File(...),

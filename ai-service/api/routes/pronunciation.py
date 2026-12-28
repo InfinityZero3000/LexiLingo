@@ -10,6 +10,7 @@ from difflib import SequenceMatcher
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 
+from api.models.app_contract import answers, PronunciationAssessment
 from api.core.auth import AuthenticatedUser, get_current_user
 from api.core.audit_emitter import emit_ai_audit_event
 from api.core.quota_guard import default_token_cost_for_endpoint, enforce_user_quota
@@ -52,6 +53,7 @@ def score_pronunciation(heard: str, target: str, confidence: float) -> float:
 
 @router.post(
     "/assess-pronunciation",
+    **answers(PronunciationAssessment),
     summary="Assess pronunciation",
     description="Upload audio and a target word or phrase to receive pronunciation feedback.",
 )

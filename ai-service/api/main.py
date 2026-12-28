@@ -35,7 +35,7 @@ from api.services.lexi_session_store import LEXI_RETENTION_SECONDS
 from api.core.metrics import enable_metrics
 from api.core.request_clock import RequestClockMiddleware
 from api.services.production_telemetry import ProductionMeasurementMiddleware
-from api.services.ops_error_reporter import OpsErrorMiddleware, unhandled_exception_handler
+from api.services.ops_error_reporter import OpsErrorMiddleware, register_exception_handlers
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)
@@ -566,7 +566,7 @@ enable_metrics(app)
 app.add_middleware(OpsErrorMiddleware)
 app.add_middleware(ProductionMeasurementMiddleware)
 app.add_middleware(RequestClockMiddleware)
-app.add_exception_handler(Exception, unhandled_exception_handler)
+register_exception_handlers(app)
 
 
 @app.exception_handler(StarletteHTTPException)

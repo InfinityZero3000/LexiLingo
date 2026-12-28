@@ -18,8 +18,10 @@ from datetime import datetime, timezone
 from typing import Any, Deque, Dict, List, Optional
 
 import httpx
-from fastapi import Request
+from fastapi import FastAPI, Request
+from fastapi.exceptions import ResponseValidationError
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
 from api.core.background import spawn
 from api.core.config import settings
@@ -34,6 +36,7 @@ TIMEOUT_SECONDS = 5.0
 MESSAGE_LIMIT = 300
 UNMATCHED_ROUTE = "<unmatched>"
 NO_RETRY_STATUSES = frozenset({401, 403, 422})
+WRONG_SHAPE = (ResponseValidationError, ValidationError)
 _SKIPPED_PATHS = ("/health", "/metrics", "/ping", "/live", "/docs", "/redoc", "/openapi.json")
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -139,16 +142,35 @@ class OpsErrorMiddleware:
         await self.app(scope, receive, tracked_send)
 
 
+def error_message(exc: BaseException) -> str:
+    """What may be logged or stored. A wrong-shape error quotes the rejected value, which can be a
+    learner's text: name the fields only."""
+    if isinstance(exc, WRONG_SHAPE):
+        fields = [f"{'.'.join(map(str, e.get('loc', ())))}: {e.get('type')}" for e in exc.errors()[:5]]
+        return "wrong shape at " + "; ".join(fields)
+    return str(exc)
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     try:
         state = request.scope.setdefault("state", {})
         if not _skipped(request.url.path) and not state.get("ops_error_recorded"):
             state["ops_error_recorded"] = True
-            _enqueue(_event(request.scope, 500, type(exc).__name__, _location(exc), str(exc)))
+            _enqueue(_event(request.scope, 500, type(exc).__name__, _location(exc), error_message(exc)))
     except Exception:
         logger.debug("ops error capture failed", exc_info=True)
-    logger.error("Unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path, exc_info=exc)
+    if isinstance(exc, WRONG_SHAPE):  # its traceback quotes the value too
+        logger.error("Unhandled %s on %s %s: %s", type(exc).__name__, request.scope.get("method", "WS"), request.url.path, error_message(exc))
+    else:
+        logger.error("Unhandled %s on %s %s", type(exc).__name__, request.scope.get("method", "WS"), request.url.path, exc_info=exc)
     return JSONResponse({"detail": "Internal server error"}, status_code=500)
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(Exception, unhandled_exception_handler)
+    # Named, so they are answered inside the app: after the catch-all the server logs the whole error.
+    for wrong_shape in WRONG_SHAPE:
+        app.add_exception_handler(wrong_shape, unhandled_exception_handler)
 
 
 def is_configured() -> bool:

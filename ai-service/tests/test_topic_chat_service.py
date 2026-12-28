@@ -1,3 +1,4 @@
+from api.models.story_schemas import TopicChatResponse
 import asyncio
 import json
 from types import SimpleNamespace
@@ -155,6 +156,7 @@ async def test_stream_topic_message_primary_success(monkeypatch):
     assert names[-1] == "done"
 
     done_data = events[-1][1]
+    assert set(TopicChatResponse.model_fields) <= set(done_data)
     assert done_data["ai_response"] == "Hello there!"
     assert done_data["llm_metadata"]["model"] == "groq/llama-3.1-8b-instant"
     assert done_data["llm_metadata"]["fallback_used"] is False

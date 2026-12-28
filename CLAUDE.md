@@ -467,6 +467,8 @@ Reasons and incident numbers: `docs/TRACE_CAG_PIPELINE.md` §31.
 - Warm-up triggers (`/warmup`, `/api/v1/warmup`, `/api/v1/ai/warmup`) need `verify_admin_api_key`
   (`test_warmup_routes_require_the_admin_key`); health routes give anonymous callers status only, details with `X-Admin-Key`.
   `/ai/trace-cag/analyze` takes the profile from the backend learner card; a supplied one only with `use_supplied_profile`, run with no user id, uncached.
+- Every ai-service answer the app reads declares its shape: `**answers(Model)`, or `**event_stream(Done)` for a stream
+  (`api/models/app_contract.py`), so CI sees a removed field (`tests/test_app_contract.py`).
 - Run the ai-service suite in slices: `tests/` minus big dirs, then `tests/stt`, `tests/trace_cag`, `tests/benchmark`,
   `tests/load`, `tests/content_etl`. Pin any setting a startup branch keys off (`Settings` reads `ai-service/.env`).
 
