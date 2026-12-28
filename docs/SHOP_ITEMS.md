@@ -39,7 +39,7 @@ A longer Time Freeze, a bigger Hint Pack, a 3-hour Triple XP: no code.
 | `skip_token`, `reveal_hint`, `translate_hint`, `mistake_shield`, `pair_swap` | see `_GAMES_BY_POWERUP` | none / `mode` |
 
 Double XP and Score Multiplier stack in a game up to `MAX_COMBINED_ITEM_MULTIPLIER`
-(3) in `routes/games.py`. The 500 XP/day cap still applies.
+(3) in `routes/game_sessions.py`. There is no daily XP cap.
 
 A bundle is granted from `BUNDLE_PACKS` by catalog item **name**: renaming or
 deleting a component stops that bundle from selling (no gems are taken). A new

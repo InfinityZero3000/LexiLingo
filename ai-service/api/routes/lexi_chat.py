@@ -11,8 +11,8 @@ Pipeline:
 Integrates with the existing TraceCAG system for document retrieval
 and knowledge graph expansion to make conversations contextually rich.
 
-The actual pipeline orchestration (session bootstrap, STT/TraceCAG/TTS,
-persistence) lives in api.services.lexi_chat_service — this module only
+The actual pipeline orchestration (STT/TraceCAG/TTS) lives in
+api.services.lexi_chat_service, persistence in lexi_turn_store — this module only
 parses requests, enforces auth/quota, and shapes responses.
 """
 
