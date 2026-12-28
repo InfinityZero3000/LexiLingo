@@ -206,6 +206,9 @@ class _SafeRecordFactory:
 
 
 def install_safe_log_records() -> None:
+    # At INFO these print every outgoing URL, with the learner's word or a provider's key in it.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     current = logging.getLogRecordFactory()
     if not isinstance(current, _SafeRecordFactory):
         logging.setLogRecordFactory(_SafeRecordFactory(current))

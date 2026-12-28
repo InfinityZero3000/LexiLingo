@@ -5,6 +5,7 @@ import io
 import logging
 import time
 
+import httpx
 import pytest
 from pydantic import BaseModel, ValidationError
 
@@ -33,9 +34,11 @@ def out():
     stream = io.StringIO()
     handler = logging.StreamHandler(stream)
     root = logging.getLogger()
+    level = root.level
     root.addHandler(handler)
     yield stream
     root.removeHandler(handler)
+    root.setLevel(level)
     logging.setLogRecordFactory(factory)
 
 
@@ -171,6 +174,14 @@ def test_sentry_gets_the_same_text():
     assert cleaned["level"] == "error"
     assert cleaned["exception"]["values"][0]["value"].startswith("wrong shape at count")
     assert clean_sentry_event({"message": "ok"}, {}) == {"message": "ok"}
+
+
+def test_outgoing_urls_are_not_logged(out):
+    transport = httpx.MockTransport(lambda _: httpx.Response(200))
+    logging.getLogger().setLevel(logging.INFO)
+    with httpx.Client(transport=transport) as client:
+        client.get("http://ai/translate", params={"text": LEARNER_TEXT})
+    assert "PRIVATE" not in out.getvalue()
 
 
 def test_installing_twice_keeps_one_layer(out):

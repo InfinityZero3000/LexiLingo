@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from sentry_sdk.transport import Transport
 
-from app.core.sentry_setup import init_sentry
+from app.core.sentry_setup import SENTRY_OPTIONS, init_sentry
 
 pytestmark = pytest.mark.skipif(sentry_sdk.VERSION < "3", reason="requirements.lock pins sentry-sdk 3")
 
@@ -19,13 +19,14 @@ TYPED = "PRIVATE"
 
 
 @pytest.fixture
-def sent():
+def sent(monkeypatch):
     items: list[bytes] = []
 
     class Memory(Transport):
         def capture_envelope(self, envelope) -> None:
             items.append(envelope.serialize())
 
+    monkeypatch.setitem(SENTRY_OPTIONS, "traces_sample_rate", 1.0)
     init_sentry("http://key@127.0.0.1:1/1", "test", transport=Memory)
     yield items
     sentry_sdk.init()
