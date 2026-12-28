@@ -1,8 +1,8 @@
 """What released apps read from routes that build their answer as a dict.
 
-CI compares these with the base branch (`scripts/api_contract.py`), so a field an app reads cannot
-vanish unnoticed. Extra keys pass through, and keys the route did not send stay absent: declare a
-route with `**answers(Model)`.
+CI compares these with the base branch (`backend-service/scripts/api_contract.py`), so a field an
+app reads cannot vanish unnoticed. Extra keys pass through, and keys the route did not send stay
+absent: declare a route with `**answers(Model)`.
 """
 
 from typing import Any
