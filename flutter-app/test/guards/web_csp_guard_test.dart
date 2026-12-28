@@ -85,8 +85,9 @@ void main() {
     expect(enforcedPolicy(), contains(' blob: '));
   });
 
-  test('no other web plugin builds a page from a string', () {
-    // Such a page inherits the policy, so its inline scripts would be blocked in production only.
+  test('no other web plugin brings its own inline script', () {
+    // A srcdoc page or an injected <script> body is blocked by the policy, in production only.
+    final inline = RegExp(r'srcdoc|script\w*\.(text|innerHTML)\s*=');
     final plugins =
         (jsonDecode(File('.flutter-plugins-dependencies').readAsStringSync())
                 as Map<String, dynamic>)['plugins']['web']
@@ -98,10 +99,10 @@ void main() {
               .listSync(recursive: true)
               .whereType<File>()
               .where((file) => file.path.endsWith('.dart'))
-              .any((file) => file.readAsStringSync().contains('srcdoc')),
+              .any((file) => inline.hasMatch(file.readAsStringSync())),
         )
         .map((plugin) => plugin['name'])
         .toList();
-    expect(builders, ['youtube_player_iframe_web']);
+    expect(builders, ['firebase_core_web', 'youtube_player_iframe_web']);
   });
 }

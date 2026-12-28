@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.db_locks import lock_users
 from app.core.firebase_auth import drop_unproven_credentials
 from app.core.security import (
     password_fingerprint,
@@ -210,7 +211,7 @@ async def replace_unproven_credentials(db: AsyncSession, user: User, new_passwor
     if new_password is not None:
         user.hashed_password = await get_password_hash_async(new_password)
     if new_password is not None or not user.provider:
-        # Facebook was the only way in: "local" lets the inbox set a password through a reset.
+        # Facebook or Apple was the only way in: "local" lets the inbox set a password through a reset.
         user.add_provider("local")
 
 
@@ -218,6 +219,9 @@ async def lock_signed_in_user(db: AsyncSession, user: User) -> None:
     """Lock the caller's row before changing how they sign in. A password that changed since this
     request was authenticated has ended their session, so the request must not undo that."""
     seen = user.hashed_password
-    await db.refresh(user, with_for_update={"key_share": True})
+    # Not refresh(with_for_update=...): the signed-in user is loaded with an outer join to the role,
+    # and Postgres refuses to lock through one.
+    await lock_users(db, user.id)
+    await db.refresh(user, attribute_names=["hashed_password", "provider"])
     if user.hashed_password != seen:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended. Please sign in again.")

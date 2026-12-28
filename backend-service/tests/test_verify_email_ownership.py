@@ -2,7 +2,7 @@
 their password and sessions must not survive the owner's click."""
 
 import time
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
@@ -11,8 +11,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.firebase_auth import get_or_create_user_from_claims
 from app.core.security import create_user_access_token, get_password_hash
-from app.models.user import User, UserDevice
+from app.models.user import User, UserAuthIdentity, UserDevice
 from app.routes import auth
+from app.services.apple_sign_in import AppleSignInRefused, user_for_apple_claims
 from app.services.auth_service import issue_refresh_token, lock_signed_in_user
 from app.services.email_service import EmailService
 
@@ -192,3 +193,60 @@ async def test_a_request_authenticated_before_the_cut_cannot_undo_it(db_session,
     with pytest.raises(HTTPException) as ended:
         await lock_signed_in_user(db_session, user)
     assert ended.value.status_code == 401
+
+
+@pytest.mark.parametrize("through", ["link", "google"])
+async def test_an_early_apple_identity_does_not_open_the_proven_account(async_client, db_session, through):
+    early = {"sub": "theirs", "email": "victim@example.com", "email_verified": False}
+    user = (await user_for_apple_claims(db_session, dict(early))).user
+    await db_session.commit()
+    assert user.is_verified is False
+
+    if through == "link":
+        token = auth._email_verification_token(user)
+        await async_client.post(f"{BASE}/verify-email", json={"token": token})
+    else:
+        await get_or_create_user_from_claims(db_session, {
+            "email": user.email, "email_verified": True, "uid": "g", "firebase": {"sign_in_provider": "google.com"},
+        })
+
+    await db_session.refresh(user)
+    assert user.provider == (["local"] if through == "link" else ["google"])
+    assert await db_session.scalar(select(UserAuthIdentity.id)) is None
+    with pytest.raises(AppleSignInRefused):
+        await user_for_apple_claims(db_session, dict(early))
+
+
+async def test_a_signed_in_learner_can_change_the_password_and_link_facebook(async_client, db_session):
+    """Through the real routes: the user is loaded as in production, with its role joined."""
+    user, _ = await _account(db_session)
+    headers, email = _bearer(user), user.email
+    db_session.expunge_all()
+    claims = {"email": email, "uid": "f", "firebase": {"sign_in_provider": "facebook.com"}}
+    with patch("app.core.firebase_auth.verify_firebase_token", return_value=claims):
+        linked = await async_client.post(f"{BASE}/facebook/link", json={"id_token": "x" * 40}, headers=headers)
+    assert linked.status_code == 200, linked.text
+
+    db_session.expunge_all()
+    changed = await async_client.post(
+        f"{BASE}/change-password", json={"current_password": FIRST, "new_password": OWN}, headers=headers
+    )
+    assert changed.status_code == 200, changed.text
+    assert (await _login(async_client, OWN)).status_code == 200
+
+
+async def test_the_app_recognises_a_dead_link_by_these_sentences(async_client, db_session):
+    """`_deadLinkMessages` in auth_provider.dart; any other answer keeps the form and offers a retry."""
+    user, token = await _account(db_session)
+    user.is_active = False
+    await db_session.commit()
+    answers = [
+        (await async_client.post(f"{BASE}/verify-email", json={"token": t})).json()["error"]["message"]
+        for t in ("not-a-token", token)
+    ]
+    await db_session.delete(user)
+    await db_session.commit()
+    gone = await async_client.post(f"{BASE}/verify-email", json={"token": token})
+    assert [*answers, gone.json()["error"]["message"]] == [
+        "Invalid or expired verification token", "User account is inactive", "User not found",
+    ]

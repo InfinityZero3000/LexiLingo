@@ -154,6 +154,8 @@ class AuthProvider extends ChangeNotifier {
     final ended = _user?.id;
     // A visitor with no session keeps the merge they are in the middle of.
     if (ended != null) _forgetAccountState();
+    // The server may have dropped this device with the session; the next sign-in registers it again.
+    unawaited(FirebaseMessagingService.instance.clearRegisteredToken());
     _user = null;
     _errorMessage = null;
     _isJustLoggedIn = false;

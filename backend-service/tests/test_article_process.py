@@ -17,6 +17,14 @@ def test_reads_an_article_like_the_in_process_version():
     assert "Sentence number 39" in text and "Café" in text
 
 
+def test_a_large_real_page_fits_the_memory_limit():
+    # On Linux (CI, production) the limit counts the address space, imports included.
+    filler = "".join(f"<div class='ad{n}'><a href='/x{n}'>Related story {n}</a></div>" for n in range(20_000))
+    page = f"<html><body><nav>{filler}</nav><article><h1>T</h1><p>{SENTENCES}</p></article></body></html>"
+    assert len(page) > 1_000_000
+    assert "Sentence number 39" in article_text_isolated(page.encode(), "utf-8")
+
+
 def test_a_tag_with_very_many_attributes_is_killed(monkeypatch):
     monkeypatch.setattr(article_process, "TIME_LIMIT_SECONDS", 3)
     attributes = " ".join(f"a{n}=1" for n in range(120_000))

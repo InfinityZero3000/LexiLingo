@@ -1081,7 +1081,7 @@ async def reset_password(
     
     # Find user
     result = await db.execute(
-        select(User).where(User.id == user_id).with_for_update()
+        select(User).where(User.id == user_id).with_for_update(key_share=True)
     )
     user = result.scalar_one_or_none()
     
@@ -1154,7 +1154,7 @@ async def verify_email(
     
     # Find user
     result = await db.execute(
-        select(User).where(User.id == user_id).with_for_update()
+        select(User).where(User.id == user_id).with_for_update(key_share=True)
     )
     user = result.scalar_one_or_none()
     
