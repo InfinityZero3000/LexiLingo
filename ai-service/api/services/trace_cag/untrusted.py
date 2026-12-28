@@ -19,6 +19,11 @@ def _quote(text: Any) -> str:
     return str(text or "").replace("<", "‹").replace(">", "›").strip()
 
 
+def inline_quote(text: Any, limit: int) -> str:
+    """Learner or model text inside the system prompt: one line, no tags, bounded, so it cannot open a section."""
+    return " ".join(_quote(text).split())[:limit]
+
+
 def external_message(items: Optional[Iterable[Dict[str, Any]]]) -> Optional[Dict[str, str]]:
     """The user-role message carrying external evidence; None when there is none."""
     parts: List[str] = []
