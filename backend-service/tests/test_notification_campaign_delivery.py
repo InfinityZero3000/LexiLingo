@@ -19,6 +19,12 @@ pytestmark = pytest.mark.asyncio
 NOW = datetime.now(UTC)
 
 
+@pytest.fixture(autouse=True)
+def _now(monkeypatch):
+    """Per test: late in a long run the import time is minutes behind the real clock `onupdate` uses."""
+    monkeypatch.setitem(globals(), "NOW", datetime.now(UTC))
+
+
 @pytest.fixture
 def sessions(db_engine):
     return async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
@@ -58,7 +64,8 @@ async def _audience(db, count=5):
     return users
 
 
-async def _job(db, *, status="scheduled", job_type="targeted_push", at=NOW, updated=NOW):
+async def _job(db, *, status="scheduled", job_type="targeted_push", at=None, updated=None):
+    at, updated = at or NOW, updated or NOW
     job = NotificationCampaignJob(
         job_type=job_type, status=status, scheduled_at=at, updated_at=updated, progress={}, delivery_stats={},
         config={"audience": {"type": "all", "filters": {}}, "content": {"title": "T", "body": "B"}},
