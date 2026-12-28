@@ -36,7 +36,7 @@ Future<void> initializeDependencies({bool skipDatabase = false}) async {
   registerVocabModule(skipDatabase: skipDatabase);
   setupVocabularyDependencies(); // Flashcard system with SRS
   registerAuthModule();
-  registerChatModule(skipDatabase: skipDatabase);
+  registerChatModule();
   registerCourseModule(skipDatabase: skipDatabase);
   registerLearningModule();
   registerProgressModule();
