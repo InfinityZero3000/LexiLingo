@@ -21,6 +21,7 @@ from app.models.content_quiz import ContentQuizAttempt
 from app.models.gamification import ActivityFeed
 from app.models.games import GameSession
 from app.models.learner_error import LearnerError
+from app.models.ai_answer_report import AiAnswerReport
 from app.models.mistake import MistakeNotebookEntry
 from app.models.notification import Notification
 from app.models.progress import LessonAttempt, LessonCompletion, QuestionAttempt
@@ -107,6 +108,7 @@ RULES: tuple[Rule, ...] = (
     Rule("content_quiz_attempts", ContentQuizAttempt, _older(ContentQuizAttempt.created_at, 180)),
     Rule("reminder_deliveries", ReminderDelivery, _older(ReminderDelivery.scheduled_for, 90)),
     Rule("mistake_notebook_entries", MistakeNotebookEntry, _beyond_newest_mistakes),
+    Rule("ai_answer_reports", AiAnswerReport, _older(AiAnswerReport.created_at, 180)),
     # Long past any freshness window; a miss fetches again.
     Rule("api_cache_entries", APICacheEntry, _older(APICacheEntry.updated_at, 60)),
 )

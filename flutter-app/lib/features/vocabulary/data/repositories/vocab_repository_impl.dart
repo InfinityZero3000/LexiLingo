@@ -128,6 +128,34 @@ class VocabRepositoryImpl implements VocabRepository {
     }
   }
 
+  @override
+  Future<Either<Failure, void>> removeWord(VocabWord word) async {
+    final userScope = await UserScopeService.getScopeOrDefault();
+    try {
+      final local = localDataSource;
+      if (local != null) {
+        await local.removeWord(word);
+        await _secureCache.putJson(
+          userScope: userScope,
+          namespace: 'vocab',
+          key: _secureKey,
+          value: _toJsonList(await local.getWords()),
+        );
+      } else {
+        final key = word.word.trim().toLowerCase();
+        await _locked(() async {
+          final pending = await _loadPending(userScope);
+          pending.removeWhere((w) => _wordKey(w) == key);
+          await _savePending(userScope, pending);
+        });
+      }
+      return const Right(null);
+    } catch (e) {
+      debugPrint('Failed to remove vocabulary word: $e');
+      return const Left(CacheFailure());
+    }
+  }
+
   String _pendingStorageKey(String userScope) => 'u:$userScope:$_pendingKey';
 
   /// Every read-modify-write of the pending list goes through here, one at a

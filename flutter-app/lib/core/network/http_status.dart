@@ -32,6 +32,8 @@ int? httpStatusOf(Object error) {
       case ErrorCodes.alreadyExists:
       case ErrorCodes.conflict:
         return 409;
+      case ErrorCodes.rateLimited:
+        return 429;
     }
     return null;
   }

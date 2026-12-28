@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import String, and_, case, cast, func, literal, or_, select, text, update
+from sqlalchemy import String, and_, case, cast, delete, func, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -33,6 +33,7 @@ from app.models.vocabulary import (
 from app.services.learner_state import (
     grade_to_observation,
     record_concept_observation,
+    stop_concept_reviews,
 )
 
 
@@ -990,6 +991,29 @@ class VocabularyCRUD:
         if not deck_item:
             return False
         await db.delete(deck_item)
+        await db.commit()
+        return True
+
+    async def remove_from_collection(self, db: AsyncSession, user_id: uuid.UUID, user_vocabulary_id: uuid.UUID) -> bool:
+        """Forget one saved word: its card, reviews and deck places. XP already earned stays in the ledger."""
+        saved = (
+            await db.execute(
+                select(VocabularyItem.word)
+                .join(UserVocabulary, UserVocabulary.vocabulary_id == VocabularyItem.id)
+                .where(UserVocabulary.id == user_vocabulary_id, UserVocabulary.user_id == user_id)
+            )
+        ).scalar_one_or_none()
+        if saved is None:
+            return False
+        await db.execute(delete(UserVocabulary).where(UserVocabulary.id == user_vocabulary_id))
+        other_sense = await db.scalar(
+            select(UserVocabulary.id)
+            .join(VocabularyItem, VocabularyItem.id == UserVocabulary.vocabulary_id)
+            .where(UserVocabulary.user_id == user_id, func.lower(VocabularyItem.word) == saved.lower())
+            .limit(1)
+        )
+        if other_sense is None:
+            await stop_concept_reviews(db, user_id, _vocab_concept_id(saved))
         await db.commit()
         return True
 

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/network/backend_auth_header_provider.dart';
 import 'package:lexilingo_app/core/network/network_info.dart';
+import 'package:lexilingo_app/core/services/ai_answer_report_service.dart';
 import 'package:lexilingo_app/core/services/database_helper.dart';
 import 'package:lexilingo_app/core/services/analytics_service.dart';
 import 'package:lexilingo_app/core/services/app_version_service.dart';
@@ -208,6 +209,9 @@ Future<void> registerCore({required bool skipDatabase}) async {
   );
   sl.registerLazySingleton<EntitlementService>(
     () => EntitlementService(apiClient: sl<ApiClient>()),
+  );
+  sl.registerLazySingleton<AiAnswerReportService>(
+    () => AiAnswerReportService(apiClient: sl<ApiClient>()),
   );
   sl.registerLazySingleton<QuickSaveVocabularyService>(
     () => QuickSaveVocabularyService(apiClient: sl<ApiClient>()),

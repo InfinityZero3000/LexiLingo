@@ -792,6 +792,21 @@ def _aware(moment: datetime) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
+@router.delete("/collection/{user_vocabulary_id}", response_model=MessageResponse)
+async def remove_from_collection(
+    user_vocabulary_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete one saved word with its review schedule. Earned XP is kept."""
+    # Same lock as a review, so a review in flight finishes or finds the word gone.
+    current_user = await lock_reward_user(db, current_user)
+    if not await vocabulary_crud.remove_from_collection(db, current_user.id, user_vocabulary_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Saved word not found")
+    await invalidate_reward_caches(current_user.id)
+    return MessageResponse(message="Word removed")
+
+
 @router.post("/review/{user_vocabulary_id}", response_model=ReviewResponse)
 async def submit_review(
     user_vocabulary_id: uuid.UUID,

@@ -58,6 +58,7 @@ TABLE_GROWTH: dict[str, str] = {
     "notification_campaign_jobs": "catalog",
     "notification_campaign_recipients": "pruned:prune-campaign-recipients",
     "notifications": "pruned:prune-old-rows",
+    "ai_answer_reports": "pruned:prune-old-rows",
     "ops_error_counts": "pruned:prune-error-counts",
     "ops_error_groups": "rollup",  # one row per error fingerprint
     "partner_api_keys": "catalog",

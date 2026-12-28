@@ -528,6 +528,18 @@ async def get_due_concepts_for_user(
     return list(rows)
 
 
+async def stop_concept_reviews(session: AsyncSession, user_id: UUID, concept_id: str) -> None:
+    """Take a concept out of the review queue; what was learned stays. The next graded answer schedules it again."""
+    await session.execute(
+        update(LearnerConceptState)
+        .where(
+            LearnerConceptState.user_id == user_id,
+            LearnerConceptState.concept_id == canonical_concept_id(concept_id),
+        )
+        .values(next_review_at=None, updated_at=datetime.now(UTC))
+    )
+
+
 async def ingest_observations(
     session: AsyncSession,
     observations: list[ObservationInput],

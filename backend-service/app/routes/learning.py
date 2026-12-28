@@ -22,6 +22,7 @@ from app.core.dependencies import get_current_user
 from app.core.refusal import refusal
 from app.core.free_form_writing import grade_free_form
 from app.clients.ai_service_client import AIServiceClient
+from app.services.mistake_notebook_service import lesson_mistake_entry, upsert_mistake
 from app.services.audio_rate_limit import enforce_tts_rate_limit
 from app.services.concept_ids import FREE_FORM_WRITING_UI_TYPES
 from app.services.learner_state import record_concept_observation
@@ -835,6 +836,9 @@ async def submit_answer(
     attempt.xp_earned += xp
     attempt.time_spent_ms = (attempt.time_spent_ms or 0) + gap_ms
 
+    if not is_correct:
+        await _note_mistake(db, current_user.id, lesson, str(request.question_id), request.user_answer, answered_at)
+
     shadow_request = None
     if grading_enabled() and isinstance(request.user_answer, str):
         exercise = _resolved_exercises(lesson).get(str(request.question_id))
@@ -865,6 +869,21 @@ async def submit_answer(
             current_score=float(attempt.score)
         )
     )
+
+
+async def _note_mistake(
+    db: AsyncSession, user_id: UUID, lesson: Lesson, question_id: str, answer: object, now: datetime
+) -> None:
+    """Put a wrong answer in the mistake notebook, unless we cannot say it was wrong (writing, spoken repeats)."""
+    exercise = _resolved_exercises(lesson).get(question_id)
+    ui_type = str((exercise or {}).get("ui_type") or "").lower()
+    if exercise is None or _is_free_form_writing(ui_type) or ui_type in _PROMPT_IS_ANSWER_UI_TYPES:
+        return
+    entry = lesson_mistake_entry(
+        exercise, lesson_id=lesson.id, lesson_title=lesson.title, submitted_answer=answer
+    )
+    if entry is not None:
+        await upsert_mistake(db, user_id, entry, now)
 
 
 SPOKEN_GRADE_MAX_BYTES = 5 * 1024 * 1024

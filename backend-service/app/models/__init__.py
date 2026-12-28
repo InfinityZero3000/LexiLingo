@@ -105,6 +105,7 @@ from app.models.reward_grant import UserRewardGrant
 from app.models.reminder import ReminderDelivery, UserReminderPreference
 
 # Mistake notebook models
+from app.models.ai_answer_report import AiAnswerReport
 from app.models.mistake import MistakeNotebookEntry
 
 # API Cache (Phase 0 — Infrastructure)
@@ -256,6 +257,8 @@ __all__ = [
     # Notification Campaign Agent
     "NotificationCampaignJob",
     "NotificationCampaignRecipient",
+    # Reported AI answers
+    "AiAnswerReport",
     # Learner error history
     "LearnerError",
     # Learner state

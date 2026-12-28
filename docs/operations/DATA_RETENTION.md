@@ -18,6 +18,7 @@ where a window differs from the proposal, this table wins:
 | `content_quiz_attempts` | after 180 d | the XP ledger still refuses to pay the same quiz twice |
 | `reminder_deliveries` | after 90 d | the dedupe key only matters on its own day |
 | `mistake_notebook_entries` | all but the newest 1,000 of each learner | |
+| `ai_answer_reports` | after 180 d | at most 20 new reports per learner and day |
 | `api_cache_entries` | not refreshed for 60 d | a miss fetches again |
 
 Facts below come from the code on `dev` as of 2026-12-09 (file:function given for every reader). Row counts per

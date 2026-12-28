@@ -57,6 +57,7 @@ ALLOWED_WRITES: dict[str, dict[str, str]] = {
     },
     "services/learner_state.py": {
         "insert LearnerConceptState": "record_concept_observation: the one concept-state writer",
+        "update LearnerConceptState": "stop_concept_reviews: a deleted saved word leaves the review queue",
     },
     "services/cefr_level_service.py": {
         "new UserLevelHistory": "apply_level_change: every level change leaves a history row",
