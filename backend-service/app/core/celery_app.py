@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from app.core.config import settings
+from app.core.error_text import error_message, install_safe_log_records
 from app.core.logging_config import set_request_id
 
 try:  # pragma: no cover - exercised only when dependency is installed
@@ -18,6 +19,7 @@ except ImportError:  # pragma: no cover - local test env may not install Celery 
     task_postrun = None  # type: ignore[assignment]
     task_failure = None  # type: ignore[assignment]
 
+install_safe_log_records()
 
 # Minutes of model calls or a whole audience: they get their own worker, so reminders, beat and
 # league settlement never wait behind one. Each is safe to run twice (it checks its job's status).
@@ -112,7 +114,7 @@ if Celery is not None:
     @task_failure.connect
     def _record_task_failure(sender=None, exception=None, **_kwargs) -> None:
         from app.core.celery_status import record_run
-        from app.services.ops_errors import error_message, location_from_exc, record_error_sync
+        from app.services.ops_errors import location_from_exc, record_error_sync
 
         message = error_message(exception)
         record_run(getattr(sender, "name", None), "FAILURE", error=f"{type(exception).__name__}: {message}")

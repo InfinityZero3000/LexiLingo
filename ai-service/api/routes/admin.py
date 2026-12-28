@@ -12,6 +12,7 @@ import hmac
 import re
 from datetime import datetime, timezone
 
+from api.core.error_text import error_message
 from api.core.database import get_database
 from api.core.redis_client import get_redis
 from api.models.story_schemas import (
@@ -197,7 +198,7 @@ async def draft_admin_topic(
             payload.title_en, payload.difficulty_level.value, payload.category.strip().lower(), payload.notes
         )
     except DraftError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+        raise HTTPException(status_code=502, detail=error_message(exc))
     return {"success": True, "data": {"draft": draft, "warnings": warnings}}
 
 

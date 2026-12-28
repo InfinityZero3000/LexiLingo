@@ -1,0 +1,2 @@
+# The image and CI run 3.11.
+target-version = "py311"

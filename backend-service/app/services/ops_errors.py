@@ -21,14 +21,13 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Request
-from fastapi.exceptions import ResponseValidationError
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.error_text import error_message
 from app.core.redis import RedisClient
 from app.models.app_setting import AppSetting
 from app.models.ops_error import OpsErrorCount, OpsErrorGroup
@@ -65,22 +64,7 @@ _LONG_NUMBER = re.compile(r"\d{6,}")
 _RECIPIENT = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 _APP_DIR = str(Path(__file__).resolve().parents[1]) + os.sep
 
-WRONG_SHAPE = (ResponseValidationError, ValidationError)
-# Postgres and asyncpg put the value after the colon; DETAIL lines, dropped too, repeat the row.
-_REJECTED_VALUE = re.compile(r"(invalid input [^:]*):.*")
-
 _last_unavailable_warning = 0.0
-
-
-def error_message(exc: BaseException) -> str:
-    """What may be logged or stored. A wrong-shape error and a failed query quote the rejected value,
-    which can be a learner's text: name the fields or the constraint only."""
-    if isinstance(exc, WRONG_SHAPE):
-        fields = [f"{'.'.join(map(str, e.get('loc', ())))}: {e.get('type')}" for e in exc.errors()[:5]]
-        return "wrong shape at " + "; ".join(fields)
-    if isinstance(exc, DBAPIError):
-        return _REJECTED_VALUE.sub(r"\1", str(exc.orig).split("\n", 1)[0])
-    return str(exc)
 
 
 def redact(text: str | None, limit: int = 300) -> str | None:

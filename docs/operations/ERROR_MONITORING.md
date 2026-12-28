@@ -34,7 +34,8 @@ headers are never read.
    Nothing is sent when nothing is new.
 4. A wrong-shape error (a pydantic or response-model mismatch) keeps only the field names and error types: its own
    text quotes the rejected value, which can be a learner's words. A failed query keeps the first line of the database's
-   message, without the value. Container logs are not covered yet (D-031).
+   message, without the value. Container logs follow the same rule:
+   `install_safe_log_records` (`core/error_text.py` in each service) builds every log record of the process.
 5. A `resolved` group that recurs reopens and is flagged `REGRESSED`. `muted` groups are never mailed.
 
 ## Settings

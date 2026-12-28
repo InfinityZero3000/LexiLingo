@@ -5,11 +5,10 @@ Main entry point for the AI Service.
 Initializes resources and includes modular routers.
 """
 
-import sentry_sdk
 import asyncio
-from sentry_sdk.integrations.fastapi import FastApiIntegration
 from fastapi import FastAPI, BackgroundTasks, Depends, Request
 from fastapi.exception_handlers import http_exception_handler
+from api.core.sentry_setup import init_sentry
 from api.core.cors import HttpsOnlyCORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -48,13 +47,7 @@ settings = get_settings()
 
 # Sentry — only active when DSN is configured
 if settings.SENTRY_DSN:
-    sentry_sdk.init(
-        dsn=settings.SENTRY_DSN,
-        environment=settings.ENVIRONMENT,
-        integrations=[FastApiIntegration()],
-        traces_sample_rate=0.2,
-        send_default_pii=False,
-    )
+    init_sentry(settings.SENTRY_DSN, settings.ENVIRONMENT)
     logger.info("Sentry error tracking enabled")
 
 # Environment Configuration

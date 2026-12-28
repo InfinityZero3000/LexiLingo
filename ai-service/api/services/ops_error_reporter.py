@@ -19,12 +19,11 @@ from typing import Any, Deque, Dict, List, Optional
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.exceptions import ResponseValidationError
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
 
 from api.core.background import spawn
 from api.core.config import settings
+from api.core.error_text import WRONG_SHAPE, error_message
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +35,6 @@ TIMEOUT_SECONDS = 5.0
 MESSAGE_LIMIT = 300
 UNMATCHED_ROUTE = "<unmatched>"
 NO_RETRY_STATUSES = frozenset({401, 403, 422})
-WRONG_SHAPE = (ResponseValidationError, ValidationError)
 _SKIPPED_PATHS = ("/health", "/metrics", "/ping", "/live", "/docs", "/redoc", "/openapi.json")
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -140,15 +138,6 @@ class OpsErrorMiddleware:
             await send(message)
 
         await self.app(scope, receive, tracked_send)
-
-
-def error_message(exc: BaseException) -> str:
-    """What may be logged or stored. A wrong-shape error quotes the rejected value, which can be a
-    learner's text: name the fields only."""
-    if isinstance(exc, WRONG_SHAPE):
-        fields = [f"{'.'.join(map(str, e.get('loc', ())))}: {e.get('type')}" for e in exc.errors()[:5]]
-        return "wrong shape at " + "; ".join(fields)
-    return str(exc)
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
