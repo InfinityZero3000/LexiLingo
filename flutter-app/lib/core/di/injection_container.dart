@@ -13,6 +13,7 @@ import '../../features/ielts/di/ielts_di.dart';
 import 'package:lexilingo_app/features/notifications/di/notification_di.dart';
 import 'package:lexilingo_app/features/profile/di/profile_di.dart';
 import 'package:lexilingo_app/features/progress/di/progress_di.dart';
+import 'package:lexilingo_app/features/grammar/di/grammar_di.dart';
 import 'package:lexilingo_app/features/social/di/social_di.dart';
 import 'package:lexilingo_app/features/user/di/user_di.dart';
 import 'package:lexilingo_app/features/vocabulary/di/vocab_di.dart';
@@ -50,6 +51,7 @@ Future<void> initializeDependencies({bool skipDatabase = false}) async {
   registerOnboardingModule(); // One-call start-learning
   registerIeltsModule(); // IELTS mock tests
   registerGamificationModule(); // Shop, Wallet, Leaderboard
+  registerGrammarModule();
   registerSocialModule(); // Friends, Activity Feed
   initVoiceDependencies(sl);
   registerYouTubeModule(); // Phase 1: YouTube Video Integration

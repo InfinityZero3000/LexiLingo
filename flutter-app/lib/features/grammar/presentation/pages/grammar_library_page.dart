@@ -2,7 +2,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
-import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/state/paginated_list_controller.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
@@ -12,22 +11,21 @@ import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/debounced_search_field.dart';
 import 'package:lexilingo_app/core/widgets/filter_chip_bar.dart';
 import 'package:lexilingo_app/core/widgets/paginated_list_view.dart';
-import 'package:lexilingo_app/features/grammar/data/grammar_remote_datasource.dart';
 import 'package:lexilingo_app/features/grammar/domain/grammar_lesson.dart';
+import 'package:lexilingo_app/features/grammar/domain/grammar_repository.dart';
 import 'package:lexilingo_app/features/grammar/presentation/pages/grammar_lesson_page.dart';
 
 class GrammarLibraryPage extends StatefulWidget {
   const GrammarLibraryPage({super.key, this.source});
 
-  final GrammarRemoteDataSource? source;
+  final GrammarRepository? source;
 
   @override
   State<GrammarLibraryPage> createState() => _GrammarLibraryPageState();
 }
 
 class _GrammarLibraryPageState extends State<GrammarLibraryPage> {
-  late final _source =
-      widget.source ?? GrammarRemoteDataSource(sl<ApiClient>());
+  late final _source = widget.source ?? sl<GrammarRepository>();
   late final _lessons = PaginatedListController<GrammarLessonSummary>(
     pageSize: 30,
     fetcher: FunctionPageFetcher((request, filters) async {
