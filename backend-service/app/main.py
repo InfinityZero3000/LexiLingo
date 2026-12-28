@@ -12,9 +12,6 @@ Architecture: Clean Architecture
 
 import asyncio
 import logging
-import sentry_sdk
-from sentry_sdk.integrations.fastapi import FastApiIntegration
-from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from app.core.cors import HttpsOnlyCORSMiddleware
@@ -26,7 +23,8 @@ from app.core.config import settings
 from app.core.cache import sweep_fallback_caches
 from app.core.database import init_db, close_db
 from app.core.redis import RedisClient
-from app.core.error_text import clean_sentry_event, install_safe_log_records
+from app.core.error_text import install_safe_log_records
+from app.core.sentry_setup import init_sentry
 from app.core.logging_config import RedactSecretsLogFilter, RequestIDLogFilter
 from app.core.middleware import (
     RateLimitMiddleware,
@@ -134,15 +132,7 @@ logger = logging.getLogger(__name__)
 
 # Sentry — only active when DSN is configured
 if settings.SENTRY_DSN:
-    sentry_sdk.init(
-        dsn=settings.SENTRY_DSN,
-        environment=settings.APP_ENV,
-        integrations=[FastApiIntegration(), SqlalchemyIntegration()],
-        traces_sample_rate=0.2,
-        send_default_pii=False,
-        include_local_variables=False,
-        before_send=clean_sentry_event,
-    )
+    init_sentry(settings.SENTRY_DSN, settings.APP_ENV)
     logger.info("Sentry error tracking enabled")
 
 

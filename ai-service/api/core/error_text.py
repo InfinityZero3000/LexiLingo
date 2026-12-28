@@ -73,9 +73,8 @@ def _own_text(exc: BaseException) -> str:
     return _text(exc)
 
 
-def _pattern(raw: str) -> str:
-    text = re.escape(raw)
-    return text if len(raw) >= _MIN_ANYWHERE else rf"(?:(?<=: )|\A){text}(?=\n|\Z)"
+def _alone(raw: str) -> re.Pattern[str]:
+    return re.compile(rf"(?:(?<=: )|\A){re.escape(raw)}(?=\n|\Z)")
 
 
 class _Rewrites:
@@ -94,15 +93,23 @@ class _Rewrites:
             self._set({_repr(e): f"{type(e).__name__}({self.apply(_text(e))})" for e in changed} | pairs)
 
     def _set(self, pairs: dict[str, str]) -> None:
-        self._pairs = pairs
-        raws = sorted(pairs, key=len, reverse=True)
-        self._regex = re.compile("|".join(map(_pattern, raws))) if raws else None
+        self._pairs = sorted(pairs.items(), key=lambda pair: -len(pair[0]))
 
     def __bool__(self) -> bool:
         return bool(self._pairs)
 
     def apply(self, text: str) -> str:
-        return self._regex.sub(lambda m: self._pairs[m.group()], text) if self._regex else text
+        # Marks first, so a replacement is never searched again. No regex for long texts: slow to compile.
+        used = []
+        for number, (raw, clean) in enumerate(self._pairs):
+            mark = f"\0{number}\0"
+            marked = text.replace(raw, mark) if len(raw) >= _MIN_ANYWHERE else _alone(raw).sub(mark, text)
+            if marked != text:
+                text = marked
+                used.append((mark, clean))
+        for mark, clean in used:
+            text = text.replace(mark, clean)
+        return text
 
 
 def _rewrites(exc: BaseException) -> _Rewrites:
@@ -145,7 +152,7 @@ def _clean_record(record: logging.LogRecord) -> None:
     for exc in errors.values():
         rewrites = _rewrites(exc)
         message = rewrites.apply(message)
-        if exc is logged and rewrites:
+        if exc is logged and (rewrites or any(_withhold(_text(e)) != _text(e) for e in _chain(exc))):
             record.exc_text = _format_chain(exc, rewrites)
     message = _withhold(message)
     if message != before:
@@ -168,9 +175,9 @@ class _SafeRecordFactory:
         try:
             _clean_record(record)
         except Exception:  # noqa: BLE001 - logging must not fail the caller
-            # A badly formatted call is reported by its handler, which prints the arguments.
+            # Usually a badly formatted call: its handler would print the arguments. The place is in the record.
             if handling or record.exc_info or _errors_in(record.args):
-                record.msg, record.args = f"{record.msg!s:.80} (arguments withheld)", ()
+                record.msg, record.args = "log text withheld: it could not be cleaned", ()
                 record.exc_text = "(withheld)" if record.exc_info else None
         finally:
             _inside.active = False
@@ -197,4 +204,7 @@ def clean_sentry_event(event: dict[str, Any], hint: dict[str, Any]) -> dict[str,
             return [clean(item) for item in value]
         return value
 
-    return clean(event)
+    cleaned = clean(event)
+    for part in ("data", "query_string", "cookies", "headers"):
+        (cleaned.get("request") or {}).pop(part, None)
+    return cleaned

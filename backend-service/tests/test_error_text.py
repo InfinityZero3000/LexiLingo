@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import logging
+import time
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -107,6 +108,37 @@ def test_an_error_that_cannot_be_printed_keeps_the_message(out):
     assert out.getvalue() == "hello 1\n"
 
 
+def test_a_log_call_that_cannot_be_cleaned_is_withheld_and_never_raises(out, capsys):
+    class Broken(Exception):
+        def __str__(self) -> str:
+            raise RuntimeError("no text")
+
+    log = logging.getLogger("x")
+    try:
+        raise Broken()
+    except Broken as exc:
+        log.error(exc)
+    try:
+        raise wrong_shape()
+    except ValidationError as exc:
+        log.error(f"{exc}", "extra")
+    assert out.getvalue().count("withheld") == 2
+    assert "PRIVATE" not in out.getvalue() + capsys.readouterr().err
+
+
+def test_a_large_error_does_not_stall_the_line_that_is_logged_with_it(out):
+    class Many(BaseModel):
+        items: list[int]
+
+    try:
+        Many(items=[LEARNER_TEXT] * 2000)
+    except ValidationError as exc:
+        started = time.perf_counter()
+        logging.getLogger("x").error("failed: %s", exc)
+        assert time.perf_counter() - started < 1
+    assert "PRIVATE" not in out.getvalue()
+
+
 def test_a_cut_or_late_text_and_a_nested_argument_are_covered(out):
     exc = wrong_shape()
     late = str(exc)
@@ -115,7 +147,11 @@ def test_a_cut_or_late_text_and_a_nested_argument_are_covered(out):
     log.error(f"late {late}")
     log.error("gathered %s", [exc])
     log.error("as a value %s", {"error": exc})
-    assert out.getvalue().count("\n") >= 4
+    try:
+        raise RuntimeError("bad " + late[:125]) from None
+    except RuntimeError:
+        log.exception("cut inside another error")
+    assert out.getvalue().count("\n") >= 5
     assert "PRI" not in out.getvalue()
 
 
@@ -182,10 +218,8 @@ def test_a_value_that_cannot_be_bound_or_a_broken_session_is_not_quoted(out):
 
 
 def test_a_failed_celery_task_does_not_print_the_value(out):
+    pytest.importorskip("celery")
     from app.core.celery_app import celery_app
-
-    if celery_app is None:
-        pytest.skip("celery is not installed")
 
     @celery_app.task(name="tests.wrong_shape")
     def fails() -> None:

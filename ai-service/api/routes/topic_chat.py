@@ -17,6 +17,7 @@ from typing import Any, Dict, List
 
 from fastapi.responses import StreamingResponse
 
+from api.core.error_text import error_message
 from api.models.app_contract import (
     answers,
     event_stream,
@@ -234,7 +235,7 @@ async def warm_topic_cache(
     except HTTPException:
         raise
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise HTTPException(status_code=404, detail=error_message(e))
     except Exception:
         logger.exception("Failed to warm cache")
         raise HTTPException(status_code=500, detail="Failed to warm cache")
