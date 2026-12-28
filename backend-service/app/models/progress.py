@@ -501,6 +501,7 @@ class DailyActivity(Base):
 
 # Create composite indexes for efficient queries
 Index('idx_lesson_attempt_user_lesson', LessonAttempt.user_id, LessonAttempt.lesson_id)
+Index('ix_lesson_attempts_started_at', LessonAttempt.started_at)
 Index('idx_question_attempt_lesson', QuestionAttempt.lesson_attempt_id, QuestionAttempt.question_id)
 Index('idx_vocab_knowledge_user_next_review', UserVocabKnowledge.user_id, UserVocabKnowledge.next_review_date)
 Index('idx_daily_review_user_date', DailyReviewSession.user_id, DailyReviewSession.review_date)

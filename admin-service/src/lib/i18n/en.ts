@@ -2052,6 +2052,7 @@ const en: Translations = {
       hint: "Share of concepts still answered correctly on a lesson answer graded by the server, at least 7 days after the last recorded observation of that concept. Self-graded flashcards, chat, game lapses and client-reported exercises are not counted. Error rate by exposure uses the same answers.",
       retention: "Delayed retention (7+ days)",
       reviews: "{n} reviews from {learners} learners",
+      awaiting: "{n} concepts were seen less than 7 days ago: too early for a review to count.",
       unknown: "{n} reviews of unknown source, not counted",
       errK: "Error rate at the k-th exposure",
       weekly: "By week",

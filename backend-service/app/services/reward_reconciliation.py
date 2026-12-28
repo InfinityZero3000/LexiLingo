@@ -7,6 +7,7 @@ exactly the whole account balance. Old lesson transactions could persist a
 finished attempt before crediting XP, so an unrelated legacy balance must not
 be used to infer that a particular lesson was paid. Projection repair is allowed
 only once the ledger explains the entire account, and only raises missing XP.
+Source rows are pruned after 400 days (retention_service), so older gaps cannot be rebuilt.
 """
 
 from collections import defaultdict
@@ -234,10 +235,10 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
     if residual:
         unresolved.append({"reason": "unexplained_legacy_balance", "xp": residual})
 
-    # The day an award counted toward: its stamped learner day, else (older rows) its UTC date.
+    # The learner day stamped on each award.
     expected_daily = defaultdict(int)
     for row in ledger:
-        expected_daily[row.learner_day or _utc(row.created_at).date()] += row.amount
+        expected_daily[row.learner_day] += row.amount
     for row in candidates:
         expected_daily[row["learner_day"]] += row["amount"]
     daily_rows = {

@@ -2050,6 +2050,7 @@ const vi = {
       hint: "Tỉ lệ khái niệm vẫn trả lời đúng ở câu trả lời bài học do máy chủ chấm, cách lần ghi nhận gần nhất của khái niệm đó ít nhất 7 ngày. Flashcard tự chấm, chat, game lapse và bài tập do app tự báo không được tính. Tỉ lệ sai theo lần gặp dùng cùng các câu trả lời này.",
       retention: "Giữ lại sau 7+ ngày",
       reviews: "{n} lượt ôn từ {learners} người học",
+      awaiting: "{n} khái niệm vừa học chưa đủ 7 ngày: còn quá sớm để tính một lần ôn.",
       unknown: "{n} lượt ôn không rõ nguồn, không được tính",
       errK: "Tỉ lệ sai ở lần gặp thứ k",
       weekly: "Theo tuần",

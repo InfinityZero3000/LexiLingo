@@ -68,6 +68,7 @@ from app.models.proficiency import (
     ExerciseAttempt,
     SkillDailyStat,
     LevelAssessmentTest,
+    ExamItemExposure,
     LevelExamAttempt,
 )
 
@@ -217,6 +218,7 @@ __all__ = [
     "ExerciseAttempt",
     "SkillDailyStat",
     "LevelAssessmentTest",
+    "ExamItemExposure",
     "LevelExamAttempt",
     # Content lab
     "GrammarItem",

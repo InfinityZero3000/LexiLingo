@@ -266,10 +266,6 @@ ALLOWED_DUPLICATE_CONSTANTS: dict[str, tuple[frozenset[str], str]] = {
         frozenset({"services/ielts_paper_builder.py", "services/question_bank_builder.py"}),
         "IELTS question groups vs promotion-exam category mix",
     ),
-    "CEFR_LEVELS": (
-        frozenset({"core/cefr.py", "routes/books.py", "routes/news.py", "routes/podcasts.py"}),
-        "the routes hold per-surface label/colour catalogs (news adds max_words); core/cefr.py is the level list",
-    ),
     "LEVELS": (
         frozenset({"services/cefr_level_fit.py", "services/question_bank_builder.py", "services/reference_content.py", "services/youtube_pool.py"}),
         "different sets: exam levels exclude A1, youtube maps labels to levels, reference_content reads the enum",

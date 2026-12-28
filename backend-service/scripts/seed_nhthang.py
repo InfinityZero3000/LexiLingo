@@ -219,6 +219,7 @@ async def run():
                 level_after=18,
                 leveled_up=False,
                 created_at=days_ago(ago),
+                learner_day=days_ago(ago).date(),
             ))
         print(f"[OK]   Added {len(xp_sources)} XP transactions")
 

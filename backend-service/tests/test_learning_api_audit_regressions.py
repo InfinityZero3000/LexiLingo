@@ -1,6 +1,8 @@
 """Answer validation and serialization through real routes and PostgreSQL sessions."""
 
 import asyncio
+import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -448,6 +450,21 @@ async def test_unpublishing_suspends_access_and_preserves_open_attempt(
     await db_session.commit()
     resumed = await async_client.post(f"{lesson}/start", headers=auth_headers)
     assert resumed.json()["data"]["attempt_id"] == str(attempt.id)
+
+
+async def test_a_lesson_left_open_for_over_30_days_starts_again(async_client, db_session, auth_headers, test_lesson):
+    path = f"/api/v1/learning/lessons/{test_lesson.id}/start"
+    first = (await async_client.post(path, headers=auth_headers)).json()["data"]["attempt_id"]
+    attempt = await db_session.get(LessonAttempt, uuid.UUID(first))
+    attempt.started_at = datetime.now(timezone.utc) - timedelta(days=29)
+    await db_session.commit()
+    assert (await async_client.post(path, headers=auth_headers)).json()["data"]["attempt_id"] == first
+
+    attempt.started_at = datetime.now(timezone.utc) - timedelta(days=31)
+    await db_session.commit()
+    assert (await async_client.post(path, headers=auth_headers)).json()["data"]["attempt_id"] != first
+    await db_session.refresh(attempt)
+    assert attempt.finished_at is not None and attempt.passed is False
 
 
 async def test_concurrent_starts_return_same_attempt(

@@ -25,6 +25,7 @@ from app.clients.ai_service_client import AIServiceClient
 from app.services.audio_rate_limit import enforce_tts_rate_limit
 from app.services.concept_ids import FREE_FORM_WRITING_UI_TYPES
 from app.services.learner_state import record_concept_observation
+from app.services.retention_service import RESUME_ATTEMPT_WITHIN
 from app.services.streak_service import record_daily_activity, update_user_streak
 from app.core.learner_time import learner_clock
 from app.services.xp_service import (
@@ -254,8 +255,9 @@ async def start_lesson(
     )
     existing = result.scalar_one_or_none()
 
-    if existing and existing.lives_remaining <= 0:
-        existing.finished_at = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
+    if existing and (existing.lives_remaining <= 0 or existing.started_at < now - RESUME_ATTEMPT_WITHIN):
+        existing.finished_at = now
         existing.passed = False
         await db.flush()
         existing = None

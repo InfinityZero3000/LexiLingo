@@ -51,6 +51,7 @@ class Notification(Base):
 
     __table_args__ = (
         Index("idx_notification_user_read", "user_id", "is_read"),
+        Index("ix_notifications_created_at", "created_at"),
         Index(
             "uq_notification_user_type_dedupe",
             "user_id",

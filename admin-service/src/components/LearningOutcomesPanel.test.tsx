@@ -44,11 +44,12 @@ const mount = () =>
 
 describe("LearningOutcomesPanel", () => {
   it("shows the rate with its interval, ERR_k, the weekly rows and the small-sample warning", async () => {
-    api.getLearningOutcomes.mockResolvedValue(payload({ delayed_retention: retention({ unknown: 5 }) }));
+    api.getLearningOutcomes.mockResolvedValue(payload({ delayed_retention: retention({ unknown: 5, awaiting: 12 }) }));
     mount();
     expect(await screen.findByText(/80\.0% \(95% CI 49\.0% – 94\.3%\)/)).toBeTruthy();
     expect(screen.getByText(/10 reviews from 4 learners/)).toBeTruthy();
     expect(screen.getByText(/5 reviews of unknown source/)).toBeTruthy();
+    expect(screen.getByText(/12 concepts were seen less than 7 days ago/)).toBeTruthy();
     expect(screen.getByText(/k=1: 40\.0% · k=2: 25\.0%/)).toBeTruthy();
     expect(screen.getByText("2026-11-09")).toBeTruthy();
     expect(screen.getByText(/not yet reliable/)).toBeTruthy();

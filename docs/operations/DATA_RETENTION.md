@@ -1,16 +1,32 @@
 # Data retention — what grows without bound, and what must move before it can be pruned
 
-Status: **proposal, nothing here is implemented.** No row is deleted by this document or by the PR that adds it.
-Whether to delete production data, and after how long, is the owner's decision. Each section ends with what has to
-be true first, so a later PR can implement one table at a time.
+Status: **implemented 2026-12-28 as one rule per table in `services/retention_service.py`** (beat `prune-old-rows`, 04:30
+UTC), except `audit_logs` (section 7, owner decision) and the tables kept on purpose (sections 5 and 13-17).
+`RETENTION_DELETE_ENABLED` is **off** by default: the task then only logs how many rows are past their window. Deleting
+production data starts when the owner turns it on, after reading those counts. The sections below keep the analysis;
+where a window differs from the proposal, this table wins:
+
+| Table | What goes | Note |
+|---|---|---|
+| `learner_errors` | after 90 d | |
+| `question_attempts` | answers of attempts started over 90 d ago | an answer holding a productive grade waits until that is cleared (180 d) |
+| `lesson_attempts` | after 400 d | the activation funnel looks back 365 d; a pass with no `LessonCompletion` row is kept. An open lesson is resumed for 30 d, then starts again |
+| `vocabulary_reviews` | after 180 d | |
+| `game_sessions` | never finished: 14 d; `session_data`: 30 d after the end; the row: 400 d | `games_completed` now counts the XP ledger |
+| `notifications` | read 90 d, unread 180 d | |
+| `activity_feeds` | after 90 d | |
+| `content_quiz_attempts` | after 180 d | the XP ledger still refuses to pay the same quiz twice |
+| `reminder_deliveries` | after 90 d | the dedupe key only matters on its own day |
+| `mistake_notebook_entries` | all but the newest 1,000 of each learner | |
+| `api_cache_entries` | not refreshed for 60 d | a miss fetches again |
 
 Facts below come from the code on `dev` as of 2026-12-09 (file:function given for every reader). Row counts per
 action are what the code writes; no production volumes were measured for this document.
 
 Every table in the schema must declare how it grows in `backend-service/app/core/table_growth.py`
-(`catalog`, `bounded_per_user`, `rollup`, `pruned:<beat entry>` or `open:DATA_RETENTION#<heading>`);
+(`catalog`, `bounded_per_user`, `rollup`, `pruned:<beat entry>`, `kept:DATA_RETENTION#<heading>` or `open:DATA_RETENTION#<heading>`);
 `tests/test_table_growth_registry.py` fails for a table with no entry, a `pruned:` entry whose beat task does not
-exist, or an `open:` entry whose heading is missing here. A new table that grows with usage gets a numbered
+exist, or an `open:`/`kept:` entry whose heading is missing here. A new table that grows with usage gets a numbered
 section below saying what must move before it can be pruned.
 
 ## Tables that already have retention (the pattern to mirror)
@@ -312,6 +328,9 @@ One row per graded writing/speaking part, holding the learner's `submission_text
 One row per promotion-exam sitting; rate-limited by the cooldown after a failed or lapsed sitting (24 h, 72 h, then 7 days in a row), so growth is slow.
 The `sections` question ids are also the 30-day no-repeat record (`seen_question_times`), so keep at least 30 days.
 `sections` and `answers` carry the paper snapshot; the result and certified level live on `users`.
+
+`retry_at` is fixed when a sitting closes. `exam_item_exposures` holds one row per question shown (at most 10 per sitting):
+shown, answered, correct, and the hash of the text shown. It is the calibration data for adaptive testing, so it is kept.
 
 ## 16. `level_assessment_tests`
 
