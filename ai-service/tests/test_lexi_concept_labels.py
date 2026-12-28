@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-from api.services.lexi_chat_service import concept_labels
+from api.services.lexi_turn_hints import concept_labels
 
 
 def _kg(concepts):

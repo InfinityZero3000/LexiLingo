@@ -390,10 +390,10 @@ async def _patched_pipeline(
 
     # Also reset node gateway singleton and in-process cache
     import api.services.trace_cag.nodes_v2 as _nodes_mod
-    import api.services.trace_cag.cache_utils as _cache_mod
+    from api.services.trace_cag import cache_store
     _nodes_mod._gateway_instance = None
-    _cache_mod._MEM_RESPONSE_CACHE.clear()
-    _cache_mod._MEM_GRAPH_BUCKETS.clear()
+    cache_store._MEM_RESPONSE_CACHE.clear()
+    cache_store._MEM_GRAPH_BUCKETS.clear()
 
     # Create a fake kg_service_v3 module for patching
     fake_kg_module = MagicMock()
@@ -1023,7 +1023,8 @@ async def test_scenario_l1_writeback_pcc_stable():
     """
     import hashlib
     import api.services.trace_cag.nodes_v2 as _nodes_mod
-    import api.services.trace_cag.cache_utils as _cache_mod
+    from api.services.trace_cag import cache_keys
+    from api.services.trace_cag import cache_store
 
     trace = PipelineTrace(
         test_name="L1 Write-Back — PCCStable Gate",
@@ -1050,16 +1051,16 @@ async def test_scenario_l1_writeback_pcc_stable():
         # _write_cache_entry call has stable PCC context.
         cache_key_raw = f"i go to school yesterday.||B1"
         cache_key = hashlib.md5(cache_key_raw.encode()).hexdigest()
-        if cache_key in _cache_mod._MEM_RESPONSE_CACHE:
-            _exp, _entry = _cache_mod._MEM_RESPONSE_CACHE[cache_key]
+        if cache_key in cache_store._MEM_RESPONSE_CACHE:
+            _exp, _entry = cache_store._MEM_RESPONSE_CACHE[cache_key]
             _entry["fingerprint"]["root_concepts"] = ["concept:grammar.past_tense"]
             # Force bucket registration so L1 has a candidate
-            epoch = _cache_mod._profile_epoch({"level": trace.learner_level})
-            bucket_raw = _cache_mod._build_graph_bucket(
+            epoch = cache_keys._profile_epoch({"level": trace.learner_level})
+            bucket_raw = cache_keys._build_graph_bucket(
                 trace.user_input, trace.learner_level, "correct", epoch, [],
-                user_scope=_cache_mod._user_cache_scope({"user_id": "test_user"}),
+                user_scope=cache_keys._user_cache_scope({"user_id": "test_user"}),
             )
-            _cache_mod._register_graph_bucket(bucket_raw, cache_key)
+            cache_store._register_graph_bucket(bucket_raw, cache_key)
 
         # ── Pass 2: slightly different surface form → same concept bucket ───
         near_input = "i go to school yesterday."
@@ -1087,13 +1088,13 @@ async def test_scenario_l1_writeback_pcc_stable():
     )
     trace.add_check(
         "bucket_has_entries",
-        len(_cache_mod._MEM_GRAPH_BUCKETS) > 0,
-        f"buckets={len(_cache_mod._MEM_GRAPH_BUCKETS)}",
+        len(cache_store._MEM_GRAPH_BUCKETS) > 0,
+        f"buckets={len(cache_store._MEM_GRAPH_BUCKETS)}",
     )
     trace.add_check(
         "bucket_version_recorded",
-        len(_cache_mod._MEM_BUCKET_VERSIONS) > 0,
-        f"versions recorded={len(_cache_mod._MEM_BUCKET_VERSIONS)}",
+        len(cache_store._MEM_BUCKET_VERSIONS) > 0,
+        f"versions recorded={len(cache_store._MEM_BUCKET_VERSIONS)}",
     )
 
     print_trace(trace)
@@ -1110,7 +1111,9 @@ async def test_scenario_l1_invalidation_on_version_change():
     then runs, it calls _invalidate_bucket() and falls through to L2.
     """
     import api.services.trace_cag.nodes_v2 as _nodes_mod
-    import api.services.trace_cag.cache_utils as _cache_mod
+    from api.services.trace_cag import cache_certificates
+    from api.services.trace_cag import cache_keys
+    from api.services.trace_cag import cache_store
 
     trace = PipelineTrace(
         test_name="L1 Invalidation — Version Mismatch (Algorithm 3)",
@@ -1159,44 +1162,46 @@ async def test_scenario_l1_invalidation_on_version_change():
         # Confirm L1 bucket was written
         # input_node versions a signed-in learner's profile by what the prompt reads.
         profile = {"level": "B2"}
-        epoch = _cache_mod._profile_epoch({**profile, "_profile_version": _cache_mod.prompt_profile_version(profile)})
-        bucket = _cache_mod._build_graph_bucket(
+        epoch = cache_keys._profile_epoch({**profile, "_profile_version": cache_keys.prompt_profile_version(profile)})
+        bucket = cache_keys._build_graph_bucket(
             trace.user_input, "B2", "correct", epoch, [],
-            user_scope=_cache_mod._user_cache_scope({"user_id": "test_user"}),
+            user_scope=cache_keys._user_cache_scope({"user_id": "test_user"}),
         )
-        had_bucket = bucket in _cache_mod._MEM_GRAPH_BUCKETS
+        had_bucket = bucket in cache_store._MEM_GRAPH_BUCKETS
         trace.add_check("bucket_populated", had_bucket, f"bucket={bucket[:8]}")
 
-        version_recorded = bucket in _cache_mod._MEM_BUCKET_VERSIONS
+        version_recorded = bucket in cache_store._MEM_BUCKET_VERSIONS
         trace.add_check(
             "version_recorded",
             version_recorded,
-            f"version keys={list(_cache_mod._MEM_BUCKET_VERSIONS.keys())[:3]}",
+            f"version keys={list(cache_store._MEM_BUCKET_VERSIONS.keys())[:3]}",
         )
 
         # Confirm _bucket_version_valid returns True before bump
-        valid_before = _cache_mod._bucket_version_valid(bucket)
+        valid_before = cache_store._bucket_version_valid(bucket)
         trace.add_check("valid_before_bump", valid_before)
 
         # ── Simulate KG schema upgrade ───────────────────────────────────────
-        old_version = _cache_mod._GRAPH_SCHEMA_VERSION
-        _cache_mod._GRAPH_SCHEMA_VERSION = old_version + 99  # force mismatch
+        old_version = cache_store._GRAPH_SCHEMA_VERSION
+        versioned = (cache_keys, cache_store, cache_certificates)
+        for module in versioned:
+            module._GRAPH_SCHEMA_VERSION = old_version + 99  # force mismatch
 
         try:
             # Version check must now fail
-            valid_after = _cache_mod._bucket_version_valid(bucket)
+            valid_after = cache_store._bucket_version_valid(bucket)
             trace.add_check("invalid_after_bump", not valid_after, f"valid={valid_after}")
 
             # Invalidate explicitly (as cache_gate_node would do)
-            _cache_mod._invalidate_bucket(bucket)
+            cache_store._invalidate_bucket(bucket)
             trace.add_check(
                 "bucket_evicted",
-                bucket not in _cache_mod._MEM_GRAPH_BUCKETS,
-                f"bucket still present: {bucket in _cache_mod._MEM_GRAPH_BUCKETS}",
+                bucket not in cache_store._MEM_GRAPH_BUCKETS,
+                f"bucket still present: {bucket in cache_store._MEM_GRAPH_BUCKETS}",
             )
             trace.add_check(
                 "version_record_removed",
-                bucket not in _cache_mod._MEM_BUCKET_VERSIONS,
+                bucket not in cache_store._MEM_BUCKET_VERSIONS,
             )
 
             # ── Pass 2: must go to L2 because bucket is gone ─────────────────
@@ -1212,7 +1217,8 @@ async def test_scenario_l1_invalidation_on_version_change():
             )
 
         finally:
-            _cache_mod._GRAPH_SCHEMA_VERSION = old_version  # restore
+            for module in versioned:
+                module._GRAPH_SCHEMA_VERSION = old_version  # restore
 
     trace.nodes = second_nodes
     trace.final_response = second_result

@@ -28,7 +28,7 @@ ALLOWED: dict[str, str] = {
     "routes/analytics.py::get_engagement": OPS,
     "routes/analytics.py::get_activation_funnel": OPS,
     "routes/admin_courses.py::list_courses_admin": ADMIN_FILTER,
-    "routes/admin_courses.py::list_vocabulary": ADMIN_FILTER,
+    "routes/admin_vocabulary.py::list_vocabulary": ADMIN_FILTER,
     "routes/admin_gem_ledger.py::list_gem_grants": ADMIN_FILTER,
     "routes/user_management.py::list_users": ADMIN_FILTER,
     "routes/vocabulary.py::get_word_of_day": OPS + " (public, one word per UTC day)",

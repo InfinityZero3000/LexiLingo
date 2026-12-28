@@ -8,7 +8,7 @@ decided by the stored exercise, never by the question_type the client claims.
 import pytest
 
 from app.models.course import base_type_for, exercise_shape_problems
-from app.routes.learning import _answers_match, _normalize_answer
+from app.services.answer_matching import _answers_match, _normalize_answer
 
 
 def grade(exercise: dict, sent: str, claimed_type: str | None = None) -> bool:

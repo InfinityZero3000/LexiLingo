@@ -4,8 +4,10 @@
 import pytest
 
 import api.services.trace_cag.cache_utils as cache_mod
+from api.services.trace_cag import cache_keys
+from api.services.trace_cag import cache_store
 from api.core.redis_client import RedisClient
-from api.services.trace_cag.l1_state_cache import CERTIFICATE_SCHEMA_VERSION, L1Request, decide_l1_reuse
+from api.services.trace_cag.l1_state_cache import CERTIFICATE_SCHEMA_VERSION, L1Candidate, L1Request, decide_l1_reuse
 
 from .test_kg_mastery_traversal import _DictRedis
 
@@ -32,7 +34,7 @@ def _env(monkeypatch):
         return fake
 
     monkeypatch.setattr(RedisClient, "get_instance", get_instance)
-    for store in (cache_mod._MEM_RESPONSE_CACHE, cache_mod._MEM_GRAPH_BUCKETS, cache_mod._MEM_BUCKET_VERSIONS):
+    for store in (cache_store._MEM_RESPONSE_CACHE, cache_store._MEM_GRAPH_BUCKETS, cache_store._MEM_BUCKET_VERSIONS):
         store.clear()
 
 
@@ -52,7 +54,7 @@ def _state(user_id, text, *, hints=HINTS):
 
 
 async def _write(user_id, text, *, hints=HINTS):
-    await cache_mod._write_cache_entry(_state(user_id, text, hints=hints), "Steve Jobs", "qa", [], 1.0, "", model_used="groq/x")
+    await cache_store._write_cache_entry(_state(user_id, text, hints=hints), "Steve Jobs", "qa", [], 1.0, "", model_used="groq/x")
 
 
 def _decide(**overrides):
@@ -61,7 +63,7 @@ def _decide(**overrides):
         "concepts": {"a"}, "answer_target": "person", "policy_version": "p", "kg_version": "k",
     }
     request = L1Request(**{**base, "user_scope": "a"})
-    candidate = cache_mod.L1Candidate(**{**base, "cache_key": "k", "user_scope": "a", "created_at": 100.0, "ttl": 3600})
+    candidate = L1Candidate(**{**base, "cache_key": "k", "user_scope": "a", "created_at": 100.0, "ttl": 3600})
     from dataclasses import replace
 
     return decide_l1_reuse(replace(request, **overrides.get("request", {})), replace(candidate, **overrides.get("candidate", {})), now=100.0)
@@ -78,25 +80,25 @@ def test_pcc_rejects_other_users_candidate():
 
 def test_bucket_aliases_are_disjoint_across_users():
     args = (QUESTION, "B1", "ask", 1, [])
-    a = cache_mod._build_l1_bucket_aliases(*args, user_scope="a")
-    b = cache_mod._build_l1_bucket_aliases(*args, user_scope="b")
+    a = cache_keys._build_l1_bucket_aliases(*args, user_scope="a")
+    b = cache_keys._build_l1_bucket_aliases(*args, user_scope="b")
     assert len(a) > 1 and len(b) == len(a)
     assert not set(a) & set(b)
-    assert cache_mod._build_graph_bucket(*args, user_scope="a") != cache_mod._build_graph_bucket(*args, user_scope="b")
+    assert cache_keys._build_graph_bucket(*args, user_scope="a") != cache_keys._build_graph_bucket(*args, user_scope="b")
 
 
 def test_user_scope_is_keyword_required():
     with pytest.raises(TypeError):
-        cache_mod._build_graph_bucket(QUESTION, "B1", "ask", 1, [])
+        cache_keys._build_graph_bucket(QUESTION, "B1", "ask", 1, [])
     with pytest.raises(TypeError):
-        cache_mod._build_l1_bucket_aliases(QUESTION, "B1", "ask", 1, [])
+        cache_keys._build_l1_bucket_aliases(QUESTION, "B1", "ask", 1, [])
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("text", [QUESTION, PARAPHRASE])
 async def test_two_users_same_question_get_no_cache(text):
     await _write("alice", QUESTION)
-    assert cache_mod._MEM_RESPONSE_CACHE
+    assert cache_store._MEM_RESPONSE_CACHE
 
     result = await cache_mod.cache_gate_node(_state("bob", text))
 
@@ -108,14 +110,14 @@ async def test_two_users_same_question_get_no_cache(text):
 @pytest.mark.asyncio
 async def test_pcc_blocks_another_users_entry_even_when_pooled_into_the_bucket():
     await _write("alice", QUESTION)
-    alice_key = next(iter(cache_mod._MEM_RESPONSE_CACHE))
+    alice_key = next(iter(cache_store._MEM_RESPONSE_CACHE))
     state = _state("bob", PARAPHRASE)
-    epoch = cache_mod._profile_epoch(state["learner_profile"])
-    bob_buckets = cache_mod._build_l1_bucket_aliases(
-        PARAPHRASE, "B1", "ask", epoch, [], user_scope=cache_mod._user_cache_scope(state),
+    epoch = cache_keys._profile_epoch(state["learner_profile"])
+    bob_buckets = cache_keys._build_l1_bucket_aliases(
+        PARAPHRASE, "B1", "ask", epoch, [], user_scope=cache_keys._user_cache_scope(state),
     )
     for bucket in bob_buckets:
-        cache_mod._register_graph_bucket(bucket, alice_key, profile_epoch=epoch)
+        cache_store._register_graph_bucket(bucket, alice_key, profile_epoch=epoch)
 
     result = await cache_mod.cache_gate_node(state)
 
@@ -145,10 +147,10 @@ async def test_production_entry_without_a_stable_evidence_record_never_patches(m
         state.update(diagnosis_confidence=0.9, kg_seed_concepts=["concept:company_founder"])
         return state
 
-    await cache_mod._write_cache_entry(prod_state(QUESTION), "Steve Jobs", "qa", [], 1.0, "", model_used="groq/x")
-    entry = next(iter(cache_mod._MEM_RESPONSE_CACHE.values()))[1]
+    await cache_store._write_cache_entry(prod_state(QUESTION), "Steve Jobs", "qa", [], 1.0, "", model_used="groq/x")
+    entry = next(iter(cache_store._MEM_RESPONSE_CACHE.values()))[1]
     assert entry["admissibility_certificate"]["patchable_slots"] == []
-    assert cache_mod._MEM_GRAPH_BUCKETS
+    assert cache_store._MEM_GRAPH_BUCKETS
 
     near = await cache_mod.cache_gate_node(prod_state(PARAPHRASE))
 
@@ -159,7 +161,7 @@ async def test_production_entry_without_a_stable_evidence_record_never_patches(m
 @pytest.mark.asyncio
 async def test_anonymous_request_bypasses_cache_and_writes_nothing():
     await _write(None, QUESTION)
-    assert not cache_mod._MEM_RESPONSE_CACHE and not cache_mod._MEM_GRAPH_BUCKETS
+    assert not cache_store._MEM_RESPONSE_CACHE and not cache_store._MEM_GRAPH_BUCKETS
 
     result = await cache_mod.cache_gate_node(_state(None, QUESTION))
 
@@ -170,18 +172,18 @@ async def test_anonymous_request_bypasses_cache_and_writes_nothing():
 @pytest.mark.asyncio
 async def test_certificate_records_schema_and_scope():
     await _write("alice", QUESTION)
-    certificate = next(iter(cache_mod._MEM_RESPONSE_CACHE.values()))[1]["admissibility_certificate"]
+    certificate = next(iter(cache_store._MEM_RESPONSE_CACHE.values()))[1]["admissibility_certificate"]
     assert CERTIFICATE_SCHEMA_VERSION == 5
     assert certificate["schema_version"] == 5
-    assert certificate["user_scope"] == cache_mod._user_cache_scope({"user_id": "alice"})
+    assert certificate["user_scope"] == cache_keys._user_cache_scope({"user_id": "alice"})
 
 
 @pytest.mark.asyncio
 async def test_schema3_entry_is_ignored():
     await _write("alice", QUESTION)
-    entry = next(iter(cache_mod._MEM_RESPONSE_CACHE.values()))[1]
+    entry = next(iter(cache_store._MEM_RESPONSE_CACHE.values()))[1]
     entry["admissibility_certificate"]["schema_version"] = 3
-    key = next(iter(cache_mod._MEM_RESPONSE_CACHE))
+    key = next(iter(cache_store._MEM_RESPONSE_CACHE))
     redis = await RedisClient.get_instance()
     import json
 

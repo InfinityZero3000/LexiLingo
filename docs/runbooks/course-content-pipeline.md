@@ -82,7 +82,7 @@ same rules. The shapes that have already been broken once:
 - **Pair types** (`match_word_to_meaning`, `categorization`, `cognitive_fluidity`):
   `options` is every key followed by every value, `correct_answer` is
   `"key1:value1, key2:value2"`. **The separator is `", "`** — the grader
-  (`_normalize_answer` in `routes/learning.py`) and `fix_matching_options` both
+  (`_normalize_answer` in `services/answer_matching.py`) and `fix_matching_options` both
   split on `,`, so a `|` join grades every answer wrong and corrupts the repair.
 - **`arrange_the_sentence`**: `options` is the shuffled word bank, `correct_answer`
   the full sentence — the answer is never one of the options. Use

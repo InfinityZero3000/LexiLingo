@@ -10,6 +10,7 @@ import api.services.trace_cag.generate as generate
 import api.services.trace_cag.llm_client as llm_client
 from api.core import gemini_model, groq_key_pool, quota_guard
 from api.services import lexi_chat_service as svc
+from api.services import lexi_turn_store
 from api.services import tts_service
 
 
@@ -83,7 +84,7 @@ async def test_an_apology_gives_the_free_turn_back_and_an_answer_does_not(monkey
     monkeypatch.setattr(quota_guard, "get_redis", AsyncMock(return_value=redis))
     assert await svc.settle_unanswered_turn("u", "groq/qwen", 86400.0) == {}
     assert redis.values[key] == 4
-    assert await svc.settle_unanswered_turn("u", svc.SAFE_RESPONSE_MODEL, 86400.0) == {"retry_after": 15}
+    assert await svc.settle_unanswered_turn("u", lexi_turn_store.SAFE_RESPONSE_MODEL, 86400.0) == {"retry_after": 15}
     assert redis.values[key] == 3
 
 

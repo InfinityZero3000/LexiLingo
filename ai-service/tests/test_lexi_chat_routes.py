@@ -9,6 +9,9 @@ from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
 
 from api.routes import lexi_chat as lexi_route
 from api.services import lexi_chat_service as svc
+from api.services import lexi_chat_schemas
+from api.services import lexi_turn_hints
+from api.services import lexi_turn_store
 from api.core.auth import AuthenticatedUser
 
 
@@ -54,7 +57,7 @@ def mock_store(monkeypatch):
     store.get_session = AsyncMock(return_value=None)
     store.delete_session = AsyncMock()
     store.delete_messages = AsyncMock()
-    monkeypatch.setattr(svc, "lexi_store", store)
+    monkeypatch.setattr(lexi_turn_store, "lexi_store", store)
     return store
 
 
@@ -63,7 +66,7 @@ def mock_idempotency(monkeypatch):
     idem = MagicMock()
     idem.replay_or_claim = AsyncMock(return_value=None)
     idem.finish = AsyncMock()
-    monkeypatch.setattr(svc, "lexi_idempotency_store", idem)
+    monkeypatch.setattr(lexi_turn_store, "lexi_idempotency_store", idem)
     return idem
 
 
@@ -213,10 +216,10 @@ def test_idempotency_request_hash_differs_by_native_language():
     collide on the same idempotency key — a Japanese learner's reply shouldn't
     surface a cached Vietnamese-hint response (or vice versa)."""
     base = dict(user_id="u1", session_id="s1", message="Hello Lexi")
-    req_vi = svc.LexiChatRequest(**base, native_language="vi")
-    req_ja = svc.LexiChatRequest(**base, native_language="ja")
+    req_vi = lexi_chat_schemas.LexiChatRequest(**base, native_language="vi")
+    req_ja = lexi_chat_schemas.LexiChatRequest(**base, native_language="ja")
 
-    assert svc.idempotency_request_hash(req_vi) != svc.idempotency_request_hash(req_ja)
+    assert lexi_turn_store.idempotency_request_hash(req_vi) != lexi_turn_store.idempotency_request_hash(req_ja)
 
 
 def test_lexi_chat_request_defaults_native_language_to_vi():
@@ -533,7 +536,7 @@ async def test_get_lexi_messages_paged_returns_empty_page(monkeypatch):
     """No messages → pagination with empty list and zero count."""
     session_doc = {"session_id": "s1", "user_id": "u1"}
     db = _make_db(session_doc=session_doc, msg_docs=[], count=0)
-    monkeypatch.setattr(svc, "ensure_session_owner", AsyncMock(return_value=session_doc))
+    monkeypatch.setattr(lexi_turn_store, "ensure_session_owner", AsyncMock(return_value=session_doc))
 
     result = await lexi_route.get_lexi_messages_paged(
         session_id="s1",
@@ -557,7 +560,7 @@ async def test_get_lexi_messages_paged_returns_messages(monkeypatch):
     doc2 = {"id": "m2", "session_id": "s1", "role": "assistant", "content": "Hello!", "timestamp": "2024-01-01T00:00:01", "_id": OID()}
     session_doc = {"session_id": "s1", "user_id": "u1"}
     db = _make_db(session_doc=session_doc, msg_docs=[doc2, doc1], count=2)
-    monkeypatch.setattr(svc, "ensure_session_owner", AsyncMock(return_value=session_doc))
+    monkeypatch.setattr(lexi_turn_store, "ensure_session_owner", AsyncMock(return_value=session_doc))
 
     result = await lexi_route.get_lexi_messages_paged(
         session_id="s1",
@@ -578,7 +581,7 @@ async def test_get_lexi_messages_paged_invalid_limit_raises_400(monkeypatch):
 
     session_doc = {"session_id": "s1", "user_id": "u1"}
     db = _make_db(session_doc=session_doc)
-    monkeypatch.setattr(svc, "ensure_session_owner", AsyncMock(return_value=session_doc))
+    monkeypatch.setattr(lexi_turn_store, "ensure_session_owner", AsyncMock(return_value=session_doc))
 
     with pytest.raises(HTTPException) as exc_info:
         await lexi_route.get_lexi_messages_paged(
@@ -599,7 +602,7 @@ async def test_get_lexi_messages_metadata_empty_session(monkeypatch):
     """No messages → all nulls in metadata."""
     session_doc = {"session_id": "s1", "user_id": "u1"}
     db = _make_db(session_doc=session_doc, count=0)
-    monkeypatch.setattr(svc, "ensure_session_owner", AsyncMock(return_value=session_doc))
+    monkeypatch.setattr(lexi_turn_store, "ensure_session_owner", AsyncMock(return_value=session_doc))
 
     result = await lexi_route.get_lexi_messages_metadata(
         session_id="s1",
@@ -622,7 +625,7 @@ async def test_get_lexi_messages_metadata_with_messages(monkeypatch):
 
     session_doc = {"session_id": "s1", "user_id": "u1"}
     db = _make_db(session_doc=session_doc, count=2)
-    monkeypatch.setattr(svc, "ensure_session_owner", AsyncMock(return_value=session_doc))
+    monkeypatch.setattr(lexi_turn_store, "ensure_session_owner", AsyncMock(return_value=session_doc))
 
     # Override find to return latest/oldest in the right order per call
     call_count = [0]
@@ -669,7 +672,7 @@ def test_suggested_practice_built_from_the_error_concept_not_a_generic_scan():
         "concept:past_simple": {"title": "Past Simple Tense"},
     }
     with patch("api.services.kg_service_v3.get_kg_service", lambda: fake_kg):
-        result = svc._build_suggested_practice(
+        result = lexi_turn_hints._build_suggested_practice(
             ["concept:past_simple", "concept:articles"], has_correction=True
         )
 
@@ -685,12 +688,12 @@ def test_suggested_practice_built_from_the_error_concept_not_a_generic_scan():
 
 def test_suggested_practice_is_none_without_a_correction():
     """A clean sentence shouldn't get nagged with a practice suggestion."""
-    result = svc._build_suggested_practice(["concept:past_simple"], has_correction=False)
+    result = lexi_turn_hints._build_suggested_practice(["concept:past_simple"], has_correction=False)
     assert result is None
 
 
 def test_suggested_practice_is_none_without_weak_concepts():
-    result = svc._build_suggested_practice([], has_correction=True)
+    result = lexi_turn_hints._build_suggested_practice([], has_correction=True)
     assert result is None
 
 
@@ -717,7 +720,7 @@ async def test_session_recap_uses_last_user_message_from_most_recent_session():
         message_doc={"content": "I want to talk about my dream job."},
     )
 
-    recap = await svc._build_session_recap(db, "user-1", "new-session")
+    recap = await lexi_turn_hints._build_session_recap(db, "user-1", "new-session")
 
     assert recap == "I want to talk about my dream job."
     sessions.find_one.assert_awaited_once()
@@ -730,7 +733,7 @@ async def test_session_recap_uses_last_user_message_from_most_recent_session():
 @pytest.mark.asyncio
 async def test_session_recap_is_none_when_no_prior_session_exists():
     db, _, _ = _make_recap_db(session_doc=None)
-    recap = await svc._build_session_recap(db, "user-1", "new-session")
+    recap = await lexi_turn_hints._build_session_recap(db, "user-1", "new-session")
     assert recap is None
 
 
@@ -740,6 +743,6 @@ async def test_session_recap_truncates_long_messages():
         session_doc={"session_id": "old-session"},
         message_doc={"content": "x" * 500},
     )
-    recap = await svc._build_session_recap(db, "user-1", "new-session")
+    recap = await lexi_turn_hints._build_session_recap(db, "user-1", "new-session")
     assert recap is not None
     assert len(recap) == 150

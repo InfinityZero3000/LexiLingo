@@ -10,6 +10,7 @@ from api.core.auth import AuthenticatedUser
 from api.routes import chat as chat_route
 from api.routes import lexi_chat as lexi_route
 from api.services import lexi_chat_service as svc
+from api.services import lexi_turn_store
 
 
 def _llm_quota_mock(**kwargs):
@@ -116,7 +117,7 @@ def mock_lexi_store(monkeypatch):
     store.get_session = AsyncMock(return_value=None)
     store.delete_session = AsyncMock()
     store.init_messages = AsyncMock()
-    monkeypatch.setattr(svc, "lexi_store", store)
+    monkeypatch.setattr(lexi_turn_store, "lexi_store", store)
     quota_mock = MagicMock()
     quota_mock.rpm_used = 1
     quota_mock.rpm_limit = 100

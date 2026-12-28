@@ -1,4 +1,4 @@
-from api.services.trace_cag.cache_utils import _infer_intent_pre_diagnosis as intent
+from api.services.trace_cag.cache_keys import _infer_intent_pre_diagnosis as intent
 
 
 def test_substring_lookalikes_do_not_hijack_the_intent():

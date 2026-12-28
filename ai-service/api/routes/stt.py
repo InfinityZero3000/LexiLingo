@@ -66,10 +66,10 @@ async def _websocket_user_id(websocket: WebSocket) -> str | None:
 
 async def _ensure_duplex_session_owner(session_id: str, user_id: str) -> None:
     from api.core.database import mongodb_manager
-    from api.services import lexi_chat_service
+    from api.services import lexi_turn_store
 
     try:
-        session = await lexi_chat_service.ensure_session_owner(
+        session = await lexi_turn_store.ensure_session_owner(
             session_id,
             AuthenticatedUser(user_id=user_id, token_type="access", claims={}),
             mongodb_manager.db,
@@ -263,7 +263,7 @@ async def stream_audio(websocket: WebSocket):
 
                     turn_seq += 1
                     from api.core.database import mongodb_manager
-                    from api.services.lexi_chat_service import persist_duplex_voice_turn
+                    from api.services.lexi_turn_store import persist_duplex_voice_turn
 
                     async def persist(turn_id: str, user_text: str, assistant_text: str):
                         await persist_duplex_voice_turn(

@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import delete, select
 
 from app.models.rbac import Permission, RolePermission
-from app.routes import admin_courses
+from app.routes import admin_uploads
 from app.services import media_storage
 
 PNG = base64.b64decode(
