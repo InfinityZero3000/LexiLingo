@@ -45,8 +45,9 @@ def upgrade() -> None:
     op.create_index("ix_exam_item_exposures_question_shown", "exam_item_exposures", ["question_id", "shown_at"])
     op.create_index("ix_exam_item_exposures_user", "exam_item_exposures", ["user_id"])
     # Before learner_time.CUTOVER every learner's day was the UTC date.
-    day = "(created_at AT TIME ZONE 'UTC')::date" if op.get_bind().dialect.name == "postgresql" else "date(created_at)"
-    op.execute(f"UPDATE xp_transactions SET learner_day = {day} WHERE learner_day IS NULL")
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute("SET LOCAL TIME ZONE 'UTC'")  # the cast reads the session zone when the column has one
+    op.execute("UPDATE xp_transactions SET learner_day = date(created_at) WHERE learner_day IS NULL")
     for name, table, column in INDEXES:
         create_index_concurrently(name, table, [column])
 
