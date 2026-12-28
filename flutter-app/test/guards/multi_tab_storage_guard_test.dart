@@ -31,15 +31,18 @@ void main() {
   test('stored collections are rewritten from fresh preferences', () {
     final writes = RegExp(r'\.(setString|setStringList)\(');
     final collection = RegExp(r'jsonDecode|json\.decode|getStringList');
+    bool unsafeSource(String source) =>
+        writes.hasMatch(source) &&
+        collection.hasMatch(source) &&
+        !source.contains('freshPreferences');
+    // Alone and with its parts: a write may sit in one file and the read in another.
     final unsafe = <String>[
       for (final file in _dartFiles())
-        if (!file.path.startsWith('lib/features/admin/'))
-          if (sourceWithParts(file) case final source
-              when writes.hasMatch(source) &&
-                  collection.hasMatch(source) &&
-                  !source.contains('freshPreferences') &&
-                  !_allowed.containsKey(file.path.substring(4)))
-            file.path,
+        if (!file.path.startsWith('lib/features/admin/') &&
+            !_allowed.containsKey(file.path.substring(4)) &&
+            (unsafeSource(file.readAsStringSync()) ||
+                unsafeSource(sourceWithParts(file))))
+          file.path,
     ];
 
     expect(

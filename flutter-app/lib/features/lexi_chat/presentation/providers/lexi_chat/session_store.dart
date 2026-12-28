@@ -14,7 +14,7 @@ extension _SessionStore on LexiChatProvider {
   void _upsertSessionSummary(LexiSessionSummary summary) {
     _sessions.removeWhere((s) => s.sessionId == summary.sessionId);
     _sessions.insert(0, summary);
-    unawaited(_saveSessions());
+    _saveSessions();
   }
 
   void _touchSession(String sessionId, {int messageDelta = 0}) {
@@ -28,14 +28,14 @@ extension _SessionStore on LexiChatProvider {
           .toInt(),
     );
     _sessions.insert(0, item);
-    unawaited(_saveSessions());
+    _saveSessions();
   }
 
-  Future<void> _removeSessionsForOtherUsers(String userId) async {
+  void _removeSessionsForOtherUsers(String userId) {
     final before = _sessions.length;
     _sessions.removeWhere((s) => s.userId != userId);
     if (_sessions.length != before) {
-      await _saveSessions();
+      _saveSessions();
       notifyListeners();
     }
   }
@@ -77,9 +77,11 @@ extension _SessionStore on LexiChatProvider {
     notifyListeners();
   }
 
-  Future<void> _saveSessions() {
+  /// Not awaitable: no step needs the copy on the device, and a wait here is a
+  /// gap in which another learner may sign in.
+  void _saveSessions() {
     final raw = jsonEncode(_sessions.map((e) => e.toJson()).toList());
-    return _changeSavedSessions(
+    _changeSavedSessions(
       () => LexiChatProvider._secureStorage.write(
         key: LexiChatProvider._savedSessionsKey,
         value: raw,
@@ -87,7 +89,7 @@ extension _SessionStore on LexiChatProvider {
     );
   }
 
-  Future<void> _deleteSavedSessions() => _changeSavedSessions(
+  void _deleteSavedSessions() => _changeSavedSessions(
     () => LexiChatProvider._secureStorage.delete(
       key: LexiChatProvider._savedSessionsKey,
     ),
@@ -95,14 +97,15 @@ extension _SessionStore on LexiChatProvider {
 
   /// One change at a time, in the order asked: a slow save must not land after
   /// the delete of a sign-out.
-  Future<void> _changeSavedSessions(Future<void> Function() change) =>
-      _savedSessionsChange = _savedSessionsChange.then((_) async {
-        try {
-          await change();
-        } catch (e) {
-          logWarn(_tag, 'Failed to store Lexi sessions: $e');
-        }
-      });
+  void _changeSavedSessions(Future<void> Function() change) {
+    _savedSessionsChange = _savedSessionsChange.then((_) async {
+      try {
+        await change();
+      } catch (e) {
+        logWarn(_tag, 'Failed to store Lexi sessions: $e');
+      }
+    });
+  }
 
   String _chatFirstPageCacheKey(String sessionId) =>
       'chat:session:$sessionId:page:first';
