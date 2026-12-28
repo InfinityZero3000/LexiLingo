@@ -54,6 +54,8 @@ from app.services.auth_service import (
     find_refresh_token,
     revoke_refresh_family,
     issue_token_pair,
+    is_registrant,
+    replace_unproven_credentials,
 )
 from app.schemas.auth import (
     RegisterRequest, LoginRequest, LoginResponse, RefreshTokenRequest, TokenResponse,
@@ -1115,10 +1117,15 @@ async def reset_password(
 async def verify_email(
     request: VerifyEmailRequest,
     background_tasks: BackgroundTasks,
+    authorization: str | None = Header(None),
     db: AsyncSession = Depends(get_db)
 ):
     """
     Verify email using token.
+
+    The link proves the inbox, not who registered. Someone may have signed up with another
+    person's address, so their password and sessions survive only when this request also shows
+    it comes from them: their own session, or that password.
     """
     from app.core.security import decode_verification_payload
     
@@ -1159,10 +1166,24 @@ async def verify_email(
             message="Email already verified"
         )
     
-    # Verify user
+    if not await is_registrant(user, authorization=authorization, password=request.password):
+        if request.new_password is None and (request.ask_password or request.password is not None):
+            return VerifyEmailResponse(
+                verified=False,
+                needs_password=True,
+                has_password=user.has_local_auth,
+                message="Confirm the password for this account",
+            )
+        await replace_unproven_credentials(db, user, request.new_password)
+        sessions_cut = True
+    else:
+        sessions_cut = False
+
     user.is_verified = True
     user.updated_at = datetime.now(timezone.utc)
     await db.commit()
+    if sessions_cut:
+        await SessionCut.publish(user.id)
     background_tasks.add_task(
         EmailService.send_welcome_email,
         to_email=user.email,

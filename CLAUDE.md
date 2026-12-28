@@ -51,6 +51,11 @@ Language learning app (Duolingo-style). Stack:
   on prod also goes into `scripts/vocabulary_exclusions.json`; a deck row fixes a DB sense only through `replaces`; run
   `sync_vocabulary --apply` on prod after each merged sense round, before the next. Details: `docs/vocabulary-live.md`.
 - bcrypt: use `import bcrypt; bcrypt.hashpw(...)` directly — passlib has a 4.x bug
+- **Bearer auth accepts only our own access tokens**; a provider token is exchanged on `/auth/*` first
+  (`test_architecture_guards.py::test_bearer_auth_accepts_only_our_own_tokens`).
+- **A verification link proves the mailbox, not who registered.** Verifying needs the registrant (`is_registrant`: their
+  session or password); anyone else replaces the old credentials (`replace_unproven_credentials`, `test_verify_email_ownership.py`).
+- Third-party HTML is parsed in a killable child (`article_text_isolated`), never in a worker thread (`test_article_process.py`).
 - **Apple accounts are found by `sub`** (`user_auth_identities`; Apple sends the email once); a first sign-in joins an
   existing account only for an Apple-verified, non-relay email (`services/apple_sign_in.py`, `tests/test_apple_sign_in.py`).
   Token checks: `core/apple_auth.py`; unset `APPLE_CLIENT_IDS` = 503 `apple_not_configured`; no revoke on deletion (D-023).
@@ -570,6 +575,8 @@ Incidents behind these rules: `docs/ARCHITECTURE.md` → *Flutter rules and the 
 - `refreshBackendToken` is the only caller of `/auth/refresh` (guarded); in admin web the one caller is `tryRefreshToken`.
 - `StartupSplash` covers the apps while they start and load underneath; it leaves after the intro **and** `markAppReady`. Start-up
   work that navigates goes in `_startUiServices`, never a post-frame callback in `main` (no navigator yet) (`startup_splash_test.dart`).
+- The web CSP blocks inline and unlisted scripts: a plugin that injects one needs a same-origin file like
+  `web/firebase_loader.js` (`test/guards/web_csp_guard_test.dart`), never `'unsafe-inline'`.
 - Size every bundled image for where it is shown (`test/guards/bundled_asset_size_test.dart`). No endless decorative `repeat()` on a long-lived page.
 
 ## MCP Tools (use BEFORE grep/read)

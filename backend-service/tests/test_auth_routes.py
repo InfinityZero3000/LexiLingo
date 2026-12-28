@@ -837,7 +837,12 @@ class TestEmailVerificationEndToEnd:
 
             assert sent.call_count == 1
             token = sent.call_args.args[1]
-            verified = await async_client.post(f"{BASE}/verify-email", json={"token": token})
+            # The app that registered is still signed in, which keeps the password it chose.
+            verified = await async_client.post(
+                f"{BASE}/verify-email",
+                json={"token": token},
+                headers={"Authorization": f"Bearer {renewed.json()['access_token']}"},
+            )
 
         assert verified.status_code == 200
         body = verified.json()

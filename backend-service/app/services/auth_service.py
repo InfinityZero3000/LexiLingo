@@ -6,13 +6,17 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.firebase_auth import drop_unproven_credentials, revoke_all_refresh_tokens
 from app.core.security import (
     create_user_access_token,
     create_refresh_token,
+    decode_token,
     hash_refresh_token,
     get_password_hash_async,
+    password_still_matches,
     verify_password_async,
 )
+from app.core.token_blacklist import TokenBlacklist
 from app.models.rbac import Role
 from app.services.user_lookup import find_user_by_email, normalize_email
 from app.models.user import RefreshToken, User
@@ -179,3 +183,28 @@ async def issue_token_pair(
         create_user_access_token(user_id, hashed_password, auth_time=now, amr=method),
         await issue_refresh_token(db, user_id, auth_time=now, amr=method),
     )
+
+
+async def is_registrant(user: User, *, authorization: str | None, password: str | None) -> bool:
+    """The caller holds a session of this account, or knows the password it was registered with."""
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() == "bearer" and token and not await TokenBlacklist.is_blacklisted(token):
+        payload = decode_token(token) or {}
+        if (
+            payload.get("type") == "access"
+            and payload.get("sub") == str(user.id)
+            and password_still_matches(payload, user.hashed_password)
+        ):
+            return True
+    return bool(password) and user.has_local_auth and await verify_password_async(password, user.hashed_password)
+
+
+async def replace_unproven_credentials(db: AsyncSession, user: User, new_password: str | None) -> None:
+    """End every way in that was set before the address was proven. The caller holds the row and commits."""
+    await drop_unproven_credentials(user)
+    if new_password is not None:
+        user.hashed_password = await get_password_hash_async(new_password)
+    if new_password is not None or not user.provider:
+        # Facebook was the only way in: "local" lets the inbox set a password through a reset.
+        user.add_provider("local")
+    await revoke_all_refresh_tokens(db, user.id)

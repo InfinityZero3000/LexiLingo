@@ -31,7 +31,17 @@ import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_faceboo
 import 'package:lexilingo_app/core/services/facebook_sign_in_service.dart';
 
 /// What opening an email verification link did.
-enum VerifyEmailOutcome { signedIn, verified, failed }
+enum VerifyEmailOutcome {
+  signedIn,
+  verified,
+  failed,
+
+  /// Nothing changed yet: ask for the password chosen at registration.
+  needsPassword,
+
+  /// The same, for an account that has no password to confirm.
+  needsNewPassword,
+}
 
 enum FacebookMergeStep { none, proveWithGoogle, confirmFacebook, signInToMerge }
 
@@ -778,26 +788,34 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Browser links finish verification without creating a browser session.
-  Future<VerifyEmailOutcome> verifyEmailLink(String token) async {
+  Future<VerifyEmailOutcome> verifyEmailLink(
+    String token, {
+    String? password,
+    String? newPassword,
+  }) async {
     try {
       _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 
-      if (kIsWeb) {
-        final result = await authRepository.verifyEmail(token);
-        return result.fold((failure) {
-          _errorMessage = _getFailureMessage(failure);
-          return VerifyEmailOutcome.failed;
-        }, (_) => VerifyEmailOutcome.verified);
-      }
-      final result = await authRepository.verifyEmailAndSignIn(token);
+      final result = await authRepository.confirmEmail(
+        token,
+        signIn: !kIsWeb,
+        password: password,
+        newPassword: newPassword,
+      );
       return result.fold(
         (failure) {
           _errorMessage = _getFailureMessage(failure);
           return VerifyEmailOutcome.failed;
         },
-        (user) {
+        (answer) {
+          if (answer.needsPassword) {
+            return answer.hasPassword
+                ? VerifyEmailOutcome.needsPassword
+                : VerifyEmailOutcome.needsNewPassword;
+          }
+          final user = answer.user;
           if (user == null) return VerifyEmailOutcome.verified;
           _user = user;
           _isJustLoggedIn = true;

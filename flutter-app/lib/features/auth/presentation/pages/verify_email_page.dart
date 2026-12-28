@@ -15,7 +15,12 @@ class VerifyEmailPage extends StatefulWidget {
   final String? token;
 
   /// Defaults to [AuthProvider.verifyEmailLink]; tests pass their own.
-  final Future<VerifyEmailOutcome> Function(String token)? verify;
+  final Future<VerifyEmailOutcome> Function(
+    String token, {
+    String? password,
+    String? newPassword,
+  })?
+  verify;
 
   const VerifyEmailPage({super.key, required this.token, this.verify});
 
@@ -29,6 +34,10 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
   bool _resending = false;
   String? _resendMessage;
   bool _resendFailed = false;
+  final _passwordController = TextEditingController();
+  bool _choosingNew = false;
+  bool _confirming = false;
+  String? _passwordError;
 
   @override
   void initState() {
@@ -40,6 +49,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
   @override
   void dispose() {
     _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
@@ -51,14 +61,53 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
     }
     final verify =
         widget.verify ?? context.read<AuthProvider>().verifyEmailLink;
-    final outcome = await verify(token);
+    _show(await verify(token));
+  }
+
+  Future<void> _confirm() async {
+    final typed = _passwordController.text;
+    if (_choosingNew && typed.length < 8) {
+      setState(() => _passwordError = 'auth.passwordMinLength'.tr());
+      return;
+    }
+    if (typed.isEmpty) return;
+    setState(() {
+      _confirming = true;
+      _passwordError = null;
+    });
+    final verify =
+        widget.verify ?? context.read<AuthProvider>().verifyEmailLink;
+    final outcome = await verify(
+      widget.token!,
+      password: _choosingNew ? null : typed,
+      newPassword: _choosingNew ? typed : null,
+    );
+    if (!mounted) return;
+    setState(() => _confirming = false);
+    if (outcome == VerifyEmailOutcome.needsPassword) {
+      setState(() => _passwordError = 'auth.verifyEmailWrongPassword'.tr());
+      return;
+    }
+    _show(outcome);
+  }
+
+  void _chooseNew(bool value) => setState(() {
+    _choosingNew = value;
+    _passwordError = null;
+    _passwordController.clear();
+  });
+
+  void _show(VerifyEmailOutcome outcome) {
     if (!mounted) return;
     if (!kIsWeb && outcome == VerifyEmailOutcome.signedIn) {
       // The root route is AuthWrapper, which shows onboarding to a fresh account.
       Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
       return;
     }
-    setState(() => _outcome = outcome);
+    setState(() {
+      _outcome = outcome;
+      if (outcome == VerifyEmailOutcome.needsNewPassword) _choosingNew = true;
+    });
   }
 
   Future<void> _resend() async {
@@ -98,6 +147,15 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
         Icons.verified_outlined,
         'auth.verifyEmailDoneTitle'.tr(),
         (kIsWeb ? 'auth.emailActionComplete' : 'auth.verifyEmailDoneMessage')
+            .tr(),
+      ),
+      VerifyEmailOutcome.needsPassword ||
+      VerifyEmailOutcome.needsNewPassword => (
+        Icons.lock_outline_rounded,
+        'auth.verifyEmailPasswordTitle'.tr(),
+        (_choosingNew
+                ? 'auth.verifyEmailNewPasswordMessage'
+                : 'auth.verifyEmailPasswordMessage')
             .tr(),
       ),
       VerifyEmailOutcome.failed => (
@@ -159,6 +217,57 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
                         ),
                         child: Text('auth.login'.tr()),
                       ),
+                    if (outcome == VerifyEmailOutcome.needsPassword ||
+                        outcome == VerifyEmailOutcome.needsNewPassword) ...[
+                      TextField(
+                        key: ValueKey(_choosingNew),
+                        controller: _passwordController,
+                        obscureText: true,
+                        autofocus: true,
+                        enabled: !_confirming,
+                        autofillHints: [
+                          _choosingNew
+                              ? AutofillHints.newPassword
+                              : AutofillHints.password,
+                        ],
+                        decoration: InputDecoration(
+                          labelText:
+                              (_choosingNew
+                                      ? 'auth.newPassword'
+                                      : 'auth.password')
+                                  .tr(),
+                          errorText: _passwordError,
+                        ),
+                        onSubmitted: (_) => _confirm(),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      FilledButton(
+                        onPressed: _confirming ? null : _confirm,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                        child: _confirming
+                            ? const SizedBox.square(
+                                dimension: 20,
+                                child: AppLoader(),
+                              )
+                            : Text('auth.verifyEmailConfirm'.tr()),
+                      ),
+                      if (outcome == VerifyEmailOutcome.needsPassword) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        TextButton(
+                          onPressed: _confirming
+                              ? null
+                              : () => _chooseNew(!_choosingNew),
+                          child: Text(
+                            (_choosingNew
+                                    ? 'auth.verifyEmailUseOldPassword'
+                                    : 'auth.verifyEmailNotMyPassword')
+                                .tr(),
+                          ),
+                        ),
+                      ],
+                    ],
                     if (outcome == VerifyEmailOutcome.failed) ...[
                       TextField(
                         controller: _emailController,

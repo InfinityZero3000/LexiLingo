@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 
-from app.core import dependencies, firebase_auth, security
+from app.core import firebase_auth, security
 from app.core.config import settings
 from app.core.security import create_access_token, decode_token, get_password_hash
 from app.core.session_cookie import COOKIE_NAME
@@ -395,13 +395,12 @@ async def test_reset_password_verifies_the_account_so_google_keeps_the_new_passw
     assert r.status_code == 200
 
 
-async def test_a_raw_firebase_token_does_not_open_admin_routes(async_client, super_admin_user, monkeypatch):
-    claims = _claims(super_admin_user.email)
-    monkeypatch.setattr(dependencies, "verify_firebase_token", lambda token: claims)
+async def test_a_raw_provider_token_is_not_a_session(async_client, super_admin_user, monkeypatch):
+    """Valid at Firebase, still refused: it would outlive a password change."""
+    monkeypatch.setattr("app.core.firebase_auth.verify_firebase_token", lambda token: _claims(super_admin_user.email))
     bearer = {"Authorization": "Bearer not-our-token"}
-    assert (await async_client.get(f"{API}/admin/rbac/roles", headers=bearer)).status_code == 403
-    assert (await async_client.get(f"{API}/admin/rbac/me/permissions", headers=bearer)).status_code == 403
-    assert (await async_client.get(f"{API}/auth/me", headers=bearer)).status_code == 200
+    for path in ("admin/rbac/roles", "auth/me", "users/me"):
+        assert (await async_client.get(f"{API}/{path}", headers=bearer)).status_code == 401, path
 
 
 async def test_users_me_reports_admin_rights(async_client, super_admin_user, admin_user):

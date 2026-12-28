@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/services/facebook_sign_in_service.dart';
 import 'package:lexilingo_app/core/services/google_sign_in_service.dart';
+import 'package:lexilingo_app/features/auth/domain/entities/email_confirmation.dart';
 import 'package:lexilingo_app/features/auth/domain/repositories/auth_repository.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/get_current_user_usecase.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/register_usecase.dart';
@@ -23,6 +24,8 @@ class _Repository implements AuthRepository {
   Failure? resetRequestFailure;
   int resetCalls = 0;
   int verifyCalls = 0;
+  bool asksPassword = false;
+  bool hasPassword = true;
   String? submittedToken;
   String? submittedPassword;
 
@@ -47,10 +50,21 @@ class _Repository implements AuthRepository {
   }
 
   @override
-  Future<Either<Failure, void>> verifyEmail(String token) async {
+  Future<Either<Failure, EmailConfirmation>> confirmEmail(
+    String token, {
+    required bool signIn,
+    String? password,
+    String? newPassword,
+  }) async {
     verifyCalls++;
     submittedToken = token;
-    return const Right(null);
+    submittedPassword = newPassword;
+    final proven = password == 'right-password' || newPassword != null;
+    return Right(
+      asksPassword && !proven
+          ? EmailConfirmation.needsPassword(hasPassword: hasPassword)
+          : const EmailConfirmation.verified(),
+    );
   }
 
   @override
@@ -186,4 +200,61 @@ void main() {
     },
     skip: !kIsWeb,
   );
+
+  testWidgets('a link opened elsewhere asks for the registration password', (
+    tester,
+  ) async {
+    final repository = _Repository()..asksPassword = true;
+    final auth = _provider(repository);
+    addTearDown(auth.dispose);
+    await _show(tester, auth, const VerifyEmailPage(token: 'mail-token'));
+    expect(find.text('auth.verifyEmailPasswordMessage'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'wrong-password');
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(find.text('auth.verifyEmailWrongPassword'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'right-password');
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(find.text('auth.verifyEmailDoneTitle'), findsOneWidget);
+    expect(repository.verifyCalls, 3);
+  });
+
+  testWidgets('someone who did not sign up can set their own password', (
+    tester,
+  ) async {
+    final repository = _Repository()..asksPassword = true;
+    final auth = _provider(repository);
+    addTearDown(auth.dispose);
+    await _show(tester, auth, const VerifyEmailPage(token: 'mail-token'));
+    await tester.tap(find.text('auth.verifyEmailNotMyPassword'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'short');
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(find.text('auth.passwordMinLength'), findsOneWidget);
+    expect(repository.verifyCalls, 1);
+
+    await tester.enterText(find.byType(TextField), 'my-own-password');
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(repository.submittedPassword, 'my-own-password');
+    expect(find.text('auth.verifyEmailDoneTitle'), findsOneWidget);
+  });
+
+  testWidgets('an account without a password goes straight to a new one', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..asksPassword = true
+      ..hasPassword = false;
+    final auth = _provider(repository);
+    addTearDown(auth.dispose);
+    await _show(tester, auth, const VerifyEmailPage(token: 'mail-token'));
+    expect(find.text('auth.verifyEmailNewPasswordMessage'), findsOneWidget);
+    expect(find.text('auth.verifyEmailUseOldPassword'), findsNothing);
+  });
 }
