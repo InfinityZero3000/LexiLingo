@@ -882,8 +882,14 @@ async def _note_mistake(
     entry = lesson_mistake_entry(
         exercise, lesson_id=lesson.id, lesson_title=lesson.title, submitted_answer=answer
     )
-    if entry is not None:
-        await upsert_mistake(db, user_id, entry, now)
+    if entry is None:
+        return
+    try:
+        async with db.begin_nested():
+            await upsert_mistake(db, user_id, entry, now)
+    except Exception:
+        # The notebook is a convenience; it must not lose the graded answer.
+        logger.exception("Could not note a lesson mistake")
 
 
 SPOKEN_GRADE_MAX_BYTES = 5 * 1024 * 1024

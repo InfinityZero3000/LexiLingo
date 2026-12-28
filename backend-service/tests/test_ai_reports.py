@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from app.models.ai_answer_report import AiAnswerReport
 from app.models.rbac import AuditLog
 from app.routes import ai_reports
+from app.services.user_deletion_service import permanently_delete_user
 
 URL, ADMIN = "/api/v1/ai-reports", "/api/v1/admin/ai-reports"
 
@@ -64,3 +65,24 @@ async def test_a_malformed_report_is_refused(async_client, auth_headers, change)
 async def test_learners_cannot_read_reports(async_client, auth_headers):
     assert (await async_client.get(ADMIN, headers=auth_headers)).status_code == 403
     assert (await async_client.get(ADMIN)).status_code in (401, 403)
+
+
+async def test_a_learner_cannot_close_a_report(async_client, auth_headers, db_session):
+    await async_client.post(URL, json=_body(), headers=auth_headers)
+    report_id = await db_session.scalar(select(AiAnswerReport.id))
+    closed = await async_client.patch(f"{ADMIN}/{report_id}", json={"status": "resolved"}, headers=auth_headers)
+    assert closed.status_code == 403
+
+
+async def test_a_nul_character_is_dropped(async_client, auth_headers, db_session):
+    body = _body(answer="a\x00b", note="n\x00")
+    assert (await async_client.post(URL, json=body, headers=auth_headers)).status_code == 201
+    row = await db_session.scalar(select(AiAnswerReport))
+    assert (row.answer, row.note) == ("ab", "n")
+
+
+async def test_deleting_the_account_deletes_its_reports(async_client, auth_headers, db_session, test_user):
+    await async_client.post(URL, json=_body(), headers=auth_headers)
+    await permanently_delete_user(db_session, test_user)
+    await db_session.commit()
+    assert await db_session.scalar(select(func.count()).select_from(AiAnswerReport)) == 0

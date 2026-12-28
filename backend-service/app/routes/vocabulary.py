@@ -885,9 +885,16 @@ async def submit_review(
             VocabularyReview.user_vocabulary_id == user_vocabulary_id
         )
     )
-    definition = await db.scalar(
-        select(VocabularyItem.definition).where(VocabularyItem.id == user_vocab.vocabulary_id)
-    )
+    word, definition = (
+        await db.execute(
+            select(VocabularyItem.word, VocabularyItem.definition).where(VocabularyItem.id == user_vocab.vocabulary_id)
+        )
+    ).one()
+    if last_review_at is None:
+        # Deleting a card and saving the word again must not make it a new card.
+        last_review_at = await vocabulary_crud.last_deleted_review(
+            db, current_user.id, word, now - REVIEW_PAY_GAP
+        )
     first_review = last_review_at is None
     if first_review:
         reward_open = await db.scalar(select(func.count(XPTransaction.id)).where(
@@ -904,6 +911,15 @@ async def submit_review(
     # saw pass since this learner's previous review of any card.
     last_user_review_at = await db.scalar(
         select(func.max(UserVocabulary.last_reviewed_at)).where(UserVocabulary.user_id == current_user.id)
+    )
+    # The ledger remembers a review whose card was deleted.
+    last_ledger_at = await db.scalar(
+        select(func.max(XPTransaction.created_at)).where(
+            XPTransaction.user_id == current_user.id, XPTransaction.source == "vocab_review"
+        )
+    )
+    last_user_review_at = max(
+        (_aware(at) for at in (last_user_review_at, last_ledger_at) if at is not None), default=None
     )
     review_ms = review.time_spent_ms or 0
     if last_user_review_at is not None:

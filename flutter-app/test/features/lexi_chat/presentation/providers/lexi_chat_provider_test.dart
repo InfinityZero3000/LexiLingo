@@ -811,12 +811,16 @@ void main() {
       expect(provider.messages.first.content, 'Hello');
       expect(provider.messages.last.content, 'Hi there');
       expect(provider.isSending, isTrue);
+      expect(provider.messages.last.syncStatus, 'streaming');
 
       provider.handleDuplexVoiceEvent({
         'type': 'turn.done',
         'turn_id': 'turn-1',
       });
       expect(provider.isSending, isFalse);
+      expect(provider.messages.last.syncStatus, 'synced');
+      // The id the server stores it under, so a report matches after a reload.
+      expect(provider.messages.last.id, 'voice-assistant-turn-1');
     });
 
     LexiChatProvider voiceProvider() {
@@ -863,6 +867,7 @@ void main() {
 
       expect(provider.isSending, isFalse);
       expect(provider.messages.last.content, 'Hi th');
+      expect(provider.messages.last.syncStatus, 'synced');
     });
 
     test('aborting with no voice turn in flight changes nothing', () {
@@ -912,7 +917,7 @@ void main() {
           content: 'Typed reply',
           timestamp: DateTime.now(),
         );
-        final restored = reply.copyWith(id: 'voice-assistant-t1');
+        final restored = reply.copyWith(id: 'voice_assistant_t0');
 
         expect(provider.isCaptionHidden(reply), isFalse);
 

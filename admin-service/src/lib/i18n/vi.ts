@@ -2247,7 +2247,7 @@ const vi = {
   // ============== Knowledge graph prerequisites ==============
   aiReports: {
     title: "Câu trả lời AI bị báo",
-    description: "Các câu trả lời người học đã báo trong chat Lexi và chat chủ đề. Báo cáo được xóa sau 180 ngày. Không hiển thị người học.",
+    description: "Các câu trả lời người học đã báo trong chat Lexi và chat chủ đề. Không hiển thị người học.",
     status: "Trạng thái",
     reason: "Lý do",
     anyReason: "Mọi lý do",

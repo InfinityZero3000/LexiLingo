@@ -2249,7 +2249,7 @@ const en: Translations = {
   // ============== Knowledge graph prerequisites ==============
   aiReports: {
     title: "Reported AI answers",
-    description: "Answers learners flagged in Lexi chat and topic chat. Reports are deleted after 180 days. The learner is not shown.",
+    description: "Answers learners flagged in Lexi chat and topic chat. The learner is not shown.",
     status: "Status",
     reason: "Reason",
     anyReason: "Any reason",

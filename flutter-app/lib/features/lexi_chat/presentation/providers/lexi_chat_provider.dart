@@ -766,6 +766,10 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     _messages.removeWhere(
       (message) => _isVoiceAssistantId(message.id) && message.content.isEmpty,
     );
+    final last = _messages.lastOrNull;
+    if (last != null && _isVoiceAssistantId(last.id)) {
+      _finishVoiceReply(last.id);
+    }
     notifyListeners();
   }
 
@@ -779,7 +783,8 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       return;
     }
     final userId = 'voice_user_$turnId';
-    final assistantId = 'voice_assistant_$turnId';
+    // The id the server stores the turn under, so a reload keeps it.
+    final assistantId = 'voice-assistant-$turnId';
     if (type == 'stt.final') {
       final text = event['text']?.toString().trim() ?? '';
       if (text.isEmpty || _messages.any((message) => message.id == userId)) {
@@ -798,6 +803,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
           role: 'assistant',
           content: '',
           timestamp: DateTime.now(),
+          syncStatus: 'streaming',
         ),
       ]);
       _isSending = true;
@@ -816,6 +822,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     } else if (type == 'turn.done') {
       _isSending = false;
       _voiceTurnActive = false;
+      _finishVoiceReply(assistantId);
       if (_session != null) _touchSession(_session!.sessionId, messageDelta: 2);
       unawaited(_cacheCurrentMessages());
       notifyListeners();
@@ -825,11 +832,18 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       _messages.removeWhere(
         (message) => message.id == assistantId && message.content.isEmpty,
       );
+      _finishVoiceReply(assistantId);
       _error = type == 'voice.error'
           ? const UiText.raw('Voice service is temporarily unavailable.')
           : null;
       notifyListeners();
     }
+  }
+
+  void _finishVoiceReply(String id) {
+    final index = _messages.indexWhere((message) => message.id == id);
+    if (index < 0) return;
+    _messages[index] = _messages[index].copyWith(syncStatus: 'synced');
   }
 
   Future<void> _enqueuePendingLexiMessage({

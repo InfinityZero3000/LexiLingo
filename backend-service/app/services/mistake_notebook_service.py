@@ -38,8 +38,9 @@ async def find_existing_entry(
             MistakeNotebookEntry.source_type == payload.source_type,
             MistakeNotebookEntry.source_id == payload.source_id,
             MistakeNotebookEntry.question_hash == question_hash(payload.question),
-        )
+        ).order_by(MistakeNotebookEntry.last_seen_at.desc()).limit(1)
     )
+    # Not unique: re-pointing a client id at another question can leave two rows for one.
     return result.scalar_one_or_none()
 
 
@@ -146,7 +147,7 @@ def lesson_mistake_entry(
 
     The source is the question, not the attempt: missing it again reopens its entry.
     """
-    question = str(exercise.get("question") or "").strip()
+    question = str(exercise.get("question") or "").replace("{blank}", "____").strip()
     if not question:
         return None
     if isinstance(submitted_answer, dict):

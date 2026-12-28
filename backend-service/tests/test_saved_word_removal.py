@@ -5,10 +5,12 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 
+from app.core.learner_time import load_learner_clock
 from app.core.security import create_access_token
 from app.models.games import XPTransaction
 from app.models.learner_state import LearnerConceptState
 from app.models.user import User
+from app.models.progress import DailyActivity
 from app.models.vocabulary import (
     DifficultyLevel,
     PartOfSpeech,
@@ -18,6 +20,7 @@ from app.models.vocabulary import (
     VocabularyItem,
     VocabularyReview,
 )
+from app.routes.challenges import calculate_challenge_progress
 from app.services.learner_state import get_due_concepts_for_user
 
 
@@ -95,3 +98,47 @@ async def test_nobody_else_can_delete_it(async_client, db_session, test_user):
     path = f"/api/v1/vocabulary/collection/{saved.id}"
     assert (await async_client.delete(path, headers=headers)).status_code == 404
     assert await _count(db_session, UserVocabulary) == 1
+
+
+async def _review(client, headers, saved_id, minutes=10):
+    response = await client.post(
+        f"/api/v1/vocabulary/review/{saved_id}",
+        json={"quality": 4, "time_spent_ms": minutes * 60_000}, headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["xp_awarded"]
+
+
+async def test_deleting_and_saving_again_pays_no_second_review_and_invents_no_time(
+    async_client, auth_headers, db_session, test_user
+):
+    user_id = test_user.id
+    first = await _save(db_session, test_user)
+    item_id = first.vocabulary_id
+    paid = [await _review(async_client, auth_headers, first.id)]
+    saved_id = first.id
+    for _ in range(2):
+        gone = await async_client.delete(f"/api/v1/vocabulary/collection/{saved_id}", headers=auth_headers)
+        assert gone.status_code == 200
+        again = UserVocabulary(
+            user_id=user_id, vocabulary_id=item_id, next_review_date=datetime.now(UTC) - timedelta(days=1)
+        )
+        db_session.add(again)
+        await db_session.commit()
+        saved_id = again.id
+        paid.append(await _review(async_client, auth_headers, saved_id))
+    assert paid[0] > 0 and paid[1:] == [0, 0]
+    assert await db_session.scalar(select(func.sum(DailyActivity.study_time_minutes))) == 10
+    # Reviews done today still count toward the quest after their card is gone.
+    quest = {"id": "review_vocab", "category": "vocabulary"}
+    today = (await load_learner_clock(db_session, user_id)).today
+    assert await calculate_challenge_progress(db_session, user_id, quest, today) == 3
+
+
+async def test_another_sense_of_a_reviewed_word_is_still_a_new_card(
+    async_client, auth_headers, db_session, test_user
+):
+    noun = await _save(db_session, test_user)
+    verb = await _save(db_session, test_user, part=PartOfSpeech.VERB)
+    ids = noun.id, verb.id
+    assert [await _review(async_client, auth_headers, i) > 0 for i in ids] == [True, True]

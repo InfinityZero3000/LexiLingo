@@ -3,6 +3,7 @@
 from sqlalchemy import select
 
 from app.models.mistake import MistakeNotebookEntry
+from app.models.progress import QuestionAttempt
 
 ONE = "00000000-0000-0000-0000-000000000001"
 TWO = "00000000-0000-0000-0000-000000000002"
@@ -62,3 +63,24 @@ async def test_an_answer_we_cannot_grade_is_never_a_mistake(
     for question in (ONE, TWO):
         assert not (await _answer(async_client, auth_headers, test_lesson_attempt.id, question, "x"))["is_correct"]
     assert (await db_session.scalars(select(MistakeNotebookEntry))).all() == []
+
+
+async def test_the_gap_token_is_shown_as_a_gap(async_client, auth_headers, db_session, test_lesson_attempt, test_lesson):
+    test_lesson.content = {"exercises": [
+        {"id": ONE, "type": "fill_blank", "ui_type": "fill_blank", "question": "She {blank} here.",
+         "options": ["work", "works"], "correct_answer": "works"},
+    ]}
+    await db_session.commit()
+    await _answer(async_client, auth_headers, test_lesson_attempt.id, ONE, "work")
+    assert await db_session.scalar(select(MistakeNotebookEntry.question)) == "She ____ here."
+
+
+async def test_a_notebook_failure_does_not_lose_the_answer(
+    async_client, auth_headers, db_session, test_lesson_attempt, monkeypatch
+):
+    async def broken(*_args, **_kwargs):
+        raise RuntimeError("notebook down")
+
+    monkeypatch.setattr("app.routes.learning.upsert_mistake", broken)
+    assert not (await _answer(async_client, auth_headers, test_lesson_attempt.id, TWO, "is"))["is_correct"]
+    assert await db_session.scalar(select(QuestionAttempt.is_correct)) is False

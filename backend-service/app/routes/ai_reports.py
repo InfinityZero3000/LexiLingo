@@ -22,6 +22,7 @@ router = APIRouter(tags=["AI answer reports"])
 
 REPORTS_PER_DAY = 20
 MAX_TEXT = 8000
+MAX_SENT = 100_000
 
 Source = Literal["lexi_chat", "topic_chat"]
 Reason = Literal["wrong", "confusing", "inappropriate", "other"]
@@ -31,10 +32,16 @@ Status = Literal["open", "resolved", "dismissed"]
 class AiReportCreate(BaseModel):
     source: Source
     message_id: str = Field(min_length=1, max_length=128)
-    question: str = ""
-    answer: str = Field(min_length=1)
+    question: str = Field(default="", max_length=MAX_SENT)
+    answer: str = Field(min_length=1, max_length=MAX_SENT)
     reason: Reason
     note: str = Field(default="", max_length=500)
+
+    @field_validator("message_id", "question", "answer", "note")
+    @classmethod
+    def _storable(cls, value: str) -> str:
+        # Postgres text cannot hold NUL.
+        return value.replace("\x00", "")
 
     @field_validator("question", "answer")
     @classmethod
