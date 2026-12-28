@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from api.core.integration_service_auth import verify_trace_cag_service_token
 from api.services.trace_cag.external_request_cache import ExternalRequestCache
+from api.services.trace_cag.untrusted import inline_quote
 from service.tracecag_service.adapters.lexilingo import create_lexilingo_service
 from service.tracecag_service.runtime import TraceCAGService
 from service.tracecag_service.schemas import TraceCAGRequest
@@ -54,6 +55,16 @@ class AnalyzeRequest(BaseModel):
     learner_snapshot: LearnerSnapshot
     exercise_context: ExerciseContext
     text: str = Field(min_length=1, max_length=2000)
+
+
+def _pipeline_profile(snapshot: LearnerSnapshot) -> dict:
+    """The keys the pipeline reads; goal and codes reach the prompt, so they are quoted."""
+    errors = sorted(snapshot.recent_errors, key=lambda error: -error.count)
+    return {
+        "level": snapshot.cefr_level,
+        "goal": inline_quote(snapshot.learning_goal, 300),
+        "common_errors": [code for error in errors if (code := inline_quote(error.code, 100))],
+    }
 
 
 router = APIRouter(prefix="/api/v1/integrations/trace-cag/v1", tags=["TraceCAG Integration"])
@@ -103,7 +114,7 @@ async def analyze(
         session_id=f"ext:{body.session_id}",
         user_id=f"ext:{body.subject}",
         input_type="voice" if body.input_type == "pronunciation" else "text",
-        learner_profile=body.learner_snapshot.model_dump(),
+        learner_profile=_pipeline_profile(body.learner_snapshot),
         kg_seed_concepts=body.exercise_context.concept_codes,
     ))
     if result.error:

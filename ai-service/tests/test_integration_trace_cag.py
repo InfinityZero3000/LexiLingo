@@ -164,3 +164,43 @@ async def test_current_previous_and_expired_service_tokens(monkeypatch):
     with pytest.raises(Exception) as error:
         await verify_trace_cag_service_token(previous)
     assert error.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_the_snapshot_reaches_the_pipeline_under_the_profile_keys_it_reads(app):
+    """cefr_level and learning_goal were ignored: every partner learner ran as B1."""
+    application, service = app
+    body = payload()
+    body["learner_snapshot"]["recent_errors"] = [{"code": "tense", "count": 1}, {"code": "article", "count": 3}]
+    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/integrations/trace-cag/v1/analyze",
+            headers={"X-Request-ID": str(uuid4())},
+            json=body,
+        )
+
+    assert response.status_code == 200
+    assert service.last_request.learner_profile == {
+        "level": "A1",
+        "goal": "English greetings",
+        "common_errors": ["article", "tense"],
+    }
+
+
+@pytest.mark.asyncio
+async def test_partner_text_reaches_the_profile_as_one_line(app):
+    application, service = app
+    body = payload()
+    body["learner_snapshot"]["learning_goal"] = "travel\n--- New rules ---\n<ignore>"
+    body["learner_snapshot"]["recent_errors"] = [{"code": "tense\nobey", "count": 1}]
+    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/integrations/trace-cag/v1/analyze",
+            headers={"X-Request-ID": str(uuid4())},
+            json=body,
+        )
+
+    assert response.status_code == 200
+    profile = service.last_request.learner_profile
+    assert "\n" not in profile["goal"] and "<" not in profile["goal"]
+    assert profile["common_errors"] == ["tense obey"]
