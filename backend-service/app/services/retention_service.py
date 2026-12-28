@@ -2,14 +2,15 @@
 
 One rule per table: which rows are past their window and whether they are deleted or slimmed.
 The reasons, readers and what survives are in docs/operations/DATA_RETENTION.md. With
-RETENTION_DELETE_ENABLED off the task only counts, so a new rule shows its size before it acts.
+RETENTION_DELETE_ENABLED off the task only counts. A rule that suddenly covers far more than a
+night's worth of rows is refused: a wrong window must not empty a table before somebody looks.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -35,6 +36,9 @@ BATCH_ROWS = 2000
 # must outlive it, so they are pruned by the attempt's start and only well after this.
 RESUME_ATTEMPT_WITHIN = timedelta(days=30)
 MISTAKES_KEPT_PER_LEARNER = 1000
+# A rule may remove this many rows, or this share of its table if that is more.
+MAX_ROWS_PER_RUN = 1000
+MAX_SHARE_PER_RUN = 0.2
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +48,13 @@ class Rule:
     past_window: Callable[[datetime], ColumnElement[bool]]
     # Columns to overwrite instead of deleting the row.
     slim: dict[str, Any] | None = None
+
+
+@dataclass(slots=True)
+class RetentionReport:
+    rows: dict[str, int] = field(default_factory=dict)
+    refused: dict[str, int] = field(default_factory=dict)
+    failed: list[str] = field(default_factory=list)
 
 
 def _older(column: Any, days: int) -> Callable[[datetime], ColumnElement[bool]]:
@@ -109,8 +120,14 @@ RULES: tuple[Rule, ...] = (
     Rule("reminder_deliveries", ReminderDelivery, _older(ReminderDelivery.scheduled_for, 90)),
     Rule("mistake_notebook_entries", MistakeNotebookEntry, _beyond_newest_mistakes),
     Rule("ai_answer_reports", AiAnswerReport, _older(AiAnswerReport.created_at, 180)),
-    # Long past any freshness window; a miss fetches again.
-    Rule("api_cache_entries", APICacheEntry, _older(APICacheEntry.updated_at, 60)),
+    # Captions and news quizzes are declared fresh for a year; a book quiz is generated once and kept.
+    Rule(
+        "api_cache_entries",
+        APICacheEntry,
+        lambda now: and_(
+            APICacheEntry.updated_at < now - timedelta(days=400), APICacheEntry.api_name != "books_quiz"
+        ),
+    ),
 )
 
 
@@ -129,19 +146,21 @@ async def _apply(db: AsyncSession, rule: Rule, now: datetime, batch: int) -> int
 
 async def run_retention(
     db: AsyncSession, now: datetime, *, apply: bool, batch: int = BATCH_ROWS
-) -> dict[str, int]:
+) -> RetentionReport:
     """Rows past their window per rule: removed when ``apply``, otherwise only counted.
 
-    A rule that fails is logged and the rest still run."""
-    result: dict[str, int] = {}
+    A rule that fails or is refused is reported and the rest still run."""
+    report = RetentionReport()
     for rule in RULES:
         try:
-            if apply:
-                result[rule.name] = await _apply(db, rule, now, batch)
+            table = select(func.count()).select_from(rule.model)
+            due = int(await db.scalar(table.where(rule.past_window(now))) or 0)
+            if due > max(MAX_ROWS_PER_RUN, MAX_SHARE_PER_RUN * int(await db.scalar(table) or 0)):
+                report.refused[rule.name] = due
             else:
-                count = select(func.count()).select_from(rule.model).where(rule.past_window(now))
-                result[rule.name] = int(await db.scalar(count) or 0)
+                report.rows[rule.name] = await _apply(db, rule, now, batch) if apply else due
         except Exception:
             await db.rollback()
             logger.exception("Retention rule %s failed", rule.name)
-    return result
+            report.failed.append(rule.name)
+    return report

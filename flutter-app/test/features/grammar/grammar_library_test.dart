@@ -56,7 +56,7 @@ class _Api extends Fake implements ApiClient {
     return {
       'data': {
         ..._lesson('b', 'Conditionals', 'B1'),
-        'content': 'First part.\n\nSecond part.',
+        'content': 'First part.\n\nSecond part.\n\nSay *an hour*.',
         'examples': ['If it rains, we stay in.', 'I would go.'],
       },
     };
@@ -120,6 +120,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('First part.'), findsOneWidget);
     expect(find.text('Second part.'), findsOneWidget);
+    expect(find.text('Say an hour.'), findsOneWidget, reason: 'no asterisks');
     expect(find.text('If it rains, we stay in.'), findsOneWidget);
   });
 

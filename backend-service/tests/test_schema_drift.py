@@ -72,3 +72,16 @@ async def test_an_admin_reads_the_report(async_client, super_admin_headers):
 
     assert response.status_code == 200
     assert response.json()["ok"] is True
+
+
+@pytest.mark.parametrize("default", ["", " DEFAULT 'x'"])
+async def test_a_required_column_the_models_stopped_naming(db_engine, rebuilt_schema, default):
+    async with db_engine.begin() as connection:
+        await connection.execute(
+            text(f"ALTER TABLE user_reminder_preferences ADD COLUMN old_zone varchar(9) NOT NULL{default}")
+        )
+        await connection.execute(text("ALTER TABLE user_reminder_preferences ADD COLUMN old_note varchar(9)"))
+
+    assert _kinds(await check_schema_drift(db_engine)) == {
+        ("undeclared_required", "user_reminder_preferences", "old_zone")
+    }

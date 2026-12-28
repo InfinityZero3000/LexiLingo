@@ -1,5 +1,6 @@
 """Grammar lessons learners read. Reading is not evidence: nothing here records progress."""
 
+import hashlib
 import json
 from pathlib import Path
 from uuid import UUID
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.cefr import CEFR_LEVELS
 from app.core.refusal import refusal
 from app.models.content import GrammarItem
+from app.services.admin_audit import build_audit_log
 
 MIN_CONTENT_CHARS = 200
 MIN_EXAMPLES = 3
@@ -45,7 +47,7 @@ def ensure_publishable(item: GrammarItem) -> None:
 async def list_lessons(
     db: AsyncSession, *, level: str | None, query: str, limit: int, offset: int
 ) -> tuple[list[GrammarItem], int]:
-    """By level, then title."""
+    """By level, then teaching order."""
     where = list(_READABLE)
     if level:
         where.append(GrammarItem.level == level)
@@ -56,7 +58,8 @@ async def list_lessons(
     total = await db.scalar(select(func.count()).select_from(GrammarItem).where(*where))
     rows = await db.scalars(
         select(GrammarItem).where(*where)
-        .order_by(GrammarItem.level, GrammarItem.title, GrammarItem.id).limit(limit).offset(offset)
+        .order_by(GrammarItem.level, GrammarItem.order_index.nulls_last(), GrammarItem.title, GrammarItem.id)
+        .limit(limit).offset(offset)
     )
     return list(rows), total or 0
 
@@ -74,7 +77,11 @@ async def levels_with_lessons(db: AsyncSession) -> list[str]:
 
 
 def load_drafts() -> list[dict]:
-    return json.loads(DRAFTS.read_text(encoding="utf-8"))
+    """In the order they are taught."""
+    return [
+        {**lesson, "order_index": position}
+        for position, lesson in enumerate(json.loads(DRAFTS.read_text(encoding="utf-8")), start=1)
+    ]
 
 
 async def fill_drafts(db: AsyncSession) -> dict[str, list[str]]:
@@ -91,7 +98,7 @@ async def fill_drafts(db: AsyncSession) -> dict[str, list[str]]:
             db.add(GrammarItem(**draft, is_published=False))
             done["added"].append(name)
         elif row.content.startswith(PLACEHOLDER) and not row.is_published:
-            for field in ("summary", "content", "examples", "tags"):
+            for field in ("summary", "content", "examples", "tags", "order_index"):
                 setattr(row, field, draft[field])
             # Older seeds switched placeholders off, and the admin form has no control for it.
             row.is_active = True
@@ -100,3 +107,27 @@ async def fill_drafts(db: AsyncSession) -> dict[str, list[str]]:
             done["kept"].append(name)
     await db.flush()
     return done
+
+
+async def publish_reviewed(db: AsyncSession, review: str) -> list[str]:
+    """Publish the lessons whose text is still exactly the reviewed file's. Does not commit.
+
+    No account is named as the reader: `review` says who read them, and the audit row keeps it.
+    """
+    known = {(row.level, row.title): row for row in await db.scalars(select(GrammarItem))}
+    published = []
+    for draft in load_drafts():
+        row = known.get((draft["level"], draft["title"]))
+        reviewed = {name: draft[name] for name in ("summary", "content", "examples")}
+        if row is None or row.is_published or {name: getattr(row, name) for name in reviewed} != reviewed:
+            continue
+        row.is_published = True
+        ensure_publishable(row)
+        digest = hashlib.sha256(json.dumps(reviewed, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+        db.add(build_audit_log(
+            actor_id=None, action="grammar_publish", resource_type="grammar", resource_id=str(row.id),
+            details={"review": review, "content_sha256": digest}, request=None,
+        ))
+        published.append(f"{row.level} {row.title}")
+    await db.flush()
+    return published

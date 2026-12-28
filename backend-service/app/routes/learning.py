@@ -487,7 +487,8 @@ async def submit_answer(
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
     attempt, lesson, previous_answer_at = row
-    if attempt.finished_at is not None:
+    # Past the resume window its answers may be pruned, and a question is answered once.
+    if attempt.finished_at is not None or attempt.started_at + RESUME_ATTEMPT_WITHIN < datetime.now(timezone.utc):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lesson completed")
 
     # Read after locking so a concurrent retry sees the first committed answer.

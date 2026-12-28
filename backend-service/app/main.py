@@ -167,6 +167,14 @@ async def lifespan(app: FastAPI):
         drift = await check_schema_drift(db_engine)
         for issue in drift["issues"]:
             logger.warning("Schema drift: %(kind)s %(table)s %(detail)s", issue)
+        if drift["issues"]:
+            from app.services.ops_errors import record_error
+
+            await record_error(
+                service="backend", kind="error", method="STARTUP", route="schema-drift", status=500,
+                error_type="SchemaDrift",
+                message="; ".join("{kind} {table} {detail}".format(**issue) for issue in drift["issues"]),
+            )
     except Exception as e:
         logger.warning(f"Schema drift check could not run: {e}")
 

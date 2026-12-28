@@ -251,7 +251,8 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   line from `activity_type` + `activity_data` (`activityText`), `message` is the fallback.
 - Learners read a grammar lesson only once `is_published`; every admin write passes `grammar_library.ensure_publishable`
   (summary, 200 characters, 3 examples). Reading is no evidence. Drafts live in `backend-service/content/grammar/lessons.json`;
-  `scripts/fill_grammar_library.py` (dry-run default) adds them unpublished (`tests/test_grammar_library.py`).
+  `scripts/fill_grammar_library.py` (dry-run default) adds them unpublished; `--publish --review "<who read them>"`
+  shows only text equal to that file and records the review in `audit_logs` (`tests/test_grammar_library.py`).
 
 ## Data growth
 
@@ -263,8 +264,8 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   the email half only (mail, public stats).
 - "Returned on day n" (activation funnel) = league XP (`source NOT IN NON_LEAGUE_SOURCES`) or a started lesson that
   UTC day, never `daily_activities`: achievement batches write that row for learners who did not open the app.
-- Retention is one rule per table in `services/retention_service.py` (`test_retention.py`); it only counts until
-  `RETENTION_DELETE_ENABLED` is on (owner decision). Windows and readers: `docs/operations/DATA_RETENTION.md`.
+- Retention is one rule per table in `services/retention_service.py` (`test_retention.py`); it refuses a rule that
+  covers over 1,000 rows and 20% of its table; `RETENTION_DELETE_ENABLED=false` stops it. Windows: `docs/operations/DATA_RETENTION.md`.
   An all-time number never reads a pruned table (finished `game_sessions` rows stay for `games_completed`).
   Never prune `xp_transactions` with a plain DELETE: it is the dedup guard and the balance ledger.
 - `ExerciseAttempt` is write-only, pruned after 90 days (`prune_exercise_attempts`); read history from `SkillDailyStat`

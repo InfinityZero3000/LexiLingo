@@ -30,7 +30,9 @@ class GrammarItem(Base):
     examples: Mapped[dict | None] = mapped_column(PortableJSON, nullable=True)  # list of examples
     tags: Mapped[dict | None] = mapped_column(PortableJSON, nullable=True)  # list of tags
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Learners read it only once an admin publishes it (services/grammar_library.py).
+    # Teaching order within a level; a lesson without one comes after those that have it.
+    order_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Learners read it only once it is published (services/grammar_library.py).
     is_published: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(

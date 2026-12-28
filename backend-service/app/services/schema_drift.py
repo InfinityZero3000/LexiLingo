@@ -4,6 +4,9 @@ Each kind here broke production once: a column the code writes but no migration
 added (`exercise_attempts.attempt_metadata`), an enum label the code emits that
 the type never got, and a unique constraint that `ON CONFLICT` or an upsert names
 (`uq_vocab_word_pos`) but the database lacks, which fails only when the statement runs.
+So did a required column a model stopped naming (`user_reminder_preferences.timezone`): every INSERT
+leaves it out. Make it nullable in the PR that stops naming it, and drop it later. One with a default
+is reported too: a database first built by `create_all` may not have that default.
 
 Read-only. It reports; it never alters anything and never raises to its caller.
 """
@@ -76,7 +79,12 @@ def collect_issues(connection: Connection, metadata: MetaData) -> list[Issue]:
         if table.name not in live_tables:
             issues.append({"kind": "missing_table", "table": table.name, "detail": table.name})
             continue
-        live_columns = {column["name"] for column in inspector.get_columns(table.name)}
+        columns_in_db = inspector.get_columns(table.name)
+        live_columns = {column["name"] for column in columns_in_db}
+        for column in columns_in_db:
+            generated = column.get("identity") or column.get("computed")
+            if column["name"] not in table.columns and not column["nullable"] and not generated:
+                issues.append({"kind": "undeclared_required", "table": table.name, "detail": column["name"]})
         for column in table.columns:
             if column.name not in live_columns:
                 issues.append(
