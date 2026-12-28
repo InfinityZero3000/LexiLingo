@@ -11,10 +11,10 @@ PUBLIC = "public"
 PRIVATE = "private"
 
 
-def _from_email(username: str, email: str) -> bool:
-    """Google sign-ups once took their username from the address, plus a number when it was taken."""
+def _from_email(handle: str, email: str) -> bool:
+    """Google and Apple sign-ups once took a missing name, and the username, from the address."""
     local = (email or "").split("@", 1)[0].lower()
-    return "@" in username or bool(local) and re.fullmatch(rf"{re.escape(local)}\d*", username.lower()) is not None
+    return "@" in handle or bool(local) and re.fullmatch(rf"{re.escape(local)}\d*", handle.lower()) is not None
 
 
 def public_username(user: User) -> str:
@@ -26,7 +26,9 @@ def public_username(user: User) -> str:
 
 def public_name(user: User) -> str:
     name = (user.display_name or "").strip()
-    if name and "@" not in name and name != user.username:
+    # "Mai" is a name someone wrote even when the address is mai@…; "mai.tran" is the address.
+    written = name.isalpha() and name[:1].isupper()
+    if name and (written or not _from_email(name, user.email or "")) and name != user.username:
         return name
     return public_username(user)
 

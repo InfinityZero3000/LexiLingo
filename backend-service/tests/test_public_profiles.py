@@ -1,6 +1,8 @@
 """What one learner sees of another, who is hidden, and what reaches the feed."""
 
 import uuid
+from datetime import datetime, timezone
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select, text
@@ -11,6 +13,8 @@ from app.core.public_profile import public_name, public_username
 from app.models.gamification import Achievement, ActivityFeed, UserAchievement, UserFollowing
 from app.models.progress import Streak
 from app.models.user import User
+from app.schemas.gamification import WalletTransactionResponse
+from app.services.apple_sign_in import user_for_apple_claims
 from app.services.social_feed import publish_streak
 from app.services.xp_service import award_xp_transaction
 
@@ -160,3 +164,70 @@ async def test_an_old_backend_can_still_create_accounts(db_session):
         "WHERE table_name = 'users' AND column_name = 'profile_visibility'"
     ))
     assert "public" in default
+
+
+@pytest.mark.parametrize("email", ["linh.pham.93@gmail.test", "x7k2mdq9zz@privaterelay.appleid.com"])
+async def test_a_social_sign_up_without_a_name_gets_nothing_from_the_address(db_session, email):
+    claims = {"sub": uuid.uuid4().hex, "email": email, "email_verified": "true"}
+    apple = (await user_for_apple_claims(db_session, claims)).user
+    local = email.split("@")[0]
+    assert apple.display_name is None
+    for shown in (public_name(apple), public_username(apple)):
+        assert local not in shown and local.replace(".", "_") not in shown
+
+
+async def test_google_without_a_name_gets_nothing_from_the_address(async_client, db_session):
+    info = {"email": "linh.pham.94@gmail.test", "email_verified": True}
+    with patch("app.core.security.verify_google_token", autospec=True, return_value=info):
+        response = await async_client.post(f"{API}/auth/google", json={"id_token": "t", "source": "app"})
+    assert response.status_code == 200, response.text
+    user = await db_session.scalar(select(User).where(User.email == info["email"]))
+    assert "linh" not in public_name(user) + public_username(user)
+
+
+def test_a_name_copied_from_the_address_is_not_shown_and_a_written_one_is():
+    def named(name):
+        return public_name(User(id=uuid.uuid4(), email="tran@mail.test", username="tran1", display_name=name))
+
+    assert named("tran").startswith("learner_") and named("tran2").startswith("learner_")
+    assert named("Tran") == "Tran" and named("Tran Mai") == "Tran Mai"
+
+
+async def test_a_hidden_match_does_not_use_up_the_search_limit(async_client, auth_headers, db_session):
+    await _learner(db_session, "Decoy", username="linhphamdecoy", total_xp=0)
+    path = "/users/search?q=linhpham&limit=1"
+    before = await _get(async_client, auth_headers, path)
+    await _learner(db_session, "Hidden Person", username="linhpham", email="linhpham@mail.test", total_xp=500)
+    after = await _get(async_client, auth_headers, path)
+    assert "linhphamdecoy" in str(before) and after == before
+
+
+async def test_going_private_hides_progress_from_followers_and_counts(
+    async_client, auth_headers, db_session, test_user
+):
+    other, target = await _learner(db_session, "Quiet Owl", total_xp=777, rank="gold"), await _learner(db_session)
+    db_session.add_all([
+        UserFollowing(follower_id=test_user.id, following_id=other.id),
+        UserFollowing(follower_id=other.id, following_id=target.id),
+        Streak(user_id=other.id, current_streak=4, longest_streak=9, last_activity_date=learner_clock(other).today),
+    ])
+    await _hide(db_session, other)
+    publish_streak(db_session, other.id, 7)
+    await db_session.commit()
+
+    own = str(await _get(async_client, auth_headers, f"/gamification/users/{test_user.id}/following"))
+    assert "Quiet Owl" in own and "777" not in own and "gold" not in own and "'current_streak': 4" not in own
+    profile = await _get(async_client, auth_headers, f"/gamification/users/{target.id}/profile")
+    assert profile["data"]["followers"] == 0
+
+    other.profile_visibility = "public"
+    await db_session.commit()
+    assert "7-day" not in str(await _get(async_client, auth_headers, "/gamification/feed"))
+
+
+def test_an_old_referral_row_does_not_name_the_invited_account():
+    row = WalletTransactionResponse(
+        id=uuid.uuid4(), transaction_type="earn", amount=50, balance_after=50, source="referral_reward",
+        description="Referral reward for inviting linh.pham", created_at=datetime.now(timezone.utc),
+    )
+    assert row.description == "Referral reward for inviting a friend"

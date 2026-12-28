@@ -138,7 +138,10 @@ class WalletTransactionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     @model_validator(mode="after")
-    def _hide_staff_username(self) -> "WalletTransactionResponse":
+    def _hide_usernames(self) -> "WalletTransactionResponse":
+        if self.source == "referral_reward" and self.description:
+            # Rows written before 2026-12-28 name the invited account.
+            self.description = re.sub(r"^(Referral reward for inviting) .*$", r"\1 a friend", self.description)
         # Rows written before 2026-12-16 name the admin account.
         if self.source in ("admin_gift", "admin_adjust") and self.description:
             text = re.sub(r"^Gifted by admin .*$", "Quà từ LexiLingo", self.description)

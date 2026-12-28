@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/services/facebook_sign_in_service.dart';
 import 'package:lexilingo_app/core/services/google_sign_in_service.dart';
+import 'package:lexilingo_app/core/services/session_expired_service.dart';
 import 'package:lexilingo_app/features/auth/data/models/user_model.dart';
 import 'package:lexilingo_app/features/auth/domain/entities/user_entity.dart';
 import 'package:lexilingo_app/features/auth/domain/repositories/auth_repository.dart';
@@ -15,6 +16,7 @@ import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_faceboo
 import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_google_usecase.dart';
 import 'package:lexilingo_app/features/auth/domain/usecases/sign_out_usecase.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 UserEntity _user({String reply = UserEntity.lexiReplyApp}) => UserEntity(
   id: 'user-1',
@@ -87,6 +89,8 @@ Future<AuthProvider> _provider(_Repo repo) async {
     facebookSignInService: _Facebook(),
   );
   await provider.refreshCurrentUser();
+  // Lets the start-up session check finish, so it cannot answer mid-test.
+  await Future<void>.delayed(const Duration(milliseconds: 20));
   return provider;
 }
 
@@ -100,6 +104,7 @@ Map<String, dynamic> _json([Object? reply]) => {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('reply language', () {
     test('an account that never chose follows the app language', () {
@@ -175,5 +180,40 @@ void main() {
     repo.pending!.complete(const Left(NetworkFailure()));
     expect(await saving, isFalse);
     expect(auth.user!.profilePublic, isTrue);
+  });
+
+  test('a late answer never brings back an ended session', () async {
+    for (final answer in [
+      const Left<Failure, UserEntity>(NetworkFailure()),
+      Right<Failure, UserEntity>(_user()),
+    ]) {
+      final repo = _Repo(_user());
+      final auth = await _provider(repo);
+      addTearDown(auth.dispose);
+
+      final saving = auth.updateProfilePublic(false);
+      SessionExpiredService.instance.notifyExpired();
+      await Future<void>.delayed(Duration.zero);
+      expect(auth.user, isNull);
+      repo.pending!.complete(answer);
+      expect(await saving, isFalse);
+      expect(auth.user, isNull);
+    }
+  });
+
+  test('a refused choice does not undo another one', () async {
+    final repo = _Repo(_user());
+    final auth = await _provider(repo);
+    addTearDown(auth.dispose);
+
+    final language = auth.updateLexiReplyLanguage(UserEntity.lexiReplyNative);
+    final first = repo.pending!;
+    final profile = auth.updateProfilePublic(false);
+    repo.pending!.complete(Right(_user().copyWith(profilePublic: false)));
+    expect(await profile, isTrue);
+    first.complete(const Left(NetworkFailure()));
+    expect(await language, isFalse);
+    expect(auth.user!.profilePublic, isFalse);
+    expect(auth.user!.lexiReplyLanguage, 'app');
   });
 }

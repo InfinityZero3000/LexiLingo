@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.learner_time import learner_clock
-from app.core.public_profile import public_name, public_username, visible_to
+from app.core.public_profile import PUBLIC, public_name, public_username, visible_to
 from app.core.refusal import refusal
 from app.crud.gamification import SocialCRUD
 from app.models.gamification import Achievement, UserAchievement, UserFollowing
@@ -29,20 +29,20 @@ async def _streaks(db: AsyncSession, users: list[User]) -> dict[UUID, int]:
 
 
 async def social_cards(db: AsyncSession, viewer_id: UUID, users: list[User]) -> list[UserSocialProfile]:
-    """One card per user, in the given order."""
+    """One card per user, in the given order. A private account someone still follows is only a name."""
     if not users:
         return []
     following = await SocialCRUD.get_following_ids(db, viewer_id, [u.id for u in users])
-    streaks = await _streaks(db, users)
+    open_ids = {u.id for u in users if u.profile_visibility == PUBLIC or u.id == viewer_id}
+    streaks = await _streaks(db, [u for u in users if u.id in open_ids])
     return [
         UserSocialProfile(
             user_id=user.id,
             username=public_username(user),
             display_name=public_name(user),
             avatar_url=user.avatar_url,
-            total_xp=user.total_xp or 0,
             current_streak=streaks.get(user.id, 0),
-            league=user.rank,
+            **({"total_xp": user.total_xp or 0, "league": user.rank} if user.id in open_ids else {}),
             is_following=user.id in following,
         )
         for user in users
@@ -60,12 +60,8 @@ async def visible_user(db: AsyncSession, viewer_id: UUID, user_id: UUID) -> User
 async def public_profile(db: AsyncSession, viewer_id: UUID, user_id: UUID) -> PublicProfileResponse:
     user = await visible_user(db, viewer_id, user_id)
     [card] = await social_cards(db, viewer_id, [user])
-    followers = await db.scalar(
-        select(func.count()).select_from(UserFollowing).where(UserFollowing.following_id == user.id)
-    )
-    following = await db.scalar(
-        select(func.count()).select_from(UserFollowing).where(UserFollowing.follower_id == user.id)
-    )
+    followers = await SocialCRUD.count_followers(db, user.id, viewer_id)
+    following = await SocialCRUD.count_following(db, user.id, viewer_id)
     unlocked = select(Achievement).join(UserAchievement, UserAchievement.achievement_id == Achievement.id).where(
         UserAchievement.user_id == user.id
     )

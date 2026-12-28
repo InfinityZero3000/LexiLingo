@@ -1032,40 +1032,46 @@ class AuthProvider extends ChangeNotifier {
 
   /// Saves which language Lexi explains in.
   Future<bool> updateLexiReplyLanguage(String value) => _saveChoice(
-    (user) => user.copyWith(lexiReplyLanguage: value),
+    (user) => user.lexiReplyLanguage,
+    (user, choice) => user.copyWith(lexiReplyLanguage: choice),
+    value,
     () => authRepository.updateProfile(lexiReplyLanguage: value),
   );
 
   Future<bool> updateProfilePublic(bool value) => _saveChoice(
-    (user) => user.copyWith(profilePublic: value),
+    (user) => user.profilePublic,
+    (user, choice) => user.copyWith(profilePublic: choice),
+    value,
     () => authRepository.updateProfile(profilePublic: value),
   );
 
-  /// The choice shows at once and is put back if the server refuses it.
-  Future<bool> _saveChoice(
-    UserEntity Function(UserEntity) change,
+  /// The choice shows at once and is put back if the server refuses it. Only
+  /// this field is touched, so two choices saved together do not undo each other.
+  Future<bool> _saveChoice<T>(
+    T Function(UserEntity) read,
+    UserEntity Function(UserEntity, T) write,
+    T value,
     Future<Either<Failure, UserEntity>> Function() save,
   ) async {
-    final previous = _user;
-    if (previous == null) return false;
-    final changed = change(previous);
-    if (changed.lexiReplyLanguage == previous.lexiReplyLanguage &&
-        changed.profilePublic == previous.profilePublic) {
-      return true;
-    }
-    _user = changed;
+    final before = _user;
+    if (before == null) return false;
+    if (read(before) == value) return true;
+    _user = write(before, value);
     notifyListeners();
 
     final result = await save();
+    // The session may have ended, or another learner signed in, meanwhile.
+    final now = _user;
+    if (_disposed || now == null || now.id != before.id) return false;
     return result.fold(
       (failure) {
-        _user = previous;
+        if (read(now) == value) _user = write(now, read(before));
         _errorMessage = _getFailureMessage(failure);
         notifyListeners();
         return false;
       },
-      (updatedUser) {
-        _user = updatedUser;
+      (saved) {
+        _user = write(now, read(saved));
         notifyListeners();
         return true;
       },

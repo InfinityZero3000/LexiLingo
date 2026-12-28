@@ -61,6 +61,8 @@ def test_a_placeholder_cannot_be_published():
     with pytest.raises(Exception) as refused:
         ensure_publishable(seeded)
     assert refused.value.status_code == 422
+    ready = GrammarItem(**load_drafts()[0], is_active=False)
+    assert publish_problems(ready) == ["switch the lesson on"]
     seeded.is_published = False
     ensure_publishable(seeded)
 
@@ -75,7 +77,7 @@ def test_every_written_draft_is_complete():
 
 async def test_drafts_fill_placeholders_and_leave_written_lessons_alone(db_session):
     for title in ("Past Simple", "Comparatives"):
-        db_session.add(GrammarItem(title=title, level="A2", content=f"Explanation and guided examples for {title}."))
+        db_session.add(GrammarItem(title=title, level="A2", content=f"Explanation and guided examples for {title}.", is_active=False))
     mine = GrammarItem(title="Superlatives", level="A2", content="My own text.")
     db_session.add(mine)
     await db_session.commit()
@@ -86,5 +88,6 @@ async def test_drafts_fill_placeholders_and_leave_written_lessons_alone(db_sessi
     rows = list(await db_session.scalars(select(GrammarItem)))
     assert len(rows) == len(load_drafts()) and not any(row.is_published for row in rows)
     assert mine.content == "My own text."
+    assert all(row.is_active for row in rows), "a filled lesson must be readable once published"
     again = await fill_drafts(db_session)
     assert not again["added"] and not again["filled"]

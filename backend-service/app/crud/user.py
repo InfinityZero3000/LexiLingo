@@ -8,6 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.public_profile import public_name, public_username, visible_to
 from app.models.user import User
 
+SEARCH_BATCH = 100
+SEARCH_BATCHES = 10
+
 
 class UserCRUD:
     @staticmethod
@@ -34,7 +37,8 @@ class UserCRUD:
     ) -> list[User]:
         """A username taken from an email address does not match: it would confirm the address."""
         text = query.strip()
-        users = await db.scalars(
+        wanted = text.lower()
+        rows = (
             select(User)
             .where(
                 visible_to(viewer_id),
@@ -45,7 +49,13 @@ class UserCRUD:
                 ),
             )
             .order_by(User.total_xp.desc(), User.id)
-            .limit(limit)
+            .limit(SEARCH_BATCH)
         )
-        wanted = text.lower()
-        return [u for u in users if wanted in public_name(u).lower() or wanted in public_username(u).lower()]
+        # Hidden matches must not use up the limit: a short answer would give them away.
+        found: list[User] = []
+        for batch in range(SEARCH_BATCHES):
+            users = list(await db.scalars(rows.offset(batch * SEARCH_BATCH)))
+            found += [u for u in users if wanted in public_name(u).lower() or wanted in public_username(u).lower()]
+            if len(found) >= limit or len(users) < SEARCH_BATCH:
+                break
+        return found[:limit]

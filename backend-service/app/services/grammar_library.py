@@ -22,6 +22,8 @@ _READABLE = (GrammarItem.is_published.is_(True), GrammarItem.is_active.is_(True)
 def publish_problems(item: GrammarItem) -> list[str]:
     """Why this lesson is not ready for learners; twelve seeded rows were one placeholder sentence each."""
     problems = []
+    if item.is_active is False:
+        problems.append("switch the lesson on")
     if not (item.summary or "").strip():
         problems.append("add a summary")
     if len((item.content or "").strip()) < MIN_CONTENT_CHARS:
@@ -91,6 +93,8 @@ async def fill_drafts(db: AsyncSession) -> dict[str, list[str]]:
         elif row.content.startswith(PLACEHOLDER) and not row.is_published:
             for field in ("summary", "content", "examples", "tags"):
                 setattr(row, field, draft[field])
+            # Older seeds switched placeholders off, and the admin form has no control for it.
+            row.is_active = True
             done["filled"].append(name)
         else:
             done["kept"].append(name)

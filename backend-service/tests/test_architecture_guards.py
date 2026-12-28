@@ -727,7 +727,7 @@ def test_bearer_auth_accepts_only_our_own_tokens():
     assert "firebase_auth" not in source and "google_auth" not in source
 
 
-OTHER_LEARNER_ROUTES = ("routes/gamification.py", "services/social_profiles.py", "crud/user.py")
+OTHER_LEARNER_ROUTES = ("routes/gamification.py", "services/social_profiles.py", "crud/user.py", "routes/xp.py")
 
 
 def test_other_learners_are_named_through_public_profile() -> None:

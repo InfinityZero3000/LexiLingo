@@ -2,9 +2,12 @@
 
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.public_profile import PUBLIC
 from app.models.gamification import Achievement, ActivityFeed
+from app.models.user import User
 
 LEVEL_UP = "level_up"
 ACHIEVEMENT = "achievement"
@@ -16,7 +19,11 @@ STREAK_MILESTONES = frozenset({7, 14, 30, 60, 100, 180, 365})
 
 def _publish(db: AsyncSession, user_id: UUID, activity_type: str, message: str, data: dict) -> None:
     """Joins the caller's transaction, so the feed never tells of something that was rolled back."""
-    db.add(ActivityFeed(user_id=user_id, activity_type=activity_type, message=message, activity_data=data))
+    # What happens while an account is private stays private when it is opened again.
+    is_public = select(User.profile_visibility == PUBLIC).where(User.id == user_id).scalar_subquery()
+    db.add(ActivityFeed(
+        user_id=user_id, activity_type=activity_type, message=message, activity_data=data, is_public=is_public,
+    ))
 
 
 def publish_level_up(db: AsyncSession, user_id: UUID, level: int) -> None:

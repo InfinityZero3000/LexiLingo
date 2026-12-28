@@ -679,6 +679,22 @@ class SocialCRUD:
         return {row[0] for row in result.all()}
     
     @staticmethod
+    async def count_followers(db: AsyncSession, user_id: UUID, viewer_id: UUID) -> int:
+        return await db.scalar(
+            select(func.count()).select_from(UserFollowing)
+            .join(User, User.id == UserFollowing.follower_id)
+            .where(UserFollowing.following_id == user_id, _listed(user_id, viewer_id))
+        ) or 0
+
+    @staticmethod
+    async def count_following(db: AsyncSession, user_id: UUID, viewer_id: UUID) -> int:
+        return await db.scalar(
+            select(func.count()).select_from(UserFollowing)
+            .join(User, User.id == UserFollowing.following_id)
+            .where(UserFollowing.follower_id == user_id, _listed(user_id, viewer_id))
+        ) or 0
+
+    @staticmethod
     async def get_followers(
         db: AsyncSession,
         user_id: UUID,
@@ -687,14 +703,7 @@ class SocialCRUD:
         offset: int = 0
     ) -> Tuple[List[User], int]:
         """Get user's followers"""
-        # Count
-        count_result = await db.execute(
-            select(func.count()).select_from(UserFollowing)
-            .join(User, User.id == UserFollowing.follower_id)
-            .where(UserFollowing.following_id == user_id, _listed(user_id, viewer_id))
-        )
-        total = count_result.scalar()
-        
+        total = await SocialCRUD.count_followers(db, user_id, viewer_id)
         # Get followers
         result = await db.execute(
             select(User)
@@ -715,14 +724,7 @@ class SocialCRUD:
         offset: int = 0
     ) -> Tuple[List[User], int]:
         """Get users that user is following"""
-        # Count
-        count_result = await db.execute(
-            select(func.count()).select_from(UserFollowing)
-            .join(User, User.id == UserFollowing.following_id)
-            .where(UserFollowing.follower_id == user_id, _listed(user_id, viewer_id))
-        )
-        total = count_result.scalar()
-        
+        total = await SocialCRUD.count_following(db, user_id, viewer_id)
         # Get following
         result = await db.execute(
             select(User)
