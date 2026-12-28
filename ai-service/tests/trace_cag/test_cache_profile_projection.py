@@ -321,3 +321,27 @@ async def test_the_overlay_keeps_root_causes_when_the_kg_offers_more_than_it_rea
     await nodes_mod._load_learner_concept_overlay({"user_id": "alice"}, merged)
 
     assert ROOT in learner.batch_get.await_args.args[1]
+
+
+@pytest.mark.asyncio
+async def test_a_reused_correction_keeps_its_native_language_hint(learner):
+    first = await _turn(text="yesterday I go to school")
+    hint = "Dùng thì quá khứ đơn: go → went."
+    await _write({**_gate_state(first, text="yesterday I go to school", errors=[ERROR]), "native_hint": hint},
+                 concept_states={})
+
+    result = await cache_mod.cache_gate_node(_gate_state(await _turn(text="yesterday I go to school"), text="yesterday I go to school"))
+
+    assert result["cache_hit"] is True
+    assert result["native_hint"] == hint
+
+
+@pytest.mark.asyncio
+async def test_an_answer_cached_without_a_hint_does_not_invent_one(learner):
+    first = await _turn()
+    await _write(_gate_state(first))
+
+    result = await cache_mod.cache_gate_node(_gate_state(await _turn()))
+
+    assert result["cache_hit"] is True
+    assert "native_hint" not in result
