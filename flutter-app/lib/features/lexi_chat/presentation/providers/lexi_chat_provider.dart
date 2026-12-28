@@ -341,9 +341,16 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     }
 
     final epoch = resetEpoch;
-    final asked = _openRequests;
-    // The learner may have asked for a session meanwhile; theirs wins.
-    bool overtaken() => _session != null || asked != _openRequests;
+    var ours = _openRequests;
+    // The learner may have asked for a session meanwhile; theirs wins. Every
+    // session opened here goes through `open`.
+    bool overtaken() => ours != _openRequests;
+    Future<void> open(Future<void> Function() request) async {
+      if (overtaken()) return;
+      ours++;
+      await request();
+    }
+
     _isRestoringSession = true;
     _isLoading = true;
     _error = null;
@@ -355,7 +362,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       await _savedSessionsLoaded;
       if (isStale(epoch)) return;
       _removeSessionsForOtherUsers(userId);
-      if (overtaken()) {
+      if (_session != null || overtaken()) {
         unawaited(syncSessions(userId));
         return;
       }
@@ -367,7 +374,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       final sync = syncSessions(userId);
       if (_sessions.isNotEmpty) {
         final shown = _sessions.first;
-        await selectSession(shown);
+        await open(() => selectSession(shown));
         await sync;
         if (isStale(epoch)) return;
         _removeSessionsForOtherUsers(userId);
@@ -380,17 +387,17 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
             newest.updatedAt.isAfter(shown.updatedAt) &&
             _session?.sessionId == shown.sessionId &&
             !_isSending) {
-          await selectSession(newest);
+          await open(() => selectSession(newest));
         }
       } else {
         await sync;
         if (isStale(epoch)) return;
         _removeSessionsForOtherUsers(userId);
-        if (overtaken()) return;
+        if (_session != null || overtaken()) return;
         if (_sessions.isNotEmpty) {
-          await selectSession(_sessions.first);
+          await open(() => selectSession(_sessions.first));
         } else {
-          await startSession(userId);
+          await open(() => startSession(userId));
         }
       }
     } catch (e) {

@@ -26,6 +26,7 @@ class _Repo extends Fake implements LexiChatRepository {
 
   Completer<void>? createGate;
   Completer<void>? syncGate;
+  List<LexiSession> remote = [];
   bool createFails = false;
   int creates = 0;
 
@@ -45,7 +46,7 @@ class _Repo extends Fake implements LexiChatRepository {
   @override
   Future<List<LexiSession>> getSessions({required String userId}) async {
     await syncGate?.future;
-    return [];
+    return remote;
   }
 
   @override
@@ -339,4 +340,35 @@ void main() {
       expect(provider.isLoadingMoreMessages, isFalse);
     },
   );
+
+  test('a newer chat on another device does not undo "new chat"', () async {
+    store[key] = saved;
+    final repo = _Repo()
+      ..syncGate = Completer()
+      ..createGate = Completer()
+      ..remote = [
+        LexiSession(
+          sessionId: 'other-device',
+          userId: 'user-a',
+          createdAt: DateTime(2030),
+          updatedAt: DateTime(2030),
+        ),
+      ];
+    build(repo);
+    await pumpEventQueue();
+    final shown = provider.sessions.first.sessionId;
+    repo.pageOf(shown).complete(page('saved words'));
+    repo.pageOf('other-device').complete(page('elsewhere'));
+    final restoring = provider.restoreLatestSession('user-a');
+    await pumpEventQueue();
+    expect(provider.session?.sessionId, shown);
+
+    final asked = provider.startSession('user-a');
+    repo.syncGate!.complete();
+    await restoring;
+    repo.createGate!.complete();
+    await asked;
+
+    expect(provider.session?.sessionId, 'new-user-a');
+  });
 }
