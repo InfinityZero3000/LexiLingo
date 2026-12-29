@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/startup/web_splash.dart';
 import 'package:lexilingo_app/core/widgets/app_splash.dart';
 
 /// Root of the mobile and desktop apps. `main` shows it with no [app] so the
@@ -22,7 +23,28 @@ class StartupSplash extends StatefulWidget {
   static final ValueNotifier<bool> _appReady = ValueNotifier(false);
 
   /// The app knows which page it opens on, and has built it.
-  static void markAppReady() => _appReady.value = true;
+  static void markAppReady() {
+    _appReady.value = true;
+    if (_webHoldTimer != null) _uncoverWeb();
+  }
+
+  static Timer? _webHoldTimer;
+
+  /// The web plays the animation in the page itself, from before Flutter is
+  /// downloaded (`web/splash.js`). This keeps it up until [markAppReady]; it
+  /// does not wait for the intro, since a reload is quicker than that.
+  static void coverOnWeb() {
+    covering.value = true;
+    holdWebSplash();
+    _webHoldTimer = Timer(maxCover, _uncoverWeb);
+  }
+
+  static void _uncoverWeb() {
+    _webHoldTimer?.cancel();
+    _webHoldTimer = null;
+    covering.value = false;
+    releaseWebSplash();
+  }
 
   /// The app is shown after this long even if it never reports ready; it has
   /// its own waiting screen.
@@ -31,6 +53,8 @@ class StartupSplash extends StatefulWidget {
 
   @visibleForTesting
   static void debugReset() {
+    _webHoldTimer?.cancel();
+    _webHoldTimer = null;
     covering.value = false;
     _appReady.value = false;
   }

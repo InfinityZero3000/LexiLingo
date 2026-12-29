@@ -207,8 +207,8 @@ Future<void> _bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Add error handler for Flutter and Dart errors
   FlutterError.onError = _onFlutterError;
-  // The animation plays while everything below runs. The web keeps the HTML
-  // splash of index.html, which leaves with Flutter's first frame.
+  // The animation plays while everything below runs. On the web index.html has
+  // been playing it since before this code arrived.
   if (!kIsWeb) runApp(const StartupSplash());
 
   await Future.wait([
@@ -269,6 +269,8 @@ Future<void> _bootstrap() async {
 
   if (kIsWeb) {
     await di.sl<NotificationService>().ensureInitialized();
+    // A mailed link has its page at once, without waiting for the session.
+    if (emailLinkInitialRoute(Uri.base) == null) StartupSplash.coverOnWeb();
     runApp(_localizedApp());
     WidgetsBinding.instance.addPostFrameCallback((_) => _startUiServices());
   } else {

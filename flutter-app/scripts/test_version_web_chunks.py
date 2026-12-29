@@ -33,7 +33,8 @@ class VersionChunksTest(unittest.TestCase):
 
         root = self.build("three")
         worker = root / "flutter_service_worker.js"
-        resources = {self.part: "old", "main.dart.js": "stale", "index.html": "keep"}
+        resources = {self.part: "old", "main.dart.js": "stale", "index.html": "keep",
+                     "splash/portrait.mp4": "video"}
         worker.write_text(
             f"const RESOURCES = {json.dumps(resources)};\nnew Request(value, {{'cache': 'reload'}})")
         archive = self.base / "current"

@@ -1,0 +1,3 @@
+void holdWebSplash() {}
+
+void releaseWebSplash() {}
