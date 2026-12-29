@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:lexilingo_app/core/storage/secure_storage_options.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'local_cache_service.dart';
@@ -46,7 +47,9 @@ abstract final class AccountDataCleaner {
       for (final key in _secureKeys)
         _bounded(
           'secure storage',
-          () => const FlutterSecureStorage().delete(key: key),
+          () => const FlutterSecureStorage(
+            aOptions: androidSecureStorage,
+          ).delete(key: key),
         ),
       _bounded(
         'shared cache',

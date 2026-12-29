@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:lexilingo_app/core/storage/secure_storage_options.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,7 +46,9 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
   final LexiChatRepository repository;
   final AiApiClient _aiClient;
   static const String _savedSessionsKey = 'lexi_saved_sessions';
-  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
+    aOptions: androidSecureStorage,
+  );
   static const int _messagesPageSize = 50;
   static const String _chatNamespace = 'chat';
   final EncryptedLocalCacheService _encryptedCache =

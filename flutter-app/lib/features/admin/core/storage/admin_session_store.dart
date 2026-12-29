@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:lexilingo_app/core/storage/secure_storage_options.dart';
 import 'package:lexilingo_app/core/di/core_di.dart' show refreshBackendToken;
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/features/auth/data/datasources/token_storage.dart';
@@ -39,7 +40,7 @@ Future<void> purgeLegacyAdminSession() async {
         await prefs.remove(key);
       }
     } else {
-      const storage = FlutterSecureStorage();
+      const storage = FlutterSecureStorage(aOptions: androidSecureStorage);
       for (final key in keys) {
         await storage.delete(key: key);
       }
