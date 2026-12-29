@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
@@ -9,7 +10,6 @@ import 'package:lexilingo_app/core/navigation/deferred_page.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
 import 'package:lexilingo_app/core/services/premium_status.dart';
-import 'package:lexilingo_app/features/premium/presentation/screens/paywall_screen.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/practice/presentation/widgets/practice_lab_models.dart';
 import 'package:lexilingo_app/features/practice/presentation/widgets/practice_lab_navigation.dart';
@@ -72,7 +72,7 @@ class _PracticeLabPageState extends State<PracticeLabPage> {
     if (item.premiumOnly && !_hasPremium) {
       final unlocked = await LearnerRoute.push<bool>(
         context,
-        (_) => const PaywallScreen(),
+        (_) => DeferredScreens.paywallScreen(),
       );
       if (mounted && unlocked == true) await _loadPremiumStatus();
       return;

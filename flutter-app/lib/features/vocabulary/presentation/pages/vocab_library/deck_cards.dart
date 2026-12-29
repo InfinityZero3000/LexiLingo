@@ -544,7 +544,9 @@ extension _DeckCards on _VocabLibraryPageState {
         } else {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => const FlashcardReviewScreen()),
+            MaterialPageRoute(
+              builder: (_) => DeferredScreens.flashcardReview(),
+            ),
           );
         }
       }
@@ -706,7 +708,9 @@ extension _DeckCards on _VocabLibraryPageState {
         } else {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => const FlashcardReviewScreen()),
+            MaterialPageRoute(
+              builder: (_) => DeferredScreens.flashcardReview(),
+            ),
           );
         }
       }

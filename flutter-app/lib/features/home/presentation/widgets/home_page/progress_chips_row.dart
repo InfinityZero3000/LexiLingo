@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/widgets/increase_pop.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -7,7 +8,6 @@ import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
-import 'package:lexilingo_app/features/gamification/presentation/screens/shop_screen.dart';
 import 'package:lexilingo_app/features/level/level.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/daily_challenges_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/widgets/daily_challenges_widget.dart';
@@ -73,8 +73,10 @@ class ProgressChipsRow extends StatelessWidget {
                   'home.activeBoostsChip'.tr(namedArgs: {'count': '$value'}),
               tint: AppColors.orange,
               foreground: isDark ? AppColors.orange : AppColors.warningDark,
-              onTap: () =>
-                  LearnerRoute.push(context, (_) => const ShopScreen()),
+              onTap: () => LearnerRoute.push(
+                context,
+                (_) => DeferredScreens.shopScreen(),
+              ),
             ),
         ];
 

@@ -1,9 +1,9 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/services/purchases_service.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
-import 'package:lexilingo_app/features/premium/presentation/screens/paywall_screen.dart';
 
 /// Why the last chat message was refused (HTTP 429), above a chat input.
 /// [offersPremium] is true for the Free daily cap, which Premium lifts.
@@ -46,7 +46,7 @@ class ChatLimitNotice extends StatelessWidget {
                   ? TextButton(
                       onPressed: () => Navigator.of(context).push<bool>(
                         MaterialPageRoute(
-                          builder: (_) => const PaywallScreen(),
+                          builder: (_) => DeferredScreens.paywallScreen(),
                         ),
                       ),
                       child: Text('premium.title'.tr()),

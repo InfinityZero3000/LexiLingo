@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/core/navigation/reload_on_return.dart';
@@ -11,7 +12,6 @@ import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_detail_entity.dart';
-import 'package:lexilingo_app/features/learning/presentation/screens/learning_session_screen.dart';
 import 'package:lexilingo_app/features/learning/presentation/screens/learning_roadmap_screen.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/onboarding/presentation/start_learning_launcher.dart';
@@ -123,8 +123,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
                           context,
                         ).backButtonTooltip,
                         style: IconButton.styleFrom(
-                          backgroundColor: theme.colorScheme.surface
-                              .withValues(alpha: 0.92),
+                          backgroundColor: theme.colorScheme.surface.withValues(
+                            alpha: 0.92,
+                          ),
                           foregroundColor: theme.colorScheme.onSurface,
                           minimumSize: const Size.square(kMinTapTarget),
                           side: BorderSide(
@@ -411,7 +412,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     await StartLearningLauncher.open(
       context,
       courseId: widget.courseId,
-      sessionBuilder: (target) => LearningSessionScreen(
+      sessionBuilder: (target) => DeferredScreens.learningSession(
         courseId: target.courseId,
         lessonId: target.firstLessonId,
         newlyEnrolled:
@@ -558,8 +559,10 @@ Future<void> _openLesson(
   await Navigator.push(
     context,
     MaterialPageRoute(
-      builder: (context) =>
-          LearningSessionScreen(lessonId: lessonId, courseId: courseId),
+      builder: (context) => DeferredScreens.learningSession(
+        lessonId: lessonId,
+        courseId: courseId,
+      ),
     ),
   );
 }
@@ -1059,11 +1062,7 @@ class _LessonTile extends StatelessWidget {
             else if (isLocked)
               Icon(Icons.lock_rounded, color: muted, size: 20)
             else
-              Icon(
-                Icons.play_circle_filled_rounded,
-                color: primary,
-                size: 26,
-              ),
+              Icon(Icons.play_circle_filled_rounded, color: primary, size: 26),
           ],
         ),
         onTap: isLocked

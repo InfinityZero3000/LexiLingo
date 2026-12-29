@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
@@ -15,7 +16,6 @@ import 'package:lexilingo_app/core/widgets/widgets.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
 import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
-import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
 import 'package:lexilingo_app/features/course/presentation/screens/category_detail_screen.dart';
 import 'package:lexilingo_app/features/course/presentation/utils/course_labels.dart';
 import 'package:lexilingo_app/features/course/presentation/utils/course_thumbnail_resolver.dart';
@@ -714,7 +714,7 @@ class _CourseListScreenState extends State<CourseListScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => CourseDetailScreen(
+        builder: (context) => DeferredScreens.courseDetail(
           courseId: course.id,
           heroTag: heroTag,
           initialThumbnailUrl: course.thumbnailUrl,

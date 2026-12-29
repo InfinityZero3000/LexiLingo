@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
 import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
-import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
-import 'package:lexilingo_app/features/learning/presentation/screens/learning_session_screen.dart';
 import 'package:provider/provider.dart';
 
 /// Opens the learner's next open lesson in a course, or the course page when
@@ -17,8 +16,11 @@ abstract final class ContinueLessonLauncher {
     await LearnerRoute.push<void>(
       context,
       (_) => next == null
-          ? CourseDetailScreen(courseId: courseId)
-          : LearningSessionScreen(lessonId: next.id, courseId: courseId),
+          ? DeferredScreens.courseDetail(courseId: courseId)
+          : DeferredScreens.learningSession(
+              lessonId: next.id,
+              courseId: courseId,
+            ),
     );
   }
 }

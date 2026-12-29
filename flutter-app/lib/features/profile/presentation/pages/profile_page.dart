@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
@@ -21,7 +22,6 @@ import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page
 import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page/recent_badges_section.dart';
 import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page/weekly_activity_section.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/progress_provider.dart';
-import 'package:lexilingo_app/features/user/presentation/pages/settings_page.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -318,7 +318,9 @@ class _ProfilePageState extends State<ProfilePage> {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const SettingsPage()),
+                MaterialPageRoute(
+                  builder: (context) => DeferredScreens.settingsPage(),
+                ),
               );
             },
           ),

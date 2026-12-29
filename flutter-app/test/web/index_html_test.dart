@@ -63,6 +63,18 @@ void main() {
     );
   });
 
+  test('only a signed-in learner preloads the main screen', () {
+    final splash = File('web/splash.js').readAsStringSync();
+    expect(splash, contains("localStorage.getItem('flutter.access_token')"));
+    expect(splash, contains("'learner' in link.dataset && !learner"));
+    expect(
+      File(
+        'lib/features/auth/data/datasources/token_storage.dart',
+      ).readAsStringSync(),
+      contains("_accessTokenKey = 'access_token'"),
+    );
+  });
+
   test('preloads point at files the build has', () {
     final html = File('web/index.html').readAsStringSync();
     final assets = RegExp(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/widgets/app_splash.dart';
 import 'package:lexilingo_app/core/widgets/startup_splash.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,7 +15,6 @@ import 'package:lexilingo_app/core/services/entitlement_service.dart';
 import 'package:lexilingo_app/core/services/purchases_service.dart';
 import '../providers/auth_provider.dart';
 import 'auth_gate.dart';
-import '../../../home/presentation/pages/main_screen.dart';
 import '../pages/login_page.dart';
 import '../pages/register_page.dart';
 import '../pages/welcome_page.dart';
@@ -377,10 +377,13 @@ class _AuthWrapperState extends State<AuthWrapper> {
     final settled = authProvider.isAuthenticated
         ? _flowResolvedForUserId == authProvider.currentUser?.id
         : _preAuthFlowResolved;
-    if (settled) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => StartupSplash.markAppReady(),
-      );
+    // The main screen reports for itself, once its code has arrived.
+    final opensMain = authProvider.isAuthenticated && !_showOnboarding;
+    if (settled && !opensMain) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        StartupSplash.markAppReady();
+        DeferredScreens.fetchMainSoon();
+      });
     }
 
     // Determine which page to show
@@ -395,7 +398,11 @@ class _AuthWrapperState extends State<AuthWrapper> {
           onTakePlacementTest: () => _takePlacementTest(authProvider),
         );
       } else {
-        currentPage = const LearnerTheme(child: MainScreen());
+        currentPage = LearnerTheme(
+          child: DeferredScreens.mainScreen(
+            onSettled: StartupSplash.markAppReady,
+          ),
+        );
         if (PendingRoute.name != null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             final target = PendingRoute.take();

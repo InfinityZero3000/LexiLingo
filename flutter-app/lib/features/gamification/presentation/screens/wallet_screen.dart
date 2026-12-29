@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -8,7 +9,6 @@ import 'package:lexilingo_app/core/widgets/app_surface.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/error_widget.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
-import 'package:lexilingo_app/features/gamification/presentation/screens/shop_screen.dart';
 import 'package:lexilingo_app/features/gamification/presentation/screens/wallet_history_screen.dart';
 import 'package:lexilingo_app/features/gamification/presentation/theme/reward_palette.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/wallet_guide_sheet.dart';
@@ -268,7 +268,8 @@ class _SpendPanel extends StatelessWidget {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return AppSurface(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      onTap: () => LearnerRoute.push(context, (_) => const ShopScreen()),
+      onTap: () =>
+          LearnerRoute.push(context, (_) => DeferredScreens.shopScreen()),
       child: Row(
         children: [
           const AppIconTile(

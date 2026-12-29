@@ -10,11 +10,8 @@ import 'package:provider/provider.dart';
 import '../../../chat/presentation/providers/story_provider.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/core/navigation/deferred_prefetch.dart';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'home_page.dart';
-import '../../../course/presentation/screens/course_list_screen.dart';
-import '../../../practice/presentation/pages/practice_lab_page.dart';
-import '../../../profile/presentation/pages/profile_page.dart';
-import '../../../lexi_chat/presentation/pages/lexi_hub_page.dart';
 import 'package:lexilingo_app/core/network/api_config.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -169,13 +166,13 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
       case 0:
         return const HomePageNew();
       case 1:
-        return const CourseListScreen();
+        return DeferredScreens.courseList();
       case 2:
-        return const LexiHubPage();
+        return DeferredScreens.lexiHub(isActive: true);
       case 3:
-        return const PracticeLabPage();
+        return DeferredScreens.practiceLab();
       case 4:
-        return const ProfilePage();
+        return DeferredScreens.profilePage(isActive: true);
       default:
         throw StateError('Unknown page index: $index');
     }
@@ -272,9 +269,11 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
         if (!_pageCache.containsKey(i)) return const SizedBox.shrink();
         // Lexi keeps its mic and speaker; it has to be told when it is hidden.
         final page = switch (i) {
-          _lexiTab => LexiHubPage(isActive: _currentIndex == i),
+          _lexiTab => DeferredScreens.lexiHub(isActive: _currentIndex == i),
           // The tab stays mounted, so Profile reloads when it is selected.
-          _profileTab => ProfilePage(isActive: _currentIndex == i),
+          _profileTab => DeferredScreens.profilePage(
+            isActive: _currentIndex == i,
+          ),
           _ => _pageCache[i]!,
         };
         return TickerMode(

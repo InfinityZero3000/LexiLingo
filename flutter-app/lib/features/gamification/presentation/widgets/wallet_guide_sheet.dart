@@ -1,10 +1,10 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
-import 'package:lexilingo_app/features/gamification/presentation/screens/shop_screen.dart';
 
 /// The wallet's "?": what gems are, how to earn them, where they are spent
 /// and how bought items are used. Every answer mirrors a backend rule.
@@ -100,7 +100,7 @@ class _WalletGuideSheet extends StatelessWidget {
               ),
               onPressed: () {
                 Navigator.of(context).pop();
-                LearnerRoute.push(host, (_) => const ShopScreen());
+                LearnerRoute.push(host, (_) => DeferredScreens.shopScreen());
               },
               icon: const Icon(Icons.storefront),
               label: Text('gamification.openShop'.tr()),

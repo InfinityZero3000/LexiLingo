@@ -1,5 +1,5 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
-import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -201,7 +201,7 @@ class _MyProgressScreenState extends State<MyProgressScreen>
                                     courseProgress: course,
                                     onTap: () => LearnerRoute.push(
                                       context,
-                                      (_) => CourseDetailScreen(
+                                      (_) => DeferredScreens.courseDetail(
                                         courseId: course.courseId,
                                       ),
                                     ),

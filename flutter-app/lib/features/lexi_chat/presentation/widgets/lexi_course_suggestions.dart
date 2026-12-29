@@ -1,8 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
-import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
@@ -75,7 +75,7 @@ class _CourseCard extends StatelessWidget {
         child: InkWell(
           onTap: () => LearnerRoute.push(
             context,
-            (_) => CourseDetailScreen(courseId: course.courseId),
+            (_) => DeferredScreens.courseDetail(courseId: course.courseId),
           ),
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.md),

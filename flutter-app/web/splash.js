@@ -3,9 +3,20 @@
 // Kept out of flutter_bootstrap.js: a returning visitor gets the new index.html with the
 // previous build, which never calls hold(), so there the splash leaves with the first frame.
 (() => {
+  // The version script lists the main screen's code: only a signed-in learner goes there first.
+  const signedIn = () => {
+    try {
+      return localStorage.getItem('flutter.access_token') !== null;
+    } catch (_) {
+      return false;
+    }
+  };
+
   // Already loaded means already cached: then there is nothing to get ahead of.
   document.getElementById('app-code')?.addEventListener('load', () => {
+    const learner = signedIn();
     for (const link of document.querySelectorAll('link[data-rel]')) {
+      if ('learner' in link.dataset && !learner) continue;
       link.rel = link.dataset.rel;
     }
   }, {once: true});

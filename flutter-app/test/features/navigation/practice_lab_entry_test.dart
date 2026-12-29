@@ -22,7 +22,7 @@ void main() {
     expect(profile, isNot(contains('VoicePracticeScreen')));
 
     expect(mainScreen, contains("label: 'home.navPracticeLab'"));
-    expect(mainScreen, contains('return const PracticeLabPage();'));
+    expect(mainScreen, contains('return DeferredScreens.practiceLab();'));
     expect(mainScreen, isNot(contains('StorySelectionPage')));
     // The named route still resolves, but to the tab, not a pushed page. Whitespace is
     // collapsed so re-indenting main.dart does not break this.
@@ -30,7 +30,7 @@ void main() {
     expect(
       flat,
       contains(
-        "'/practice-lab': LearnerRoute.builder( (context) => const MainScreen(initialIndex: 3),",
+        "'/practice-lab': LearnerRoute.builder( (context) => DeferredScreens.mainScreen(initialIndex: 3),",
       ),
     );
   });

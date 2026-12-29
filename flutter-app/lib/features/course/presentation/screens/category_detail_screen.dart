@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
@@ -10,7 +11,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/widgets/widgets.dart';
 import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
-import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
 import 'package:lexilingo_app/features/course/presentation/utils/course_labels.dart';
 import 'package:lexilingo_app/features/course/presentation/utils/course_thumbnail_resolver.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
@@ -321,7 +321,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => CourseDetailScreen(
+        builder: (context) => DeferredScreens.courseDetail(
           courseId: course.id,
           initialThumbnailUrl: course.thumbnailUrl,
           fallbackThumbnailUrl: _courseImageUrl(course),
@@ -689,57 +689,57 @@ class _CourseRow extends StatelessWidget {
         onTap: onTap,
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: AppRadius.mdAll,
-            child: SizedBox(
-              width: 96,
-              height: 96,
-              child: _Thumb(course: course),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: AppRadius.mdAll,
+              child: SizedBox(
+                width: 96,
+                height: 96,
+                child: _Thumb(course: course),
+              ),
             ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  course.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
-                  ),
-                ),
-                if (description != null && description.isNotEmpty) ...[
-                  const SizedBox(height: 2),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    description,
+                    course.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColorRoles.textSecondary(isDark),
-                      height: 1.3,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      height: 1.25,
                     ),
                   ),
+                  if (description != null && description.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColorRoles.textSecondary(isDark),
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.sm),
+                  _MetaChips(course: course),
+                  _EnrolledBar(course: course, accent: accent),
                 ],
-                const SizedBox(height: AppSpacing.sm),
-                _MetaChips(course: course),
-                _EnrolledBar(course: course, accent: accent),
-              ],
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: AppSpacing.xs, top: 2),
-            child: Icon(
-              Icons.chevron_right_rounded,
-              color: AppColorRoles.textMuted(isDark),
+            Padding(
+              padding: const EdgeInsets.only(left: AppSpacing.xs, top: 2),
+              child: Icon(
+                Icons.chevron_right_rounded,
+                color: AppColorRoles.textMuted(isDark),
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }

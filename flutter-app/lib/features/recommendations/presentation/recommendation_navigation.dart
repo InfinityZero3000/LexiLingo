@@ -1,9 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
 import 'package:lexilingo_app/core/services/analytics_service.dart';
-import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
-import 'package:lexilingo_app/features/learning/presentation/screens/learning_session_screen.dart';
 import 'package:lexilingo_app/features/recommendations/domain/entities/recommendation_item.dart';
 
 void openRecommendation(BuildContext context, RecommendationItem item) {
@@ -18,11 +17,16 @@ void openRecommendation(BuildContext context, RecommendationItem item) {
     case RecommendationKind.lesson:
       LearnerRoute.push(
         context,
-        (_) =>
-            LearningSessionScreen(lessonId: item.id, courseId: item.courseId!),
+        (_) => DeferredScreens.learningSession(
+          lessonId: item.id,
+          courseId: item.courseId!,
+        ),
       );
     case RecommendationKind.course:
-      LearnerRoute.push(context, (_) => CourseDetailScreen(courseId: item.id));
+      LearnerRoute.push(
+        context,
+        (_) => DeferredScreens.courseDetail(courseId: item.id),
+      );
   }
 }
 
