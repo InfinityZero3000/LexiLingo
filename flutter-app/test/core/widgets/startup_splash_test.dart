@@ -111,6 +111,19 @@ void main() {
     expect(_splash, findsNothing);
   });
 
+  testWidgets('on the web the app is covered until it is ready, or the cap', (
+    tester,
+  ) async {
+    StartupSplash.coverOnWeb();
+    expect(StartupSplash.covering.value, isTrue);
+    StartupSplash.markAppReady();
+    expect(StartupSplash.covering.value, isFalse);
+
+    StartupSplash.coverOnWeb();
+    await tester.pump(StartupSplash.maxCover);
+    expect(StartupSplash.covering.value, isFalse);
+  });
+
   testWidgets('reduced motion does not wait for an intro', (tester) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);

@@ -5,20 +5,22 @@ import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:lexilingo_app/core/widgets/startup_splash.dart';
 import 'package:lottie/lottie.dart';
 
-/// Full-bleed wait screen for the apps while a session is being resolved. The
-/// web keeps the light spinner, so its first paint never waits on an asset.
+/// Full-bleed wait screen while a session is being resolved. The web shows the
+/// light spinner instead when its own start animation has already left.
 class AppSplash extends StatelessWidget {
   const AppSplash({super.key});
 
   @override
   Widget build(BuildContext context) {
-    if (kIsWeb) return LoadingScreen(message: 'common.loading'.tr());
     return ValueListenableBuilder<bool>(
       valueListenable: StartupSplash.covering,
-      // Hidden behind the cold-start animation: do not run a second one.
-      builder: (_, covered, _) => covered
-          ? const ColoredBox(color: SplashAnimation.sky)
-          : const SplashAnimation(idleOnly: true),
+      builder: (_, covered, _) {
+        // Hidden behind the cold-start animation: do not run a second one.
+        if (covered) return const ColoredBox(color: SplashAnimation.sky);
+        return kIsWeb
+            ? LoadingScreen(message: 'common.loading'.tr())
+            : const SplashAnimation(idleOnly: true);
+      },
     );
   }
 }

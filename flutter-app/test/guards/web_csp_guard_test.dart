@@ -73,6 +73,13 @@ void main() {
     ).firstMatch(sources)![1];
     final loader = File('web/firebase_loader.js').readAsStringSync();
     expect(loader, contains("VERSION = '$version'"));
+    // The page fetches the same modules ahead of the plugin.
+    final page = File('web/index.html').readAsStringSync();
+    expect(RegExp(r'firebasejs/([0-9.]+)/').allMatches(page).map((m) => m[1]), [
+      version,
+      version,
+      version,
+    ]);
     // The push worker shares the page's token store, so it runs the same SDK.
     final worker = File('web/firebase-messaging-sw.js').readAsStringSync();
     expect(

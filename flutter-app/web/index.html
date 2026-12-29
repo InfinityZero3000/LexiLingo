@@ -54,6 +54,19 @@
   <title>LexiLingo - English Learning App</title>
   <link rel="manifest" href="manifest.json">
 
+  <!-- What the app asks for, one after another, once main.dart.js runs. splash.js turns each
+       data-rel into rel when that script has arrived: the network is idle while it compiles,
+       and any earlier they would slow its download. The fonts are added by
+       scripts/fingerprint_web_fonts.py, which names them. -->
+  <link rel="preload" as="script" href="main.dart.js" id="app-code">
+  <link data-rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js">
+  <link data-rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js">
+  <link data-rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.1.0/firebase-messaging.js">
+  <link data-rel="preload" as="fetch" crossorigin href="assets/FontManifest.json">
+  <link data-rel="preload" as="fetch" crossorigin href="assets/AssetManifest.bin.json">
+  <link data-rel="preload" as="fetch" crossorigin href="assets/assets/env/prod_config">
+  <link data-rel="preload" as="fetch" crossorigin href="assets/assets/i18n/vi.json">
+
   <style>
     /* flutter-view covers the whole page, so Chrome's tap highlight tints the
        entire app blue. The engine only turns it off on Safari. Inherited, and
@@ -74,32 +87,52 @@
       overflow: hidden;
     }
 
-    /* Shown while the app downloads; splash.js removes it. */
+    /* Shown until the app has a page to show; splash.js plays the animation in
+       it and removes it. White, with the star, is how the animation opens. */
     #splash {
       position: fixed;
       inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 16px;
-      color: #1f4e79;
-      font: 700 24px/1.2 system-ui, sans-serif;
+      z-index: 1;
+      background: #fff;
+      transition: opacity 250ms ease-out;
+    }
+
+    #splash.leaving {
+      opacity: 0;
       pointer-events: none;
     }
 
-    #splash img {
-      width: 96px;
-      height: 96px;
+    #splash svg {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      width: 40px;
+      height: 40px;
+      margin: -20px;
       animation: splash-breathe 1.6s ease-in-out infinite;
     }
 
+    #splash video,
+    #splash img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    #splash span {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+
     @keyframes splash-breathe {
-      50% { transform: scale(0.94); opacity: 0.75; }
+      50% { transform: scale(0.8); }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      #splash img { animation: none; }
+      #splash { transition: none; }
+      #splash svg { animation: none; }
     }
 
     flutter-view {
@@ -113,8 +146,8 @@
 </head>
 <body>
   <div id="splash" role="status">
-    <img src="favicon.png" alt="">
-    LexiLingo
+    <span>LexiLingo</span>
+    <svg viewBox="-10 -10 20 20" aria-hidden="true"><path fill="#ffd02b" d="M0-10Q1.6-1.6 10 0 1.6 1.6 0 10-1.6 1.6-10 0-1.6-1.6 0-10Z"/></svg>
   </div>
   <script src="splash.js"></script>
   <script src="auth_popup_loading.js"></script>

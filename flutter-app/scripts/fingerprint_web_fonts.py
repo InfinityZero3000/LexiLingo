@@ -49,10 +49,25 @@ def fingerprint(build_dir: Path) -> list[tuple[str, str]]:
     return renamed
 
 
+def preload(build_dir: Path) -> int:
+    """The engine learns of the fonts only once the app runs; the page can fetch them earlier (`web/splash.js`)."""
+    manifest = json.loads((build_dir / "assets/FontManifest.json").read_text())
+    page = build_dir / "index.html"
+    html = page.read_text()
+    links = [
+        f'  <link data-rel="preload" as="fetch" crossorigin href="assets/{font["asset"]}">\n'
+        for family in manifest
+        for font in family["fonts"]
+    ]
+    page.write_text(html.replace("</head>", "".join(l for l in links if l not in html) + "</head>", 1))
+    return len(links)
+
+
 def main() -> int:
     build_dir = Path(sys.argv[1] if len(sys.argv) > 1 else "build/web")
     for old, new in fingerprint(build_dir):
         print(f"{old} -> {new}")
+    print("Preloaded fonts:", preload(build_dir))
     return 0
 
 

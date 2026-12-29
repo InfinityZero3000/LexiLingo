@@ -45,6 +45,9 @@ def version(root, archive=None, previous=None):
         manifest = json.loads(match[1])
         for name in parts:
             manifest.pop(name, None)
+        # Safari plays a video only from range responses, which this worker cannot give.
+        for name in [n for n in manifest if n.endswith(".mp4")]:
+            del manifest[name]
         manifest.update(resources)
         manifest["main.dart.js"] = digest(main)
         js = js[:match.start(1)] + json.dumps(manifest) + js[match.end(1):]

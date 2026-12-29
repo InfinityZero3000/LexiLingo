@@ -69,6 +69,15 @@
       ]
     },
     {
+      "source": "/splash/(.*)\\.([0-9a-f]{12})\\.(mp4|webp)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
       "source": "/assets/(.*)\\.([0-9a-f]{12})\\.(ttf|otf)",
       "headers": [
         {
