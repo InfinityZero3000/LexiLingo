@@ -130,3 +130,12 @@ async def test_rotation_old_and_new_key_both_valid_until_old_is_revoked(db_sessi
     with pytest.raises(HTTPException):
         await require_partner_api_key(api_key="old-raw-key", db=db_session)
     assert await require_partner_api_key(api_key="new-raw-key", db=db_session) == "key_new"
+
+
+@pytest.mark.asyncio
+async def test_a_key_without_read_scope_is_refused(db_session: AsyncSession):
+    await _make_key(db_session, "other-scope-key", key_id="key_other", scope="webhooks")
+
+    with pytest.raises(HTTPException) as exc_info:
+        await require_partner_api_key(api_key="other-scope-key", db=db_session)
+    assert exc_info.value.status_code == 403

@@ -11,6 +11,8 @@ from fastapi import HTTPException
 from api.core.auth import AuthenticatedUser, assert_session_owner
 from api.routes import lexi_chat as lexi_route
 from api.services import lexi_chat_service as svc
+from api.services import lexi_chat_schemas
+from api.services import lexi_turn_store
 from api.services.lexi_idempotency_store import LexiIdempotencyStore
 from api.services.lexi_session_store import LEXI_MESSAGE_CACHE_LIMIT, LexiSessionStore
 
@@ -21,7 +23,7 @@ U1 = AuthenticatedUser(user_id="u1", claims={})
 def idem_store(monkeypatch):
     store = LexiIdempotencyStore()
     monkeypatch.setattr(store, "_redis", AsyncMock(return_value=None))
-    monkeypatch.setattr(svc, "lexi_idempotency_store", store)
+    monkeypatch.setattr(lexi_turn_store, "lexi_idempotency_store", store)
     return store
 
 
@@ -41,12 +43,12 @@ async def test_ownerless_lexi_session_is_not_open_to_any_user():
     db = MagicMock()
     db.__getitem__.return_value.find_one = AsyncMock(return_value={"session_id": "s"})
     with pytest.raises(HTTPException) as exc:
-        await svc.ensure_session_owner("s", U1, db)
+        await lexi_turn_store.ensure_session_owner("s", U1, db)
     assert exc.value.status_code == 403
 
 
 def test_a_turn_never_rewrites_the_session_owner():
-    update = svc.session_turn_update("intruder", "2026-11-19T00:00:00+00:00", 2)
+    update = lexi_turn_store.session_turn_update("intruder", "2026-11-19T00:00:00+00:00", 2)
     assert "user_id" not in update["$set"]
     assert update["$setOnInsert"]["user_id"] == "intruder"
     assert update["$set"]["last_activity_at"].tzinfo is not None  # a BSON Date, so TTL can fire
@@ -54,7 +56,7 @@ def test_a_turn_never_rewrites_the_session_owner():
 
 def test_mongo_message_carries_a_date_for_ttl_but_the_cache_copy_stays_json():
     message = {"id": "m", "role": "user", "content": "hi", "timestamp": "2026-11-19T00:00:00+00:00"}
-    doc = svc.mongo_message_doc(message, "s", "u1")
+    doc = lexi_turn_store.mongo_message_doc(message, "s", "u1")
     assert doc["stored_at"].tzinfo is not None
     assert "stored_at" not in message
 
@@ -93,7 +95,7 @@ async def test_same_key_while_running_is_refused_then_replayed(idem_store):
         await idem_store.replay_or_claim(**args)  # /chat fallback while /stream still runs
     assert exc.value.status_code == 409
 
-    await svc.remember_response(claim=claim, response={"lexi_response": "ok"}, model_used="groq/x")
+    await lexi_turn_store.remember_response(claim=claim, response={"lexi_response": "ok"}, model_used="groq/x")
     await idem_store.finish(claim)
     assert await idem_store.replay_or_claim(**args) == {"lexi_response": "ok"}
 
@@ -102,8 +104,8 @@ async def test_same_key_while_running_is_refused_then_replayed(idem_store):
 async def test_canned_apology_is_not_replayed(idem_store):
     args = dict(user_id="u1", session_id="s", idempotency_key="k", request_hash="h")
     claim = await idem_store.replay_or_claim(**args)
-    await svc.remember_response(
-        claim=claim, response={"lexi_response": svc.SAFE_FIXED_RESPONSE}, model_used=svc.SAFE_RESPONSE_MODEL
+    await lexi_turn_store.remember_response(
+        claim=claim, response={"lexi_response": svc.SAFE_FIXED_RESPONSE}, model_used=lexi_turn_store.SAFE_RESPONSE_MODEL
     )
     await idem_store.finish(claim)
     claim = await idem_store.replay_or_claim(**args)
@@ -119,7 +121,7 @@ async def test_stream_releases_its_claim_even_when_the_pipeline_fails(idem_store
     monkeypatch.setattr(svc, "_stream_lexi_chat", _boom)
     args = dict(user_id="u1", session_id="s", idempotency_key="k", request_hash="h")
     claim = await idem_store.replay_or_claim(**args)
-    request = svc.LexiChatRequest(user_id="u1", session_id="s", message="hi")
+    request = lexi_chat_schemas.LexiChatRequest(user_id="u1", session_id="s", message="hi")
     with pytest.raises(RuntimeError):
         async for _ in svc.stream_lexi_chat(
             request=request, session_id="s", prechecked_history=[], quota=None, start_time=0.0,

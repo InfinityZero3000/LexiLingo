@@ -667,7 +667,7 @@ async def persist_trace_observations(
     trace_result: dict[str, Any],
     skill: str | None = None,
     difficulty_level: str | None = None,
-    learner_text: str | None = None,
+    learner_text: str | None,
 ) -> dict[str, Any]:
     """Persist bounded concept evidence without retaining conversational text.
 

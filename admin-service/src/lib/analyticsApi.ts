@@ -87,7 +87,7 @@ export type LearningOutcomes = {
   learners: number;
   active_learners: number;
   observations: number;
-  delayed_retention: DelayedRetention;
+  delayed_retention: DelayedRetention & { awaiting?: number };
   weekly: (DelayedRetention & { week_start: string })[];
   err_k: Record<string, number>;
   source_data_since: string | null;

@@ -13,6 +13,7 @@ from app.services.learning_effectiveness_eval import (
     PRE_TEST_TITLE,
     LearnerEvalRecord,
     ObservationTrace,
+    awaiting_delayed_review,
     delayed_retention,
     weekly_delayed_retention,
     wilson_interval,
@@ -350,6 +351,12 @@ def test_mixed_paper_is_more_precise_than_mcq_only():
 def _obs(day: float, source: str | None = "lesson_answer", outcome: str = "correct",
          fmt: str | None = None, concept: str = "grammar:a", user: str = "u1") -> ObservationTrace:
     return ObservationTrace(user, concept, outcome, 1.0, T0 + timedelta(days=day), fmt, source)
+
+
+def test_awaiting_counts_concepts_whose_last_exposure_is_under_seven_days_old():
+    traces = [_obs(0), _obs(5), _obs(0, concept="grammar:b"), _obs(5, concept="eval:x"), _obs(6, user="u2")]
+    assert awaiting_delayed_review(traces, T0 + timedelta(days=10)) == 2
+    assert awaiting_delayed_review(traces, T0 + timedelta(days=12)) == 1
 
 
 def test_wilson_matches_hand_computed_value_and_empty_sample():

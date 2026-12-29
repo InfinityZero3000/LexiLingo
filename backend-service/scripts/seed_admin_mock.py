@@ -220,7 +220,7 @@ async def _learner(
                 db.add(LessonCompletion(id=_id("completion", n, lesson.id), user_id=user.id, lesson_id=lesson.id,
                                         is_passed=True, best_score=score, completed_at=moment))
                 db.add(XPTransaction(id=_id("xp", n, lesson.id), user_id=user.id, amount=xp, base_amount=xp,
-                                     multiplier=1.0, source="lesson", source_id=str(lesson.id), created_at=moment))
+                                     multiplier=1.0, source="lesson", source_id=str(lesson.id), created_at=moment, learner_day=day))
         db.add(UserCourseProgress(
             id=_id("progress", n, course.id), user_id=user.id, course_id=course.id, lessons_completed=passed,
             progress_percentage=round(passed / len(lessons) * 100, 1), total_xp_earned=earned,
@@ -237,7 +237,7 @@ async def _learner(
                 xp_by_day[day] += xp
                 db.add(XPTransaction(id=_id("practice", n, day), user_id=user.id, amount=xp, base_amount=xp,
                                      multiplier=1.0, source=source, source_id=f"mock:{n}:{day}",
-                                     source_detail=detail, created_at=_at(day, rng, now)))
+                                     source_detail=detail, created_at=_at(day, rng, now), learner_day=day))
 
     for day in active:
         xp = xp_by_day[day]

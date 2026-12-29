@@ -22,6 +22,7 @@ from app.services.level_service import (
     get_numeric_level_progress,
 )
 from app.services.rank_service import apply_rank_info_to_user, rank_for_user
+from app.services.social_feed import publish_level_up
 
 
 MAX_SINGLE_AWARD = 200
@@ -278,6 +279,8 @@ async def record_xp_reward(
         learner_day=clock.today, created_at=now,
     )
     db.add(transaction)
+    if leveled_up:
+        publish_level_up(db, user.id, new_level)
     from app.services.streak_service import record_daily_activity
     await record_daily_activity(
         db, user.id, xp_earned=amount, lessons_completed=lessons_completed,

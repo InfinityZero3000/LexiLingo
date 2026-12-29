@@ -27,6 +27,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.error_text import error_message
 from app.core.redis import RedisClient
 from app.models.app_setting import AppSetting
 from app.models.ops_error import OpsErrorCount, OpsErrorGroup
@@ -55,6 +56,7 @@ MAX_RECIPIENTS = 10
 STATES = ("open", "resolved", "muted")
 
 _SKIPPED_PATH = re.compile(r"^(/api/v\d+)?/(health|metrics|ping)(/|$|-|z)")
+SMOKE_AGENT = "lexilingo-smoke/"  # scripts/smoke-prod.sh
 _EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")
 _JWT = re.compile(r"eyJ[\w\-]+\.[\w\-]+\.[\w\-]*")
 _BEARER = re.compile(r"(?i)\bbearer\s+\S+")
@@ -202,12 +204,23 @@ def route_template(request: Request) -> str:
     return getattr(request.scope.get("route"), "path", None) or "<unmatched>"
 
 
+def _is_noise(request: Request, status: int) -> bool:
+    """A scanner asking for paths no app calls, or the deploy check that expects to be refused."""
+    if status in (404, 405) and request.scope.get("route") is None:
+        return not request.url.path.startswith("/api/")
+    # Anyone can send this user agent, so a tried token or password (POST) is still recorded.
+    return (
+        status == 401 and request.method == "GET" and "authorization" not in request.headers
+        and request.headers.get("user-agent", "").startswith(SMOKE_AGENT)
+    )
+
+
 async def record_request_error(
     request: Request, status: int, exc: BaseException | None = None, message: str | None = None
 ) -> None:
     """Record a failed backend request; `request.state.error_recorded` stops a second count."""
     try:
-        if is_skipped_path(request.url.path) or status < 400:
+        if is_skipped_path(request.url.path) or status < 400 or _is_noise(request, status):
             return
         kind = "error" if status >= 500 else "client"
         if kind == "error":
@@ -218,7 +231,7 @@ async def record_request_error(
             service="backend", kind=kind, method=request.method, route=route_template(request),
             status=status, error_type=type(exc).__name__ if exc else None,
             location=location_from_exc(exc),
-            message=message if message is not None else (str(exc) if exc else None),
+            message=message if message is not None else (error_message(exc) if exc else None),
             request_id=getattr(request.state, "request_id", None),
         )
     except Exception as err:  # noqa: BLE001

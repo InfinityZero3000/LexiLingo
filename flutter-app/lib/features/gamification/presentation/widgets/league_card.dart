@@ -1,6 +1,7 @@
 import 'package:lexilingo_app/core/l10n/relative_time.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/features/social/presentation/screens/public_profile_page.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/leaderboard_entry.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -301,6 +302,15 @@ class LeagueCard extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (!entry.isCurrentUser)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(kMinTapTarget, kMinTapTarget),
+                      ),
+                      onPressed: () => openPublicProfile(context, entry.userId),
+                      child: Text('social.viewProfile'.tr()),
+                    ),
                 ],
               ),
             ),

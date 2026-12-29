@@ -281,6 +281,16 @@
     "verifyEmailDoneMessage": "现在可以登录并开始学习。",
     "verifyEmailFailedTitle": "此链接已失效",
     "verifyEmailFailedMessage": "该链接已被使用或已过期。请输入邮箱以获取新链接。如果已验证，请直接登录。",
+    "verifyEmailPasswordTitle": "还差一步",
+    "verifyEmailPasswordMessage": "请输入注册时设置的密码，以确认这是您的账号。",
+    "verifyEmailNewPasswordMessage": "请设置新密码。此账号在其他设备上的登录都会退出。",
+    "verifyEmailWrongPassword": "密码与此账号不符。",
+    "verifyEmailConfirm": "确认",
+    "verifyEmailNotMyPassword": "忘记密码，或不是您注册的？",
+    "verifyEmailUseOldPassword": "使用注册时的密码",
+    "verifyEmailTryAgainTitle": "无法检查链接",
+    "verifyEmailTryAgain": "出了点问题。请检查网络后重试。",
+    "passwordTooLong": "密码太长，请使用较短的密码。",
     "googleLoginFailed": "Google 登录失败，请重试。",
     "facebookLoginFailed": "Facebook 登录失败，请重试。",
     "continueWithApple": "通过 Apple 继续",
@@ -659,6 +669,7 @@
     "noExerciseAvailable": "暂无可用练习",
     "contentUnavailableTitle": "本课程正在准备中",
     "contentUnavailableMessage": "内容尚未就绪，请稍后再来查看！",
+    "updateAppToAnswer": "请更新应用后再回答此题。你可以跳过，跳过的题目按未答对计算。",
     "exerciseTypeNotImplemented": "练习类型 \"{type}\" 尚未支持",
     "checkAnswer": "检查答案",
     "continueButton": "继续",
@@ -1584,7 +1595,9 @@
     "delete_account_confirm_btn": "永久删除",
     "delete_account_error": "无法删除账户，请重试。",
     "delete_account_reauth_title": "请重新登录以继续",
-    "delete_account_reauth_message": "为保护您的安全，只有刚登录后才能删除账号。请退出登录，重新登录后再删除账号。"
+    "delete_account_reauth_message": "为保护您的安全，只有刚登录后才能删除账号。请退出登录，重新登录后再删除账号。",
+    "publicProfile": "公开资料",
+    "publicProfileHint": "其他学习者可以找到并关注你，查看你的等级、连续天数和徽章。每周联赛始终显示你的名字。"
   },
   "notifications": {
     "pageTitle": "通知",
@@ -1770,6 +1783,27 @@
       "verifyA": "使用商店需要已验证的邮箱。请在个人资料中完成验证后再试。",
       "historyQ": "为什么旧记录不见了？",
       "historyA": "为保持数据精简，超过 12 个月的记录会自动删除。你的余额以及获得和花费的总计不会因此改变。"
+    },
+    "walletTx": {
+      "achievementNamed": "成就：{name}",
+      "achievement": "解锁成就",
+      "streakDay": "连续学习奖励（第 {day}/7 天）",
+      "streak": "连续学习奖励",
+      "challengeNamed": "挑战：{name}",
+      "challenge": "每日挑战奖励",
+      "dailyBonus": "完成全部每日挑战",
+      "levelNumbered": "{level}级奖励",
+      "level": "等级奖励",
+      "unitComplete": "完成单元",
+      "unitScramble": "单元单词挑战",
+      "leagueWeek": "每周联赛奖励",
+      "referralBonus": "受邀欢迎奖励",
+      "referralReward": "邀请好友奖励",
+      "starterGift": "新学员礼物",
+      "purchaseNamed": "已购买：{name}",
+      "purchase": "商店购买",
+      "lessonComplete": "完成课程",
+      "other": "宝石交易"
     }
   },
   "social": {
@@ -1808,7 +1842,15 @@
     "refreshNearby": "附近刷新",
     "searchFailed": "无法搜索用户，请重试。",
     "locationPermissionDenied": "位置权限被拒绝。",
-    "locationServicesDisabled": "定位服务已关闭。"
+    "locationServicesDisabled": "定位服务已关闭。",
+    "viewProfile": "查看资料",
+    "profileUnavailable": "该资料已设为私密或不存在。",
+    "badges": "徽章",
+    "noBadgesYet": "还没有徽章",
+    "activityLevelUp": "升到了 {level} 级",
+    "activityAchievement": "解锁了徽章“{name}”",
+    "activityStreak": "保持了 {days} 天连续学习",
+    "activityLeague": "在{league}联赛中获得第 {place} 名"
   },
   "onboarding": {
     "welcome": "欢迎来到 LexiLingo！",
@@ -1985,7 +2027,8 @@
     "restored": "购买已成功恢复！",
     "no_purchases": "未找到以往的购买记录。",
     "unavailable": "你所在的地区暂不支持订阅。",
-    "purchaseFailed": "购买失败，请重试。"
+    "purchaseFailed": "购买失败，请重试。",
+    "notAvailableYet": "这里暂时还无法购买 Premium。"
   },
   "support": {
     "faq": "常见问题",
@@ -2845,6 +2888,11 @@
     "deckName": "牌组名称",
     "deckDescription": "描述",
     "selectColor": "选择颜色",
+    "deleteWord": "删除单词",
+    "deleteWordTitle": "删除“{}”？",
+    "deleteWordMessage": "该单词、它的复习计划以及在牌组中的位置都会被删除。已获得的 XP 会保留。",
+    "deleteWordFailed": "无法删除该单词，请重试。",
+    "deleteWordDone": "已删除“{}”",
     "addToDeck": "添加到牌组",
     "addToDeckTitle": "添加到牌组",
     "noDecksFound": "未找到牌组。",
@@ -2967,7 +3015,7 @@
     "privacy3Title": "3. 数据存储与安全",
     "privacy3Body": "你的数据存储在安全服务器上。我们在传输（TLS）和存储时均使用行业标准加密。登录凭据由 Firebase Authentication 管理。",
     "privacy4Title": "4. 第三方服务",
-    "privacy4Body": "LexiLingo 集成了 Google（Firebase、YouTube）；如果你选择使用 Facebook 登录，还会集成 Meta（Facebook 登录）。这些服务有各自的隐私政策。当你使用 Facebook 登录时，我们会从 Meta 获取你的姓名、电子邮件地址和头像，仅用于创建账户并让你登录；我们绝不会获取你的 Facebook 密码，也绝不会代你发布内容。我们使用 Sentry 进行错误监控，错误报告可能包含匿名化的设备信息。",
+    "privacy4Body": "LexiLingo 集成了 Google（Firebase、YouTube）；如果你选择使用 Facebook 登录，还会集成 Meta（Facebook 登录）。这些服务有各自的隐私政策。当你使用 Facebook 登录时，我们会从 Meta 获取你的姓名、电子邮件地址和头像，仅用于创建账户并让你登录；我们绝不会获取你的 Facebook 密码，也绝不会代你发布内容。我们使用 Sentry 进行错误监控，错误报告可能包含匿名化的设备信息。在网站上，我们使用 Cloudflare Web Analytics 统计页面访问量和加载速度；该工具不使用 Cookie。",
     "privacy5Title": "5. 你的权利",
     "privacy5Body": "你可以随时通过“设置 → 账户 → 删除账户”申请访问、更正或永久删除个人数据。删除不可撤销且立即生效。",
     "privacy6Title": "6. 儿童隐私",
@@ -3090,14 +3138,37 @@
         "subtitle": "复习阅读测验中答错的题目。",
         "action": "复习错题",
         "estimate": "4-8 分钟"
+      },
+      "grammarLibrary": {
+        "title": "语法库",
+        "subtitle": "阅读带清晰例句的短课。",
+        "action": "阅读",
+        "estimate": "3-5 分钟"
       }
     },
     "noFocusHint": "完成几道练习后，你的重点技能会显示在这里。"
   },
+  "aiReport": {
+    "action": "举报此回答",
+    "title": "这个回答有什么问题？",
+    "privacy": "我们会收到你的问题和这条回答。审核人员看不到你的名字。",
+    "reason": {
+      "wrong": "回答有误",
+      "confusing": "难以理解",
+      "inappropriate": "内容不当",
+      "other": "其他"
+    },
+    "note": "告诉我们更多（选填）",
+    "send": "提交举报",
+    "sending": "正在提交…",
+    "sent": "谢谢，我们会查看。",
+    "limit": "你今天提交的举报较多，请明天再试。",
+    "failed": "无法提交举报，请重试。"
+  },
   "mistakeNotebook": {
     "title": "错题本",
     "heroTitle": "把错误变成复习",
-    "heroSubtitle": "书籍和新闻测验中的错误答案会保存在这里，方便快速复习。",
+    "heroSubtitle": "课程、游戏和测验中的错误答案会保存在这里，方便快速复习。",
     "total": "总计",
     "toReview": "待复习",
     "reviewed": "已复习",
@@ -3106,7 +3177,7 @@
     "filterToReview": "待复习",
     "filterReviewed": "已复习",
     "emptyTitle": "还没有错题",
-    "emptySubtitle": "书籍和新闻测验中答错的题会自动出现在这里。",
+    "emptySubtitle": "你在课程、游戏和测验中答错的题目会自动出现在这里。",
     "emptyFilterTitle": "此筛选下没有内容",
     "emptyFilterSubtitle": "切换筛选查看错题本的其余内容。",
     "sourceBookQuiz": "书籍测验",
@@ -3114,6 +3185,7 @@
     "sourceFillBlank": "填空",
     "sourceGrammarQuiz": "语法测验",
     "sourceChatCorrection": "聊天纠错",
+    "sourceLesson": "课程",
     "sourceQuiz": "测验",
     "yourAnswer": "你的答案",
     "correctAnswer": "正确答案",
@@ -4365,5 +4437,13 @@
     "badgeBonus": "徽章奖励：+{xp} XP · +{gems} 宝石",
     "allMilestones": "全部里程碑",
     "badgesOnly": "徽章"
+  },
+  "grammarLibrary": {
+    "title": "语法库",
+    "searchHint": "搜索语法课",
+    "allLevels": "所有级别",
+    "emptyTitle": "这里还没有课程",
+    "emptyDescription": "换个级别或关键词试试。",
+    "examples": "例句"
   }
 }

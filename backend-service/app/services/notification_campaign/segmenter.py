@@ -9,9 +9,11 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select, and_, exists
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.real_users import real_user_clause
 from app.models.gamification import LeaderboardEntry
 from app.models.progress import Streak
 from app.models.user import User, UserDevice
+from app.services.push_devices import push_allowed_clause
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +25,11 @@ class SegmentResult:
     audience_size: int
     sample_users: list[dict]
     filter_summary: dict
+
+
+def audience_filters(job_type: str, audience: dict) -> dict:
+    """One rule for the preview and the send. An in-app message needs no device; a push always does."""
+    return {**audience.get("filters", {}), "has_fcm_token": job_type != "in_app_broadcast"}
 
 
 async def segment_users(
@@ -38,7 +45,7 @@ async def segment_users(
     min_streak = filters.get("min_streak")
     inactive_days = filters.get("inactive_days")
 
-    conditions = [User.is_active.is_(True)]
+    conditions = [User.is_active.is_(True), real_user_clause()]
 
     if cefr_levels:
         normalized = [lvl.upper() for lvl in cefr_levels]
@@ -51,6 +58,7 @@ async def segment_users(
         )
 
     if has_fcm_required:
+        conditions.append(push_allowed_clause())
         conditions.append(
             exists(
                 select(UserDevice.id).where(

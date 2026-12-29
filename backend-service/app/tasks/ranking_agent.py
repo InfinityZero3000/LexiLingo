@@ -6,6 +6,7 @@ import asyncio
 import logging
 import uuid
 
+from app.core.error_text import error_message
 from app.core.celery_app import celery_app
 from app.core.database import AsyncSessionLocal, close_db
 
@@ -92,7 +93,7 @@ async def _run_ranking_agent_job(job_id: uuid.UUID) -> dict:
             await db.rollback()
             job = await RankingAgentJobService.get(db, job_id)
             if job is not None and job.status not in {"cancelled", "completed"}:
-                await RankingAgentJobService.fail(db, job, str(exc)[:2000])
+                await RankingAgentJobService.fail(db, job, error_message(exc)[:2000])
                 await db.commit()
             logger.exception("Ranking-agent job %s failed", job_id)
             raise

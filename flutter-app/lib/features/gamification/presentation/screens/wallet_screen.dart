@@ -46,7 +46,7 @@ class _WalletScreenState extends State<WalletScreen> {
         actions: [
           IconButton(
             tooltip: 'gamification.walletGuide'.tr(),
-            icon: const Icon(Icons.help),
+            icon: const Icon(Icons.help_outline_rounded),
             onPressed: () => showWalletGuide(context),
           ),
         ],
@@ -92,8 +92,11 @@ class _WalletScreenState extends State<WalletScreen> {
                       itemCount: recent.length,
                       itemBuilder: (_, i) =>
                           WalletTransactionRow(transaction: recent[i]),
-                      separatorBuilder: (_, __) =>
-                          const Divider(height: 1, indent: 72),
+                      separatorBuilder: (_, __) => const Divider(
+                        height: 1,
+                        indent: 72,
+                        endIndent: AppSpacing.lg,
+                      ),
                     ),
                   const SliverToBoxAdapter(child: _RetentionNote()),
                 ],
@@ -163,7 +166,7 @@ class _BalancePanel extends StatelessWidget {
                     Text(
                       'gamification.gems'.tr(),
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: onCard.withValues(alpha: 0.85),
+                        color: onCard,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -219,7 +222,8 @@ class _BalanceStat extends StatelessWidget {
         vertical: AppSpacing.sm,
       ),
       decoration: BoxDecoration(
-        color: onCard.withValues(alpha: 0.16),
+        // Darkens rather than lightens: the panel's pale corner needs it.
+        color: AppColors.textDark.withValues(alpha: 0.24),
         borderRadius: AppRadius.mdAll,
       ),
       child: Row(
@@ -243,9 +247,7 @@ class _BalanceStat extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: onCard.withValues(alpha: 0.85),
-                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(color: onCard),
                 ),
               ],
             ),
@@ -263,7 +265,7 @@ class _SpendPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = AppColorRoles.textMuted(theme.brightness == Brightness.dark);
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return AppSurface(
       padding: const EdgeInsets.all(AppSpacing.lg),
       onTap: () => LearnerRoute.push(context, (_) => const ShopScreen()),
@@ -309,7 +311,12 @@ class _EarnPanel extends StatelessWidget {
   // Amounts mirror the backend: progress.claim_daily_reward's 7-day cycle,
   // challenges' daily bonus and referral's _REFERRAL_REWARD_GEMS.
   static const _rows = [
-    (Icons.local_fire_department, AppColors.orange, 'earnTipDailyReward', '+5–50'),
+    (
+      Icons.local_fire_department,
+      AppColors.orange,
+      'earnTipDailyReward',
+      '+5–50',
+    ),
     (Icons.track_changes, AppColors.teal, 'earnTipAllChallenges', '+10'),
     (Icons.emoji_events, AppColors.purple, 'earnTipAchievements', null),
     (Icons.people, AppColors.primary, 'earnTipReferral', '+50'),
@@ -347,7 +354,7 @@ class _EarnPanel extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   // "Varies" is a word, not a number: it may wrap at 2x text.
-                  Flexible(
+                  Expanded(
                     flex: 2,
                     child: Text(
                       amount ?? 'gamification.earnVaries'.tr(),
@@ -394,9 +401,7 @@ class _HistoryHeader extends StatelessWidget {
                   },
                 ),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColorRoles.textMuted(
-                    theme.brightness == Brightness.dark,
-                  ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -418,9 +423,7 @@ class _EmptyHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = AppColorRoles.textMuted(
-      Theme.of(context).brightness == Brightness.dark,
-    );
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.xxl),
       child: Column(
@@ -444,7 +447,7 @@ class _RetentionNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = AppColorRoles.textMuted(theme.brightness == Brightness.dark);
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,

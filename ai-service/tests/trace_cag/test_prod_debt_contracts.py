@@ -189,6 +189,7 @@ async def test_ungraded_turn_is_not_spooled(monkeypatch):
     out = await spool.persist_trace_observations(
         user_id="u", session_id="s", turn_id="t", skill="writing",
         trace_result={"diagnosis_errors": [], "diagnosis_graded": False},
+        learner_text=None,
     )
     assert out["observation_count"] == 0
 

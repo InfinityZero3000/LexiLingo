@@ -304,8 +304,6 @@ async def test_reminder_zone_writes_go_to_the_learner_zone(async_client, auth_he
     db_session.expire_all()
     await db_session.refresh(test_user)
     assert test_user.timezone == "Asia/Tokyo"
-    preference = await db_session.get(UserReminderPreference, test_user.id)
-    assert preference.timezone == "Asia/Tokyo"
 
 
 # --- AC3: reconciliation ------------------------------------------------------------------
@@ -377,7 +375,6 @@ async def test_a_new_reminder_preference_starts_in_the_learner_zone(async_client
     assert response.json()["data"]["timezone"] == "Asia/Tokyo"
     preference = await db_session.get(UserReminderPreference, test_user.id)
     await db_session.refresh(preference)
-    assert preference.timezone == "Asia/Tokyo"
     # 09:00 Tokyo is 00:00Z; computed from the real clock, so only the local time is checked.
     local = preference.next_check_at.replace(tzinfo=UTC).astimezone(learner_time._zone("Asia/Tokyo"))
     assert (local.hour, local.minute) == (9, 0)

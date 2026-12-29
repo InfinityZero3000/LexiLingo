@@ -121,6 +121,7 @@ class ActivityFeedItemEntity extends Equatable {
   static const String typeLesson = 'lesson_completed';
   static const String typeStreak = 'streak_milestone';
   static const String typeLevel = 'level_up';
+  static const String typeLeague = 'league_result';
 
   IconType get iconType {
     switch (activityType) {

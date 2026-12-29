@@ -7,6 +7,8 @@ from dataclasses import replace
 import pytest
 
 import api.services.trace_cag.cache_utils as cache_mod
+from api.services.trace_cag import cache_keys
+from api.services.trace_cag import cache_store
 import api.services.trace_cag.invalidation as invalidation
 import api.services.trace_cag.nodes_v2 as nodes_mod
 import api.services.trace_cag.retrieve as retrieve_mod
@@ -33,7 +35,7 @@ def _env(monkeypatch):
         return fake
 
     monkeypatch.setattr(RedisClient, "get_instance", get_instance)
-    for store in (cache_mod._MEM_RESPONSE_CACHE, cache_mod._MEM_GRAPH_BUCKETS, cache_mod._MEM_BUCKET_VERSIONS):
+    for store in (cache_store._MEM_RESPONSE_CACHE, cache_store._MEM_GRAPH_BUCKETS, cache_store._MEM_BUCKET_VERSIONS):
         store.clear()
     invalidation.clear_reverse_index()
 
@@ -55,7 +57,7 @@ def _state(text=QUESTION, *, user="alice", history=None, epoch=5, evidence="evid
 
 
 async def _write(state, text="cached answer"):
-    await cache_mod._write_cache_entry(state, text, "praise", [], 0.8, "ctx", model_used="groq/x")
+    await cache_store._write_cache_entry(state, text, "praise", [], 0.8, "ctx", model_used="groq/x")
 
 
 @pytest.mark.asyncio
@@ -78,21 +80,58 @@ async def test_same_conversation_still_hits_l0():
     assert result["tutor_response"] == "Use 'do' for tasks."
 
 
+@pytest.mark.asyncio
+async def test_a_restart_drops_reuse_and_counts_the_hit_it_lost(monkeypatch):
+    counted: list[str] = []
+
+    class _Telemetry:
+        def increment_counter(self, name: str, value: int = 1) -> None:
+            counted.append(name)
+
+    monkeypatch.setattr("api.services.telemetry.get_telemetry", lambda: _Telemetry())
+    await _write(_state(FOLLOW_UP, history=MAKE_DO), "Use 'do' for tasks.")
+    invalidation.clear_reverse_index()  # a new process: Redis kept the entry, RAM lost the tokens
+
+    result = await cache_mod.cache_gate_node(_state(FOLLOW_UP, history=MAKE_DO, for_gate=True))
+
+    assert result["cache_hit"] is False
+    lost = [name for name in counted if name.startswith("tracecag_cache_token_unavailable_")]
+    assert lost == ["tracecag_cache_token_unavailable_l0_evidence_total"]
+
+
+@pytest.mark.parametrize("reasons, counted", [
+    (("dependency_token_unavailable:kg:tracecag:main",), ["tracecag_cache_token_unavailable_l1_kg_total"]),
+    (("dependency_token_unavailable:odd:x",), ["tracecag_cache_token_unavailable_l1_other_total"]),
+    (("dependency_token_unavailable:kg:tracecag:main", "snapshot_changed_before_serve:policy:p"), []),
+    ((), []),
+])
+def test_only_entries_lost_to_missing_tokens_alone_are_counted(monkeypatch, reasons, counted):
+    seen: list[str] = []
+
+    class _Telemetry:
+        def increment_counter(self, name: str, value: int = 1) -> None:
+            seen.append(name)
+
+    monkeypatch.setattr("api.services.telemetry.get_telemetry", lambda: _Telemetry())
+    cache_mod._count_hit_lost_to_missing_tokens("l1", reasons)
+    assert seen == counted
+
+
 def test_digest_reads_both_history_shapes_and_ignores_message_metadata():
     role_shape = [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}]
     pair_shape = [{"user": "Hi", "ai": "Hello"}]
     with_metadata = [{**message, "id": "x", "timestamp": "t"} for message in role_shape]
 
-    assert cache_mod._context_digest(role_shape) == cache_mod._context_digest(pair_shape)
-    assert cache_mod._context_digest(role_shape) == cache_mod._context_digest(with_metadata)
-    assert cache_mod._context_digest([{"user": "Bye", "ai": "Hello"}]) != cache_mod._context_digest(pair_shape)
-    assert cache_mod._context_digest([]) == ""
+    assert cache_keys._context_digest(role_shape) == cache_keys._context_digest(pair_shape)
+    assert cache_keys._context_digest(role_shape) == cache_keys._context_digest(with_metadata)
+    assert cache_keys._context_digest([{"user": "Bye", "ai": "Hello"}]) != cache_keys._context_digest(pair_shape)
+    assert cache_keys._context_digest([]) == ""
 
 
 def test_key_without_history_is_byte_identical_to_the_measured_benchmark_key():
     raw = f"scope||{QUESTION.lower()}||B1||mode"
 
-    assert cache_mod._build_cache_key("scope", QUESTION, "B1", "mode") == hashlib.md5(raw.encode()).hexdigest()
+    assert cache_keys._build_cache_key("scope", QUESTION, "B1", "mode") == hashlib.md5(raw.encode()).hexdigest()
 
 
 def test_l1_refuses_a_candidate_from_another_conversation():
@@ -114,7 +153,7 @@ async def test_a_new_profile_version_invalidates_then_the_rewritten_answer_is_se
     await _write(_state(epoch=5))
     assert (await cache_mod.cache_gate_node(_state(epoch=5, for_gate=True)))["cache_decision"] == "reuse"
 
-    await cache_mod.publish_dependency_version("learner:alice:profile", "6")
+    await cache_store.publish_dependency_version("learner:alice:profile", "6")
 
     assert (await cache_mod.cache_gate_node(_state(epoch=6, for_gate=True)))["cache_hit"] is False
     await _write(_state(epoch=6), "answer for epoch 6")
@@ -127,7 +166,7 @@ async def test_late_read_of_an_older_epoch_does_not_roll_the_token_back():
     key = "learner:alice:profile"
     invalidation.observe_dependency_tokens([{"key": key, "version": "6"}])
 
-    await cache_mod.publish_dependency_version(key, "5")
+    await cache_store.publish_dependency_version(key, "5")
 
     assert invalidation._MEM_DEPENDENCY_TOKENS[key] == "6"
 

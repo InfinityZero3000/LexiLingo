@@ -436,6 +436,7 @@ async def test_default_settings_record_no_concept_for_an_error_free_turn_with_se
             session_id=SESSION,
             turn_id=TURN,
             skill="writing",
+            learner_text=None,
             trace_result={
                 "linked_concepts": ["concept:vocab.word.nerve"],
                 "kg_seed_concepts": ["concept:vocab.word.nerve"],

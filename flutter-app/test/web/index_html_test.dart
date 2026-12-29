@@ -44,4 +44,20 @@ void main() {
       expect(script, contains("getElementById('splash')?.remove()"));
     },
   );
+
+  test('the app never waits for the service worker', () {
+    final boot = File('web/flutter_bootstrap.js').readAsStringSync();
+    final code = boot.replaceAll(RegExp(r'^\s*//.*$', multiLine: true), '');
+
+    expect(
+      code,
+      isNot(contains('serviceWorkerSettings')),
+      reason: 'Flutter holds the first frame back up to 4 s for the worker',
+    );
+    expect(code, contains('_flutter.loader.load();'));
+    expect(
+      code.indexOf('workers.register('),
+      greaterThan(code.indexOf("'flutter-first-frame'")),
+    );
+  });
 }

@@ -5,7 +5,9 @@ import 'package:lexilingo_app/features/admin/shared/widgets/admin_web_action.dar
 
 /// Web pages with no mobile screen: blind labelling compares long texts side by
 /// side, and its report must stay out of reach while someone is labelling.
+/// Reported AI answers are long exchanges read on a desktop.
 const webOnlyPaths = {
+  '/admin/ai-reports',
   '/admin/productive-labels',
   '/admin/productive-labels/report',
 };

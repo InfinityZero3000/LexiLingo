@@ -5,6 +5,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
+from api.models.app_contract import answers, VoiceTicket
 from api.core.auth import AuthenticatedUser, get_current_user
 from api.core.config import settings
 from api.core.database import mongodb_manager
@@ -59,7 +60,7 @@ async def ready() -> JSONResponse:
     return JSONResponse(status_code=200 if status["ready"] else 503, content=public)
 
 
-@router.post("/ticket")
+@router.post("/ticket", **answers(VoiceTicket))
 async def create_voice_ticket(
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> dict:

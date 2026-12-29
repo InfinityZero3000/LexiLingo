@@ -147,7 +147,7 @@ def isolate_stores(kg_copy: str) -> None:
         "LEARNER_STATE_MODE": "off", "LEARNER_STATE_API_URL": "http://127.0.0.1:1",
         "KG_DIAGNOSIS_BRIDGE": "closed",
         "TRACECAG_L1_MODE": "off", "TRACECAG_CONCEPT_CARD_MODE": "off",
-        "GEMINI_API_KEY": "", "USE_OLLAMA": "false", "OLLAMA_ENABLED": "false",
+        "GEMINI_API_KEY": "", "OLLAMA_ENABLED": "false",
         "OLLAMA_BASE_URL": "http://127.0.0.1:1", "AI_MODEL_API_URL": "",
         "OPS_ERROR_REPORTING_ENABLED": "false",
     })

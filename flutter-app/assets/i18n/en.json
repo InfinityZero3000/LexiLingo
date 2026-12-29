@@ -281,6 +281,16 @@
     "verifyEmailDoneMessage": "You can sign in and start learning.",
     "verifyEmailFailedTitle": "This link no longer works",
     "verifyEmailFailedMessage": "It was already used or has expired. Enter your email to get a new one. Already verified? Just sign in.",
+    "verifyEmailPasswordTitle": "One more step",
+    "verifyEmailPasswordMessage": "Enter the password you chose when you signed up. This proves the account is yours.",
+    "verifyEmailNewPasswordMessage": "Choose a new password. Anyone signed in to this account before will be signed out.",
+    "verifyEmailWrongPassword": "That is not the password for this account.",
+    "verifyEmailConfirm": "Confirm",
+    "verifyEmailNotMyPassword": "Forgot it, or did not sign up?",
+    "verifyEmailUseOldPassword": "Use my sign-up password",
+    "verifyEmailTryAgainTitle": "Could not check the link",
+    "verifyEmailTryAgain": "Something went wrong. Check your connection and try again.",
+    "passwordTooLong": "This password is too long. Use a shorter one.",
     "googleLoginFailed": "Google sign-in failed. Please try again.",
     "facebookLoginFailed": "Facebook sign-in failed. Please try again.",
     "continueWithApple": "Continue with Apple",
@@ -659,6 +669,7 @@
     "lockedMessage": "Finish the previous lesson in this course to open it.",
     "resultNotSavedTitle": "Your result wasn't saved",
     "resultNotSavedMessage": "Check your connection and try again.",
+    "updateAppToAnswer": "Update the app to answer this question. You can skip it; a skipped question counts as not correct.",
     "exerciseTypeNotImplemented": "Exercise type \"{type}\" not implemented yet",
     "checkAnswer": "Check",
     "continueButton": "Continue",
@@ -1584,7 +1595,9 @@
     "delete_account_confirm_btn": "Delete permanently",
     "delete_account_error": "Could not delete the account. Please try again.",
     "delete_account_reauth_title": "Sign in again to continue",
-    "delete_account_reauth_message": "For your security, an account can only be deleted just after signing in. Sign out, sign in again, then delete your account."
+    "delete_account_reauth_message": "For your security, an account can only be deleted just after signing in. Sign out, sign in again, then delete your account.",
+    "publicProfile": "Public profile",
+    "publicProfileHint": "Other learners can find you, follow you and see your level, streak and badges. The weekly league always shows your name."
   },
   "notifications": {
     "pageTitle": "Notifications",
@@ -1770,6 +1783,27 @@
       "verifyA": "The Shop needs a verified email address. Verify it in your profile, then try again.",
       "historyQ": "Why is some old history missing?",
       "historyA": "History older than 12 months is removed automatically to keep your data small. Your balance and your earned and spent totals are never changed by this."
+    },
+    "walletTx": {
+      "achievementNamed": "Achievement: {name}",
+      "achievement": "Achievement unlocked",
+      "streakDay": "Streak reward, day {day} of 7",
+      "streak": "Daily streak reward",
+      "challengeNamed": "Challenge: {name}",
+      "challenge": "Daily challenge reward",
+      "dailyBonus": "All daily challenges completed",
+      "levelNumbered": "Level {level} reward",
+      "level": "Level reward",
+      "unitComplete": "Unit completed",
+      "unitScramble": "Unit word challenge",
+      "leagueWeek": "Weekly league reward",
+      "referralBonus": "Referral welcome bonus",
+      "referralReward": "Reward for inviting a friend",
+      "starterGift": "New learner gift",
+      "purchaseNamed": "Bought: {name}",
+      "purchase": "Shop purchase",
+      "lessonComplete": "Lesson completed",
+      "other": "Gem transaction"
     }
   },
   "social": {
@@ -1808,7 +1842,15 @@
     "refreshNearby": "Refresh nearby",
     "searchFailed": "Could not search users. Please try again.",
     "locationPermissionDenied": "Location permission denied.",
-    "locationServicesDisabled": "Location services are disabled."
+    "locationServicesDisabled": "Location services are disabled.",
+    "viewProfile": "View profile",
+    "profileUnavailable": "This profile is private or no longer exists.",
+    "badges": "Badges",
+    "noBadgesYet": "No badges yet",
+    "activityLevelUp": "reached level {level}",
+    "activityAchievement": "unlocked the badge “{name}”",
+    "activityStreak": "kept a {days}-day streak",
+    "activityLeague": "finished #{place} in the {league} league"
   },
   "onboarding": {
     "welcome": "Welcome to LexiLingo!",
@@ -2043,14 +2085,37 @@
         "subtitle": "Review questions you missed in reading quizzes.",
         "action": "Review mistakes",
         "estimate": "4-8 min"
+      },
+      "grammarLibrary": {
+        "title": "Grammar library",
+        "subtitle": "Read short lessons with clear examples.",
+        "action": "Read",
+        "estimate": "3-5 min"
       }
     },
     "noFocusHint": "Finish a few exercises and your focus skills will show up here."
   },
+  "aiReport": {
+    "action": "Report this answer",
+    "title": "What is wrong with this answer?",
+    "privacy": "We receive your question and this answer. Reviewers do not see your name.",
+    "reason": {
+      "wrong": "It is wrong",
+      "confusing": "It is confusing",
+      "inappropriate": "It is inappropriate",
+      "other": "Something else"
+    },
+    "note": "Tell us more (optional)",
+    "send": "Send report",
+    "sending": "Sending…",
+    "sent": "Thank you. We will look at it.",
+    "limit": "You've sent many reports today. Try again tomorrow.",
+    "failed": "Couldn't send the report. Try again."
+  },
   "mistakeNotebook": {
     "title": "Mistake Notebook",
     "heroTitle": "Turn misses into review",
-    "heroSubtitle": "Wrong answers from book and news quizzes are saved here for quick follow-up.",
+    "heroSubtitle": "Wrong answers from lessons, games and quizzes are saved here for quick follow-up.",
     "total": "Total",
     "toReview": "To review",
     "reviewed": "Reviewed",
@@ -2059,7 +2124,7 @@
     "filterToReview": "To review",
     "filterReviewed": "Reviewed",
     "emptyTitle": "No mistakes yet",
-    "emptySubtitle": "Missed quiz answers from Books and News will appear here automatically.",
+    "emptySubtitle": "Questions you miss in lessons, games and quizzes will appear here automatically.",
     "emptyFilterTitle": "Nothing in this filter",
     "emptyFilterSubtitle": "Switch filters to see the rest of your notebook.",
     "sourceBookQuiz": "Book quiz",
@@ -2067,6 +2132,7 @@
     "sourceFillBlank": "Fill in the Blank",
     "sourceGrammarQuiz": "Grammar Quiz",
     "sourceChatCorrection": "Chat correction",
+    "sourceLesson": "Lesson",
     "sourceQuiz": "Quiz",
     "yourAnswer": "Your answer",
     "correctAnswer": "Correct answer",
@@ -2121,7 +2187,8 @@
     "restored": "Purchases restored successfully!",
     "no_purchases": "No previous purchases found.",
     "unavailable": "Subscription not available in your region.",
-    "purchaseFailed": "Purchase failed. Please try again."
+    "purchaseFailed": "Purchase failed. Please try again.",
+    "notAvailableYet": "Premium can't be bought here yet."
   },
   "support": {
     "faq": "FAQ",
@@ -3011,6 +3078,11 @@
     "deckName": "Deck Name",
     "deckDescription": "Description",
     "selectColor": "Select Color",
+    "deleteWord": "Delete word",
+    "deleteWordTitle": "Delete “{}”?",
+    "deleteWordMessage": "The word, its review schedule and its place in your decks are removed. The XP you earned stays.",
+    "deleteWordFailed": "Couldn't delete the word. Try again.",
+    "deleteWordDone": "“{}” deleted",
     "addToDeck": "Add to Deck",
     "addToDeckTitle": "Add to Deck",
     "noDecksFound": "No decks found.",
@@ -3103,7 +3175,7 @@
     "privacy3Title": "3. Data Storage & Security",
     "privacy3Body": "Your data is stored on secure servers. We use industry-standard encryption in transit (TLS) and at rest. Firebase Authentication manages your login credentials.",
     "privacy4Title": "4. Third-Party Services",
-    "privacy4Body": "LexiLingo integrates with Google (Firebase, YouTube) and, if you choose to sign in with it, Meta (Facebook Login), which have their own privacy policies. When you sign in with Facebook we receive your name, email address and profile picture from Meta, only to create and sign you in to your account; we never receive your Facebook password and never post on your behalf. We use Sentry for error monitoring — error reports may include anonymized device information.",
+    "privacy4Body": "LexiLingo integrates with Google (Firebase, YouTube) and, if you choose to sign in with it, Meta (Facebook Login), which have their own privacy policies. When you sign in with Facebook we receive your name, email address and profile picture from Meta, only to create and sign you in to your account; we never receive your Facebook password and never post on your behalf. We use Sentry for error monitoring — error reports may include anonymized device information. We use Cloudflare Web Analytics to measure page visits and loading speed on the website; it does not use cookies.",
     "privacy5Title": "5. Your Rights",
     "privacy5Body": "You can request access to, correction of, or permanent deletion of your personal data at any time through Settings → Account → Delete Account. Deletion is irreversible and processed immediately.",
     "privacy6Title": "6. Children's Privacy",
@@ -4365,5 +4437,13 @@
     "badgeBonus": "Badge bonus: +{xp} XP · +{gems} gems",
     "allMilestones": "All milestones",
     "badgesOnly": "Badges"
+  },
+  "grammarLibrary": {
+    "title": "Grammar library",
+    "searchHint": "Search grammar lessons",
+    "allLevels": "All levels",
+    "emptyTitle": "No lessons here yet",
+    "emptyDescription": "Try another level or search word.",
+    "examples": "Examples"
   }
 }

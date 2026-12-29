@@ -282,6 +282,8 @@ class LevelExamAttempt(Base):
     result_level = Column(String(5), nullable=True)
     section_scores = Column(PortableJSON, nullable=True)
     score = Column(Float, nullable=True)
+    # When the learner may sit again, fixed as the sitting closes; NULL if it did not fail.
+    retry_at = Column(TZDateTime, nullable=True)
 
     __table_args__ = (
         Index("ix_level_exam_attempts_user_started", "user_id", "started_at"),
@@ -289,4 +291,24 @@ class LevelExamAttempt(Base):
             "status IN ('in_progress', 'submitted', 'expired', 'excused')",
             name="ck_level_exam_attempts_status",
         ),
+    )
+
+
+class ExamItemExposure(Base):
+    """One exam question shown to one learner: how often an item is seen and how hard it proves to be."""
+
+    __tablename__ = "exam_item_exposures"
+
+    attempt_id = Column(GUID(), ForeignKey("level_exam_attempts.id", ondelete="CASCADE"), primary_key=True)
+    question_id = Column(GUID(), ForeignKey("question_bank.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    content_hash = Column(String(64), nullable=False)
+    shown_at = Column(TZDateTime, nullable=False)
+    # NULL until the sitting is submitted; `correct` stays NULL when the question changed meanwhile.
+    answered = Column(Boolean, nullable=True)
+    correct = Column(Boolean, nullable=True)
+
+    __table_args__ = (
+        Index("ix_exam_item_exposures_question_shown", "question_id", "shown_at"),
+        Index("ix_exam_item_exposures_user", "user_id"),
     )

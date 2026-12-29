@@ -133,12 +133,18 @@ class WalletTransactionResponse(BaseModel):
     balance_after: int
     source: Optional[str] = None
     description: Optional[str] = None
+    # Achievement slug, challenge id or shop item type, for the app to translate.
+    subject_key: Optional[str] = None
+    subject_effects: Optional[Dict[str, Any]] = None
     created_at: datetime
     
     model_config = ConfigDict(from_attributes=True)
 
     @model_validator(mode="after")
-    def _hide_staff_username(self) -> "WalletTransactionResponse":
+    def _hide_usernames(self) -> "WalletTransactionResponse":
+        if self.source == "referral_reward" and self.description:
+            # Rows written before 2026-12-28 name the invited account.
+            self.description = re.sub(r"^(Referral reward for inviting) .*$", r"\1 a friend", self.description)
         # Rows written before 2026-12-16 name the admin account.
         if self.source in ("admin_gift", "admin_adjust") and self.description:
             text = re.sub(r"^Gifted by admin .*$", "Quà từ LexiLingo", self.description)
@@ -411,6 +417,35 @@ class UserSocialProfile(BaseModel):
     distance_km: Optional[float] = None
     
     model_config = ConfigDict(from_attributes=True)
+
+
+class PublicBadge(BaseModel):
+    name: str
+    slug: Optional[str] = None
+    description: str
+    badge_icon: Optional[str] = None
+    badge_color: Optional[str] = None
+    rarity: str = "common"
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PublicProfileResponse(BaseModel):
+    """What any signed-in learner may see of another. Never an email address or a location."""
+    user_id: UUID
+    username: str
+    display_name: str
+    avatar_url: Optional[str] = None
+    level: int
+    rank: str
+    total_xp: int
+    current_streak: int
+    followers: int
+    following: int
+    is_following: bool
+    is_self: bool
+    badges: List[PublicBadge]
+    badge_count: int
 
 
 class FollowersListResponse(BaseModel):

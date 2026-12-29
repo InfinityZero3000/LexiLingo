@@ -78,6 +78,7 @@ from app.models import (
     VocabularyReview,
     WalletTransaction,
 )
+from app.services import grammar_library
 from scripts.seed_guard import require_sandbox
 
 
@@ -483,35 +484,8 @@ async def seed_crawled_courses(
 async def seed_content_tables(db: AsyncSession, should_seed: bool) -> None:
     if not should_seed:
         return
-    grammar_topics = [
-        ("Articles A/An/The", "A1", "grammar"),
-        ("Present Simple", "A1", "grammar"),
-        ("Present Continuous", "A1", "grammar"),
-        ("Past Simple", "A2", "grammar"),
-        ("Future with Will", "A2", "grammar"),
-        ("Comparatives", "A2", "grammar"),
-        ("Superlatives", "A2", "grammar"),
-        ("Present Perfect", "B1", "grammar"),
-        ("Conditionals Type 1", "B1", "grammar"),
-        ("Relative Clauses", "B1", "grammar"),
-        ("Passive Voice", "B2", "grammar"),
-        ("Conditionals Type 2/3", "B2", "grammar"),
-    ]
-    grammar_records: list[GrammarItem] = []
-    for title, level, topic in grammar_topics:
-        g = GrammarItem(
-            title=title,
-            level=level,
-            topic=topic,
-            summary=f"Core pattern for {title.lower()}.",
-            content=f"Explanation and guided examples for {title}.",
-            examples=[f"Example sentence for {title}."],
-            tags=[level.lower(), topic],
-            is_active=True,
-        )
-        db.add(g)
-        grammar_records.append(g)
-    await db.flush()
+    await grammar_library.fill_drafts(db)
+    grammar_records = list(await db.scalars(select(GrammarItem)))
 
     questions: list[QuestionItem] = []
     for g in grammar_records:

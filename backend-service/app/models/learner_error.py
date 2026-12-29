@@ -31,4 +31,5 @@ class LearnerError(Base):
 
     __table_args__ = (
         Index("ix_learner_errors_user_source", "user_id", "source"),
+        Index("ix_learner_errors_created_at", "created_at"),
     )

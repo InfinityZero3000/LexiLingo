@@ -25,6 +25,7 @@ from app.models.ielts import IeltsAttempt
 from app.models.mistake import MistakeNotebookEntry
 from app.services.cefr_level_service import CEFR_LEVELS
 from app.services.level_service import calculate_numeric_level
+from app.services.social_feed import publish_achievement
 from app.services.xp_service import (
     award_xp_transaction,
     invalidate_reward_caches,
@@ -422,6 +423,7 @@ class AchievementCheckerService:
             # Another request already unlocked this — safe to ignore.
             return None
 
+        publish_achievement(self.db, user_id, achievement)
         if achievement.xp_reward > 0:
             await self._award_xp(user_id, achievement)
 

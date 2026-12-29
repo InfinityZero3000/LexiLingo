@@ -6,9 +6,11 @@ import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any
+from api.clients.learner_state_client import degraded_reason_code
 from api.services.production_telemetry import context_fields, health
 
-from api.services.trace_cag.cache_utils import struggling_concept
+from api.services.trace_cag.state import DIAGNOSIS_INTENTS
+from api.services.trace_cag.struggling import struggling_concept
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +19,10 @@ RETENTION_SECONDS = 90 * 24 * 3600
 
 _index_ready = False
 _pending: set[asyncio.Task[None]] = set()
+
+
+def _closed_intent(value: Any) -> str | None:
+    return value if isinstance(value, str) and (value in DIAGNOSIS_INTENTS or value == "unknown") else None
 
 
 def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
@@ -46,6 +52,8 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "pre_handler_ms": state.get("pre_handler_ms"),
         "learner_state_ms": state.get("learner_state_latency_ms"),
         "learner_state_degraded": state.get("learner_state_degraded") if isinstance(state.get("learner_state_degraded"), bool) else None,
+        "learner_state_reason": degraded_reason_code(state.get("learner_state_reason")),
+        "learner_state_late_reason": degraded_reason_code(state.get("learner_state_late_reason")),
         "learner_states_found": len(concept_states),
         "learner_states_late": int(state.get("learner_states_late") or 0),
         "struggling_hint": bool(
@@ -67,7 +75,7 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "generation_policy": state.get("generation_policy"),
         "seed_concepts": list(state.get("kg_seed_concepts") or [])[:5],
         "root_causes": list(state.get("diagnosis_root_causes") or [])[:3],
-        "intent": state.get("diagnosis_intent"),
+        "intent": _closed_intent(state.get("diagnosis_intent")),
         "card_key": card.get("key") or None,
         "card_concept_source": card.get("concept_source"),
         "card_question_sim": card.get("question_sim"),
@@ -78,6 +86,7 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "card_map_margin": card.get("map_margin"),
         "card_map_vec_source": card.get("map_vec_source"),
         "card_map_flags": card.get("map_flags") or None,
+        "card_map_reason": card.get("map_reason"),
         "card_lookup_ms": card.get("lookup_ms"),
         "card_hit": card.get("hit"),
         "card_any_status": card.get("would_hit_any_status"),

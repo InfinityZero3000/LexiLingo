@@ -425,6 +425,19 @@ jobs:
       - name: Check app import
         run: python -c "from api.main import app; print(app.title)"
 
+      # Released apps call ai-service directly too. Same check and allow list as the backend's.
+      - name: No API change that breaks released apps
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          CONTRACT: ${{ github.workspace }}/backend-service/scripts/api_contract.py
+        run: |
+          git fetch --quiet --depth=1 origin "$BASE_REF"
+          git worktree add --quiet --detach "$RUNNER_TEMP/base" FETCH_HEAD
+          python "$CONTRACT" dump "$RUNNER_TEMP/new.json" --app api.main:app
+          (cd "$RUNNER_TEMP/base/ai-service" && python "$CONTRACT" dump "$RUNNER_TEMP/old.json" --app api.main:app)
+          python "$CONTRACT" compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"
+
       # Everything under tests/; the few exceptions, with reasons, are in tests/conftest.py.
       - name: Run the whole test suite
         env:
@@ -611,6 +624,11 @@ jobs:
         with:
           name: flutter-analyze-output
           path: flutter-app/analyze-output.txt
+
+      # `flutter test` runs on the VM and skips @TestOn('browser') files.
+      - name: Browser-only tests
+        if: steps.changed.outputs.web == 'true'
+        run: flutter test --no-pub --platform chrome test/core/navigation/clear_email_link_token_web_test.dart test/web/ram_cache_services_test.dart
 
       - name: Build web (release), the build CD ships
         if: steps.changed.outputs.web == 'true'

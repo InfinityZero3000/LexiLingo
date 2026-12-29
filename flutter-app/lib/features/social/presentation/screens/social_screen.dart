@@ -8,6 +8,8 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/widgets.dart';
 import 'package:lexilingo_app/features/social/presentation/providers/social_provider.dart';
 import 'package:lexilingo_app/features/social/domain/entities/social_entities.dart';
+import 'package:lexilingo_app/features/social/presentation/screens/public_profile_page.dart';
+import 'package:lexilingo_app/features/social/presentation/widgets/activity_text.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
@@ -388,6 +390,7 @@ class _SuggestedFriendsSection extends StatelessWidget {
               children: users.take(5).map((user) {
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
+                  onTap: () => openPublicProfile(context, user.userId),
                   leading: CircleAvatar(
                     backgroundColor: primaryColor.withValues(alpha: 0.12),
                     child: Text(
@@ -550,6 +553,7 @@ class _NearbyLearnersSection extends StatelessWidget {
                     : 'social.nearbyReason'.tr();
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
+                  onTap: () => openPublicProfile(context, user.userId),
                   leading: CircleAvatar(
                     backgroundColor: context.status.success.withValues(
                       alpha: 0.12,
@@ -601,94 +605,98 @@ class _ActivityFeedCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = AppColorRoles.primary(isDark);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: (Theme.of(
-              context,
-            ).colorScheme.outlineVariant).withValues(alpha: 0.35),
+    return InkWell(
+      onTap: () => openPublicProfile(context, activity.userId),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: (Theme.of(
+                context,
+              ).colorScheme.outlineVariant).withValues(alpha: 0.35),
+            ),
           ),
         ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Avatar
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: primaryColor.withValues(alpha: 0.1),
-              border: Border.all(color: primaryColor.withValues(alpha: 0.3)),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Avatar
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: primaryColor.withValues(alpha: 0.1),
+                border: Border.all(color: primaryColor.withValues(alpha: 0.3)),
+              ),
+              child:
+                  activity.avatarUrl != null && activity.avatarUrl!.isNotEmpty
+                  ? ClipOval(
+                      child: Image.network(
+                        activity.avatarUrl!,
+                        cacheWidth: ThumbnailLayout.decodeWidth(context, 48),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => _buildInitial(context),
+                      ),
+                    )
+                  : _buildInitial(context),
             ),
-            child: activity.avatarUrl != null && activity.avatarUrl!.isNotEmpty
-                ? ClipOval(
-                    child: Image.network(
-                      activity.avatarUrl!,
-                      cacheWidth: ThumbnailLayout.decodeWidth(context, 48),
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _buildInitial(context),
-                    ),
-                  )
-                : _buildInitial(context),
-          ),
-          const SizedBox(width: AppSpacing.md),
+            const SizedBox(width: AppSpacing.md),
 
-          // Content
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: RichText(
-                        text: TextSpan(
-                          style: Theme.of(context).textTheme.bodyMedium,
-                          children: [
-                            TextSpan(
-                              text: activity.displayName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
+            // Content
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: RichText(
+                          text: TextSpan(
+                            style: Theme.of(context).textTheme.bodyMedium,
+                            children: [
+                              TextSpan(
+                                text: activity.displayName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
-                            ),
-                            const TextSpan(text: ' '),
-                            TextSpan(
-                              text: activity.message,
-                              style: TextStyle(
-                                color: AppColorRoles.textSecondary(isDark),
+                              const TextSpan(text: ' '),
+                              TextSpan(
+                                text: activityText(activity),
+                                style: TextStyle(
+                                  color: AppColorRoles.textSecondary(isDark),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Row(
-                  children: [
-                    Icon(
-                      _getActivityIcon(),
-                      size: 14,
-                      color: _getActivityColor(context),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      _formatTime(activity.createdAt),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColorRoles.textMuted(isDark),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: [
+                      Icon(
+                        _getActivityIcon(),
+                        size: 14,
+                        color: _getActivityColor(context),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                      const SizedBox(width: AppSpacing.xs),
+                      Text(
+                        _formatTime(activity.createdAt),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColorRoles.textMuted(isDark),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -720,6 +728,8 @@ class _ActivityFeedCard extends StatelessWidget {
         return Icons.local_fire_department;
       case ActivityFeedItemEntity.typeLevel:
         return Icons.arrow_upward;
+      case ActivityFeedItemEntity.typeLeague:
+        return Icons.leaderboard;
       default:
         return Icons.star;
     }
@@ -738,6 +748,8 @@ class _ActivityFeedCard extends StatelessWidget {
         return AppColors.orange;
       case ActivityFeedItemEntity.typeLevel:
         return AppColors.purple;
+      case ActivityFeedItemEntity.typeLeague:
+        return AppColors.gold;
       default:
         return AppColorRoles.primary(isDark);
     }
@@ -783,120 +795,124 @@ class _UserProfileCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = AppColorRoles.primary(isDark);
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: 12,
-      ),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: (Theme.of(
-              context,
-            ).colorScheme.outlineVariant).withValues(alpha: 0.35),
+    return InkWell(
+      onTap: () => openPublicProfile(context, user.userId),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: 12,
+        ),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: (Theme.of(
+                context,
+              ).colorScheme.outlineVariant).withValues(alpha: 0.35),
+            ),
           ),
         ),
-      ),
-      child: Row(
-        children: [
-          // Avatar
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: primaryColor.withValues(alpha: 0.1),
-            ),
-            child: user.avatarUrl != null && user.avatarUrl!.isNotEmpty
-                ? ClipOval(
-                    child: Image.network(
-                      user.avatarUrl!,
-                      cacheWidth: ThumbnailLayout.decodeWidth(context, 50),
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _buildInitial(context),
-                    ),
-                  )
-                : _buildInitial(context),
-          ),
-          const SizedBox(width: AppSpacing.md),
-
-          // Info
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  user.displayName,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                Text(
-                  '@${user.username}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColorRoles.textMuted(isDark),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Row(
-                  children: [
-                    if (user.currentStreak > 0) ...[
-                      Icon(
-                        Icons.local_fire_department,
-                        size: 14,
-                        color: AppColors.orange,
+        child: Row(
+          children: [
+            // Avatar
+            Container(
+              width: 50,
+              height: 50,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: primaryColor.withValues(alpha: 0.1),
+              ),
+              child: user.avatarUrl != null && user.avatarUrl!.isNotEmpty
+                  ? ClipOval(
+                      child: Image.network(
+                        user.avatarUrl!,
+                        cacheWidth: ThumbnailLayout.decodeWidth(context, 50),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => _buildInitial(context),
                       ),
-                      const SizedBox(width: 2),
+                    )
+                  : _buildInitial(context),
+            ),
+            const SizedBox(width: AppSpacing.md),
+
+            // Info
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    user.displayName,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    '@${user.username}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColorRoles.textMuted(isDark),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: [
+                      if (user.currentStreak > 0) ...[
+                        Icon(
+                          Icons.local_fire_department,
+                          size: 14,
+                          color: AppColors.orange,
+                        ),
+                        const SizedBox(width: 2),
+                        Text(
+                          '${user.currentStreak}',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: AppColorRoles.textMuted(isDark),
+                              ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                      ],
                       Text(
-                        '${user.currentStreak}',
+                        '${user.xp} XP',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: AppColorRoles.textMuted(isDark),
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.sm),
                     ],
-                    Text(
-                      '${user.xp} XP',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColorRoles.textMuted(isDark),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
-          ),
 
-          // Follow Button
-          GestureDetector(
-            onTap: onFollowToggle,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: 8,
-              ),
-              decoration: BoxDecoration(
-                color: user.isFollowing
-                    ? (Theme.of(context).colorScheme.surfaceContainerHighest)
-                    : primaryColor,
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-              ),
-              child: Text(
-                user.isFollowing
-                    ? (showUnfollow
-                          ? 'social.unfollow'.tr()
-                          : 'social.following'.tr())
-                    : 'social.follow'.tr(),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            // Follow Button
+            GestureDetector(
+              onTap: onFollowToggle,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
                   color: user.isFollowing
-                      ? AppColorRoles.textSecondary(isDark)
-                      : Theme.of(context).colorScheme.surface,
-                  fontWeight: FontWeight.w600,
+                      ? (Theme.of(context).colorScheme.surfaceContainerHighest)
+                      : primaryColor,
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                ),
+                child: Text(
+                  user.isFollowing
+                      ? (showUnfollow
+                            ? 'social.unfollow'.tr()
+                            : 'social.following'.tr())
+                      : 'social.follow'.tr(),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: user.isFollowing
+                        ? AppColorRoles.textSecondary(isDark)
+                        : Theme.of(context).colorScheme.surface,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -7,7 +7,7 @@ import pytest
 
 from api.routes import lexi_chat as lexi_route
 from api.services import learner_card as lc
-from api.services import lexi_chat_service as svc
+from api.services import lexi_turn_hints
 from tests.test_lexi_chat_routes import (  # noqa: F401  (fixtures)
 
     _make_db,
@@ -131,7 +131,7 @@ def test_profile_defaults_carry_level_goal_interest_only_when_present():
 async def test_ordinary_turn_gets_profile_but_not_the_fact_block(monkeypatch):
     monkeypatch.setattr(lc, "get_learner_card", AsyncMock(return_value=CARD))
 
-    ctx = await svc._resolve_learner_card("u1", "I went to the market")
+    ctx = await lexi_turn_hints._resolve_learner_card("u1", "I went to the market")
 
     assert ctx.facts == "" and ctx.courses == ()
     assert ctx.profile["level"] == "A2"
@@ -143,7 +143,7 @@ async def test_ordinary_turn_gets_profile_but_not_the_fact_block(monkeypatch):
 async def test_question_about_courses_also_gets_facts_and_real_course_rows(monkeypatch):
     monkeypatch.setattr(lc, "get_learner_card", AsyncMock(return_value=CARD))
 
-    ctx = await svc._resolve_learner_card("u1", "Which courses are good for me?")
+    ctx = await lexi_turn_hints._resolve_learner_card("u1", "Which courses are good for me?")
 
     assert "Courses matching their level: Everyday English" in ctx.facts
     assert [c.course_id for c in ctx.courses] == ["c2"]
@@ -156,21 +156,21 @@ async def test_slow_card_never_stalls_an_ordinary_turn(monkeypatch):
         return CARD
 
     monkeypatch.setattr(lc, "get_learner_card", slow)
-    monkeypatch.setattr(svc, "_PROFILE_WAIT_SECONDS", 0.05)
+    monkeypatch.setattr(lexi_turn_hints, "_PROFILE_WAIT_SECONDS", 0.05)
 
     started = asyncio.get_running_loop().time()
-    ctx = await svc._resolve_learner_card("u1", "I went to the market")
+    ctx = await lexi_turn_hints._resolve_learner_card("u1", "I went to the market")
 
     assert asyncio.get_running_loop().time() - started < 0.5
-    assert ctx == svc._CardContext()
+    assert ctx == lexi_turn_hints._CardContext()
 
 
 @pytest.mark.asyncio
 async def test_unavailable_card_is_silent_for_chat_but_explicit_for_questions(monkeypatch):
     monkeypatch.setattr(lc, "get_learner_card", AsyncMock(return_value=None))
 
-    assert await svc._resolve_learner_card("u1", "Hello there") == svc._CardContext()
-    ctx = await svc._resolve_learner_card("u1", "Can you give me some courses?")
+    assert await lexi_turn_hints._resolve_learner_card("u1", "Hello there") == lexi_turn_hints._CardContext()
+    ctx = await lexi_turn_hints._resolve_learner_card("u1", "Can you give me some courses?")
     assert "Never claim the app has no courses" in ctx.facts
 
 
@@ -181,10 +181,10 @@ async def test_a_recall_question_keeps_the_short_card_wait_and_still_forbids_inv
         return CARD
 
     monkeypatch.setattr(lc, "get_learner_card", slow)
-    monkeypatch.setattr(svc, "_PROFILE_WAIT_SECONDS", 0.05)
+    monkeypatch.setattr(lexi_turn_hints, "_PROFILE_WAIT_SECONDS", 0.05)
 
     started = asyncio.get_running_loop().time()
-    ctx = await svc._resolve_learner_card("u1", "What did I tell you about my exam?")
+    ctx = await lexi_turn_hints._resolve_learner_card("u1", "What did I tell you about my exam?")
 
     assert asyncio.get_running_loop().time() - started < 0.5
     assert "never invent a fact" in ctx.facts

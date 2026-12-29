@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:dartz/dartz.dart';
 import '../../../../core/error/failures.dart';
+import '../entities/email_confirmation.dart';
 import '../entities/user_entity.dart';
 
 /// Auth repository interface
@@ -52,6 +53,7 @@ abstract class AuthRepository {
     String? avatarUrl,
     String? nativeLanguage,
     String? lexiReplyLanguage,
+    bool? profilePublic,
     String? targetLanguage,
     String? level,
     String? goal,
@@ -69,12 +71,14 @@ abstract class AuthRepository {
   /// Check if user is authenticated
   Future<bool> isAuthenticated();
 
-  /// Verify email with token
-  Future<Either<Failure, void>> verifyEmail(String token);
-
-  /// Verify email from the mailed link. The first verification signs the learner in and
-  /// returns them; null means verified but not signed in (the link was already used).
-  Future<Either<Failure, UserEntity?>> verifyEmailAndSignIn(String token);
+  /// Verify email from the mailed link. With [signIn], the first verification also signs the
+  /// learner in. Send [password] or [newPassword] when the answer asks for one.
+  Future<Either<Failure, EmailConfirmation>> confirmEmail(
+    String token, {
+    required bool signIn,
+    String? password,
+    String? newPassword,
+  });
 
   /// Resend verification email
   Future<Either<Failure, void>> resendVerificationEmail(String email);

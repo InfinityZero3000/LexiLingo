@@ -19,6 +19,9 @@ _partner_key_header = APIKeyHeader(
     auto_error=False,
 )
 
+# Every route under /integrations only reads. A route that writes needs its own scope check.
+READ_SCOPE = "read"
+
 _UNAUTHORIZED = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,
     detail="Invalid partner API key",
@@ -52,5 +55,8 @@ async def require_partner_api_key(
             "Partner API key rejected: key_id=%s", record.key_id if record else "unknown"
         )
         raise _UNAUTHORIZED
+    if record.scope != READ_SCOPE:
+        logger.warning("Partner API key %s has no read scope", record.key_id)
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This partner API key cannot read")
 
     return record.key_id

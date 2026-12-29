@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.cefr import CEFR_LEVELS
 from app.core.db_locks import lock_row, lock_users
 from app.models.content import QuestionItem, TestExam
-from app.models.proficiency import LevelAssessmentTest, LevelExamAttempt
+from app.models.proficiency import ExamItemExposure, LevelAssessmentTest, LevelExamAttempt
 from app.models.user import User
 from app.services.cefr_level_service import (
     LevelChange,
@@ -45,7 +45,7 @@ from app.services.cefr_level_service import (
     level_verified,
     normalise_level,
 )
-from app.services.question_review import is_ai, is_servable
+from app.services.question_review import is_ai, is_servable, question_hash
 from app.services.rank_service import rank_proficiency_level
 
 logger = logging.getLogger(__name__)
@@ -446,12 +446,49 @@ async def consecutive_failures(
 async def retry_at(
     db: AsyncSession, attempt: LevelExamAttempt, now: datetime | None = None
 ) -> datetime | None:
-    """When a failed or lapsed sitting allows the next one; None if it did not fail."""
+    """When a failed or lapsed sitting allows the next one; None if it did not fail.
+
+    What the learner was told when it closed is stored, so a later rule change does not move it."""
     now = now or datetime.now(UTC)
     if not is_failure(attempt, now):
         return None
+    if attempt.retry_at is not None:
+        return as_utc(attempt.retry_at)
     ended = attempt.submitted_at or attempt.expires_at
     return as_utc(ended) + cooldown_after(await consecutive_failures(db, attempt, now))
+
+
+async def _fix_retry_at(db: AsyncSession, attempt: LevelExamAttempt, now: datetime) -> datetime | None:
+    attempt.retry_at = None
+    attempt.retry_at = await retry_at(db, attempt, now)
+    return attempt.retry_at
+
+
+async def _record_shown(db: AsyncSession, attempt: LevelExamAttempt) -> None:
+    questions = await load_questions(db, attempt.sections)
+    db.add_all(
+        ExamItemExposure(
+            attempt_id=attempt.id,
+            question_id=question.id,
+            user_id=attempt.user_id,
+            content_hash=question_hash(question),
+            shown_at=attempt.started_at,
+        )
+        for question in questions.values()
+    )
+
+
+async def _record_answers(
+    db: AsyncSession, attempt: LevelExamAttempt, questions: dict[str, QuestionItem], answers: dict[str, Any]
+) -> None:
+    shown = await db.scalars(select(ExamItemExposure).where(ExamItemExposure.attempt_id == attempt.id))
+    for row in shown:
+        question = questions.get(str(row.question_id))
+        given = answer_text(question, answers.get(str(row.question_id))) if question else None
+        row.answered = given is not None
+        # Edited since it was shown: the answer says nothing about the item as it is now.
+        if question is not None and question_hash(question) == row.content_hash:
+            row.correct = given is not None and normalise_answer(given) == normalise_answer(correct_option(question))
 
 
 def _reopens_at(pool_ids: set[str], seen: dict[str, datetime]) -> datetime:
@@ -548,6 +585,11 @@ async def open_sitting(db: AsyncSession, user: User, now: datetime) -> LevelExam
     # User row first: two starts at once must not both see "ready"; the second waits
     # here, then finds the first one's sitting and resumes it.
     await lock_users(db, user.id)
+    last = await latest_attempt(db, user.id)
+    if last is not None and last.status == "in_progress" and is_past_deadline(last, now):
+        last.status = "expired"  # never submitted; `submitted_at` stays empty
+        await _fix_retry_at(db, last, now)
+        await db.flush()
     gate = await eligibility(db, user, now=now)
     if gate["reason"] == "in_progress":
         attempt = await db.get(LevelExamAttempt, UUID(gate["attempt_id"]))
@@ -575,6 +617,8 @@ async def open_sitting(db: AsyncSession, user: User, now: datetime) -> LevelExam
         expires_at=now + timedelta(seconds=SECONDS_PER_QUESTION * question_count),
     )
     db.add(attempt)
+    await db.flush()
+    await _record_shown(db, attempt)
     await db.flush()
     return attempt
 
@@ -625,7 +669,7 @@ async def close_sitting(
         attempt.status = "expired"
         attempt.submitted_at = now
         await db.flush()
-        until = await retry_at(db, attempt, now)
+        until = await _fix_retry_at(db, attempt, now)
         raise SittingRefused(
             410, "Exam time is over", {"reason": "expired", "retry_at": until.isoformat() if until else None}
         )
@@ -638,6 +682,7 @@ async def close_sitting(
     attempt.result_level = result_level
     attempt.section_scores = section_scores
     attempt.score = percent
+    await _record_answers(db, attempt, questions, answers)
     await db.flush()
 
     n_items = sum(section["total"] for section in section_scores)
@@ -673,7 +718,7 @@ async def close_sitting(
             previous_level=attempt.from_level,
         )
     )
-    until = await retry_at(db, attempt, now) if result_level is None else None
+    until = await _fix_retry_at(db, attempt, now)
     return Outcome(attempt, result_level, False, percent, public, visible, n_items, n_correct, until, change)
 
 
@@ -748,6 +793,12 @@ async def excuse_sitting(
     if not is_failure(attempt, now):
         raise SittingRefused(409, "Only a failed or lapsed sitting can be excused", {"reason": "not_a_failure"})
     attempt.status = "excused"
+    attempt.retry_at = None
+    await db.flush()
+    # One failure fewer in the run can shorten the wait the latest sitting started.
+    last = await latest_attempt(db, user_id)
+    if last is not None and last.status != "in_progress":
+        await _fix_retry_at(db, last, now)
     return attempt
 
 

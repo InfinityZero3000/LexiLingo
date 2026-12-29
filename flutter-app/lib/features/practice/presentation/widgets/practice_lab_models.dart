@@ -11,6 +11,7 @@ enum PracticeLabDestination {
   games,
   lexi,
   mistakeNotebook,
+  grammarLibrary,
 }
 
 class PracticeLabItem {
@@ -175,6 +176,15 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     estimateKey: 'practiceLab.skills.grammar.estimate',
     icon: PhosphorIconsFill.notePencil,
     destination: PracticeLabDestination.games,
+  ),
+  PracticeLabItem(
+    skill: SkillType.grammar,
+    titleKey: 'practiceLab.skills.grammarLibrary.title',
+    subtitleKey: 'practiceLab.skills.grammarLibrary.subtitle',
+    actionKey: 'practiceLab.skills.grammarLibrary.action',
+    estimateKey: 'practiceLab.skills.grammarLibrary.estimate',
+    icon: PhosphorIconsFill.books,
+    destination: PracticeLabDestination.grammarLibrary,
   ),
   PracticeLabItem(
     skill: SkillType.reading,

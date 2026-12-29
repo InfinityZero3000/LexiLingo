@@ -1,16 +1,37 @@
 # Data retention — what grows without bound, and what must move before it can be pruned
 
-Status: **proposal, nothing here is implemented.** No row is deleted by this document or by the PR that adds it.
-Whether to delete production data, and after how long, is the owner's decision. Each section ends with what has to
-be true first, so a later PR can implement one table at a time.
+Status: **implemented 2026-12-28 as one rule per table in `services/retention_service.py`** (beat `prune-old-rows`, 04:30
+UTC), except the tables kept on purpose (sections 5 and 13-17).
+Deletion is **on** since 2026-12-29 (`RETENTION_DELETE_ENABLED` defaults to true). To stop it, set the variable to `false`
+in `.env.production` and recreate the worker: the task then only logs how many rows are past their window. A rule that
+would touch more than 1,000 rows and more than 20% of its table is refused, and a refused or failed rule fails the task,
+which reaches Ops Center and the error mail. A refused rule stays refused: check its window, then raise the limit in a
+PR, and resolve the error group so the next one is mailed again. The sections below keep the analysis; where a window differs from the
+proposal, this table wins:
+
+| Table | What goes | Note |
+|---|---|---|
+| `learner_errors` | after 90 d | |
+| `question_attempts` | answers of attempts started over 90 d ago | an answer holding a productive grade waits until that is cleared (180 d) |
+| `lesson_attempts` | after 400 d | the activation funnel looks back 365 d; a pass with no `LessonCompletion` row is kept. An open lesson is resumed for 30 d, then starts again |
+| `vocabulary_reviews` | after 180 d | |
+| `game_sessions` | never finished: 14 d; `session_data`: 30 d after the end | the finished row stays (small): `games_completed` counts it, and a game that paid nothing has no ledger row |
+| `notifications` | read 90 d, unread 180 d | |
+| `activity_feeds` | after 90 d | |
+| `content_quiz_attempts` | after 180 d | the XP ledger still refuses to pay the same quiz twice |
+| `reminder_deliveries` | after 90 d | the dedupe key only matters on its own day |
+| `mistake_notebook_entries` | all but the newest 1,000 of each learner | |
+| `ai_answer_reports` | after 180 d | at most 20 new reports per learner and day |
+| `audit_logs` | after 400 d | owner decision 2026-12-29; for a longer record, export the CSV in the admin audit page first |
+| `api_cache_entries` | not refreshed for 400 d, never `books_quiz` | captions and news quizzes are declared fresh for a year; a book quiz is generated once per chapter and kept |
 
 Facts below come from the code on `dev` as of 2026-12-09 (file:function given for every reader). Row counts per
 action are what the code writes; no production volumes were measured for this document.
 
 Every table in the schema must declare how it grows in `backend-service/app/core/table_growth.py`
-(`catalog`, `bounded_per_user`, `rollup`, `pruned:<beat entry>` or `open:DATA_RETENTION#<heading>`);
+(`catalog`, `bounded_per_user`, `rollup`, `pruned:<beat entry>`, `kept:DATA_RETENTION#<heading>` or `open:DATA_RETENTION#<heading>`);
 `tests/test_table_growth_registry.py` fails for a table with no entry, a `pruned:` entry whose beat task does not
-exist, or an `open:` entry whose heading is missing here. A new table that grows with usage gets a numbered
+exist, or an `open:`/`kept:` entry whose heading is missing here. A new table that grows with usage gets a numbered
 section below saying what must move before it can be pruned.
 
 ## Tables that already have retention (the pattern to mirror)
@@ -23,6 +44,7 @@ section below saying what must move before it can be pruned.
 | Refresh tokens | spent + 1 d grace | `app.tasks.auth_tokens.prune_refresh_tokens` (02:15) | rotation writes a row per refresh |
 | Learner observations | payload 90 d, audit 365 d; pending/retry/dead rows never expire | `learner_state.cleanup_learner_observations` (02:30) | evidence still waiting to ship is kept |
 | `admin_request_receipts` | none; one small row per keyed admin gift or wallet adjustment | `services/admin_receipts.py` | a row only matters while a client may still resend; safe to delete after a few days if it ever grows |
+| `notification_campaign_recipients` | 90 d after the campaign ended | `app.tasks.notification_campaign.prune_campaign_recipients` | the totals stay on the job (`delivery_stats`); a retry only makes sense while the campaign is recent |
 | Ops error counts | 30 d | `ops_errors.RETENTION_DAYS` | digest mail carries the history |
 
 The shape to copy: a Celery beat task, deletion in batches of a few thousand primary keys with one commit per
@@ -117,7 +139,7 @@ updated per answer and at completion.
 
 **Written:** one row per *wrong* graded answer, on every graded surface: `record_exercise_results_for_user`
 (`services/exercise_evidence.py`, called from lessons, games, vocabulary, content quizzes and chat evidence) and per wrong
-game item at completion (`routes/games.py`). Via `learner_error_service.record_learner_error`, best effort.
+game item at completion (`routes/game_sessions.py`). Via `learner_error_service.record_learner_error`, best effort.
 Stores `submitted_answer`, `correct_answer`, a JSON `context` (lesson/course/concept ids).
 
 **Readers:** only `services/learning_eval_service.py` (learning-study withdrawal): it loads **all of the user's
@@ -205,7 +227,7 @@ identity), after copying the dedup keys. Both need the owner's sign-off; neither
 and at completion. Sessions that are started and never finished stay with their full `session_data`.
 
 **Readers:**
-- `routes/games.py`: by session id (and user) while a session is open or being completed.
+- `routes/game_sessions.py`: by session id (and user) while a session is open or being completed.
 - `services/achievement_checker_service.py`: `count(*)` of the user's sessions with `completed_at` set and
   `xp_awarded` true, **all time** (`games_completed` achievement progress).
 - `services/reward_reconciliation.py`: all awarded sessions of one user, **all time**.
@@ -215,18 +237,16 @@ and at completion. Sessions that are started and never finished stay with their 
 `UserAchievement` holds what is already unlocked.
 
 **Proposed window:** abandoned sessions (`completed_at IS NULL`): 14 d. Completed sessions: strip
-`session_data` (set to NULL) after 30 d, delete the row after 365 d.
+`session_data` (set to NULL) after 30 d; the row stays.
 
-**Move first:** point `games_completed` at the ledger (`count(xp_transactions) where source = 'game'`, which is
-never pruned) so achievement progress does not shrink; accept that reconciliation cannot rebuild game rows older
-than the window. `idx_game_sessions_created` already exists.
+**Not deleted:** `games_completed` counts finished games, including those that paid no XP. Only paid games have a
+ledger row, so reading the ledger instead lowered 14 learners' counts (2026-12-28).
 
-**Risk:** low for abandoned rows (the `session_data` is the largest thing in the table), medium for the delete
-because of `games_completed`.
+**Risk:** low.
 
 ## 7. `audit_logs`
 
-**Written:** admin actions only: one row per successful admin write request (`AdminAuditMiddleware`), plus admin
+**Written:** mostly admin actions, plus account events (a row per time-zone change, Apple sign-in links): one row per successful admin write request (`AdminAuditMiddleware`), plus admin
 logins and refusals (`routes/auth.py: _audit_admin_login`) and explicit `record_admin_action` calls. Volume tracks
 the number of admins, not learners. Rows carry `ip_address`, `user_agent` and a `details` text with emails.
 
@@ -235,19 +255,17 @@ the number of admins, not learners. Rows carry `ip_address`, `user_agent` and a 
 
 **Totals elsewhere:** none; the log is the record.
 
-**Proposed window:** keep 400 d (13 months) online, then export to cold storage before deleting; nothing is
-deleted until the export exists. Growth is not the driver here; privacy is: the rows outlive the account
-(`user_id` is `SET NULL` on deletion) and hold IP, user agent and email.
-
-**Move first:** an export job (CSV/JSONL to the same place as the backups) and the owner's call on the required
-retention for admin accountability.
+**Window:** 400 d (13 months), then deleted. The reason is privacy, not growth: the rows outlive the account (`user_id`
+is `SET NULL` on deletion) and hold IP, user agent and email. There is no automatic archive on purpose, since one would
+keep that personal data after the window. The admin audit page exports CSV by date range (10,000 rows a file). The oldest
+row on production is from 2026-07-04, so nothing is due before August 2027.
 
 **Risk:** a deletion here is a compliance decision, not a performance one. Lowest priority.
 
 ## 8. `activity_feeds`
 
-**Written:** one `league_change` row per promoted/demoted learner at each weekly league reset
-(`services/ranking_agent/apply.py`). `SocialCRUD.create_activity` has **no caller**; no other writer exists.
+**Written:** by `services/social_feed.py` only: XP level ups, unlocked badges, streak milestones and weekly league
+places. Badges granted in bulk by the ranking agent write none, so one run cannot flood the feed.
 
 **Readers:** `GET /gamification/feed` (`SocialCRUD.get_activity_feed`): newest first for the user and the people
 they follow, `limit <= 50` with `offset`, no date filter.
@@ -290,6 +308,8 @@ learner opens. Not yet analysed: confirm what reads it besides the quiz routes a
 One row per user, channel and reminder period (`reminder_service`, UNIQUE `dedupe_key`), so it grows with active learners x days.
 Only the dedupe key for the current period is read; an old row can go once its period has passed. Not yet analysed beyond that.
 
+The word of the day adds one row per learner and day (`reminder_type = word_of_day`), its claim against a second push.
+
 ## 12. `mistake_notebook_entries`
 
 A learner's captured wrong answers (question, selected and correct answer text) from quizzes, games, reading and voice
@@ -309,6 +329,9 @@ One row per graded writing/speaking part, holding the learner's `submission_text
 One row per promotion-exam sitting; rate-limited by the cooldown after a failed or lapsed sitting (24 h, 72 h, then 7 days in a row), so growth is slow.
 The `sections` question ids are also the 30-day no-repeat record (`seen_question_times`), so keep at least 30 days.
 `sections` and `answers` carry the paper snapshot; the result and certified level live on `users`.
+
+`retry_at` is fixed when a sitting closes. `exam_item_exposures` holds one row per question shown (at most 10 per sitting):
+shown, answered, correct, and the hash of the text shown. It is the calibration data for adaptive testing, so it is kept.
 
 ## 16. `level_assessment_tests`
 
@@ -332,12 +355,12 @@ never evicted. Grows with days, not learners. A prune of entries older than thei
 |---|---|---|---|---|---|
 | 1 | `learner_errors` | 90 d | time index | small | write-only, free-text answers, written on every graded surface |
 | 2 | `question_attempts` | 90 d (finished attempts) | idle-close of open attempts, time index | small-medium | per-answer volume, resume rule is the only trap |
-| 3 | `game_sessions` | abandoned 14 d; strip `session_data` 30 d; delete 365 d | `games_completed` read from the ledger | medium | bulky JSON on rows nobody reads again |
+| 3 | `game_sessions` | abandoned 14 d; strip `session_data` 30 d | — | medium | bulky JSON on rows nobody reads again |
 | 4 | `vocabulary_reviews` | 180 d | none | small | no reader older than a day; index exists |
 | 5 | `notifications` | read 90 d / unread 180 d | time index | small | user-visible inbox, steady growth |
 | 6 | `activity_feeds` | 90 d | none | trivial | tiny, one writer |
 | 7 | `lesson_attempts` | 365 d | legacy-completion check, analytics decision, time index | medium | all-time analytics and reconciliation readers |
-| 8 | `audit_logs` | 400 d online, export first | export job, owner decision | medium | compliance, not capacity |
+| 8 | `audit_logs` | 400 d | done | medium | privacy, not capacity |
 | 9 | `xp_transactions` | **do not prune** | rollup + permanent dedup keys | large | the dedup guard and the balance identity |
 
 Suggested sequencing: 1, 2 and 4 can share one PR shape (a `retention_service` per table next to

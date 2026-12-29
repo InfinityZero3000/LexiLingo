@@ -51,6 +51,8 @@ out of the checkout (a data move, done separately with a fresh backup), then a s
 - **Images only after green tests.** The old `cd.yml` job pushed `backend:dev` on every push, tests or not.
   It is gone; `images` in `ci.yml` needs all seven test jobs (incl. the deploy-script tests), so a green CI run for a SHA means its images exist.
 - **Only the newest CI run counts.** An older green commit never ships while a newer one is running or red.
+- **A service an older commit does not define is skipped.** `LATER_SERVICES` lists the ones added since; going back past one stops
+  its container instead of leaving it on the bad image. Add new application services there.
 - **Per-service tags.** A backend-only commit keeps ai-service on its old tag, so ai-service is not
   restarted (its cold start rebuilds the embedding index).
 - **Backup before a migration.** Putting the old image back does not undo a schema change, so a diff that touches
@@ -69,6 +71,9 @@ out of the checkout (a data move, done separately with a fresh backup), then a s
   (`app/core/migration_ops.py`): for the build only they raise that limit to 15 min (statement 60 min), because
   CONCURRENTLY waits for every older transaction and 5 s aborted it half-built. Bounded, not 0: an idle-in-transaction
   session then fails the migration and auto-deploy rolls back instead of hanging. The next run replaces the INVALID leftover.
+  Each revision commits by itself (`transaction_per_migration`), and one that builds an index concurrently does nothing
+  else: the build commits what came before it unstamped, so a second run would trip over it
+  (`test_a_concurrent_index_has_a_revision_of_its_own`).
 - **Healthy once is not enough.** On 2026-12-22 beat died right after a deploy had passed its checks, and the health
   check read the heartbeat the previous container had left. Now beat writes its own key per container
   (`HeartbeatScheduler`, `healthcheck_beat`), which expires about a minute after it stops, and a deploy looks at every
@@ -76,10 +81,15 @@ out of the checkout (a data move, done separately with a fresh backup), then a s
 - **Pull before swap.** A failed download leaves the running containers as they were.
 - **Free disk is checked first.** The LXD pool is btrfs; at ~97% even `docker rmi` failed (2026-11-13).
 - **A failed SHA is not retried** (`failed_sha`) until a newer green commit arrives.
+- **An old list of CI runs is waited out.** GitHub sometimes answers with runs from days ago (seven times on 28-29
+  December 2026). If `origin/dev` still contains the deployed commit it is a stale answer, not a force-push: no alert.
 - **Never restarts the docker daemon.** If rollback is not healthy either, the alert says so and a human takes over
   (`systemctl restart docker`, then `docker rm -f <svc>` + `compose up -d --no-deps <svc>` for any container left without a network).
 - `docker-compose*.yml`, `gateway/` and `.env.production*` changes are not carried by images; the log notes them,
-  roll them out with `scripts/deploy-one-shot.sh`.
+  roll them out with `scripts/deploy-one-shot.sh`. Do it soon after the merge: the checkout already has the new
+  `gateway/nginx/snippets/`, which are mounted live, while the template is rendered only when the gateway starts. Until
+  then a reload can fail (2026-12-27: `unknown "api_csp" variable`); the running gateway keeps its old config.
+  The script restarts the gateway (about a second) when the template is newer than the rendered file.
 - **deploy-one-shot.sh never builds.** It uses the same compose files and `image-tags.env` as this script
   (`-f docker-compose.yml -f docker-compose.images.yml --env-file image-tags.env`), runs `up -d --no-build`,
   waits on the same `lock` file so it cannot race the timer, prints an `up --dry-run` plan first, and
@@ -112,18 +122,20 @@ cat /var/lib/lexilingo/auto-deploy/image-tags.env    # what is running
 systemctl disable --now lexilingo-auto-deploy.timer  # pause
 ```
 
-Roll back by hand to the previous images:
+Roll back by hand to the previous images. Before going back past #1309, cancel the scheduled campaigns and let the
+sending ones finish: the older code fails `scheduled` jobs after an hour, and its Retry pushes to everyone again.
 
 ```bash
 cd /opt/lexilingo
 docker compose -f docker-compose.yml -f docker-compose.images.yml --env-file .env.production \
   --env-file .env.production.secrets --env-file /var/lib/lexilingo/auto-deploy/image-tags.env.prev \
-  up -d --no-deps --no-build backend-service backend-reminder-worker ai-service
+  up -d --no-deps --no-build backend-service backend-reminder-worker backend-long-worker ai-service
 ```
 
 State in `/var/lib/lexilingo/auto-deploy/`: `image-tags.env` (+ `.prev`), `last_deployed`, `failed_sha`,
-`LAST_ALERT`. Delete `failed_sha` to retry a SHA. Optional webhook: `systemctl edit lexilingo-auto-deploy`,
-`Environment=ALERT_WEBHOOK_URL=...`.
+`LAST_ALERT`. Delete `failed_sha` to retry a SHA. Alerts go to the webhook in
+`/etc/lexilingo-alerts/capacity-watch.env`, read by the drop-ins in `deploy/systemd/*.d/webhook.conf` (deploy, backup
+and capacity alerts share it).
 
 ## Backups on the Mac
 

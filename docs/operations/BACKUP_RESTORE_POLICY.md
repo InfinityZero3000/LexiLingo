@@ -69,6 +69,10 @@ ssh ovh-vps 'sudo lxc file push /tmp/postgres_<stamp>.sql.gz lexilingo/opt/lexil
 
 Restore is destructive and requires explicit confirmation.
 
+Stop `backend-reminder-worker` and `backend-long-worker` first and keep them stopped until you have looked at
+`notification_campaign_jobs`: a dump taken before a campaign went out holds it as `scheduled` or `sending`, and the
+worker would send it again. Set those rows to `cancelled`, then start the workers.
+
 ```bash
 # PostgreSQL only
 bash ./scripts/restore-prod.sh --postgres-backup /opt/lexilingo/backups/postgres_<timestamp>.sql.gz

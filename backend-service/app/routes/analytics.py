@@ -510,7 +510,8 @@ async def get_content_performance(
         .group_by(Course.id, Course.title)
     )
 
-    finished = LessonAttempt.finished_at.is_not(None)
+    # Attempts are pruned after 400 days (retention_service), so this is a rolling year, not all time.
+    finished = LessonAttempt.finished_at >= datetime.now(timezone.utc) - timedelta(days=365)
     score_rows = await db.execute(
         select(Lesson.course_id, func.avg(LessonAttempt.score), func.avg(LessonAttempt.time_spent_ms))
         .join(Lesson, Lesson.id == LessonAttempt.lesson_id)

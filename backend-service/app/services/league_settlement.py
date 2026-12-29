@@ -19,13 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.real_users import SEED_EMAIL_DOMAINS
 from app.crud.gamification import WalletCRUD
 from app.crud.leaderboard import competition_ranks
-from app.models.gamification import ActivityFeed, LeaderboardEntry
+from app.models.gamification import LeaderboardEntry
 from app.models.games import XPTransaction
 from app.models.ranking_agent import RankingAgentJob
 from app.models.rbac import Role
 from app.models.reward_grant import UserRewardGrant
 from app.models.user import User
 from app.core.weeks import week_start_of
+from app.services.social_feed import publish_league_result
 from app.services.xp_service import NON_LEAGUE_SOURCES
 
 JOB_TYPE = "weekly_settlement"
@@ -199,18 +200,7 @@ async def _pay(
     await WalletCRUD.add_gems(
         db, entry.user_id, gems, source="league_week", description=key, commit=False
     )
-    db.add(
-        ActivityFeed(
-            user_id=entry.user_id,
-            activity_type="league_result",
-            activity_data={
-                "week_start": week_start.date().isoformat(),
-                "league": entry.league,
-                "place": place,
-                "gems": gems,
-            },
-            message=f"Finished #{place} in the {entry.league.capitalize()} league (+{gems} gems).",
-            is_public=True,
-        )
+    publish_league_result(
+        db, entry.user_id, week_start=week_start.date().isoformat(), league=entry.league, place=place, gems=gems
     )
     return True

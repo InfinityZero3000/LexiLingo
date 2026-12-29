@@ -11,6 +11,7 @@ import 'email_verification_pending_page.dart';
 import 'forgot_password_page.dart';
 import 'register_page.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/features/auth/presentation/widgets/auth_ui.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/services/apple_sign_in_service.dart';
 import 'package:lexilingo_app/features/auth/presentation/widgets/apple_sign_in_button.dart';
@@ -511,6 +512,7 @@ class _LoginPageState extends State<LoginPage> {
                                           .textTheme
                                           .bodyLarge
                                           ?.copyWith(
+                                            color: AppColors.accentMintDark,
                                             fontWeight: FontWeight.bold,
                                           ),
                                     ),
@@ -529,7 +531,7 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: Colors.orange.shade700,
+                                color: context.status.onWarningContainer,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -549,72 +551,21 @@ class _LoginPageState extends State<LoginPage> {
 
                           if (_isLockedAfterFailures) ...[
                             const SizedBox(height: AppSpacing.md),
-                            Container(
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              decoration: BoxDecoration(
-                                color: Colors.orange.shade50,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.md,
-                                ),
-                                border: Border.all(
-                                  color: Colors.orange.shade200,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.lock_outline,
-                                    color: Colors.orange.shade700,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      'auth.loginTemporarilyDisabled'.tr(),
-                                      style: TextStyle(
-                                        color: Colors.orange.shade800,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            AuthNotice(
+                              message: 'auth.loginTemporarilyDisabled'.tr(),
+                              tone: AuthNoticeTone.warning,
                             ),
                           ],
 
                           SizedBox(height: gap(24, 12)),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Divider(
-                                  color: isDark
-                                      ? AppColors.surfaceDarkMuted
-                                      : AppColors.slate200,
-                                ),
-                              ),
-                              Flexible(
-                                flex: 3,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.md,
-                                  ),
-                                  child: Text(
-                                    'auth.orLoginWith'.tr(),
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: isDark
-                                          ? AppColors.textMuted
-                                          : AppColors.textMuted,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Divider(
-                                  color: isDark
-                                      ? AppColors.surfaceDarkMuted
-                                      : AppColors.slate200,
-                                ),
-                              ),
-                            ],
+                          AuthOrDivider(
+                            label: 'auth.orLoginWith'.tr(),
+                            lineColor: isDark
+                                ? AppColors.surfaceDarkMuted
+                                : AppColors.slate200,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: AppColors.textMuted,
+                            ),
                           ),
 
                           SizedBox(height: gap(16, 10)),
@@ -717,32 +668,9 @@ class _LoginPageState extends State<LoginPage> {
 
                           if (authProvider.errorMessage != null) ...[
                             const SizedBox(height: AppSpacing.md),
-                            Container(
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              decoration: BoxDecoration(
-                                color: Colors.red.shade50,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.md,
-                                ),
-                                border: Border.all(color: Colors.red.shade200),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.error_outline,
-                                    color: Colors.red.shade700,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      authProvider.errorMessage!,
-                                      style: TextStyle(
-                                        color: Colors.red.shade700,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            AuthNotice(
+                              message: authProvider.errorMessage!,
+                              tone: AuthNoticeTone.error,
                             ),
                           ],
                           SizedBox(height: gap(16, 8)),

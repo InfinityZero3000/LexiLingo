@@ -11,7 +11,6 @@ from fastapi import APIRouter, HTTPException, Security, status
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
 
-from api.core.groq_key_pool import get_groq_key_pool
 from api.services.ranking_agent_insights import get_ranking_insights
 
 router = APIRouter(prefix="/api/v1/internal/ranking-agent")
@@ -56,9 +55,5 @@ class InsightsResponse(BaseModel):
 )
 async def generate_insights(body: InsightsRequest) -> InsightsResponse:
     """Generate a Groq-powered insight string for a ranking agent preview artifact."""
-    insight = await get_ranking_insights(
-        job_type=body.job_type,
-        artifact=body.artifact,
-        groq_pool=get_groq_key_pool(),
-    )
+    insight = await get_ranking_insights(body.job_type, body.artifact)
     return InsightsResponse(insight=insight, skipped=insight is None)

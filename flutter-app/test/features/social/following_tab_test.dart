@@ -17,10 +17,10 @@ class _Repo implements SocialRepository {
   }) async => [_leo];
 
   @override
-  Future<bool> followUser(String userId) async => true;
+  Future<void> followUser(String userId) async {}
 
   @override
-  Future<bool> unfollowUser(String userId) async => true;
+  Future<void> unfollowUser(String userId) async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

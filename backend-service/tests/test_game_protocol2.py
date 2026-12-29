@@ -90,8 +90,8 @@ class TestAttempts:
         for q in quiz["questions"]:
             await async_client.post(f"{BASE}/sessions/{sid}/attempt", headers=auth_headers,
                                     json={"item_id": str(q["id"]), "answer": "nonsense"})
-        with patch("app.routes.games.GAME_SESSION_TTL_SECONDS", 10**6), \
-             patch("app.routes.games.datetime") as clock:
+        with patch("app.routes.game_sessions.GAME_SESSION_TTL_SECONDS", 10**6), \
+             patch("app.routes.game_sessions.datetime") as clock:
             from datetime import datetime, timedelta, timezone
             clock.now.return_value = datetime.now(timezone.utc) + timedelta(seconds=30)
             done = await async_client.post(
@@ -352,7 +352,7 @@ async def test_quitting_records_only_the_answered_questions(
                                 json={"item_id": str(question["id"]), "answer": "nonsense"})
     with patch("app.services.game_completion_service.record_learner_error", autospec=True) as errors, \
          patch("app.services.exercise_evidence.record_exercise_results_for_user", autospec=True) as evidence, \
-         patch("app.routes.games.datetime", wraps=datetime) as clock:
+         patch("app.routes.game_sessions.datetime", wraps=datetime) as clock:
         clock.now.side_effect = lambda tz=None: datetime.now(tz) + timedelta(seconds=30)
         done = await async_client.post(f"{session}/complete", headers=auth_headers, json={
             "answers": [], "client_duration_seconds": 30,

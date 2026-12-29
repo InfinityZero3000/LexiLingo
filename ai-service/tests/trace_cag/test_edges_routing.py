@@ -6,11 +6,10 @@ Covers:
                           native_explanation_requested=True → vietnamese_node (any level)
                           low confidence → ask_clarify_node
                           otherwise → retrieve_node
-- route_after_vietnamese: always → retrieve_node
 """
 
 import pytest
-from api.services.trace_cag.edges import route_after_diagnosis, route_after_vietnamese
+from api.services.trace_cag.edges import route_after_diagnosis
 
 
 # ---------------------------------------------------------------------------
@@ -198,22 +197,3 @@ class TestRoutingDecisionMatrix:
         errors = [_SAMPLE_ERROR] if has_errors else []
         state = _state(level=level, confidence=confidence, errors=errors, native_requested=native_requested)
         assert route_after_diagnosis(state) == expected
-
-
-# ---------------------------------------------------------------------------
-# route_after_vietnamese
-# ---------------------------------------------------------------------------
-
-class TestRouteAfterVietnamese:
-    """After the Vietnamese bridge node, always continue to retrieve."""
-
-    def test_always_routes_to_retrieve(self):
-        assert route_after_vietnamese({}) == "retrieve_node"
-
-    def test_routes_to_retrieve_regardless_of_state(self):
-        full_state = _state("A1", confidence=0.9, errors=[_SAMPLE_ERROR])
-        full_state["native_hint"] = "Bạn cần dùng thì quá khứ đơn."
-        assert route_after_vietnamese(full_state) == "retrieve_node"
-
-    def test_routes_to_retrieve_with_empty_state(self):
-        assert route_after_vietnamese({"tutor_response": "some response"}) == "retrieve_node"

@@ -12,22 +12,36 @@ class PurchasesService {
 
   static const String _entitlementId = 'premium';
 
+  final ValueNotifier<bool> _available = ValueNotifier(false);
+
+  /// Whether anything can be bought in this build: false on web and without a
+  /// RevenueCat key. Turns true late, when [init] finishes.
+  ValueListenable<bool> get availability => _available;
+
   bool _isConfigured = false;
+
+  @visibleForTesting
+  void debugSetAvailable(bool value) => _available.value = value;
 
   Future<void> init({
     required String? iosApiKey,
     required String? androidApiKey,
   }) async {
     if (kIsWeb) return;
-    final key = defaultTargetPlatform == TargetPlatform.iOS ? iosApiKey : androidApiKey;
+    final key = defaultTargetPlatform == TargetPlatform.iOS
+        ? iosApiKey
+        : androidApiKey;
     if (key == null || key.isEmpty) {
-      debugPrint('PurchasesService: no API key for ${defaultTargetPlatform.name}; skipping init');
+      debugPrint(
+        'PurchasesService: no API key for ${defaultTargetPlatform.name}; skipping init',
+      );
       return;
     }
     try {
       await Purchases.setLogLevel(kDebugMode ? LogLevel.debug : LogLevel.warn);
       await Purchases.configure(PurchasesConfiguration(key));
       _isConfigured = true;
+      _available.value = true;
       debugPrint('RevenueCat configured');
     } catch (e) {
       debugPrint('PurchasesService init error: $e');

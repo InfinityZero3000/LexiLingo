@@ -238,7 +238,7 @@ void main() {
     expect(gift.localizedTitle(), 'Quà tặng từ LexiLingo');
     expect(
       gift.localizedBody(),
-      'Bạn nhận được 25 ngọc. Lời nhắn: Great work!',
+      'Bạn nhận được 25 đá quý. Lời nhắn: Great work!',
     );
 
     final legacyGift = _notification(NotificationType.system, {

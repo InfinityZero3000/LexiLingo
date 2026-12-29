@@ -7,7 +7,6 @@ Reusable dependencies for authentication, authorization, and RBAC
 import uuid
 from typing import Any, Optional
 
-import anyio
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,9 +16,8 @@ from sqlalchemy.orm import joinedload
 from app.core.database import get_db, release_read_transaction
 from app.core.refusal import refusal
 from app.core.permissions import ACTION_BY_METHOD
-from app.core.security import decode_token, is_locally_issued_token, password_still_matches
+from app.core.security import decode_token, password_still_matches
 from app.core.token_blacklist import TokenBlacklist
-from app.core.firebase_auth import verify_firebase_token, get_or_create_user_from_claims
 from app.models.rbac import Permission, Role, RolePermission
 from app.models.user import User
 
@@ -59,7 +57,8 @@ async def get_current_user(
             detail="Invalid authentication token"
         )
     
-    # 1) Try local JWT (backward compatibility)
+    # Only tokens this backend issued. A Google, Apple or Facebook token is exchanged once at
+    # /auth/*: taken here it would outlive a password change and skip the sign-in checks.
     payload = _request_token_payload(request, token)
     if payload and payload.get("type") == "access" and (sub := payload.get("sub")):
         try:
@@ -75,41 +74,8 @@ async def get_current_user(
                 user.authenticated_at = payload.get("auth_time")
                 return user
         except (ValueError, TypeError):
-            pass  # Invalid UUID format, try Firebase next
+            pass  # Invalid UUID format
 
-    # Our own token that did not validate (expired, wrong type, unknown user):
-    # Firebase can never accept it, so skip the remote verification. Expired
-    # access tokens are the common case and used to pay for it on every request.
-    if is_locally_issued_token(token):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication token"
-        )
-
-    # 2) Try Firebase ID token
-    claims = await anyio.to_thread.run_sync(verify_firebase_token, token)
-    if claims:
-        try:
-            user = await get_or_create_user_from_claims(db, claims)
-            if user and user.is_active:
-                # Ensure role relationship is eagerly loaded to avoid async lazy-load
-                # errors when response serializers access role_slug/role_level.
-                result = await db.execute(
-                    select(User)
-                    .where(User.id == user.id)
-                    .options(_AUTH_USER_LOAD)
-                )
-                loaded = result.scalar_one_or_none() or user
-                # A raw Firebase token: no session this backend issued.
-                loaded.signed_in_with = None
-                loaded.authenticated_at = claims.get("auth_time")
-                return loaded
-        except ValueError:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid authentication token"
-            )
-    
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Invalid authentication token"
@@ -155,7 +121,6 @@ async def get_current_user_optional(
     if await TokenBlacklist.is_blacklisted(token):
         return None
     
-    # 1) Try local JWT
     payload = _request_token_payload(request, token)
     if payload and payload.get("type") == "access" and (sub := payload.get("sub")):
         try:
@@ -169,31 +134,9 @@ async def get_current_user_optional(
                 await release_read_transaction(db)
                 return user
         except (ValueError, TypeError):
-            pass  # Invalid UUID format, try Firebase next
+            pass  # Invalid UUID format
 
-    # Same short-circuit as the required dependency above.
-    if is_locally_issued_token(token):
-        return None
-
-    # 2) Try Firebase ID token
-    claims = await anyio.to_thread.run_sync(verify_firebase_token, token)
-    if claims:
-        try:
-            user = await get_or_create_user_from_claims(db, claims)
-            if user and user.is_active:
-                # Keep behavior consistent with required auth dependency.
-                result = await db.execute(
-                    select(User)
-                    .where(User.id == user.id)
-                    .options(_AUTH_USER_LOAD)
-                )
-                loaded = result.scalar_one_or_none() or user
-                await release_read_transaction(db)
-                return loaded
-        except ValueError:
-            pass  # Invalid token, return None
-    
-    # 3) Invalid/unrecognized credentials — return None (optional auth contract)
+    # Invalid/unrecognized credentials — return None (optional auth contract)
     return None
 
 
@@ -211,7 +154,7 @@ def _get_user_role_level(user: User) -> int:
 
 def has_google_admin_session(user: User) -> bool:
     """Admins sign in with Google only. A password, Facebook or emailed-link session,
-    a raw Firebase token, or a token from before sign-in methods were recorded, gives
+    or a token from before sign-in methods were recorded, gives
     the account's learner side only."""
     return getattr(user, "signed_in_with", None) == "google"
 

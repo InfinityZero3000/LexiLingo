@@ -8,15 +8,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/network/backend_auth_header_provider.dart';
 import 'package:lexilingo_app/core/network/network_info.dart';
+import 'package:lexilingo_app/core/services/ai_answer_report_service.dart';
 import 'package:lexilingo_app/core/services/database_helper.dart';
 import 'package:lexilingo_app/core/services/analytics_service.dart';
 import 'package:lexilingo_app/core/services/app_version_service.dart';
 import 'package:lexilingo_app/core/services/entitlement_service.dart';
 import 'package:lexilingo_app/core/services/health_check_service.dart';
-import 'package:lexilingo_app/core/services/firestore_service.dart';
 import 'package:lexilingo_app/core/services/notification_service.dart';
 import 'package:lexilingo_app/core/services/session_expired_service.dart';
-import 'package:lexilingo_app/core/services/streak_service.dart';
 import 'package:lexilingo_app/core/services/dictionary_service.dart';
 import 'package:lexilingo_app/core/services/quick_save_vocabulary_service.dart';
 import 'package:lexilingo_app/core/services/theme_preference_store.dart';
@@ -154,7 +153,6 @@ Future<void> registerCore({required bool skipDatabase}) async {
     () => ThemePreferenceStore(sl<SharedPreferences>()),
   );
 
-  sl.registerLazySingleton<FirestoreService>(() => FirestoreService.instance);
   sl.registerLazySingleton<NetworkInfo>(() => NetworkInfoImpl());
 
   // Register TokenStorage for backend JWT authentication
@@ -209,17 +207,17 @@ Future<void> registerCore({required bool skipDatabase}) async {
   sl.registerLazySingleton<EntitlementService>(
     () => EntitlementService(apiClient: sl<ApiClient>()),
   );
+  sl.registerLazySingleton<AiAnswerReportService>(
+    () => AiAnswerReportService(apiClient: sl<ApiClient>()),
+  );
   sl.registerLazySingleton<QuickSaveVocabularyService>(
     () => QuickSaveVocabularyService(apiClient: sl<ApiClient>()),
   );
   sl.registerLazySingleton<NotificationService>(() => NotificationService());
-  sl.registerLazySingleton<StreakService>(() => StreakService());
   sl.registerLazySingleton<DictionaryService>(() => DictionaryService());
 
   if (!skipDatabase) {
     sl.registerLazySingleton<DatabaseHelper>(() => DatabaseHelper.instance);
-    // Commented out - CourseImportService uses old schema
-    // sl.registerLazySingleton<CourseImportService>(() => CourseImportService(sl()));
   }
 }
 

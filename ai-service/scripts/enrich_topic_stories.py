@@ -38,6 +38,7 @@ AI_SERVICE_ROOT = Path(__file__).resolve().parents[1]
 if str(AI_SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(AI_SERVICE_ROOT))
 
+from api.core.groq_endpoint import groq_chat_url
 from api.services.story_filler import (  # noqa: E402
     is_placeholder_definition,
     is_template_grammar_explanation,
@@ -51,7 +52,6 @@ from scripts.generate_tracecag_topic_corpus import (  # noqa: E402
 )
 
 TAG = "topic_expansion"
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 PARTS_OF_SPEECH = {
     "noun", "noun phrase", "verb", "verb phrase", "phrasal verb",
     "adjective", "adverb", "preposition", "expression",
@@ -424,7 +424,7 @@ async def _groq_json(
     messages: list[dict[str, str]], *, max_tokens: int, temperature: float, effort: str | None
 ) -> Any:
     from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage, resolve_groq_model
-    from api.services.trace_cag.llm_client import _throttled_post_json
+    from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_used
 
     key = await get_available_groq_key(estimated_tokens=max_tokens + 1500)
     if not key:
@@ -441,7 +441,7 @@ async def _groq_json(
         payload["reasoning_effort"] = effort
     response = await _throttled_post_json(
         provider="groq",
-        url=GROQ_URL,
+        url=groq_chat_url(),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         payload=payload,
         timeout=120.0,
@@ -449,7 +449,7 @@ async def _groq_json(
     if response is None or response.status_code != 200:
         raise EnrichmentError(f"Groq returned {getattr(response, 'status_code', 'no response')}")
     data = response.json()
-    await record_groq_key_usage(key, int(data.get("usage", {}).get("total_tokens", max_tokens)))
+    await record_groq_key_usage(groq_key_used(response, key), int(data.get("usage", {}).get("total_tokens", max_tokens)))
     try:
         return json.loads(data["choices"][0]["message"]["content"])
     except (KeyError, IndexError, json.JSONDecodeError) as exc:

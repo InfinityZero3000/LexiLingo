@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/exceptions.dart';
 import 'package:lexilingo_app/core/network/http_status.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'dart:async';
@@ -536,120 +537,128 @@ class LexiChatDataSource {
     final buffer = StringBuffer();
 
     var accepted = false;
-    await for (final chunk in rawStream.transform(utf8.decoder)) {
-      if (!accepted) {
-        // postStream throws on a non-2xx status, so the first bytes mean a 200.
-        accepted = true;
-        yield const LexiStreamAccepted();
-      }
-      buffer.write(chunk);
-      // Process all complete lines in the buffer
-      while (true) {
-        final content = buffer.toString();
-        final newlineIdx = content.indexOf('\n');
-        if (newlineIdx == -1) break;
-
-        final line = content.substring(0, newlineIdx).trimRight();
-        buffer.clear();
-        if (newlineIdx + 1 < content.length) {
-          buffer.write(content.substring(newlineIdx + 1));
+    var finished = false;
+    try {
+      await for (final chunk in rawStream.transform(utf8.decoder)) {
+        if (!accepted) {
+          // postStream throws on a non-2xx status, so the first bytes mean a 200.
+          accepted = true;
+          yield const LexiStreamAccepted();
         }
+        buffer.write(chunk);
+        // Process all complete lines in the buffer
+        while (true) {
+          final content = buffer.toString();
+          final newlineIdx = content.indexOf('\n');
+          if (newlineIdx == -1) break;
 
-        if (line.isEmpty) {
-          // Empty line = end of SSE event block; reset event name
-          currentEvent = null;
-          continue;
-        }
+          final line = content.substring(0, newlineIdx).trimRight();
+          buffer.clear();
+          if (newlineIdx + 1 < content.length) {
+            buffer.write(content.substring(newlineIdx + 1));
+          }
 
-        if (line.startsWith('event:')) {
-          currentEvent = line.substring(6).trim();
-          continue;
-        }
+          if (line.isEmpty) {
+            // Empty line = end of SSE event block; reset event name
+            currentEvent = null;
+            continue;
+          }
 
-        if (line.startsWith('data:')) {
-          final dataStr = line.substring(5).trim();
-          final event = currentEvent;
+          if (line.startsWith('event:')) {
+            currentEvent = line.substring(6).trim();
+            continue;
+          }
 
-          switch (event) {
-            case 'thinking':
-              yield const LexiStreamThinking();
-              break;
-            case 'chunk':
-              try {
-                final json = jsonDecode(dataStr) as Map<String, dynamic>;
-                final text = json['text'] as String? ?? '';
-                if (text.isNotEmpty) yield LexiStreamChunk(text);
-              } catch (_) {}
-              break;
-            case 'done':
-              try {
-                final json = jsonDecode(dataStr) as Map<String, dynamic>;
-                final corrections = <LexiCorrection>[];
-                final rawCorrections = json['corrections'] as List?;
-                if (rawCorrections != null) {
-                  for (final c in rawCorrections) {
-                    corrections.add(
-                      LexiCorrection(
-                        errorSpan: c['error_span'] ?? '',
-                        correction: c['correction'] ?? '',
-                        errorType: c['error_type'] ?? '',
-                        explanation: c['explanation'] ?? '',
-                      ),
-                    );
+          if (line.startsWith('data:')) {
+            final dataStr = line.substring(5).trim();
+            final event = currentEvent;
+
+            switch (event) {
+              case 'thinking':
+                yield const LexiStreamThinking();
+                break;
+              case 'chunk':
+                try {
+                  final json = jsonDecode(dataStr) as Map<String, dynamic>;
+                  final text = json['text'] as String? ?? '';
+                  if (text.isNotEmpty) yield LexiStreamChunk(text);
+                } catch (_) {}
+                break;
+              case 'done':
+                try {
+                  final json = jsonDecode(dataStr) as Map<String, dynamic>;
+                  final corrections = <LexiCorrection>[];
+                  final rawCorrections = json['corrections'] as List?;
+                  if (rawCorrections != null) {
+                    for (final c in rawCorrections) {
+                      corrections.add(
+                        LexiCorrection(
+                          errorSpan: c['error_span'] ?? '',
+                          correction: c['correction'] ?? '',
+                          errorType: c['error_type'] ?? '',
+                          explanation: c['explanation'] ?? '',
+                        ),
+                      );
+                    }
                   }
+                  final linkedConcepts = <String>[];
+                  final rawConcepts = json['linked_concepts'] as List?;
+                  if (rawConcepts != null) {
+                    linkedConcepts.addAll(rawConcepts.cast<String>());
+                  }
+                  Map<String, dynamic>? scores;
+                  if (json['scores'] != null) {
+                    scores = Map<String, dynamic>.from(json['scores'] as Map);
+                  }
+                  finished = true;
+                  yield LexiStreamDone(
+                    messageId: json['message_id'] as String? ?? '',
+                    sessionId: json['session_id'] as String? ?? sessionId,
+                    fullText: json['lexi_response'] as String?,
+                    corrections: corrections,
+                    linkedConcepts: linkedConcepts,
+                    conceptLabels: parseConceptLabels(json['concept_labels']),
+                    suggestedPractice: _parseSuggestedPractice(
+                      json['suggested_practice'],
+                    ),
+                    suggestedCourses: _parseSuggestedCourses(
+                      json['suggested_courses'],
+                    ),
+                    nativeHint: json['native_hint'] as String?,
+                    scores: scores,
+                    audioBase64: json['audio_base64'] as String?,
+                    storyContext: json['story_context'] as String?,
+                    metadata: json['metadata'] != null
+                        ? Map<String, dynamic>.from(json['metadata'] as Map)
+                        : const {},
+                  );
+                } catch (e) {
+                  logError(
+                    _tag,
+                    'sendMessageStream: failed to parse done event: $e',
+                  );
                 }
-                final linkedConcepts = <String>[];
-                final rawConcepts = json['linked_concepts'] as List?;
-                if (rawConcepts != null) {
-                  linkedConcepts.addAll(rawConcepts.cast<String>());
+                break;
+              case 'error':
+                try {
+                  final json = jsonDecode(dataStr) as Map<String, dynamic>;
+                  yield LexiStreamError(
+                    json['error'] as String? ?? 'Unknown error',
+                  );
+                } catch (_) {
+                  yield const LexiStreamError('Stream error');
                 }
-                Map<String, dynamic>? scores;
-                if (json['scores'] != null) {
-                  scores = Map<String, dynamic>.from(json['scores'] as Map);
-                }
-                yield LexiStreamDone(
-                  messageId: json['message_id'] as String? ?? '',
-                  sessionId: json['session_id'] as String? ?? sessionId,
-                  fullText: json['lexi_response'] as String?,
-                  corrections: corrections,
-                  linkedConcepts: linkedConcepts,
-                  conceptLabels: parseConceptLabels(json['concept_labels']),
-                  suggestedPractice: _parseSuggestedPractice(
-                    json['suggested_practice'],
-                  ),
-                  suggestedCourses: _parseSuggestedCourses(
-                    json['suggested_courses'],
-                  ),
-                  nativeHint: json['native_hint'] as String?,
-                  scores: scores,
-                  audioBase64: json['audio_base64'] as String?,
-                  storyContext: json['story_context'] as String?,
-                  metadata: json['metadata'] != null
-                      ? Map<String, dynamic>.from(json['metadata'] as Map)
-                      : const {},
-                );
-              } catch (e) {
-                logError(
-                  _tag,
-                  'sendMessageStream: failed to parse done event: $e',
-                );
-              }
-              break;
-            case 'error':
-              try {
-                final json = jsonDecode(dataStr) as Map<String, dynamic>;
-                yield LexiStreamError(
-                  json['error'] as String? ?? 'Unknown error',
-                );
-              } catch (_) {
-                yield const LexiStreamError('Stream error');
-              }
-              break;
-            default:
-              break;
+                break;
+              default:
+                break;
+            }
           }
         }
       }
+    } on StreamTimeoutException catch (e) {
+      // Reported as the server's own error event, which is never resent: it
+      // may hold the turn even when not one byte came back.
+      if (!finished) yield LexiStreamError(e.message);
     }
   }
 }

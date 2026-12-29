@@ -73,6 +73,8 @@ async def auth_client():
     mock_result.scalars.return_value.all.return_value = []
     mock_result.all.return_value = []
     mock_result.first.return_value = None
+    # Aggregate rows carry real column types: the learner clock compares the stored day.
+    mock_result.one.return_value.last_activity_date = None
     mock_session = MagicMock()
 
     async def fake_execute(query):

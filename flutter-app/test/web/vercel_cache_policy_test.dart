@@ -80,6 +80,8 @@ void main() {
     expect(byKey['X-Content-Type-Options'], 'nosniff');
     // Speaking practice needs the microphone.
     expect(byKey['Permissions-Policy'], contains('microphone=(self)'));
+    // Nearby learners asks the browser for a position.
+    expect(byKey['Permissions-Policy'], contains('geolocation=(self)'));
     expect(
       byKey['Content-Security-Policy-Report-Only'],
       contains("frame-ancestors 'none'"),

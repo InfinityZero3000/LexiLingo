@@ -1,10 +1,11 @@
 """
 Lexi chat pipeline service — owns the actual conversation turn orchestration
-(session bootstrapping, STT, TraceCAG, TTS, persistence) so the route module
+(STT, TraceCAG, TTS) so the route module
 only has to parse requests and shape responses.
 
 Extracted from api/routes/lexi_chat.py so /chat and /stream share one
-implementation without the orchestration living in a route handler.
+implementation without the orchestration living in a route handler. Sessions and
+persistence are in lexi_turn_store.
 """
 
 import asyncio
@@ -12,53 +13,76 @@ import json
 import logging
 import os
 import time
-import uuid
 from contextlib import suppress
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
-from typing import Any, AsyncGenerator, Coroutine, Dict, List, NamedTuple, Optional, Tuple
+from datetime import datetime, timezone
+from typing import (
+    Any,
+    AsyncGenerator,
+    Dict,
+    List,
+    Optional,
+    Tuple,
+)
 
 from fastapi import HTTPException
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from pydantic import BaseModel, Field
-from pymongo.errors import DuplicateKeyError
 
+from api.core.auth import AuthenticatedUser
 from api.core.quota_guard import LLM_FREE_TIER_KEY, refund_daily_request
-from api.core.auth import AuthenticatedUser, assert_session_owner
-from api.models.schemas import MAX_CHAT_MESSAGE_CHARS
-from api.utils.cursor import to_iso_timestamp
-from api.services.lexi_memory import load_memory_block, save_facts
-from api.services.lexi_reply_stream import ReplyStreamer, chunk_texts
-from api.services.lexi_session_store import LexiSessionStore, get_lexi_store
-from api.services.lexi_idempotency_store import IdempotencyClaim, LexiIdempotencyStore, get_lexi_idempotency_store
+from api.services import lexi_turn_store
+from api.services.lexi_chat_schemas import (
+    LexiChatRequest,
+    LexiChatResponse,
+    LexiCorrection,
+    LexiCourseSuggestion,
+    LexiSuggestedPractice,
+)
+from api.services.lexi_idempotency_store import (
+    IdempotencyClaim,
+)
+from api.services.lexi_memory import load_memory_block
 from api.services.lexi_pipeline_helpers import (
     sanitize_lexi_response as _sanitize_lexi_response,
+)
+from api.services.lexi_pipeline_helpers import (
     synthesize_tts as _synthesize_tts,
+)
+from api.services.lexi_pipeline_helpers import (
     transcribe_audio as _transcribe_audio,
+)
+from api.services.lexi_reply_stream import ReplyStreamer, chunk_texts
+from api.services.lexi_turn_hints import (
+    _build_session_recap,
+    _build_suggested_practice,
+    _resolve_learner_card,
+    concept_labels,
+)
+from api.services.lexi_turn_store import (
+    CHAT_PERSIST_TIMEOUT_S,
+    SAFE_RESPONSE_MODEL,
+    SavedTurn,
+    _detach,
+    _LeaseLost,
+    create_lexi_session_for_user,
+    persist_lexi_turn,
+    release_claim,
+    remember_response,
+    turn_messages,
 )
 
 logger = logging.getLogger(__name__)
 
-lexi_store: LexiSessionStore = get_lexi_store()
-lexi_idempotency_store: LexiIdempotencyStore = get_lexi_idempotency_store()
 
 SAFE_FIXED_RESPONSE = (
     "Squawk! I'm temporarily unavailable right now. "
     "Please try again in a moment."
 )
-SAFE_RESPONSE_MODEL = "trace-cag_safe_response"
 # The turn an apology refunds is the one enforce_llm_quota charged.
 FREE_CHAT_QUOTA_KEY = LLM_FREE_TIER_KEY
 BUSY_RETRY_AFTER_SECONDS = 15
 
 STREAM_PERSIST_TIMEOUT_S = 5.0
-# /chat has nothing on the wire yet, so a slow save is worth waiting for longer.
-CHAT_PERSIST_TIMEOUT_S = 15.0
-# Turn ids a session remembers as counted, so a retried save cannot count one twice.
-COUNTED_TURNS_KEPT = 50
-
-# The event loop holds tasks weakly; a save must outlive a request that was cancelled.
-_detached: set["asyncio.Future[Any]"] = set()
 
 
 def _chunk_event(text: str) -> str:
@@ -77,29 +101,6 @@ def audit_status(model_used: str) -> str:
     """The canned apology is a 200 for the client but a failed turn for ops;
     reporting it as "success" hid a dead provider from the audit trail."""
     return "degraded" if model_used == SAFE_RESPONSE_MODEL else "success"
-
-
-def mongo_message_doc(message: Dict[str, Any], session_id: str, user_id: str) -> Dict[str, Any]:
-    """A message as stored in Mongo. `stored_at` stays out of the Redis copy (not JSON)."""
-    return {**message, "session_id": session_id, "user_id": user_id, "stored_at": datetime.now(timezone.utc)}
-
-
-def session_turn_update(user_id: str, timestamp_iso: str, added: int) -> Dict[str, Any]:
-    """The one update every writer of a Lexi turn applies to `lexi_sessions`.
-
-    `user_id` is only ever set on insert: the old `$set` let a turn rewrite the
-    owner of an existing session.
-    """
-    return {
-        "$set": {"updated_at": timestamp_iso, "last_activity_at": datetime.now(timezone.utc)},
-        "$inc": {"message_count": added},
-        "$setOnInsert": {
-            "user_id": user_id,
-            "created_at": timestamp_iso,
-            "title": "Lexi Chat",
-            "persona": "lexi",
-        },
-    }
 
 
 # SSE stream settings
@@ -140,737 +141,6 @@ def _turn_usage(
     else:
         total["source"] = "provider" if all(seen for billed, seen in expected if billed) else "partial"
     return total
-
-
-# ─── Request / Response Models ───────────────────────────────────────────────
-class LexiChatRequest(BaseModel):
-    """Request to chat with Lexi."""
-    user_id: str = Field(default="demo_user", description="User identifier")
-    session_id: Optional[str] = Field(default=None, description="Existing session ID")
-    message: str = Field(..., min_length=1, max_length=MAX_CHAT_MESSAGE_CHARS, description="User message text")
-    input_type: str = Field(default="text", description="'text' or 'voice'")
-    audio_base64: Optional[str] = Field(default=None, description="Base64 audio for STT")
-    enable_tts: bool = Field(default=True, description="Generate TTS audio response")
-    learner_level: str = Field(default="B1", description="CEFR level: A1-C2")
-    native_language: str = Field(default="vi", description="ISO 639-1 code, e.g. vi/en/ja")
-    story_context: Optional[str] = Field(default=None, max_length=4000, description="Story/adventure context")
-
-
-class LexiCorrection(BaseModel):
-    """A grammar/vocabulary correction."""
-    error_span: str = ""
-    correction: str = ""
-    error_type: str = ""
-    explanation: str = ""
-
-
-class LexiSuggestedPractice(BaseModel):
-    """A one-tap follow-up practice prompt tied to the concept behind the
-    mistake just made (not a generic weak-spot scan)."""
-    concept_id: str
-    concept_title: str
-    prompt: str
-
-
-class LexiCourseSuggestion(BaseModel):
-    """A real course row from the catalog, attached so the client renders a
-    tappable card instead of a course name the model typed out."""
-    course_id: str
-    title: str
-    level: Optional[str] = None
-    description: Optional[str] = None
-    thumbnail_url: Optional[str] = None
-    total_lessons: int = 0
-    estimated_duration: int = 0
-
-
-class LexiChatResponse(BaseModel):
-    """Structured response from Lexi."""
-    success: bool = True
-    session_id: str
-    message_id: str
-    lexi_response: str
-    audio_base64: Optional[str] = None
-    corrections: List[LexiCorrection] = []
-    linked_concepts: List[str] = []
-    concept_labels: Dict[str, str] = {}
-    suggested_practice: Optional[LexiSuggestedPractice] = None
-    suggested_courses: List[LexiCourseSuggestion] = []
-    native_hint: Optional[str] = None
-    scores: Optional[Dict[str, Any]] = None
-    story_context: Optional[str] = None
-    metadata: Dict[str, Any] = {}
-
-
-class LexiSessionResponse(BaseModel):
-    """Response for session creation."""
-    success: bool = True
-    session_id: str
-    created_at: str
-    persona: str = "lexi"
-
-
-class LexiSessionRequest(BaseModel):
-    """Request to create a Lexi session."""
-    user_id: str = Field(default="demo_user", description="User identifier")
-
-
-class LexiSessionRenameRequest(BaseModel):
-    title: str = Field(..., min_length=1, max_length=120)
-
-
-class LexiSessionSummary(BaseModel):
-    session_id: str
-    user_id: str
-    title: str
-    created_at: str
-    updated_at: str
-    message_count: int = 0
-
-
-class LexiSessionListResponse(BaseModel):
-    success: bool = True
-    sessions: List[LexiSessionSummary] = []
-
-
-async def _build_session_recap(
-    db: AsyncIOMotorDatabase,
-    user_id: str,
-    current_session_id: str,
-) -> Optional[str]:
-    """A short reminder of what the learner was talking about last time,
-    fed into the system prompt so Lexi can open a fresh session like it
-    remembers them — mirrors what a human tutor would naturally do.
-
-    Only meaningful on a genuinely fresh conversation (empty history), so
-    callers should skip this for any session that already has turns.
-    """
-    try:
-        last_session = await db["lexi_sessions"].find_one(
-            {
-                "user_id": user_id,
-                "session_id": {"$ne": current_session_id},
-                "message_count": {"$gt": 0},
-            },
-            sort=[("updated_at", -1)],
-        )
-        if not last_session:
-            return None
-
-        last_user_message = await db["lexi_messages"].find_one(
-            {"session_id": last_session["session_id"], "role": "user"},
-            sort=[("timestamp", -1)],
-        )
-        if not last_user_message:
-            return None
-
-        content = str(last_user_message.get("content") or "").strip()
-        if not content:
-            return None
-        return content[:150]
-    except Exception as exc:
-        # warning, not debug: this is a purely optional enhancement, but a
-        # silent debug-level swallow here would hide a real bug (wrong
-        # field name, schema drift) with zero production visibility.
-        logger.warning("[lexi_chat] session recap lookup failed: %s", exc)
-        return None
-
-
-def concept_labels(concept_ids: List[str]) -> Dict[str, str]:
-    """Concept id -> KG title; many ids (hashed slugs) cannot be turned into a label client-side."""
-    if not concept_ids:
-        return {}
-    try:
-        from api.services.kg_service_v3 import get_kg_service
-
-        known = get_kg_service().get_concepts()
-    except Exception:
-        return {}
-    labels: Dict[str, str] = {}
-    for cid in concept_ids:
-        title = (known.get(cid) or {}).get("title")
-        if isinstance(title, str) and title.strip():
-            labels[cid] = title.strip()
-    return labels
-
-
-def _build_suggested_practice(
-    weak_concepts: List[str],
-    has_correction: bool,
-) -> Optional[LexiSuggestedPractice]:
-    """One-tap practice follow-up tied to the concept behind *this turn's*
-    mistake — not a generic "you're weak at X" scan (a generic scan has no
-    idea what the learner just got wrong). Only offered when there actually
-    was a correction this turn, so a clean sentence doesn't get nagged.
-    """
-    if not has_correction or not weak_concepts:
-        return None
-    try:
-        from api.services.kg_service_v3 import get_kg_service
-
-        concept_id = str(weak_concepts[0])
-        meta = get_kg_service().get_concepts().get(concept_id, {})
-        title = str(meta.get("title") or concept_id)
-        return LexiSuggestedPractice(
-            concept_id=concept_id,
-            concept_title=title,
-            prompt=f'Quiz me with one short question on "{title}". Don\'t give the answer until I reply.',
-        )
-    except Exception as exc:
-        # warning, not debug: same reasoning as _build_session_recap above —
-        # this must stay visible in production logs, not silently vanish.
-        logger.warning("[lexi_chat] suggested_practice lookup failed: %s", exc)
-        return None
-
-
-_CARD_UNAVAILABLE_FACTS = (
-    "The learner asked about their own profile or the app's courses, but their "
-    "data could not be loaded right now. Say that in one short sentence and "
-    "suggest the Courses tab or trying again in a moment. Never claim the app "
-    "has no courses.\n"
-)
-
-# A turn that did not ask about the learner never waits longer than this for
-# the card; the fetch carries on and fills the cache for the next turn.
-_PROFILE_WAIT_SECONDS = 0.6
-
-
-class _CardContext(NamedTuple):
-    facts: str = ""
-    courses: Tuple[Any, ...] = ()
-    # Merged into learner_profile: level, goal, interest, profile_brief.
-    profile: Dict[str, str] = {}
-    # False when the card did not arrive in time: this turn's prompt lacks part of the profile.
-    resolved: bool = False
-
-
-async def _resolve_learner_card(user_id: str, user_text: str) -> _CardContext:
-    """What the database says about this learner, for this turn.
-
-    Two layers from one cached card:
-      - every turn: a short profile (level, goal, interest, first name, what
-        they are studying, weakest skill) so ordinary replies are personal;
-      - only when the message asks about the learner or courses: the full fact
-        block and real course rows.
-
-    Never raises. Both callers run this as a task alongside orchestrator
-    warmup, so an exception here would either derail an otherwise fine turn
-    into the degraded retry path or be left unretrieved on a timeout — losing
-    the learner's name is not worth either.
-    """
-    from api.services.learner_card import (
-        course_suggestions,
-        detect_learner_intents,
-        get_learner_card,
-        profile_defaults,
-        render_card_facts,
-        render_profile_brief,
-    )
-    from api.utils.languages import iso_to_language_name
-
-    try:
-        intents = detect_learner_intents(user_text)
-        # A recall question is answered from memory and history, which the card does not hold.
-        data_intents = intents - {"recall"}
-        # Course availability and enrollment can change between chat turns.
-        fetch = asyncio.ensure_future(
-            get_learner_card(user_id, refresh=True) if "course" in intents else get_learner_card(user_id)
-        )
-        try:
-            card = await asyncio.wait_for(
-                asyncio.shield(fetch), timeout=None if data_intents else _PROFILE_WAIT_SECONDS
-            )
-        except asyncio.TimeoutError:
-            card = None
-        # INFO, not debug: this is how you tell from production logs whether
-        # the feature is reaching learners at all, or silently degrading
-        # because the internal channel is misconfigured.
-        logger.info(
-            "[lexi_chat] learner card intents=%s resolved=%s",
-            sorted(intents),
-            bool(card),
-        )
-        if not card:
-            # Silence here made the tutor improvise "I don't have a list of
-            # courses" as if the app had none.
-            return _CardContext(
-                facts=_CARD_UNAVAILABLE_FACTS if data_intents else render_card_facts({}, intents)
-            )
-
-        profile = dict(profile_defaults(card))
-        brief = render_profile_brief(
-            card, iso_to_language_name(str(card.get("native_language") or ""))
-        )
-        if brief:
-            profile["profile_brief"] = brief
-        return _CardContext(
-            facts=render_card_facts(card, intents) if intents else "",
-            courses=tuple(
-                LexiCourseSuggestion(**item)
-                for item in course_suggestions(card, intents)
-            ),
-            profile=profile,
-            resolved=True,
-        )
-    except asyncio.CancelledError:
-        raise
-    except Exception as exc:
-        logger.warning("[lexi_chat] learner card unavailable (non-fatal): %s", exc)
-        return _CardContext()
-
-
-class _LeaseLost(Exception):
-    """The idempotency lease was gone when the turn was about to be saved."""
-
-
-def idempotency_request_hash(request: "LexiChatRequest") -> str:
-    import hashlib
-
-    payload = {
-        "user_id": request.user_id,
-        "session_id": request.session_id,
-        "message": request.message,
-        "input_type": request.input_type,
-        "audio_base64": request.audio_base64,
-        "enable_tts": request.enable_tts,
-        "learner_level": request.learner_level,
-        "native_language": request.native_language,
-        "story_context": request.story_context,
-    }
-    normalized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
-
-
-async def remember_response(
-    *, claim: IdempotencyClaim, response: Dict[str, Any], model_used: str
-) -> None:
-    # A canned apology must leave the key free for a real retry.
-    if model_used != SAFE_RESPONSE_MODEL:
-        if not await lexi_idempotency_store.finish(claim, response):
-            logger.warning("Lexi response skipped after lease expiry")
-
-
-# ─── Session bootstrapping ───────────────────────────────────────────────────
-async def ensure_session_owner(
-    session_id: str,
-    current_user: AuthenticatedUser,
-    db: AsyncIOMotorDatabase,
-) -> Dict[str, Any]:
-    session_doc = await db["lexi_sessions"].find_one({"session_id": session_id})
-    if not session_doc:
-        raise HTTPException(status_code=404, detail="Session not found")
-    assert_session_owner(session_doc, current_user)
-    return session_doc
-
-
-def assert_cached_session_owner(
-    cached_session: Dict[str, Any] | None,
-    current_user: AuthenticatedUser,
-) -> None:
-    if cached_session:
-        assert_session_owner(cached_session, current_user)
-
-
-async def get_cached_session_with_messages(
-    session_id: str,
-) -> tuple[Dict[str, Any] | None, List[Dict[str, Any]]]:
-    if callable(getattr(type(lexi_store), "get_session_with_messages", None)):
-        return await lexi_store.get_session_with_messages(session_id)
-
-    cached_session, cached_messages = await asyncio.gather(
-        lexi_store.get_session(session_id),
-        lexi_store.get_messages(session_id),
-    )
-    return cached_session, cached_messages
-
-
-def session_cache_payload(
-    session_doc: Dict[str, Any],
-    default_count: int = 0,
-) -> Dict[str, Any]:
-    """The one shape a Mongo session doc takes when it is put back in Redis."""
-    now_iso = datetime.now(timezone.utc).isoformat()
-    return {
-        "session_id": session_doc.get("session_id"),
-        "user_id": session_doc.get("user_id", "demo_user"),
-        "created_at": session_doc.get("created_at", now_iso),
-        "updated_at": session_doc.get("updated_at", now_iso),
-        "title": session_doc.get("title", "Lexi Chat"),
-        "message_count": session_doc.get("message_count", default_count),
-        "persona": session_doc.get("persona", "lexi"),
-        "story_context": session_doc.get("story_context"),
-    }
-
-
-async def prepare_existing_lexi_session(
-    session_id: str,
-    current_user: AuthenticatedUser,
-    db: AsyncIOMotorDatabase,
-) -> List[Dict[str, Any]]:
-    cached_session, cached_messages = await get_cached_session_with_messages(session_id)
-    cached_owner = str((cached_session or {}).get("user_id") or "")
-    # Redis is allkeys-lru, so the message list can be evicted while the session
-    # key survives. Trusting that cache would hand the model an empty history.
-    cache_lost_history = (
-        bool(cached_session)
-        and not cached_messages
-        and int((cached_session or {}).get("message_count") or 0) > 0
-    )
-    if cached_session and cached_owner and not cache_lost_history:
-        assert_cached_session_owner(cached_session, current_user)
-        return cached_messages
-
-    try:
-        session_doc = await ensure_session_owner(session_id, current_user, db)
-    except HTTPException as exc:
-        if exc.status_code != 404:
-            raise
-        assert_cached_session_owner(cached_session, current_user)
-        if not cached_session:
-            raise
-        return cached_messages
-
-    assert_cached_session_owner(cached_session, current_user)
-    if cached_session and not cache_lost_history:
-        return cached_messages
-
-    docs = await (
-        db["lexi_messages"]
-        .find({"session_id": session_id})
-        .sort("timestamp", -1)
-        .limit(10)
-        .to_list(length=10)
-    )
-    docs.reverse()
-    history = [
-        {
-            "id": doc.get("id") or doc.get("message_id") or str(doc.get("_id", "")),
-            "role": doc.get("role", "user"),
-            "content": doc.get("content", ""),
-            "timestamp": to_iso_timestamp(doc.get("timestamp")),
-        }
-        for doc in docs
-    ]
-    # Without this the cache restarts from this turn alone (and message_count
-    # from 0), so the next turn's context shrinks from 10 messages to 2.
-    try:
-        payload = session_cache_payload(session_doc)
-        payload["story_context"] = payload["story_context"] or (cached_session or {}).get("story_context")
-        await lexi_store.set_session(session_id, payload)
-        await lexi_store.delete_messages(session_id)
-        await append_lexi_messages(session_id, history)
-    except Exception as exc:
-        logger.warning("[lexi_chat] session cache rehydrate failed: %s", exc)
-    return history
-
-
-async def persist_duplex_voice_turn(
-    db: AsyncIOMotorDatabase,
-    *,
-    session_id: str,
-    user_id: str,
-    turn_id: str,
-    user_text: str,
-    assistant_text: str,
-) -> None:
-    """Idempotently persist one completed duplex turn."""
-    timestamp, reply_timestamp = turn_timestamps()
-    messages = [
-        {"id": f"voice-user-{turn_id}", "role": "user", "content": user_text, "timestamp": timestamp},
-        {"id": f"voice-assistant-{turn_id}", "role": "assistant", "content": assistant_text,
-         "timestamp": reply_timestamp},
-    ]
-    # One at a time: the question must get the smaller `_id` too.
-    results = [
-        await db["lexi_messages"].update_one(
-            {"id": message["id"], "session_id": session_id},
-            {"$setOnInsert": mongo_message_doc(message, session_id, user_id)},
-            upsert=True,
-        )
-        for message in messages
-    ]
-    inserted = [
-        message for message, result in zip(messages, results) if result.upserted_id
-    ]
-    if not inserted:
-        return
-    await asyncio.gather(
-        append_lexi_messages(session_id, inserted),
-        db["lexi_sessions"].update_one(
-            {"session_id": session_id, "user_id": user_id},
-            session_turn_update(user_id, timestamp, len(inserted)),
-        ),
-    )
-
-
-async def create_lexi_session_for_user(
-    session_id: str,
-    user_id: str,
-    story_context: Optional[str],
-    db: AsyncIOMotorDatabase,
-) -> None:
-    now_iso = datetime.now(timezone.utc).isoformat()
-    await asyncio.gather(
-        lexi_store.set_session(session_id, {
-            "session_id": session_id,
-            "user_id": user_id,
-            "created_at": now_iso,
-            "updated_at": now_iso,
-            "title": "Lexi Chat",
-            "message_count": 0,
-            "persona": "lexi",
-            "story_context": story_context,
-        }),
-        lexi_store.init_messages(session_id),
-        db["lexi_sessions"].update_one(
-            {"session_id": session_id},
-            {
-                "$set": {
-                    "session_id": session_id,
-                    "user_id": user_id,
-                    "title": "Lexi Chat",
-                    "created_at": now_iso,
-                    "updated_at": now_iso,
-                    "message_count": 0,
-                    "persona": "lexi",
-                    "story_context": story_context,
-                    "last_activity_at": datetime.now(timezone.utc),
-                }
-            },
-            upsert=True,
-        ),
-    )
-
-
-async def append_lexi_messages(
-    session_id: str,
-    messages: List[Dict[str, Any]],
-) -> None:
-    if callable(getattr(type(lexi_store), "append_messages", None)):
-        await lexi_store.append_messages(session_id, messages)
-        return
-
-    await asyncio.gather(
-        *(lexi_store.append_message(session_id, message) for message in messages)
-    )
-
-
-# ─── Turn persistence ────────────────────────────────────────────────────────
-def _forget_detached(task: "asyncio.Future[Any]") -> None:
-    _detached.discard(task)
-    if not task.cancelled():
-        task.exception()
-
-
-def _detach(coro: Coroutine[Any, Any, Any]) -> "asyncio.Task[Any]":
-    """Run to completion even if the awaiting request is cancelled (await it through `shield`)."""
-    task = asyncio.create_task(coro)
-    _detached.add(task)
-    task.add_done_callback(_forget_detached)
-    return task
-
-
-class SavedTurn(NamedTuple):
-    # The stored assistant text: an earlier attempt's when this one is a retry.
-    reply: str
-    story_context: Optional[str]
-    is_new: bool
-
-
-async def release_claim(claim: IdempotencyClaim, saves: List["asyncio.Task[SavedTurn]"]) -> None:
-    """Free the key, but not while a save of its turn is still running."""
-    def _release(*_: Any) -> "asyncio.Task[Any]":
-        return _detach(lexi_idempotency_store.finish(claim))
-
-    if saves and not saves[0].done():
-        saves[0].add_done_callback(_release)
-    else:
-        await asyncio.shield(_release())
-
-
-def turn_timestamps() -> Tuple[str, str]:
-    """Question then answer: readers sort by timestamp, so the two must never tie."""
-    asked = datetime.now(timezone.utc)
-    # Fixed width, so the strings sort like the instants they name.
-    return (
-        asked.isoformat(timespec="microseconds"),
-        (asked + timedelta(milliseconds=1)).isoformat(timespec="microseconds"),
-    )
-
-
-def turn_messages(
-    claim: Optional[IdempotencyClaim], user_text: str, reply: str
-) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """The two messages of a turn; under a claim their ids are the same on every retry."""
-    asked_at, answered_at = turn_timestamps()
-
-    def _message(role: str, content: str, timestamp: str) -> Dict[str, Any]:
-        # claim.key already holds user, session and idempotency key.
-        message_id = (
-            uuid.uuid5(uuid.NAMESPACE_URL, f"{claim.key}\n{claim.request_hash}\n{role}")
-            if claim is not None
-            else uuid.uuid4()
-        )
-        return {"id": str(message_id), "role": role, "content": content, "timestamp": timestamp}
-
-    return _message("user", user_text, asked_at), _message("assistant", reply, answered_at)
-
-
-async def _upsert_message(
-    db: AsyncIOMotorDatabase, message: Dict[str, Any], session_id: str, user_id: str, **extra: Any
-) -> bool:
-    """True when this call inserted the message."""
-    try:
-        result = await db["lexi_messages"].update_one(
-            {"id": message["id"], "session_id": session_id},
-            {"$setOnInsert": {**mongo_message_doc(message, session_id, user_id), **extra}},
-            upsert=True,
-        )
-    except DuplicateKeyError:
-        return False
-    return result.upserted_id is not None
-
-
-async def _store_turn_once(
-    db: AsyncIOMotorDatabase,
-    *,
-    session_id: str,
-    user_id: str,
-    user_message: Dict[str, Any],
-    assistant_message: Dict[str, Any],
-    unanswered: bool,
-    create_session: bool,
-) -> Tuple[str, bool, bool]:
-    """Idempotent Mongo write; returns (stored reply, inserted now, apology replaced).
-
-    The first stored reply wins, except that a real answer replaces an apology.
-    """
-    await _upsert_message(db, user_message, session_id, user_id)
-    inserted = await _upsert_message(
-        db, assistant_message, session_id, user_id, **({"unanswered": True} if unanswered else {})
-    )
-    reply = assistant_message["content"]
-    replaced = False
-    if not inserted:
-        key = {"id": assistant_message["id"], "session_id": session_id}
-        if not unanswered:
-            result = await db["lexi_messages"].update_one(
-                {**key, "unanswered": True},
-                {"$set": {"content": reply}, "$unset": {"unanswered": ""}},
-            )
-            replaced = result.modified_count > 0
-        if not replaced:
-            stored = await db["lexi_messages"].find_one(key)
-            reply = str((stored or {}).get("content") or reply)
-
-    update = session_turn_update(user_id, user_message["timestamp"], 2)
-    if create_session:
-        await db["lexi_sessions"].update_one(
-            {"session_id": session_id}, {"$setOnInsert": update["$setOnInsert"]}, upsert=True
-        )
-    await db["lexi_sessions"].update_one(
-        {"session_id": session_id, "counted_turns": {"$ne": user_message["id"]}},
-        {
-            **update,
-            "$push": {"counted_turns": {"$each": [user_message["id"]], "$slice": -COUNTED_TURNS_KEPT}},
-        },
-    )
-    return reply, inserted, replaced
-
-
-async def _cache_turn_once(session_id: str, messages: List[Dict[str, Any]], replaced: bool) -> None:
-    history = list(await lexi_store.get_messages(session_id))
-    cached_ids = {message.get("id") for message in history}
-    assistant = messages[-1]
-    if replaced and assistant["id"] in cached_ids:
-        history = [
-            {**m, "content": assistant["content"]} if m.get("id") == assistant["id"] else m
-            for m in history
-        ]
-        await lexi_store.delete_messages(session_id)
-        await append_lexi_messages(session_id, history)
-        return
-    missing = [message for message in messages if message["id"] not in cached_ids]
-    if missing:
-        await append_lexi_messages(session_id, missing)
-
-
-async def persist_lexi_turn(
-    db: AsyncIOMotorDatabase,
-    *,
-    session_id: str,
-    user_id: str,
-    user_message: Dict[str, Any],
-    assistant_message: Dict[str, Any],
-    facts: Dict[str, str],
-    since: datetime,
-    story_context: Optional[str],
-    retryable: bool,
-    unanswered: bool = False,
-) -> SavedTurn:
-    """Store one finished chat turn; a `retryable` (claimed) turn can be saved again safely."""
-    mongo_count: Optional[int] = None
-    reply = assistant_message["content"]
-    is_new = True
-    had_session_doc = False
-    if retryable:
-        had_session_doc = await db["lexi_sessions"].find_one({"session_id": session_id}) is not None
-        # In neither store: the learner deleted the chat while it was being answered.
-        if not had_session_doc and await lexi_store.get_session(session_id) is None:
-            return SavedTurn(reply, story_context, False)
-        _, (reply, is_new, replaced) = await asyncio.gather(
-            save_facts(db, user_id, facts, since=since),
-            _store_turn_once(
-                db,
-                session_id=session_id,
-                user_id=user_id,
-                user_message=user_message,
-                assistant_message=assistant_message,
-                unanswered=unanswered,
-                create_session=not had_session_doc,
-            ),
-        )
-        await _cache_turn_once(
-            session_id, [user_message, {**assistant_message, "content": reply}], replaced
-        )
-        session_doc = await db["lexi_sessions"].find_one({"session_id": session_id})
-        mongo_count = int((session_doc or {}).get("message_count") or 0) or None
-    else:
-        await asyncio.gather(
-            save_facts(db, user_id, facts, since=since),
-            append_lexi_messages(session_id, [user_message, assistant_message]),
-            db["lexi_messages"].insert_many([
-                mongo_message_doc(user_message, session_id, user_id),
-                mongo_message_doc(assistant_message, session_id, user_id),
-            ]),
-            db["lexi_sessions"].update_one(
-                {"session_id": session_id},
-                session_turn_update(user_id, user_message["timestamp"], 2),
-                upsert=True,
-            ),
-        )
-
-    timestamp = user_message["timestamp"]
-    cached = await lexi_store.get_session(session_id) or {}
-    story = story_context or cached.get("story_context")
-    await lexi_store.set_session(session_id, {
-        "session_id": session_id,
-        "user_id": user_id,
-        "created_at": cached.get("created_at", timestamp),
-        "updated_at": timestamp,
-        "title": cached.get("title", "Lexi Chat"),
-        "message_count": mongo_count or int(cached.get("message_count") or 0) + 2,
-        "persona": cached.get("persona", "lexi"),
-        "story_context": story,
-    })
-    # Deletion removes the session document first, so one still here now means a later delete
-    # also takes everything written above; one gone means it may have run underneath us.
-    if had_session_doc and await db["lexi_sessions"].find_one({"session_id": session_id}) is None:
-        await db["lexi_messages"].delete_many({"session_id": session_id})
-        await lexi_store.delete_session(session_id)
-        await lexi_store.delete_messages(session_id)
-        return SavedTurn(reply, story, False)
-    return SavedTurn(reply, story, is_new)
 
 
 # ─── Pipeline result ─────────────────────────────────────────────────────────
@@ -992,6 +262,9 @@ async def run_lexi_pipeline(
                 error_type=err_type,
                 explanation=c.get("explanation", ""),
             ))
+        from api.core.redis_client import record_learner_errors
+
+        await record_learner_errors(request.user_id, [{"type": c.error_type} for c in corrections])
         linked_concepts = graph_result.get("linked_concepts", [])
         stated_facts = dict(graph_result.get("learner_facts_stated") or {})
         suggested_practice = _build_suggested_practice(
@@ -1036,7 +309,7 @@ async def run_lexi_pipeline(
                 **retry_meta,
                 "fallback_used": True,
                 "retry_mode": "trace-cag_degraded",
-                "primary_error": str(e),
+                "primary_error_type": type(e).__name__,
             }
             models_used = retry_meta.get("models_used", ["trace-cag_retry"])
             model_used = SAFE_RESPONSE_MODEL if "safe_tutor_fallback" in models_used else ", ".join(models_used)
@@ -1046,8 +319,8 @@ async def run_lexi_pipeline(
             metadata["pipeline_steps"].append("trace-cag_failed_hard")
             metadata["trace-cag_metadata"] = {
                 "fallback_used": True,
-                "primary_error": str(e),
-                "retry_error": str(retry_err),
+                "primary_error_type": type(e).__name__,
+                "retry_error_type": type(retry_err).__name__,
             }
             lexi_response = SAFE_FIXED_RESPONSE
             model_used = SAFE_RESPONSE_MODEL
@@ -1055,7 +328,7 @@ async def run_lexi_pipeline(
     # ── Guards ──
     story_ctx = request.story_context
     if not story_ctx:
-        _pre_sess = await lexi_store.get_session(session_id)
+        _pre_sess = await lexi_turn_store.lexi_store.get_session(session_id)
         if _pre_sess:
             story_ctx = _pre_sess.get("story_context")
 
@@ -1072,7 +345,7 @@ async def run_lexi_pipeline(
     metadata.update(await settle_unanswered_turn(request.user_id, model_used, start_time))
 
     # ── Persist messages (before TTS, so nothing slow sits between the reply and its record) ──
-    if claim is not None and not await lexi_idempotency_store.renew(claim):
+    if claim is not None and not await lexi_turn_store.lexi_idempotency_store.renew(claim):
         raise HTTPException(status_code=409, detail="Chat request lease expired")
     user_message, assistant_message = turn_messages(claim, user_text, lexi_response)
     message_id = assistant_message["id"]
@@ -1270,8 +543,11 @@ async def _stream_lexi_chat(
 ) -> AsyncGenerator[str, None]:
     from api.core.audit_emitter import emit_ai_audit_event
     from api.services.orchestrator import get_orchestrator
-    from api.services.trace_cag.nodes_v2 import build_generation_prompt, stream_llm_tokens
     from api.services.trace_cag.evaluation_agent import EvaluationAgent
+    from api.services.trace_cag.nodes_v2 import (
+        build_generation_prompt,
+        stream_llm_tokens,
+    )
     from api.utils.languages import iso_to_language_name
 
     user_text = request.message
@@ -1491,7 +767,7 @@ async def _stream_lexi_chat(
     ) -> SavedTurn:
         if claim is not None:
             try:
-                renewed = await lexi_idempotency_store.renew(claim)
+                renewed = await lexi_turn_store.lexi_idempotency_store.renew(claim)
             except HTTPException as exc:
                 raise _LeaseLost("Chat replay service unavailable") from exc
             if not renewed:
@@ -1594,9 +870,14 @@ async def _stream_lexi_chat(
         )
     if replied_fresh and not degraded_reason and not provider_info.get("truncated"):
         try:
-            from api.services.trace_cag.benchmark.ranking import _update_ranker_from_generation
-            from api.services.trace_cag.cache_utils import _write_cache_entry
-            from api.services.trace_cag.generate import _state_with_policy_dependency, cache_write_allowed
+            from api.services.trace_cag.benchmark.ranking import (
+                _update_ranker_from_generation,
+            )
+            from api.services.trace_cag.cache_store import _write_cache_entry
+            from api.services.trace_cag.generate import (
+                _state_with_policy_dependency,
+                cache_write_allowed,
+            )
 
             overall_for_cache = EvaluationAgent.compute_overall_score(
                 grammar_score, fluency_score, vocab_level
@@ -1654,6 +935,7 @@ async def _stream_lexi_chat(
             trace_result=raw_state,
             skill=_turn_skill(request.input_type),
             difficulty_level=effective_level,
+            learner_text=user_text,
         )
     except Exception as observation_err:
         logger.error(
@@ -1674,7 +956,7 @@ async def _stream_lexi_chat(
     }
     total_ms = int((time.time() - start_time) * 1000)
     from api.services.trace_cag import turn_metrics
-    from api.services.trace_cag.cache_utils import _token_f1
+    from api.services.trace_cag.cache_certificates import _token_f1
 
     turn_cost = _turn_usage(
         raw_state.get("diagnosis_usage") or {},

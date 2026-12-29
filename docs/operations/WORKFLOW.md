@@ -74,7 +74,7 @@ Kept here so they can be recreated.
 
 - `dev`: PR required (no approvals needed, a single maintainer), the CI jobs and `PR title` must pass, no force-push, no deletion, linear history. Admins can bypass in an emergency.
 - `main`: no force-push, no deletion. Pushes are allowed because the release workflow merges into it.
-- Dependabot PRs auto-merge once checks pass (`dependabot-auto-merge.yml` needs the protection above).
+- Dependabot PRs are merged by hand: a merge into `dev` is a production deploy, and nobody would be watching it.
 
 ## Claude session workflow (from CLAUDE.md)
 

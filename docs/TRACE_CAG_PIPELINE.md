@@ -146,7 +146,7 @@ input_node
 Lưu ý:
 
 - `kg_expand_node` và `diagnose_node` vẫn được đăng ký riêng nhưng graph chính gọi wrapper `kg_diagnose_node` để chạy đồng thời.
-- `tts_node` và các edge TTS tồn tại trong source nhưng không được add vào graph hiện tại.
+- Graph không có node TTS: Lexi Chat caller tổng hợp giọng nói sau khi có text.
 - `ask_clarify_node` tạo câu trả lời hoàn chỉnh và kết thúc, không retrieval/generation tiếp.
 
 ## 5. Bước 0 — tiền xử lý ngoài TRACE-CAG
@@ -157,7 +157,7 @@ Lưu ý:
 
 ### 5.2 Voice input
 
-Lexi Chat chạy STT trước khi gọi TRACE-CAG. Transcript thành `user_input`; TRACE-CAG chỉ thấy text và metadata `input_type/stt_final`. Vì vậy `route_voice_or_text()` hiện luôn đi tới cache gate [S3][S17].
+Lexi Chat chạy STT trước khi gọi TRACE-CAG. Transcript thành `user_input`; TRACE-CAG chỉ thấy text và metadata `input_type/stt_final`. Vì vậy INPUT luôn đi thẳng tới cache gate [S3][S17].
 
 ### 5.3 Learner context ngoài pipeline
 
@@ -245,7 +245,7 @@ Raw user id không nằm trong key. L1 bucket còn chứa intent, profile epoch,
 
 ### 7.4 Cache certificate
 
-Mỗi cached artifact lưu `CacheAdmissibilityCertificate` schema v4, gồm:
+Mỗi cached artifact lưu `CacheAdmissibilityCertificate` schema v5 (`CERTIFICATE_SCHEMA_VERSION`), gồm:
 
 - normalized query, intent, CEFR, native language;
 - HMAC user scope và profile epoch;
@@ -311,6 +311,8 @@ Nó đặt `path="fast"`, `ttft_ms=1`, `models_used=rapid_reuse_*` hoặc `rapid
 
 Cache entry ghi dependency reverse edges. Khi KG/profile/policy mutation phát version mới, hệ thống tìm đúng artifact phụ thuộc và evict thay vì clear toàn bộ cache [S20]. Trước khi serve, dependency snapshot được recheck để chặn mutation xảy ra giữa lúc lookup và trả response.
 
+Dependency token chỉ nằm trong RAM của process (`_MEM_DEPENDENCY_TOKENS`). Sau mỗi lần restart/deploy, entry Redis còn sống bị từ chối với `dependency_token_unavailable:<key>` (fail-closed) cho tới khi slow path chạy lại đúng scope đó. Số hit bị mất vì vậy đếm ở `tracecag_cache_token_unavailable_{l0|l1|l1_shadow}_{kind}_total` (`GET /api/v1/ai/monitoring/dashboard`, `telemetry.counters`, cần admin key). Counter cũng ở trong RAM: về 0 mỗi lần deploy, nên đọc trước deploy kế tiếp; mẫu số (số hit) lấy từ turn metrics. Chỉ làm snapshot token khi con số này đáng kể.
+
 ## 8. Bước 3 — `kg_diagnose_node`: ba nhánh song song
 
 Khi cache miss, wrapper chạy:
@@ -354,7 +356,7 @@ Production cấm namespace `concept:benchmark.*` trộn vào runtime KG.
 2. exact/keyword IDF seeds;
 3. regex grammar/topic patterns.
 
-Deduplicate nhưng giữ thứ tự.
+Deduplicate nhưng giữ thứ tự. Khi concept cache trong bộ nhớ đã warm, việc này là CPU thuần (~30 ms) nên chạy trên thread để lời gọi Groq của diagnose bắt đầu ngay; nếu cache chưa build được lúc khởi động thì nó phải query Kuzu (connection không thread-safe) nên chạy trên event loop.
 
 #### Semantic TF-IDF seed
 
@@ -514,7 +516,7 @@ forgetting_risk = 1 − R(t),  R(t) = (1 + (19/81) · t / S) ^ −0.5     # cùn
 learner_score = 0.50 × relevance                  # fusion_score của retrieval
               + 0.25 × (1 − mastery)              # learner_concept_states[id].mastery_probability, prior 0.5
               + 0.15 × forgetting_risk            # stability_days + last_interacted_at, cùng R(t) với scheduler
-              + 0.10 × recent_error               # candidate.recent_error_signal (hiện chưa ai đặt, mặc định 0)
+              + 0.10 × recent_error               # candidate.recent_error_signal (retrieve_node đặt qua learner_overlay.recent_error_signal)
               − 0.20 × (1 − prerequisite_readiness)   # mục 12.1; 1.0 khi không đo được
 ```
 
@@ -541,7 +543,7 @@ learner_score = 0.50 × relevance                  # fusion_score của retrieva
 | `prereq_known` / `prereq_min_readiness` | số khái niệm có ít nhất một tiền đề đo được / readiness thấp nhất |
 | `prereq_reason`, `prereq_ms` | `null` hoặc `error`; thời gian tra chỉ mục tiền đề |
 | `reference_chars` | độ dài khối tham chiếu (`retrieved_context`) |
-| `learner_state_ms`, `learner_state_degraded` | đã có: độ trễ và tình trạng đọc backend |
+| `learner_state_ms`, `learner_state_degraded`, `learner_state_reason`, `learner_state_late_reason` | độ trễ và tình trạng đọc backend; mã lý do khi degraded, chỉ từ tập đóng `DEGRADED_REASONS` + `http_<status>` (`learner_state_client.degraded_reason_code`), không văn bản. `learner_state_reason` là lần đọc cuối trong `kg_diagnose` (lượt cache hit: lần đọc epoch ở `input_node`; một epoch degraded rồi overlay thành công thì không còn dấu vết); `learner_state_late_reason` là lần đọc muộn trong `retrieve_node` |
 
 Lỗi "overlay đọc 0 dòng cho mọi người học" (phát hiện 2026-11-30) giờ hiện ngay ở `learner_states_found`.
 
@@ -707,7 +709,7 @@ Kích hoạt khi:
 
 #### Local docs ingestion
 
-`DocumentIntelligenceService` đọc `.md/.txt` từ relative path `data/external_docs` [S21]. Chunking:
+`DocumentIntelligenceService` đọc `.md/.txt` từ `ai-service/data/external_docs` (đường dẫn tuyệt đối, `DEFAULT_DOCS_PATH`) [S21]. Chunking:
 
 ```text
 split bằng hai newline
@@ -832,6 +834,8 @@ System prompt gồm:
 8. tối đa 12 history messages;
 9. current user input.
 
+Chữ của learner hoặc của model nằm trong system prompt (session recap, span/correction/explanation của lỗi, loại lỗi hay gặp trong `common_errors`, goal của partner) đi qua `untrusted.inline_quote`: một dòng, không thẻ, có giới hạn độ dài, nên không mở được section riêng. `native_hint` được giữ nhiều dòng nhưng bỏ dòng bắt đầu bằng `---` và thẻ, tối đa `NATIVE_HINT_MAX_CHARS` (1200) ký tự; nó được cache cùng entry nên cũng được phát lại khi hit.
+
 Nếu user hỏi một câu, prompt bắt buộc trả lời trước rồi mới correction. Nếu user không hỏi và không lỗi, prompt yêu cầu phản hồi như conversation partner, không chấm điểm [S22].
 
 ### 15.4 Generation policies
@@ -847,13 +851,10 @@ Nếu user hỏi một câu, prompt bắt buộc trả lời trước rồi mớ
 
 Non-streaming production [S22]:
 
-1. optional local llama.cpp KV path nếu flag bật;
-2. Groq và Gemini được launch đồng thời;
-3. response thành công đầu tiên thắng, task còn lại bị cancel;
-4. nếu cả hai fail, Ollama timeout 15 giây;
-5. cuối cùng `SAFE_TUTOR_FALLBACK`.
-
-Vì vậy docstring “Groq → Gemini → Ollama” không hoàn toàn chính xác: Groq/Gemini là race, không phải tuần tự.
+1. optional local llama.cpp KV path nếu `TRACECAG_ENABLE_LOCAL_LLAMA_KV` bật;
+2. Groq, rồi Gemini nếu Groq không trả lời (tuần tự, không còn race);
+3. Ollama timeout 15 giây, chỉ khi `OLLAMA_ENABLED` (prod tắt);
+4. cuối cùng `SAFE_TUTOR_FALLBACK`.
 
 LLM client dùng persistent HTTP/2 clients, RPM/TPM pacing, per-key lock, retry 429 và provider cooldown [S23]. Qwen trên Groq được đặt `reasoning_effort="none"` cho production structured/concise output.
 
@@ -981,7 +982,7 @@ Streaming không stream trực tiếp toàn bộ LangGraph [S18]:
 2. gọi `analyze_for_streaming(generation_policy="skip")` để chuẩn bị cache/KG/diagnosis/retrieval;
 3. cache hit: chia cached response thành word chunks;
 4. cache miss: `build_generation_prompt()` rồi `stream_llm_tokens()`;
-5. provider token được buffer đầy đủ, sanitize, sau đó mới emit word chunks để marker nội bộ không lọt ra;
+5. `ReplyStreamer` (`lexi_reply_stream.py`) phát dần phần đầu đã sanitize mà bản sanitize toàn văn không thể sửa lại (kết thúc ở khoảng trắng, không còn `<think>`/fence/`**` mở); gặp leak hoặc marker thì ngừng preview, `done` mang bản cuối `sanitize_lexi_response(toàn văn)`;
 6. tự update online ranker và write cache;
 7. TTS sau text chunks;
 8. persist và gửi `done` event.
@@ -993,7 +994,7 @@ thinking → heartbeat* → chunk* → done
                          └──────→ error nếu unrecoverable
 ```
 
-Tên “stream token” vì vậy cần hiểu là provider có stream, nhưng client nhận word chunks sau khi response đã được buffer và sanitize.
+Client thấy chữ trong lúc model còn sinh; bản giữ lại luôn là bản sanitize toàn văn trong `done`.
 
 ## 19. Benchmark/public-QA branch
 
@@ -1137,7 +1138,7 @@ Docstring nói Louvain nhưng code gọi NetworkX greedy modularity; graph lớn
 
 ### 23.4 Provider chain comment lệch code
 
-Non-streaming thực tế race Groq và Gemini. Streaming thử Groq stream rồi Gemini fallback theo implementation của generator.
+Đã sửa: non-streaming chạy tuần tự Groq → Gemini (→ Ollama chỉ khi bật), khớp docstring; streaming thử Groq stream rồi Gemini fallback.
 
 ### 23.5 External “promotion” là response caching
 
@@ -1145,7 +1146,7 @@ Chunk có hit count cao làm toàn response đủ điều kiện cache; chunk ve
 
 ### 23.6 Relative external-doc path
 
-`DocumentIntelligenceService` dùng `data/external_docs` tương đối theo current working directory. Nếu service không chạy từ `ai-service/`, local docs có thể không được load.
+Đã sửa: `DEFAULT_DOCS_PATH` là đường dẫn tuyệt đối tính từ file (`ai-service/data/external_docs`), không còn phụ thuộc working directory.
 
 ### 23.7 Nominal retrieval budget không bao trùm toàn bộ external stage
 
@@ -1153,7 +1154,7 @@ KG/vector/fusion có budget riêng, nhưng external L2 dùng timeout 5 giây. Do
 
 ### 23.8 TTS không nằm trong StateGraph production
 
-`tts_node` tồn tại nhưng graph không nối tới nó. Lexi Chat caller thực hiện TTS sau output text.
+Đã sửa: `tts_node` (không được graph nối tới) đã bị xóa; Lexi Chat caller thực hiện TTS sau output text.
 
 ## 24. Sequence chi tiết của một turn production cache miss
 
@@ -1223,7 +1224,10 @@ sequenceDiagram
 | `trace_cag/state.py` | state schema và defaults |
 | `trace_cag/edges.py` | conditional routing |
 | `trace_cag/nodes_v2.py` | input, KG, diagnosis, JIT wrapper, native, clarify |
-| `trace_cag/cache_utils.py` | L0/L1 read/write, certificate, bucket, patch |
+| `trace_cag/cache_utils.py` | `cache_gate_node`: reuse, patch or full |
+| `trace_cag/cache_keys.py` | intent, concepts, scope, cache key, bucket |
+| `trace_cag/cache_certificates.py` | fingerprint, certificate, L1 signature, patch |
+| `trace_cag/cache_store.py` | L0/L1 read/write, bucket versions, invalidation |
 | `trace_cag/l1_state_cache.py` | pure SCAR decision/risk |
 | `trace_cag/dependencies.py` | dependency/version tokens |
 | `trace_cag/invalidation.py` | reverse invalidation |
@@ -1241,7 +1245,10 @@ sequenceDiagram
 | `jit_graph_service.py` | regex query mini-graph |
 | `learner_overlay.py` | personalized mastery/forgetting rerank |
 | `orchestrator.py` | lifecycle + public facade |
-| `lexi_chat_service.py` | STT, context, call pipeline, stream, persist, TTS |
+| `lexi_chat_service.py` | STT, context, call pipeline, stream, TTS |
+| `lexi_turn_store.py` | session ownership, idempotency claims, persisting a turn |
+| `lexi_turn_hints.py` | recap, learner card, suggested practice |
+| `lexi_chat_schemas.py` | request and response models |
 
 ## 26. Kết luận kiến trúc
 
@@ -1272,7 +1279,7 @@ NumPy RAM          → concept/external-doc embeddings
 - **[S2]** `ai-service/api/services/trace_cag/state.py:12-380` — state schema và initial state.
 - **[S3]** `ai-service/api/services/trace_cag/edges.py:12-87` — routing predicates.
 - **[S4]** `ai-service/api/services/trace_cag/nodes_v2.py:121-1305` — input, seeds, KG, diagnosis, concurrent wrapper, native/clarify/TTS.
-- **[S5]** `ai-service/api/services/trace_cag/cache_utils.py:63-1558` — fingerprint, certificate, key/bucket, L0/L1, patch và write.
+- **[S5]** `ai-service/api/services/trace_cag/cache_{keys,certificates,store,utils}.py` — fingerprint, certificate, key/bucket, L0/L1, patch và write.
 - **[S6]** `ai-service/api/services/trace_cag/l1_state_cache.py:14-200` — SCAR weights, hard gates và ternary decision.
 - **[S7]** `ai-service/api/services/trace_cag/retrieve.py:53-705` — hybrid retrieval, external L2, fusion và context.
 - **[S8]** `ai-service/api/services/trace_cag/kg_utils.py:31-85` — query cache và token-budget packing.
@@ -1284,8 +1291,8 @@ NumPy RAM          → concept/external-doc embeddings
 - **[S14]** `ai-service/api/services/jit_graph_service.py:29-320` — JIT entity graph.
 - **[S15]** `ai-service/api/services/trace_cag/evaluation_agent.py:15-347` — CEFR, scoring và metrics.
 - **[S16]** `ai-service/api/services/orchestrator.py:57-275` — lifecycle và public process facade.
-- **[S17]** `ai-service/api/services/lexi_chat_service.py:527-847` — non-streaming product pipeline và persistence.
-- **[S18]** `ai-service/api/services/lexi_chat_service.py:850-1140`; `ai-service/api/routes/lexi_chat.py:257-339` — SSE path.
+- **[S17]** `ai-service/api/services/lexi_chat_service.py` (`run_lexi_pipeline`), `lexi_turn_store.py` — non-streaming product pipeline và persistence.
+- **[S18]** `ai-service/api/services/lexi_chat_service.py` (`_stream_lexi_chat`); `ai-service/api/routes/lexi_chat.py:257-339` — SSE path.
 - **[S19]** `ai-service/api/routes/integration_trace_cag.py`; `ai-service/api/services/trace_cag/external_request_cache.py:17-44` — integration API và idempotency.
 - **[S20]** `ai-service/api/services/trace_cag/dependencies.py:18-84`; `ai-service/api/services/trace_cag/invalidation.py:32-124` — dependency certificates và invalidation.
 - **[S21]** `ai-service/api/services/document_intelligence.py:17-157` — chunking/local/web document retrieval.
@@ -1298,7 +1305,6 @@ NumPy RAM          → concept/external-doc embeddings
 ## 28. Khoảng trống cần kiểm chứng khi triển khai
 
 - Giá trị env production có thể khác defaults trong tài liệu; cần dump config ở container để xác nhận feature nào đang bật.
-- `data/external_docs` phụ thuộc working directory; cần xác nhận Docker `WORKDIR`.
 - Hiệu quả của community rerank trên production graph lớn bị giới hạn vì community detection bị skip trên >3000 nodes.
 - Patch path cần benchmark production riêng vì certificate thường không khai báo patchable slots.
 - Embedding cloud/local phải đồng nhất dimension trong cùng process; code có fallback khi dot-product shape mismatch nhưng mismatch làm candidate score về 0.
@@ -1369,8 +1375,9 @@ _Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this k
   timeout, error) and `card_lookup_ms` in turn metrics. Description embeddings warm when the retrieval singleton is built.
 - **Only `root_cause` and `question` hits are ever served** (`CardLookup.servable`, `card_servable` in metrics); a `seed` hit
   is only a guess at the topic ("Hello Lexi!" seeded a card) and is measured for RQ5 in shadow and `on` alike.
-- **When the mapper misses, the numbers say why**: `card_map_top/sim/margin/vec_source/flags` are recorded whenever it ran, not
-  only on a hit. The description matrix must re-embed its own first row at cosine >= 0.95 or it is discarded
+- **When the mapper misses, the numbers say why**: `card_map_top/sim/margin/vec_source/flags/reason` are recorded whenever it
+  ran, not only on a hit; `card_map_reason` keeps a mapper failure when a seed then picked the card (`card_reason` is then the
+  lookup's own outcome). The description matrix must re-embed its own first row at cosine >= 0.95 or it is discarded
   (`mapper_bad_matrix`); a retrieval query vector with the wrong shape or non-finite values is replaced by a thread embedding
   (`mapper_bad_vector`). `scripts/probe_question_mapper.py` compares the live path with a fresh model.
 - **Name**: the profile brief says `Preferred name: X`, and the prompt tells the model to use exactly it. A common Vietnamese
@@ -1384,7 +1391,9 @@ _Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this k
   issues fed back (`attempts`); a final failure is `rejected` with `quality.reject_reason`, and `--retry-rejected` rebuilds those only.
   The first prod run verified 19% (93 cards) with a single-shot rubric that over-blocked B1/B2 on grammar terms. `--max-tokens-total` counts real usage and stops cleanly (also on a daily-quota 429); `--resume`
   skips keys that have any document; an approved card is never rebuilt. Review: `--list --status verified --format jsonl`,
-  then `--approve-file keys.txt --reviewer <name>` (verified only) or `--reject <key> --reason`. The running service holds the
+  then `--approve-file keys.txt --reviewer <name>` (verified only) or `--reject <key> --reason`. The service keeps a looked-up card
+  in memory for 10 minutes but re-reads an approved one after `APPROVED_RECHECK_S` (60 s), so a reject stops serving it within a
+  minute (the CLI runs in its own process and cannot clear the service's cache). The running service holds the
   Kuzu lock, so `--kuzu-copy` reads a temp copy of `kuzu_runtime.db` + `.wal` + `<db>_synced_files.json` (that file is what
   `kg_version` hashes) and prints `kg_version` to compare with the service. `kg:subgraph:v3:` keys carry the KG content version.
 - `scripts/eval_concept_cards.py` (RQ6): same pipeline state, same model, only `retrieved_context` differs; synthetic learner

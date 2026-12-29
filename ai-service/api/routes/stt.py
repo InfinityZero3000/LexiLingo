@@ -25,6 +25,7 @@ from fastapi import (
 )
 from fastapi.websockets import WebSocketDisconnect
 
+from api.models.app_contract import answers, Transcription
 from api.core.auth import AuthenticatedUser, _decode_backend_jwt, get_current_user
 from api.core.auth_revocation import revocation_reason
 from api.core.config import settings
@@ -39,6 +40,10 @@ from api.services.stt.audio_ingest import (
     classify_sequence,
     parse_audio_frame,
     validate_audio_magic as _validate_audio_magic,
+)
+from api.services.stt.bounded_decode import AudioTooLongError
+from api.services.stt.engines.faster_whisper import (
+    TranscriptionBusyError,
 )
 from api.services.stt.errors import STTErrorCode, STTProtocolError
 from api.services.stt.runtime import get_stt_config, get_stt_sessions
@@ -62,10 +67,10 @@ async def _websocket_user_id(websocket: WebSocket) -> str | None:
 
 async def _ensure_duplex_session_owner(session_id: str, user_id: str) -> None:
     from api.core.database import mongodb_manager
-    from api.services import lexi_chat_service
+    from api.services import lexi_turn_store
 
     try:
-        session = await lexi_chat_service.ensure_session_owner(
+        session = await lexi_turn_store.ensure_session_owner(
             session_id,
             AuthenticatedUser(user_id=user_id, token_type="access", claims={}),
             mongodb_manager.db,
@@ -259,7 +264,7 @@ async def stream_audio(websocket: WebSocket):
 
                     turn_seq += 1
                     from api.core.database import mongodb_manager
-                    from api.services.lexi_chat_service import persist_duplex_voice_turn
+                    from api.services.lexi_turn_store import persist_duplex_voice_turn
 
                     async def persist(turn_id: str, user_text: str, assistant_text: str):
                         await persist_duplex_voice_turn(
@@ -295,6 +300,9 @@ async def stream_audio(websocket: WebSocket):
                         )
                     )
                 if event.get("type") == "session_closed":
+                    if event.get("reason") != "client_stop":
+                        # The receive loop is parked in receive(); closing wakes it.
+                        await websocket.close(code=1000)
                     return
 
         sender = asyncio.create_task(send_events())
@@ -302,6 +310,9 @@ async def stream_audio(websocket: WebSocket):
             incoming = await websocket.receive()
             if incoming["type"] == "websocket.disconnect":
                 raise WebSocketDisconnect(incoming.get("code", 1000))
+            if session.closed:
+                # A frame already on its way when the server ended the session.
+                break
             if incoming.get("bytes") is not None:
                 frame = parse_audio_frame(
                     incoming["bytes"],
@@ -394,7 +405,11 @@ async def stream_audio(websocket: WebSocket):
         if session:
             await manager.close(session.start.session_id, "error")
         await websocket.close(code=4400)
-    except Exception:
+    except Exception as exc:
+        if session and session.closed and isinstance(exc, RuntimeError):
+            # The socket may be closed already: there is nobody left to tell.
+            logger.info("Voice session %s ended while sending", session.start.session_id, exc_info=True)
+            return
         logger.exception("Unhandled error in stream_audio session=%s", session.start.session_id if session else None)
         if sender and not sender.done():
             sender.cancel()
@@ -423,7 +438,7 @@ async def stream_audio(websocket: WebSocket):
         manager.release_connection(user_id)
 
 
-@router.post("/transcribe")
+@router.post("/transcribe", **answers(Transcription))
 async def transcribe_audio(
     request_context: Request,
     audio: UploadFile = File(...),
@@ -468,7 +483,16 @@ async def transcribe_audio(
                         )
                     first_chunk = False
                 handle.write(chunk)
-        result = await get_stt_service().transcribe_file(path, language)
+        try:
+            result = await get_stt_service().transcribe_file(
+                path, language, owner=current_user.user_id
+            )
+        except AudioTooLongError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        except TranscriptionBusyError as exc:
+            raise HTTPException(
+                status_code=503, detail=str(exc), headers={"Retry-After": "30"}
+            ) from exc
         await emit_ai_audit_event(
             {
                 "request_id": request_id,

@@ -142,7 +142,7 @@ component. It never decays and carries no meaning beyond "something graded chang
 | | |
 |---|---|
 | Bumped by | `bump_learner_state_epoch` (`bs/services/learner_state.py:535`), called from `apply_observation_event` (`:632`, once per applied non-skill event), `apply_level_change` (`bs/services/cefr_level_service.py:192`), and `PUT /users/me` when `goal`, `interest` or `onboarding_profile` change (`bs/routes/users.py:190`). |
-| Keyed on it | `rec:resp:v1:<user>:<surface>:<limit>:<state_epoch>:<interaction_epoch>` (`bs/routes/recommendations.py:35`); ai-service `rec:v1:` (`ai/services/rec_graph/nodes.py:38-49`); TraceCAG personalised artifacts via `_learner_state_epoch` (`ai/services/trace_cag/nodes_v2.py:262`, `cache_utils.py:890`). |
+| Keyed on it | `rec:resp:v1:<user>:<surface>:<limit>:<state_epoch>:<interaction_epoch>` (`bs/routes/recommendations.py:35`); ai-service `rec:v1:` (`ai/services/rec_graph/nodes.py:38-49`); TraceCAG personalised artifacts via `_learner_state_epoch` (`ai/services/trace_cag/nodes_v2.py:262`, `cache_keys.py` (`_profile_epoch`)). |
 | Not the same | `rec:interaction_epoch:<user>` is a Redis counter bumped by `content_interaction` batches (`bs/routes/product_events.py:74`, prefix `bs/services/recommendation_service.py:44`). Browsing moves it; it does not move `state_epoch`, so TraceCAG's chat cache is not invalidated by browsing. |
 
 ## 6. Mastery cut-offs (no shared definition)
@@ -153,7 +153,7 @@ errors and practice activity.
 | Consumer | Rule | Defined |
 |---|---|---|
 | Concept card band | `new` < 0.40, `developing` < 0.70, else `mastered` | `ai/services/trace_cag/concept_cards.py:22-23` |
-| "Struggling" hint | First root cause with 2+ chat errors in the past 14 days and a last error in that window, or with 3+ graded practice attempts, mastery < 0.40, and a last interaction in the past 14 days. The current chat turn is stored after the reply. | `struggling_concept` in `ai/services/trace_cag/cache_utils.py` |
+| "Struggling" hint | First root cause with 2+ chat errors in the past 14 days and a last error in that window, or with 3+ graded practice attempts, mastery < 0.40, and a last interaction in the past 14 days. The current chat turn is stored after the reply. | `struggling_concept` in `ai/services/trace_cag/struggling.py` |
 | Recommendation reason `gap` | `mastery_gap >= 0.6`, where gap = mean(1 - mastery) over the item's concepts | `ai/services/rec_graph/nodes.py:182`, `scoring.py:78-82` |
 | Unseen concept in recommendations | assumed mastery `UNSEEN_MASTERY` = 0.30 | `ai/services/rec_graph/scoring.py:17` |
 | Unseen concept in the TRACE-CAG overlay | assumed mastery `prior_mastery` = 0.5 | `ai/services/learner_overlay.py:67` |

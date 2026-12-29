@@ -37,6 +37,8 @@ import {
 } from "../lib/adminApi";
 import { Pencil, Trash2 } from "lucide-react";
 import { RowAction } from "../components/RowAction";
+import { Pagination } from "../components/Pagination";
+import { usePagedList } from "../lib/usePagedList";
 
 type BulkImportResult = { created: number; skipped: number; errors: string[] };
 
@@ -48,7 +50,7 @@ const tabs = [
 
 type TabKey = (typeof tabs)[number]["key"];
 
-const emptyGrammarForm = { title: "", level: "A1", topic: "", summary: "", content: "", tags: [] as string[] };
+const emptyGrammarForm = { title: "", level: "A1", topic: "", summary: "", content: "", examples: "", tags: [] as string[], is_published: false };
 const emptyQuestionForm = {
   prompt: "",
   question_type: "mcq",
@@ -73,12 +75,8 @@ export const ContentLabPage = () => {
   const { t, locale } = useI18n();
   const cl = t.contentLabPage;
   const [tab, setTab] = useState<TabKey>("grammar");
-  const [grammar, setGrammar] = useState<GrammarItem[]>([]);
-  const [questions, setQuestions] = useState<QuestionItem[]>([]);
-  const [tests, setTests] = useState<TestExam[]>([]);
   const [error, setError] = useState<string | null>(null);
   const lock = useSubmitLock();
-  const [loading, setLoading] = useState(false);
 
   const [search, setSearch] = useState("");
   const [levelFilter, setLevelFilter] = useState("");
@@ -107,6 +105,35 @@ export const ContentLabPage = () => {
   const [testForm, setTestForm] = useState(emptyTestForm);
 
   const needle = search.trim().toLowerCase();
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const onLoadError = (err: unknown) => setError((err as Error)?.message || cl.loadFailed);
+  const grammarList = usePagedList<GrammarItem>(listGrammar, "grammar", onLoadError);
+  const questionList = usePagedList<QuestionItem>(
+    (page) =>
+      listQuestions({
+        ...page,
+        q: query || undefined,
+        level: levelFilter || undefined,
+        question_type: questionTypeFilter || undefined,
+      }),
+    JSON.stringify([query, levelFilter, questionTypeFilter]),
+    onLoadError,
+  );
+  const testList = usePagedList<TestExam>(listTestExams, "tests", onLoadError);
+  const { rows: grammar } = grammarList;
+  const { rows: questions } = questionList;
+  const { rows: tests } = testList;
+  const loading = grammarList.loading || questionList.loading || testList.loading;
+  const activeList = { grammar: grammarList, questions: questionList, tests: testList }[tab];
+  // The question list filters level, type and search on the server; everything else is filtered here.
+  const pageOnlyFilters =
+    tab === "questions" ? Boolean(dateFrom || dateTo) : Boolean(search || levelFilter || dateFrom || dateTo || (tab === "tests" && testStatusFilter));
+  const paged = activeList.page > 1 || activeList.hasNext;
 
   const filteredGrammar = useMemo(
     () =>
@@ -160,24 +187,12 @@ export const ContentLabPage = () => {
   const questionSelection = useRowSelection(filteredQuestions, (row) => row.id, (row) => row.prompt);
   const testSelection = useRowSelection(filteredTests, (row) => row.id, (row) => row.title);
 
-  const loadAll = async () => {
-    setLoading(true);
+  const loadAll = () => {
     setError(null);
-    try {
-      const [g, q, t] = await Promise.all([listGrammar(), listQuestions(), listTestExams()]);
-      setGrammar(g.data || []);
-      setQuestions(q.data || []);
-      setTests(t.data || []);
-    } catch (err: any) {
-      setError(err?.message || cl.loadFailed);
-    } finally {
-      setLoading(false);
-    }
+    grammarList.reload();
+    questionList.reload();
+    testList.reload();
   };
-
-  useEffect(() => {
-    void loadAll();
-  }, []);
 
   const handleBulkImport = async (
     file: File | undefined,
@@ -191,7 +206,7 @@ export const ContentLabPage = () => {
     try {
       const res = await importFn(file);
       setImportResult(res.data || null);
-      await loadAll();
+      loadAll();
     } catch (err: any) {
       setError(err?.message || cl.importFailed);
     } finally {
@@ -208,7 +223,9 @@ export const ContentLabPage = () => {
       topic: row.topic || "",
       summary: row.summary || "",
       content: row.content,
-      tags: row.tags || []
+      examples: (row.examples || []).map(String).join("\n"),
+      tags: row.tags || [],
+      is_published: row.is_published
     });
   };
 
@@ -227,7 +244,9 @@ export const ContentLabPage = () => {
         topic: grammarForm.topic || null,
         summary: grammarForm.summary || null,
         content: grammarForm.content,
-        tags: grammarForm.tags
+        examples: grammarForm.examples.split("\n").map((line) => line.trim()).filter(Boolean),
+        tags: grammarForm.tags,
+        is_published: grammarForm.is_published
       };
       if (editingGrammarId) {
         await updateGrammar(editingGrammarId, payload);
@@ -235,7 +254,7 @@ export const ContentLabPage = () => {
         await createGrammar(payload);
       }
       handleCancelGrammar();
-      await loadAll();
+      loadAll();
     } catch (err: any) {
       setError(err?.message || (editingGrammarId ? cl.grammarUpdateFailed : cl.grammarCreateFailed));
     } finally {
@@ -304,7 +323,7 @@ export const ContentLabPage = () => {
         await createQuestion(payload);
       }
       handleCancelQuestion();
-      await loadAll();
+      loadAll();
     } catch (err: any) {
       setError(err?.message || (editingQuestionId ? cl.questionUpdateFailed : cl.questionCreateFailed));
     } finally {
@@ -349,7 +368,7 @@ export const ContentLabPage = () => {
         await createTestExam(payload);
       }
       handleCancelTest();
-      await loadAll();
+      loadAll();
     } catch (err: any) {
       setError(err?.message || (editingTestId ? cl.testUpdateFailed : cl.testCreateFailed));
     } finally {
@@ -469,6 +488,7 @@ export const ContentLabPage = () => {
           )}
         </div>
       </div>
+      {paged && pageOnlyFilters && <div className="form-hint" role="note">{t.common.filtersThisPage}</div>}
       {error && <div className="form-error">{error}</div>}
       {loading && <div className="loading">{cl.loadingData}</div>}
       {importResult && (
@@ -533,6 +553,16 @@ export const ContentLabPage = () => {
                   align: "center"
                 },
                 {
+                  header: cl.grammarStatus,
+                  sortValue: (row) => (row.is_published ? 1 : 0),
+                  render: (row) => (
+                    <span className={`badge ${row.is_published ? "badge--ok" : "badge--muted"}`}>
+                      {row.is_published ? cl.grammarPublic : cl.grammarDraft}
+                    </span>
+                  ),
+                  align: "center"
+                },
+                {
                   header: t.common.createdAt,
                   sortValue: (row) => row.created_at ?? "",
                   render: (row) => (
@@ -559,6 +589,7 @@ export const ContentLabPage = () => {
               ]}
               rows={filteredGrammar}
             />
+            <Pagination page={grammarList.page} hasNext={grammarList.hasNext} onChange={grammarList.setPage} />
           </div>
           <div className="panel-inner">
             <SectionHeader title={editingGrammarId ? cl.editGrammar : cl.createGrammar} />
@@ -587,7 +618,7 @@ export const ContentLabPage = () => {
               </label>
               <label>
                 Content
-                <textarea rows={4} value={grammarForm.content} onChange={(e) => setGrammarForm({ ...grammarForm, content: e.target.value })} />
+                <textarea rows={10} value={grammarForm.content} onChange={(e) => setGrammarForm({ ...grammarForm, content: e.target.value })} />
               </label>
               <TagInput
                 label={t.contentLab.tags}
@@ -595,6 +626,15 @@ export const ContentLabPage = () => {
                 value={grammarForm.tags}
                 onChange={(tags) => setGrammarForm({ ...grammarForm, tags })}
               />
+              <label>
+                {cl.grammarExamples}
+                <textarea rows={5} value={grammarForm.examples} onChange={(e) => setGrammarForm({ ...grammarForm, examples: e.target.value })} />
+              </label>
+              <label className="checkbox">
+                <input type="checkbox" checked={grammarForm.is_published} onChange={(e) => setGrammarForm({ ...grammarForm, is_published: e.target.checked })} />
+                <span>{cl.grammarPublished}</span>
+              </label>
+              <div className="table-sub">{cl.grammarPublishHint}</div>
               <div className="form-row">
                 <button className="primary-button" type="submit" disabled={lock.busy}>{lock.busy ? cl.saving : editingGrammarId ? t.common.update : t.common.create}</button>
                 {editingGrammarId && (
@@ -680,6 +720,7 @@ export const ContentLabPage = () => {
               ]}
               rows={filteredQuestions}
             />
+            <Pagination page={questionList.page} hasNext={questionList.hasNext} onChange={questionList.setPage} />
           </div>
           <div className="panel-inner">
             <SectionHeader title={editingQuestionId ? cl.editQuestion : cl.createQuestion} />
@@ -826,6 +867,7 @@ export const ContentLabPage = () => {
               ]}
               rows={filteredTests}
             />
+            <Pagination page={testList.page} hasNext={testList.hasNext} onChange={testList.setPage} />
           </div>
           <div className="panel-inner">
             <SectionHeader title={editingTestId ? cl.editTest : cl.createTest} />

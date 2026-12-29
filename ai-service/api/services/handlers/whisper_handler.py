@@ -61,7 +61,7 @@ class WhisperHandler:
             else:
                 path = value
             result = await get_stt_registry().verifier.transcribe_path(
-                path, language or "en"
+                path, language or "en", short_clip=True
             )
             return result.model_dump()
         finally:

@@ -65,30 +65,30 @@ async def test_translate_word_logs_exception_type_and_keeps_empty_fallback(caplo
 
 
 def test_pdf_extraction_rejects_too_many_pages(monkeypatch):
-    from app.routes import admin_courses
+    from app.services import admin_import
 
     reader = MagicMock()
-    reader.pages = [MagicMock()] * (admin_courses._MAX_PDF_PAGES + 1)
-    monkeypatch.setattr(admin_courses, "PdfReader", MagicMock(return_value=reader))
+    reader.pages = [MagicMock()] * (admin_import._MAX_PDF_PAGES + 1)
+    monkeypatch.setattr(admin_import, "PdfReader", MagicMock(return_value=reader))
 
     with pytest.raises(HTTPException) as exc_info:
-        admin_courses._extract_pdf_text(b"pdf")
+        admin_import._extract_pdf_text(b"pdf")
 
     assert exc_info.value.status_code == 413
     assert "page limit" in exc_info.value.detail
 
 
 def test_pdf_extraction_rejects_excess_text(monkeypatch):
-    from app.routes import admin_courses
+    from app.services import admin_import
 
     page = MagicMock()
     page.extract_text.return_value = "four"
     reader = MagicMock(pages=[page])
-    monkeypatch.setattr(admin_courses, "_MAX_PDF_TEXT_CHARS", 3)
-    monkeypatch.setattr(admin_courses, "PdfReader", MagicMock(return_value=reader))
+    monkeypatch.setattr(admin_import, "_MAX_PDF_TEXT_CHARS", 3)
+    monkeypatch.setattr(admin_import, "PdfReader", MagicMock(return_value=reader))
 
     with pytest.raises(HTTPException) as exc_info:
-        admin_courses._extract_pdf_text(b"pdf")
+        admin_import._extract_pdf_text(b"pdf")
 
     assert exc_info.value.status_code == 413
     assert "text is too large" in exc_info.value.detail
@@ -96,22 +96,22 @@ def test_pdf_extraction_rejects_excess_text(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_pdf_import_offloads_extraction(monkeypatch):
-    from app.routes import admin_courses
+    from app.services import admin_import
 
     file = MagicMock(filename="course.pdf")
     file.read = AsyncMock(return_value=b"pdf")
     run_sync = AsyncMock(return_value="extracted")
-    monkeypatch.setattr(admin_courses.anyio.to_thread, "run_sync", run_sync)
+    monkeypatch.setattr(admin_import.anyio.to_thread, "run_sync", run_sync)
 
-    result = await admin_courses._read_import_text(file, pdf_only=True)
+    result = await admin_import._read_import_text(file, pdf_only=True)
 
     assert result == "extracted"
-    run_sync.assert_awaited_once_with(admin_courses._extract_pdf_text, b"pdf")
+    run_sync.assert_awaited_once_with(admin_import._extract_pdf_text, b"pdf")
 
 
 @pytest.mark.asyncio
 async def test_badge_upload_uses_mounted_media_directory(monkeypatch, tmp_path):
-    from app.routes import admin_courses
+    from app.routes import admin_uploads
     from app.services import media_storage
 
     media_dir = tmp_path / "media"
@@ -124,7 +124,7 @@ async def test_badge_upload_uses_mounted_media_directory(monkeypatch, tmp_path):
         headers=Headers({"content-type": "image/png"}),
     )
 
-    result = await admin_courses.upload_badge_image(file=file, admin_user=MagicMock())
+    result = await admin_uploads.upload_badge_image(file=file, admin_user=MagicMock())
 
     assert result.data["url"].startswith("/media/badges/")
     saved = list((media_dir / "badges").iterdir())
@@ -196,7 +196,7 @@ async def test_youtube_dictionary_request_uses_configured_base_url(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_vocabulary_csv_deduplicates_by_word_and_part_of_speech(monkeypatch):
-    from app.routes import admin_courses
+    from app.routes import admin_vocabulary
 
     from tests.test_admin_write_validation import VOCAB_HEADER, VOCAB_ROW
 
@@ -227,11 +227,11 @@ async def test_vocabulary_csv_deduplicates_by_word_and_part_of_speech(monkeypatc
         return len(rows)
 
     monkeypatch.setattr(
-        admin_courses, "_read_import_text", AsyncMock(return_value=csv_text)
+        admin_vocabulary, "_read_import_text", AsyncMock(return_value=csv_text)
     )
-    monkeypatch.setattr(admin_courses, "_bulk_insert_rows", bulk_insert)
+    monkeypatch.setattr(admin_vocabulary, "_bulk_insert_rows", bulk_insert)
 
-    result = await admin_courses.bulk_import_vocabulary(
+    result = await admin_vocabulary.bulk_import_vocabulary(
         file=MagicMock(), db=db, admin_user=MagicMock()
     )
 

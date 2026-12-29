@@ -24,6 +24,7 @@ STEPS=(packages checkout config data units databases restore start enable)
 UNITS=(lexilingo-auto-deploy.service lexilingo-auto-deploy.timer lexilingo-backup.service lexilingo-backup.timer
   lexilingo-backup-verify.service lexilingo-backup-verify.timer lexilingo-backup-alert@.service
   lexilingo-capacity-watch.service lexilingo-capacity-watch.timer lexilingo-warp-proxy.service)
+WEBHOOK_UNITS=(lexilingo-capacity-watch.service lexilingo-backup-alert@.service lexilingo-auto-deploy.service)
 TIMERS=(lexilingo-backup.timer lexilingo-backup-verify.timer lexilingo-capacity-watch.timer lexilingo-auto-deploy.timer)
 REHEARSAL=false; ONLY=""; SET=""; FORCE_RESTORE=false
 
@@ -71,6 +72,8 @@ step_packages() {
   apt-get update -qq
   apt-get install -y -qq docker.io docker-compose-v2 git rsync curl jq gzip python3 ca-certificates >/dev/null
   systemctl enable --now docker
+  # Comes with fwupd; a container has no disks to manage, and it logs "Error statting" for the loop device all day.
+  systemctl mask --now udisks2.service
   docker --version && docker compose version
 }
 
@@ -149,9 +152,14 @@ step_units() {
   local u
   [[ -d "${UNIT_DIR}" ]] || UNIT_DIR="${ROOT}/deploy/systemd"
   for u in "${UNITS[@]}"; do install -m 644 "${UNIT_DIR}/${u}" "/etc/systemd/system/${u}"; done
-  mkdir -p /etc/systemd/system/lexilingo-capacity-watch.service.d
-  install -m 644 "${UNIT_DIR}/lexilingo-capacity-watch.service.d/webhook.conf" /etc/systemd/system/lexilingo-capacity-watch.service.d/
-  [[ -f /etc/lexilingo-alerts/capacity-watch.env ]] || rm -f /etc/systemd/system/lexilingo-capacity-watch.service.d/webhook.conf
+  # A unit whose EnvironmentFile is missing does not start, so no webhook file means no drop-in.
+  for u in "${WEBHOOK_UNITS[@]}"; do
+    if [[ -f /etc/lexilingo-alerts/capacity-watch.env ]]; then
+      install -D -m 644 "${UNIT_DIR}/${u}.d/webhook.conf" "/etc/systemd/system/${u}.d/webhook.conf"
+    else
+      rm -f "/etc/systemd/system/${u}.d/webhook.conf"
+    fi
+  done
   systemctl daemon-reload
   echo "installed ${#UNITS[@]} units; none enabled yet (step 'enable')"
 }
@@ -189,9 +197,9 @@ step_restore() {
 
 step_start() {
   if [[ "${REHEARSAL}" == true ]]; then
-    # Everything but the reminder worker: it sends mail and pushes from its own schedule.
+    # Everything but the workers: they send mail and pushes on their own.
     local services
-    services="$(compose config --services | grep -vx backend-reminder-worker | tr '\n' ' ')"
+    services="$(compose config --services | grep -vxE 'backend-(reminder|long)-worker' | tr '\n' ' ')"
     # shellcheck disable=SC2086
     pull_images ${services}
     # shellcheck disable=SC2086

@@ -169,12 +169,15 @@ export type GrammarItem = {
   examples?: any[] | null;
   tags?: string[] | null;
   is_active: boolean;
+  is_published: boolean;
   created_at?: string | null;
   updated_at?: string | null;
 };
 
-export const listGrammar = async () =>
-  apiFetch<AdminResponse<GrammarItem[]>>(`${ENV.backendUrl}/admin/grammar?limit=100&offset=0`);
+export type PageQuery = { limit?: number; offset?: number };
+
+export const listGrammar = async ({ limit = 100, offset = 0 }: PageQuery = {}) =>
+  apiFetch<AdminResponse<GrammarItem[]>>(`${ENV.backendUrl}/admin/grammar?limit=${limit}&offset=${offset}`);
 
 export const createGrammar = async (payload: Partial<GrammarItem>) =>
   apiFetch<AdminResponse<GrammarItem>>(`${ENV.backendUrl}/admin/grammar`, {
@@ -246,10 +249,11 @@ export type QuestionFilter = {
   question_type?: string;
   review_state?: QuestionReviewState | "human";
   limit?: number;
+  offset?: number;
 };
 
 export const listQuestions = async (filter: QuestionFilter = {}) => {
-  const params = new URLSearchParams({ limit: String(filter.limit ?? 100), offset: "0" });
+  const params = new URLSearchParams({ limit: String(filter.limit ?? 100), offset: String(filter.offset ?? 0) });
   if (filter.level) params.set("level", filter.level);
   if (filter.q) params.set("q", filter.q);
   if (filter.question_type) params.set("question_type", filter.question_type);
@@ -303,8 +307,8 @@ export type TestExam = {
   updated_at?: string | null;
 };
 
-export const listTestExams = async () =>
-  apiFetch<AdminResponse<TestExam[]>>(`${ENV.backendUrl}/admin/test-exams?limit=100&offset=0`);
+export const listTestExams = async ({ limit = 100, offset = 0 }: PageQuery = {}) =>
+  apiFetch<AdminResponse<TestExam[]>>(`${ENV.backendUrl}/admin/test-exams?limit=${limit}&offset=${offset}`);
 
 export const createTestExam = async (payload: Partial<TestExam>) =>
   apiFetch<AdminResponse<TestExam>>(`${ENV.backendUrl}/admin/test-exams`, {
@@ -1054,8 +1058,8 @@ export type IeltsAttemptRow = {
   submitted_at?: string | null;
 };
 
-export const listIeltsTests = async () =>
-  apiFetch<AdminResponse<IeltsTest[]>>(`${ENV.backendUrl}/admin/ielts/tests?limit=100&offset=0`);
+export const listIeltsTests = async ({ limit = 100, offset = 0 }: PageQuery = {}) =>
+  apiFetch<AdminResponse<IeltsTest[]>>(`${ENV.backendUrl}/admin/ielts/tests?limit=${limit}&offset=${offset}`);
 
 export const getIeltsTest = async (id: string) =>
   apiFetch<AdminResponse<IeltsTest>>(`${ENV.backendUrl}/admin/ielts/tests/${id}`);

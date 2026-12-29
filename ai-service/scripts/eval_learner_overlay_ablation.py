@@ -165,7 +165,7 @@ async def retrieve_arms(sample, catalog):
     from api.clients import learner_state_client as client
     from api.services.trace_cag import nodes_v2, retrieve
     from api.services.trace_cag.generate import build_generation_prompt
-    from api.services.trace_cag.cache_utils import struggling_concept
+    from api.services.trace_cag.struggling import struggling_concept
 
     async def synthetic_read(user_id, concept_ids):
         if user_id != sample["learner_id"]:

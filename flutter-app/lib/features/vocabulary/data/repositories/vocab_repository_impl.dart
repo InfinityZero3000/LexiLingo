@@ -22,8 +22,7 @@ class VocabRepositoryImpl implements VocabRepository {
   final VocabLocalDataSource? localDataSource;
   final EncryptedLocalCacheService _secureCache =
       EncryptedLocalCacheService.instance;
-  final BackgroundSyncQueueService _syncQueue =
-      BackgroundSyncQueueService.instance;
+  final BackgroundSyncQueueService _syncQueue;
 
   final ApiClient? _apiClient;
 
@@ -37,8 +36,12 @@ class VocabRepositoryImpl implements VocabRepository {
 
   bool _flushing = false;
 
-  VocabRepositoryImpl({required this.localDataSource, ApiClient? apiClient})
-    : _apiClient = apiClient;
+  VocabRepositoryImpl({
+    required this.localDataSource,
+    ApiClient? apiClient,
+    BackgroundSyncQueueService? syncQueue,
+  }) : _apiClient = apiClient,
+       _syncQueue = syncQueue ?? BackgroundSyncQueueService.instance;
 
   @override
   Future<Either<Failure, List<VocabWord>>> getWords() async {
@@ -127,6 +130,45 @@ class VocabRepositoryImpl implements VocabRepository {
       return const Left(CacheFailure());
     }
   }
+
+  @override
+  Future<Either<Failure, void>> removeWord(VocabWord word) async {
+    final userScope = await UserScopeService.getScopeOrDefault();
+    final key = word.word.trim().toLowerCase();
+    try {
+      final local = localDataSource;
+      if (local != null) {
+        // A queued add would save the word again on the next resume.
+        await _syncQueue.removeWhere(
+          userScope: userScope,
+          queueType: _addWordQueue,
+          matches: _wordKeyIs(key),
+        );
+        await local.removeWord(word);
+        await _secureCache.putJson(
+          userScope: userScope,
+          namespace: 'vocab',
+          key: _secureKey,
+          value: _toJsonList(await local.getWords()),
+        );
+      } else {
+        await _locked(() async {
+          final pending = await _loadPending(userScope);
+          pending.removeWhere(_wordKeyIs(key));
+          await _savePending(userScope, pending);
+        });
+      }
+      return const Right(null);
+    } catch (e) {
+      debugPrint('Failed to remove vocabulary word: $e');
+      return const Left(CacheFailure());
+    }
+  }
+
+  static const _addWordQueue = 'vocab.add_word.v1';
+
+  bool Function(Map<String, dynamic>) _wordKeyIs(String key) =>
+      (word) => _wordKey(word) == key;
 
   String _pendingStorageKey(String userScope) => 'u:$userScope:$_pendingKey';
 
@@ -258,7 +300,7 @@ class VocabRepositoryImpl implements VocabRepository {
         'vocab-$userScope-${word.word.toLowerCase()}-${DateTime.now().millisecondsSinceEpoch}';
     await _syncQueue.enqueue(
       userScope: userScope,
-      queueType: 'vocab.add_word.v1',
+      queueType: _addWordQueue,
       idempotencyKey: idempotencyKey,
       payload: {
         'word': word.word,

@@ -119,6 +119,7 @@ class _WelcomePageState extends State<WelcomePage>
                               excludeFromSemantics: true,
                               height: 64,
                               fit: BoxFit.contain,
+                              color: isDark ? AppColors.onGradient : null,
                             ),
                           ),
                         ),

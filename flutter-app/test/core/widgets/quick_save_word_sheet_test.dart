@@ -12,6 +12,10 @@ import 'package:provider/provider.dart';
 
 class _EmptyVocabRepository implements VocabRepository {
   @override
+  Future<Either<Failure, void>> removeWord(VocabWord word) async =>
+      const Right(null);
+
+  @override
   Future<Either<Failure, void>> addWord(VocabWord word) async =>
       const Right(null);
 

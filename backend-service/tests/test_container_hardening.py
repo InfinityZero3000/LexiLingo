@@ -3,6 +3,8 @@
 from pathlib import Path
 import re
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -49,3 +51,20 @@ def test_compose_ports_restricted_to_loopback():
     assert len(public_ports) == 2
     assert "${NGINX_HTTP_PORT:-80}:80" in public_ports
     assert "${NGINX_HTTPS_PORT:-443}:443" in public_ports
+
+
+def test_grafana_finds_every_dashboard_folder_it_is_told_to_read():
+    """From 5 to 29 December 2026 only an overlay prod does not use mounted it: 26,000 log errors a day."""
+    provisioning = ROOT / "monitoring/grafana/provisioning/dashboards"
+    wanted = {
+        provider["options"]["path"]
+        for file in provisioning.glob("*.yml")
+        for provider in yaml.safe_load(file.read_text(encoding="utf-8"))["providers"]
+    }
+    volumes = yaml.safe_load(_read("docker-compose.yml"))["services"]["grafana"]["volumes"]
+    mounted = {target: source for source, target, *_ in (v.split(":") for v in volumes)}
+
+    assert wanted
+    for path in wanted:
+        assert path in mounted, f"docker-compose.yml does not mount {path} into grafana"
+        assert list((ROOT / mounted[path]).glob("*.json")), f"{mounted[path]} holds no dashboard"

@@ -11,6 +11,10 @@ import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_p
 
 class _Repo implements VocabRepository {
   @override
+  Future<Either<Failure, void>> removeWord(VocabWord word) async =>
+      const Right(null);
+
+  @override
   Future<Either<Failure, void>> addWord(VocabWord word) async =>
       const Right(null);
 

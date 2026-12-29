@@ -3,6 +3,7 @@
 import pytest
 
 import api.services.trace_cag.cache_utils as cache_mod
+from api.services.trace_cag import cache_store
 import api.services.trace_cag.invalidation as invalidation
 from api.core.redis_client import RedisClient
 from api.services.trace_cag.l1_state_cache import L1Candidate, L1Request, decide_l1_reuse
@@ -35,7 +36,7 @@ def redis(monkeypatch):
         return fake
 
     monkeypatch.setattr(RedisClient, "get_instance", get_instance)
-    for store in (cache_mod._MEM_RESPONSE_CACHE, cache_mod._MEM_GRAPH_BUCKETS, cache_mod._MEM_BUCKET_VERSIONS):
+    for store in (cache_store._MEM_RESPONSE_CACHE, cache_store._MEM_GRAPH_BUCKETS, cache_store._MEM_BUCKET_VERSIONS):
         store.clear()
     invalidation.clear_reverse_index()
     return fake
@@ -64,7 +65,7 @@ def _state(text, *, intent="explain", freshness="stable", errors=()):
 
 
 async def _write(state, text="cached answer"):
-    await cache_mod._write_cache_entry(state, text, "praise", state["diagnosis_errors"], 0.8, "", model_used="groq/x")
+    await cache_store._write_cache_entry(state, text, "praise", state["diagnosis_errors"], 0.8, "", model_used="groq/x")
 
 
 def _gate_state(text):
@@ -136,7 +137,7 @@ async def test_on_refuses_entries_that_may_not_be_reused(redis, monkeypatch, ove
 async def test_audit_fields_do_not_become_required_and_l0_still_hits(redis, monkeypatch):
     _mode(monkeypatch, "off")
     await _write(_state(QUESTION))
-    certificate = next(iter(cache_mod._MEM_RESPONSE_CACHE.values()))[1]["admissibility_certificate"]
+    certificate = next(iter(cache_store._MEM_RESPONSE_CACHE.values()))[1]["admissibility_certificate"]
 
     assert certificate["evidence_hash"] == "evidence:e1" and certificate["freshness_class"] == "stable"
     assert not {"evidence_hash", "source_version", "freshness_class"} & set(certificate["required_dimensions"])

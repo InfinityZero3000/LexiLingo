@@ -16,6 +16,10 @@ import 'package:lexilingo_app/features/lexi_chat/presentation/widgets/lexi_dialo
 
 class _EmptyVocabRepository implements VocabRepository {
   @override
+  Future<Either<Failure, void>> removeWord(VocabWord word) async =>
+      const Right(null);
+
+  @override
   Future<Either<Failure, void>> addWord(VocabWord word) async =>
       const Right(null);
 
