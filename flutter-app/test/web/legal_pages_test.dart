@@ -49,6 +49,17 @@ void main() {
     }
   });
 
+  test('every mail link goes to an address that exists', () {
+    for (final page in ['privacy', 'data-deletion']) {
+      final links = RegExp(
+        'mailto:([^"]*)',
+      ).allMatches(File('web/$page.html').readAsStringSync());
+      expect(links.map((m) => m[1]).toSet(), {
+        'support@lexilingo.me',
+      }, reason: fix);
+    }
+  });
+
   test('the privacy policy discloses Facebook sign-in', () {
     for (final lang in langs) {
       expect(legal(lang)['privacy4Body'], contains('Facebook'));
