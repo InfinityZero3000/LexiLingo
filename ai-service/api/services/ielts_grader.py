@@ -20,8 +20,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from api.core.groq_endpoint import groq_chat_url
-from api.core.groq_key_pool import get_available_groq_key
-from api.services.trace_cag.llm_client import _throttled_post_json
+from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage
+from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_used
 
 logger = logging.getLogger(__name__)
 
@@ -160,8 +160,11 @@ async def request_groq_grade(
         raise RuntimeError(
             f"Groq returned {response.status_code}: {response.text[:300]}"
         )
-    content = response.json()["choices"][0]["message"]["content"]
-    return content
+    data = response.json()
+    await record_groq_key_usage(
+        groq_key_used(response, api_key), int((data.get("usage") or {}).get("total_tokens") or 3000)
+    )
+    return data["choices"][0]["message"]["content"]
 
 
 async def grade_submission(

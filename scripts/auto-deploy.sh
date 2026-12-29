@@ -51,6 +51,12 @@ ci_verdict() {
       else "red \(.head_sha)" end'
 }
 
+# $1: the deployed commit. GitHub now and then lists only runs from days ago; the newest of those does not
+# descend from what is deployed, yet the branch, just fetched, still holds it. After a force-push it does not.
+stale_answer() {
+  git merge-base --is-ancestor "$1" "origin/${DEPLOY_BRANCH}"
+}
+
 # stdin: changed paths, one per line. stdout: compose services to move to the new images.
 services_for_changes() {
   local backend=0 ai=0 path
@@ -400,6 +406,10 @@ main() {
   git fetch origin "${DEPLOY_BRANCH}" --quiet
   git cat-file -e "${sha}^{commit}" 2>/dev/null || { log "${sha} not on origin/${DEPLOY_BRANCH}"; exit 0; }
   if ! git merge-base --is-ancestor "${last}" "${sha}"; then
+    if stale_answer "${last}"; then
+      log "GitHub answered with an old list of CI runs (${sha}); waiting for the next one"
+      exit 0
+    fi
     alert "not-ff:${sha}" "${sha} does not descend from the deployed ${last} (force-push?); deploy by hand"
     exit 1
   fi

@@ -159,6 +159,21 @@ stopped() { ( defined="$1"; compose_img() { tr ' ' '\n' <<<"${defined}"; }; prin
 expect "a worker a rollback left stopped does not block the next deploy" "lexilingo-redis " "$(stopped "backend-service")"
 expect "a stopped worker that is still defined does" "lexilingo-long-worker lexilingo-redis " "$(stopped "backend-long-worker")"
 
+# On 2026-12-28 GitHub listed runs of 25 December and five "force-push?" alerts went out.
+answer() {
+  (
+    repo="$(mktemp -d)"; trap 'rm -r -- "${repo}"' EXIT
+    cd "${repo}" && git init -q . && git config user.email t@example.com && git config user.name t
+    git commit -q --allow-empty -m old; old="$(git rev-parse HEAD)"
+    git commit -q --allow-empty -m deployed; deployed="$(git rev-parse HEAD)"
+    if [[ "$1" == force-push ]]; then deployed_on="${old}"; else deployed_on="${deployed}"; fi
+    git update-ref "refs/remotes/origin/${DEPLOY_BRANCH}" "${deployed_on}"
+    if stale_answer "${deployed}"; then echo stale; else echo alert; fi
+  )
+}
+expect "an old list of runs is waited out" "stale" "$(answer old-list)"
+expect "a branch without the deployed commit is an alert" "alert" "$(answer force-push)"
+
 # Data lives in named volumes and bind mounts; nothing in the deploy path may be able to remove it.
 # `run --rm` is exempt: it removes only the one-off container it created itself.
 banned="$(sed 's/ run --rm / run /' "${HERE}/../auto-deploy.sh" | grep -nE '(compose[a-z_]*|docker) [^#]*(down|rm)( |$)| -v( |$)|--volumes|volume rm|system prune|--force-recreate|--remove-orphans|rm -rf' | grep -v '^[0-9]*:\s*#' || true)"
