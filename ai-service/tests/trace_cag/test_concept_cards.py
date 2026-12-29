@@ -289,3 +289,24 @@ def test_only_root_cause_and_question_are_servable():
         look = cards.CardLookup(hit=True, card={}, key="k", band="new", reason="approved", concept_source=src)
         assert look.servable is ok
     assert cards.CardLookup(hit=False, card=None, key="k", band="new", reason="x", concept_source="root_cause").servable is False
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_card_stops_being_served_within_the_recheck_window(monkeypatch):
+    """`build_concept_cards.py --reject` runs in another process, so the served copy must be re-read soon."""
+    clock = [1000.0]
+    monkeypatch.setattr(cards.time, "monotonic", lambda: clock[0])
+    stored = {"status": "approved"}
+
+    async def fetch(key: str):
+        return _doc(stored["status"])
+
+    with mock.patch.object(cards, "_fetch", autospec=True, side_effect=fetch) as f:
+        assert (await cards.lookup_card("c:a", "B1", "vi", None, "kg_v1")).hit
+        stored["status"] = "rejected"
+        clock[0] += cards.APPROVED_RECHECK_S + 1
+        assert not (await cards.lookup_card("c:a", "B1", "vi", None, "kg_v1")).hit
+        clock[0] += cards.APPROVED_RECHECK_S + 1
+        await cards.lookup_card("c:a", "B1", "vi", None, "kg_v1")
+    assert f.call_count == 2, "a card that is not approved keeps the long cache window"
+    assert cards.APPROVED_RECHECK_S <= 60 < cards.CACHE_TTL_S

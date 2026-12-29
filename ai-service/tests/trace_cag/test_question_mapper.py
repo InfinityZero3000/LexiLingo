@@ -399,3 +399,20 @@ async def test_unavailable_says_why(monkeypatch) -> None:
     assert (out.reason, out.flags) == ("mapper_unavailable", ("no_embedder",))
     out = await cards.map_question("hi", None)
     assert out.flags == ("short_text",)
+
+
+@pytest.mark.asyncio
+async def test_a_seed_card_keeps_the_mapper_failure_reason(embedder, monkeypatch):
+    monkeypatch.setattr(cards, "QUESTION_TIMEOUT_S", 0.05)
+    embedder.delay = 0.5
+    cards.clear_cache()
+    seed = {"kg_seed_concepts": [SEED_CONCEPT]}
+    with mock.patch.object(cards, "_kg_version", autospec=True, return_value="kg"), \
+         mock.patch.object(cards, "_fetch", autospec=True, return_value=None):
+        out = await cards.lookup_for_state(_state(**seed), None)
+        assert out.concept_source == "seed" and out.reason == "no_card"
+        assert out.map_reason == "mapper_timeout"
+        assert build_turn_metrics({"card_lookup": out.as_state()})["card_map_reason"] == "mapper_timeout"
+        rooted = await cards.lookup_for_state(_state(diagnosis_root_causes=[PAST]))
+    assert rooted.map_reason is None, "no mapper ran, so no mapper reason"
+    assert build_turn_metrics({"card_lookup": {}})["card_map_reason"] is None

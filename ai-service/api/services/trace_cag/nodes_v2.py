@@ -510,10 +510,14 @@ async def kg_expand_node(state: TraceCAGState) -> Dict[str, Any]:
         learner_level = state.get("learner_profile", {}).get("level", "B1")
 
         # ── Phase 1: Seed concept matching ──────
-        # Pure CPU (about 30 ms a turn on a laptop): on a thread, so diagnose_node's Groq call starts at once.
-        seed_concepts = await asyncio.to_thread(
-            collect_seed_concepts, kg, state.get("user_input", ""), learner_level
-        )
+        # Pure CPU over the warm concept cache (about 30 ms a turn): on a thread, so diagnose_node's Groq call starts
+        # at once. A cold cache queries Kuzu, whose connection is not thread-safe: that rare path stays on the loop, as
+        # it was before, so at least two seeding threads never share the connection.
+        user_input = state.get("user_input", "")
+        if getattr(kg, "_concepts_cache", None) is not None:
+            seed_concepts = await asyncio.to_thread(collect_seed_concepts, kg, user_input, learner_level)
+        else:
+            seed_concepts = collect_seed_concepts(kg, user_input, learner_level)
         # Caller-supplied seeds (topic, exercise) only steer expansion when the turn names nothing itself.
         # They are never returned as kg_seed_concepts: the observation spool grades those as this turn's evidence.
         expansion_seeds = seed_concepts or list(state.get("kg_seed_concepts") or [])

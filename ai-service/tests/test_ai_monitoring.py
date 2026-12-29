@@ -539,3 +539,15 @@ def test_an_observed_turn_has_a_real_cache_hit_and_no_bypass():
         {"$in": ["$cache_hit", [True, False]]},
         {"$in": [{"$ifNull": ["$cache_bypass", ""]}, [""]]},
     ]
+
+
+def test_miss_latency_counts_the_same_turns_as_the_hit_rate():
+    """A turn that skipped the cache is neither a hit nor a miss in the latency split."""
+    pipeline = ai_monitoring.build_chat_pipeline(NOW - timedelta(hours=24), ai_monitoring.WINDOWS["24h"])
+    group_id = pipeline[1]["$facet"]["latency_by_hit"][0]["$group"]["_id"]
+    assert group_id == {"$cond": [ai_monitoring._OBSERVED_CACHE, {"$eq": ["$cache_hit", True]}, None]}
+    skipped = {"_id": None, "latency_ms": [9000.0, 9000.0], "ttft_ms": [None, None], "first_chunk_ms": [None, None]}
+    raw = {**RAW, "latency_by_hit": [*RAW["latency_by_hit"], skipped]}
+    report = _report(raw)
+    assert report["latency"]["miss"]["latency_ms"] == {"p50": 1500.0, "p95": 2600.0}
+    assert report["latency"]["hit"]["latency_ms"]["p95"] == 40.0
