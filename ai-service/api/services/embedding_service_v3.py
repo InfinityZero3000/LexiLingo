@@ -16,7 +16,6 @@ from typing import Any, Dict, List, Tuple
 import numpy as np
 
 from api.core.config import settings
-from api.services.gemini_compat import import_generativeai
 from api.services.onnx_encoder import ENCODER_ID, MODEL_NAME, OnnxSentenceEncoder, resolve_model_dir
 
 logger = logging.getLogger(__name__)
@@ -25,7 +24,6 @@ logger = logging.getLogger(__name__)
 # and DocumentIntelligenceService) so the same weights are not loaded multiple times.
 _SHARED_MODELS: Dict[Tuple[str, str], Any] = {}
 _SHARED_MODELS_LOCK = threading.Lock()
-_GEMINI_MODEL = "models/text-embedding-004"
 _DISK_CACHE_DIR = Path(__file__).resolve().parents[2] / "data" / "cache"
 
 
@@ -85,56 +83,15 @@ class EmbeddingServiceV3:
                 )
         return self._model
 
-    def embed_texts(self, texts: List[str], *, allow_cloud: bool = True) -> np.ndarray:
-        return self.encode_batch(texts, allow_cloud=allow_cloud)[1]
+    def embed_texts(self, texts: List[str]) -> np.ndarray:
+        return self.encode_batch(texts)[1]
 
     def encode_batch(
-        self, texts: List[str], *, allow_cloud: bool = True, cache: bool = False
+        self, texts: List[str], *, cache: bool = False
     ) -> tuple[str, np.ndarray]:
         """Return the actual encoder with the batch, never shared last-call state."""
         if not texts:
             return "hash-v1", np.empty((0, self._fallback_dim), dtype=np.float32)
-
-        # Opt-in: a Gemini key is set as the chat fallback, and must not move retrieval to another vector space.
-        prefer_cloud = os.getenv("TRACECAG_CLOUD_EMBEDDINGS", "false").lower() in {
-            "1",
-            "true",
-            "yes",
-        }
-        gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-        if allow_cloud and prefer_cloud and gemini_key:
-            try:
-                genai = import_generativeai()
-                genai.configure(api_key=gemini_key)
-
-                # embed_content takes `content` (singular) per call.
-                # Batch by calling once per text then stacking.
-                rows: list[list[float]] = []
-                for text in texts:
-                    response = genai.embed_content(
-                        model=_GEMINI_MODEL,
-                        content=text,
-                    )
-                    emb = (
-                        response.get("embedding")
-                        if isinstance(response, dict)
-                        else getattr(response, "embedding", None)
-                    )
-                    if not emb or not isinstance(emb, list):
-                        raise ValueError(
-                            f"Unexpected Gemini embedding response: {response!r}"
-                        )
-                    rows.append(emb)
-
-                arr = np.array(rows, dtype=np.float32)
-                norms = np.linalg.norm(arr, axis=1, keepdims=True)
-                norms[norms == 0] = 1.0
-                logger.info(f"Generated {len(texts)} embeddings via Gemini API")
-                return f"gemini:{_GEMINI_MODEL}", arr / norms
-            except Exception as e:
-                logger.warning(
-                    f"Failed to generate embeddings via Gemini API: {e}. Falling back to local model."
-                )
 
         model = self._load_model()
         if model is None:
@@ -171,8 +128,8 @@ class EmbeddingServiceV3:
             logger.warning("Could not cache embeddings: %s", exc)
         return vectors
 
-    def embed_text(self, text: str, *, allow_cloud: bool = True) -> np.ndarray:
-        return self.embed_texts([text], allow_cloud=allow_cloud)[0]
+    def embed_text(self, text: str) -> np.ndarray:
+        return self.embed_texts([text])[0]
 
     def _embed_texts_fallback(self, texts: List[str]) -> np.ndarray:
         """Generate lightweight deterministic embeddings without external ML deps."""

@@ -158,8 +158,8 @@ def confusion(wrong: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def rank_rows(rows: list[dict[str, Any]], embedder: Any) -> list[dict[str, Any]]:
     ids = sorted(card_concepts())
-    matrix = embedder.embed_texts([description_text(i) for i in ids], allow_cloud=False)
-    vecs = embedder.embed_texts([r["text"] for r in rows], allow_cloud=False)
+    matrix = embedder.embed_texts([description_text(i) for i in ids])
+    vecs = embedder.embed_texts([r["text"] for r in rows])
     out = []
     for r, v in zip(rows, vecs):
         pred, sim, margin = rank_vector(v, matrix, ids)

@@ -486,7 +486,6 @@ class RetrievalServiceV3:
             ]
             encoder, vectors = self.embedder.encode_batch(
                 texts,
-                allow_cloud=version is None or version[0].startswith("gemini:"),
                 cache=True,
             )
             index = _ConceptIndex.build(encoder, concepts, vectors)
@@ -508,9 +507,9 @@ class RetrievalServiceV3:
         if index is None or index.concepts is not concepts:
             index = self._refresh_concept_cache(concepts, version)
         if version != (index.encoder, index.matrix.shape[1]):
-            # Cloud failed partway through the corpus. Re-encode this query in
-            # the fallback space, even if the two models share a dimension.
-            encoder, vectors = self.embedder.encode_batch(texts, allow_cloud=False)
+            # The encoder changed while the corpus was embedded: re-encode this
+            # query in the corpus's space, even if the two share a dimension.
+            encoder, vectors = self.embedder.encode_batch(texts)
             if encoder != index.encoder or vectors.shape[1] != index.matrix.shape[1]:
                 raise ValueError("Inconsistent embedding model or dimension")
         return _Search(index, vectors[0])
