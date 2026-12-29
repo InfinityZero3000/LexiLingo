@@ -3,7 +3,7 @@
 // file the policy allows. Keep VERSION equal to the one firebase_core_web is built for
 // (test/guards/web_csp_guard_test.dart).
 (() => {
-  const VERSION = '11.9.1';
+  const VERSION = '13.1.0';
   window.flutterfire_web_sdk_version = VERSION;
   const services = {core: 'app', auth: 'auth', messaging: 'messaging'};
   for (const [name, file] of Object.entries(services)) {

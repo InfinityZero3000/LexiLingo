@@ -3,6 +3,7 @@
 // Do not manually edit this file.
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+
 import 'dart:async' as _i5;
 
 import 'package:firebase_core/firebase_core.dart' as _i2;
@@ -62,6 +63,22 @@ class MockFirebaseMessaging extends _i1.Mock implements _i4.FirebaseMessaging {
           as bool);
 
   @override
+  _i5.Stream<String> get onRegistered =>
+      (super.noSuchMethod(
+            Invocation.getter(#onRegistered),
+            returnValue: _i5.Stream<String>.empty(),
+          )
+          as _i5.Stream<String>);
+
+  @override
+  _i5.Stream<String> get onUnregistered =>
+      (super.noSuchMethod(
+            Invocation.getter(#onUnregistered),
+            returnValue: _i5.Stream<String>.empty(),
+          )
+          as _i5.Stream<String>);
+
+  @override
   _i5.Stream<String> get onTokenRefresh =>
       (super.noSuchMethod(
             Invocation.getter(#onTokenRefresh),
@@ -109,9 +126,39 @@ class MockFirebaseMessaging extends _i1.Mock implements _i4.FirebaseMessaging {
           as _i5.Future<String?>);
 
   @override
-  _i5.Future<String?> getToken({String? vapidKey}) =>
+  _i5.Future<void> register({
+    String? vapidKey,
+    String? serviceWorkerScriptPath,
+  }) =>
       (super.noSuchMethod(
-            Invocation.method(#getToken, [], {#vapidKey: vapidKey}),
+            Invocation.method(#register, [], {
+              #vapidKey: vapidKey,
+              #serviceWorkerScriptPath: serviceWorkerScriptPath,
+            }),
+            returnValue: _i5.Future<void>.value(),
+            returnValueForMissingStub: _i5.Future<void>.value(),
+          )
+          as _i5.Future<void>);
+
+  @override
+  _i5.Future<void> unregister() =>
+      (super.noSuchMethod(
+            Invocation.method(#unregister, []),
+            returnValue: _i5.Future<void>.value(),
+            returnValueForMissingStub: _i5.Future<void>.value(),
+          )
+          as _i5.Future<void>);
+
+  @override
+  _i5.Future<String?> getToken({
+    String? vapidKey,
+    String? serviceWorkerScriptPath,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#getToken, [], {
+              #vapidKey: vapidKey,
+              #serviceWorkerScriptPath: serviceWorkerScriptPath,
+            }),
             returnValue: _i5.Future<String?>.value(),
           )
           as _i5.Future<String?>);
@@ -177,29 +224,6 @@ class MockFirebaseMessaging extends _i1.Mock implements _i4.FirebaseMessaging {
             ),
           )
           as _i5.Future<_i3.NotificationSettings>);
-
-  @override
-  _i5.Future<void> sendMessage({
-    String? to,
-    Map<String, String>? data,
-    String? collapseKey,
-    String? messageId,
-    String? messageType,
-    int? ttl,
-  }) =>
-      (super.noSuchMethod(
-            Invocation.method(#sendMessage, [], {
-              #to: to,
-              #data: data,
-              #collapseKey: collapseKey,
-              #messageId: messageId,
-              #messageType: messageType,
-              #ttl: ttl,
-            }),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
-          )
-          as _i5.Future<void>);
 
   @override
   _i5.Future<void> setAutoInitEnabled(bool? enabled) =>
