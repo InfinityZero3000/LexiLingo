@@ -65,7 +65,7 @@ The system is organized into 8 architectural layers:
 | Layer | Role | Primary tech |
 |-------|------|-------------|
 | **Flutter Mobile App** | Cross-platform learner UI (iOS / Android / Web) | Dart 3.8, Flutter 3.24, Provider, GetIt |
-| **Backend API Service** | REST API, auth, data persistence, business logic | Python 3.11, FastAPI, SQLAlchemy 2 async, PostgreSQL, Redis |
+| **Backend API Service** | REST API, auth, data persistence, business logic | Python 3.13, FastAPI, SQLAlchemy 2 async, PostgreSQL, Redis |
 | **AI Service** | LLM orchestration, knowledge graph, voice pipeline | Python 3.11, FastAPI, LangGraph, KuzuDB, Faster-Whisper, Piper |
 | **Admin Dashboard** | Content management and monitoring SPA | TypeScript, React 18, Vite, Zustand, Recharts |
 | **MCP Agent Server** | IDE integration tools via Model Context Protocol | Python, MCP SDK, stdio transport |
@@ -114,7 +114,7 @@ The system is organized into 8 architectural layers:
 |------|-----------|
 | **Mobile** | Flutter 3.24+, Dart 3.8, Provider, GetIt, sqflite, Dio/http |
 | **Frontend (Admin)** | React 18, TypeScript 6, Vite, Zustand 5, Recharts, TanStack Query 5 |
-| **Backend** | Python 3.11, FastAPI 0.136+, SQLAlchemy 2 async, Alembic, Pydantic v2 |
+| **Backend** | Python 3.13, FastAPI 0.136+, SQLAlchemy 2 async, Alembic, Pydantic v2 |
 | **AI Orchestration** | LangGraph 1.2+, LangChain Core |
 | **LLM** | Groq (primary); Gemini as a fallback when `GEMINI_API_KEY` is set |
 | **LLM (Local)** | Optional, development only: Ollama (`OLLAMA_ENABLED`), llama.cpp (`requirements-local-llm.txt`) |
