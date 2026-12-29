@@ -549,8 +549,41 @@ jobs:
   # ──────────────────────────────────────────────
   # Flutter — analyze and builds once, tests in shards, one result
   # ──────────────────────────────────────────────
+  # Unit tests run on the Dart VM with mocks, so a package that breaks the web
+  # release compile, a plugin's JS interop, Gradle, CocoaPods or the start-up
+  # passes them. This decides which real builds a pull request needs.
+  flutter-changes:
+    name: Flutter Build Gates
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.changed.outputs.web }}
+      android: ${{ steps.changed.outputs.android }}
+      ios: ${{ steps.changed.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The gates diff the PR against its base branch.
+          fetch-depth: 0
+
+      - name: What changed
+        id: changed
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "Push to dev: CD builds web from this commit; no PR gates."
+            exit 0
+          fi
+          changed="$(git diff --name-only "origin/$BASE_REF...HEAD")"
+          gate() { if grep -qE "$2" <<<"$changed"; then echo "$1=true"; else echo "$1=false"; fi | tee -a "$GITHUB_OUTPUT"; }
+          ci='^\.github/workflows/ci\.yml$'
+          gate web "^flutter-app/|$ci"
+          gate android "^flutter-app/(pubspec\.(yaml|lock)$|android/)|$ci"
+          gate ios "^flutter-app/(pubspec\.(yaml|lock)$|ios/|integration_test/)|$ci"
+
   flutter-checks:
     name: Flutter Checks & Builds
+    needs: flutter-changes
     runs-on: ubuntu-latest
 
     defaults:
@@ -559,9 +592,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The build gates below diff the PR against its base branch.
-          fetch-depth: 0
 
       - name: Set up Flutter
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
@@ -576,26 +606,6 @@ jobs:
       # that nobody ran locally.
       - name: Get dependencies (exactly as locked)
         run: flutter pub get --enforce-lockfile
-
-      # Unit tests run on the Dart VM with mocks, so a package that breaks the
-      # web release compile, a plugin's JS interop, Gradle or minSdk passes them.
-      # Web was only built by CD, after merge, while deploying production.
-      - name: What changed (build gates)
-        id: changed
-        working-directory: .
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            echo "Push to dev: CD builds web from this commit; no PR gates."
-            exit 0
-          fi
-          changed="$(git diff --name-only "origin/$BASE_REF...HEAD")"
-          grep -qE '^(flutter-app/|\.github/workflows/ci\.yml$)' <<<"$changed" \
-            && echo "web=true" >> "$GITHUB_OUTPUT"
-          grep -qE '^(flutter-app/(pubspec\.(yaml|lock)|android/)|\.github/workflows/ci\.yml$)' <<<"$changed" \
-            && echo "android=true" >> "$GITHUB_OUTPUT"
-          true
 
       - name: Create firebase_options.dart from example
         run: cp lib/firebase_options.dart.example lib/firebase_options.dart
@@ -629,34 +639,16 @@ jobs:
 
       # `flutter test` runs on the VM and skips @TestOn('browser') files.
       - name: Browser-only tests
-        if: steps.changed.outputs.web == 'true'
+        if: needs.flutter-changes.outputs.web == 'true'
         run: flutter test --no-pub --platform chrome test/core/navigation/clear_email_link_token_web_test.dart test/web/ram_cache_services_test.dart test/web/notification_service_web_test.dart
 
       - name: Build web (release), the build CD ships
-        if: steps.changed.outputs.web == 'true'
+        if: needs.flutter-changes.outputs.web == 'true'
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py'
           flutter build web --release --no-pub
           python3 scripts/fingerprint_web_fonts.py build/web
           python3 scripts/version_web_chunks.py build/web
-
-      # Only when dependencies or the Android project change: plugin upgrades
-      # raise minSdk, AGP, Kotlin or Gradle requirements that nothing else
-      # compiles. Debug needs no signing keys; the example google-services.json
-      # carries the real package name, which the Gradle plugin checks.
-      - name: Build Android (debug) when dependencies or android/ change
-        if: steps.changed.outputs.android == 'true'
-        run: |
-          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
-          cp android/app/google-services.json.example android/app/google-services.json
-          flutter build apk --debug --no-pub
-          # What the SDKs add: read from the APK, because a manifest rule that is ignored looks fine in the source.
-          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)"
-          permissions="$("$aapt2" dump permissions build/app/outputs/flutter-apk/app-debug.apk)"
-          grep -q 'android.permission.INTERNET' <<<"$permissions"
-          if grep -E 'AD_ID|ACCESS_ADSERVICES|ACCESS_FINE_LOCATION' <<<"$permissions"; then
-            echo "::error::a permission the privacy policy does not cover is in the app"; exit 1
-          fi
 
       - name: Web auth popup script
         working-directory: .
@@ -710,10 +702,126 @@ jobs:
           mapfile -t files <<<"$list"
           flutter test --no-pub -r compact "${files[@]}"
 
+  # Plugin upgrades raise minSdk, AGP, Kotlin or Gradle requirements that nothing
+  # else compiles. Release, because only release runs R8, as the store build does.
+  flutter-android:
+    name: Flutter Android Release Build
+    needs: flutter-changes
+    if: needs.flutter-changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        working-directory: flutter-app
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          # Pinned: phosphor_flutter 2.1.0 extends IconData, which is final from Flutter 3.47 on.
+          flutter-version: 3.38.9
+          channel: stable
+          cache: true
+
+      - name: Get dependencies (exactly as locked)
+        run: flutter pub get --enforce-lockfile
+
+      # The example google-services.json carries the real package name, which the
+      # Gradle plugin checks. The signing key lives and dies with this job.
+      - name: Build the APK
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          cp lib/firebase_options.dart.example lib/firebase_options.dart
+          cp android/app/google-services.json.example android/app/google-services.json
+          touch .env .env.production
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/ci.jks" ANDROID_KEY_ALIAS=ci
+          ANDROID_KEYSTORE_PASSWORD="$(openssl rand -hex 16)"
+          export ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+          keytool -genkeypair -keystore "$ANDROID_KEYSTORE_PATH" -alias ci -keyalg RSA -keysize 2048 \
+            -validity 1 -dname CN=ci -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD
+          flutter build apk --release --target-platform android-arm64
+
+      # Read from the APK, because a manifest rule that is ignored looks fine in the source.
+      - name: Permissions the SDKs add
+        run: |
+          aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)"
+          permissions="$("$aapt2" dump permissions build/app/outputs/flutter-apk/app-release.apk)"
+          grep -q 'android.permission.INTERNET' <<<"$permissions"
+          if grep -E 'AD_ID|ACCESS_ADSERVICES|ACCESS_FINE_LOCATION' <<<"$permissions"; then
+            echo "::error::a permission the privacy policy does not cover is in the app"; exit 1
+          fi
+
+  # Opens the real app, with the real plugins, on a simulator. Not required yet:
+  # it has no record of how often the simulator itself fails.
+  flutter-ios:
+    name: Flutter iOS Boot Test
+    needs: flutter-changes
+    if: needs.flutter-changes.outputs.ios == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    defaults:
+      run:
+        working-directory: flutter-app
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          # Pinned: phosphor_flutter 2.1.0 extends IconData, which is final from Flutter 3.47 on.
+          flutter-version: 3.38.9
+          channel: stable
+          cache: true
+
+      - name: Get dependencies (exactly as locked)
+        run: flutter pub get --enforce-lockfile
+
+      # Firebase stops the app at launch when the app id or key is malformed, so
+      # the placeholders of the example files are not enough.
+      - name: Well-formed Firebase placeholders
+        run: |
+          key="A$(printf '0%.0s' {1..38})"
+          app_id=1:123456789012:ios:0123456789abcdef
+          sed -e "s/YOUR_API_KEY/$key/" -e "s/YOUR_GOOGLE_APP_ID/$app_id/" \
+            -e 's/YOUR_GCM_SENDER_ID/123456789012/' -e 's/YOUR_[A-Z_]*ID/ci-placeholder/' \
+            ios/Runner/GoogleService-Info.plist.example > ios/Runner/GoogleService-Info.plist
+          sed -e "s/YOUR_IOS_API_KEY/$key/" -e "s/YOUR_IOS_APP_ID/$app_id/" \
+            -e 's/YOUR_MESSAGING_SENDER_ID/123456789012/' -e 's/YOUR_PROJECT_ID/ci-placeholder/' \
+            lib/firebase_options.dart.example > lib/firebase_options.dart
+          touch .env .env.production
+
+      # Built on its own: `flutter test` allows 12 minutes to load a test, build
+      # included, and a clean build on this runner takes most of that.
+      - name: Build for the simulator
+        run: >-
+          flutter build ios --simulator --debug
+          --target integration_test/boot_smoke_test.dart --dart-define=API_BASE_URL=http://127.0.0.1:9
+
+      - name: Open the app on a simulator
+        run: |
+          device="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          ios = sorted((r for r in runtimes if ".iOS-" in r), key=lambda r: [int(n) for n in r.split(".iOS-")[1].split("-")])
+          print([d["udid"] for r in ios for d in runtimes[r] if d["name"].startswith("iPhone")][-1])')"
+          xcrun simctl bootstatus "$device" -b
+          flutter test integration_test/boot_smoke_test.dart -d "$device" --dart-define=API_BASE_URL=http://127.0.0.1:9
+
+      # A crash at launch leaves `flutter test` waiting without a word.
+      - name: Crash report
+        if: failure() || cancelled()
+        run: cat ~/Library/Logs/DiagnosticReports/Runner*.ips 2>/dev/null | head -c 20000 || true
+
   # The required check: green only when analyze, the builds and every shard are.
+  # The Android build may be skipped only when the gates ran and said so.
   flutter:
     name: Flutter Analyze & Test
-    needs: [flutter-checks, flutter-shards]
+    needs: [flutter-changes, flutter-checks, flutter-shards, flutter-android]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -721,9 +829,13 @@ jobs:
         env:
           CHECKS: ${{ needs.flutter-checks.result }}
           SHARDS: ${{ needs.flutter-shards.result }}
+          GATES: ${{ needs.flutter-changes.result }}
+          ANDROID: ${{ needs.flutter-android.result }}
+          ANDROID_NEEDED: ${{ needs.flutter-changes.outputs.android == 'true' }}
         run: |
-          echo "checks: $CHECKS, shards: $SHARDS"
-          [ "$CHECKS" = success ] && [ "$SHARDS" = success ]
+          echo "gates: $GATES, checks: $CHECKS, shards: $SHARDS, android: $ANDROID (needed: $ANDROID_NEEDED)"
+          [ "$GATES" = success ] && [ "$CHECKS" = success ] && [ "$SHARDS" = success ]
+          [ "$ANDROID" = success ] || { [ "$ANDROID" = skipped ] && [ "$ANDROID_NEEDED" = false ]; }
 
   # ──────────────────────────────────────────────
   # Deploy script decisions (what ships, what restarts, nothing destructive)
