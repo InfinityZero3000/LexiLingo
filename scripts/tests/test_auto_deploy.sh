@@ -135,6 +135,30 @@ long_services() {
 }
 expect "the replica is found in a long service list" "found" "$(long_services)"
 
+# An unreadable list is not "no such service": the checks would skip it and a rollback would stop it.
+unreadable() { ( compose_img() { return 1; }; docker() { :; }; CORE_CONTAINERS=core; "$@" ) }
+expect "an unreadable list still expects every container" "core lexilingo-backend-service-b lexilingo-long-worker" \
+  "$(unreadable expected_containers tags)"
+expect "an unreadable list drops no service from the swap" "backend-service backend-long-worker" \
+  "$(unreadable defined_services tags "backend-service backend-long-worker")"
+rollback_unreadable() {
+  (
+    STATE_DIR="$(mktemp -d)"
+    printf 'BACKEND_TAG=sha-old\nAI_TAG=sha-old\n' > "${STATE_DIR}/image-tags.env"
+    compose_img() { [[ "$2" != config ]]; }
+    docker() { echo "docker $1" >> "${STATE_DIR}/calls"; }
+    wait_healthy() { :; }
+    verify_stack() { :; }
+    verify_settled() { return 1; }
+    git() { :; }
+    alert() { :; }
+    UPSTREAM_SETTLE_SEC=0
+    deploy new "backend-service" old false >/dev/null || true
+    grep -c 'docker stop' "${STATE_DIR}/calls" || true
+  )
+}
+expect "a rollback with an unreadable list stops nothing" "0" "$(rollback_unreadable)"
+
 B=lexilingo-backend-service
 expect "one container: one plain up" "up:backend-service backend-reminder-worker ok" \
   "$(swap "backend-service ai-service" "" backend-service backend-reminder-worker)"
