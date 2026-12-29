@@ -155,6 +155,15 @@ updates:
         versions: [">=5.8.0"]
       - dependency-name: "flutter_local_notifications"
         versions: [">=23.0.0"]
+      # Updating these unlocks majors of other packages (all of Firebase, flutter_secure_storage 11,
+      # share_plus 13), which the major rule above does not stop (#1321). flutter_secure_storage 11 cannot
+      # read what version 9 stored on Android: ship 10 first (D-033).
+      - dependency-name: "firebase_auth_platform_interface"
+      - dependency-name: "firebase_messaging_platform_interface"
+      - dependency-name: "flutter_facebook_auth"
+        versions: [">=7.1.7"]
+      - dependency-name: "timezone"
+        versions: [">=0.11.0"]
     groups:
       pub:
         patterns:
