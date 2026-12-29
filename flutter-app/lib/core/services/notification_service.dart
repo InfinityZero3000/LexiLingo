@@ -35,6 +35,10 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
   Future<void>? _initialization;
 
+  /// Ticks when the learner allows notifications. iOS refuses a reminder that is
+  /// scheduled before that, so it has to be scheduled again.
+  static final ValueNotifier<int> permissionGrants = ValueNotifier<int>(0);
+
   Future<void> init() => _initialization ??= _initialize().catchError((
     Object error,
     StackTrace stack,

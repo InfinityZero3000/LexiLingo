@@ -149,6 +149,21 @@ void main() {
     },
   );
 
+  test('allowing notifications schedules the reminder again', () async {
+    final (provider, _, notifications) = await _build();
+    await provider.loadSettings('u1');
+    await pumpEventQueue();
+    final before = notifications.scheduled;
+    NotificationService.permissionGrants.value++;
+    await pumpEventQueue();
+    expect(notifications.scheduled, before + 1);
+    expect(notifications.permissionRequests, 0);
+    provider.dispose();
+    NotificationService.permissionGrants.value++;
+    await pumpEventQueue();
+    expect(notifications.scheduled, before + 1);
+  });
+
   test('a matching or unknown device zone writes nothing', () async {
     final (provider, repo, _) = await _build(deviceZone: 'Asia/Ho_Chi_Minh');
 

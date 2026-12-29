@@ -11,6 +11,7 @@ import 'package:lexilingo_app/features/notifications/domain/entities/notificatio
 import 'package:lexilingo_app/features/notifications/domain/services/notification_navigation_service.dart';
 import 'package:lexilingo_app/features/notifications/domain/services/push_permission_gateway.dart';
 import 'package:lexilingo_app/core/services/locale_service.dart';
+import 'package:lexilingo_app/core/services/notification_service.dart';
 
 /// Firebase Cloud Messaging Service
 /// Handles push notifications from Firebase
@@ -126,6 +127,8 @@ class FirebaseMessagingService implements PushPermissionGateway {
         await _loadToken();
         final client = _apiClient;
         if (client != null) await registerTokenWithBackend(client);
+        // After the token: whether pushes replace the local reminder is known now.
+        NotificationService.permissionGrants.value++;
       }
       return result;
     } catch (e) {

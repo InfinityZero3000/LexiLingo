@@ -42,12 +42,13 @@ class SettingsProvider extends ChangeNotifier {
        _hasServerPush = hasServerPush,
        _deviceTimezone = deviceTimezone {
     _theme = _themePreferenceStore.readTheme();
-    LocaleService.languageSwitches.addListener(_onLanguageSwitched);
+    LocaleService.languageSwitches.addListener(_resyncReminder);
+    NotificationService.permissionGrants.addListener(_resyncReminder);
   }
 
   /// The daily reminder is rendered when it is scheduled, so it keeps the old
   /// language until rescheduled.
-  void _onLanguageSwitched() {
+  void _resyncReminder() {
     final settings = _settings;
     if (settings == null) return;
     _syncReminderWithSettings(settings).catchError((_) {});
@@ -55,7 +56,8 @@ class SettingsProvider extends ChangeNotifier {
 
   @override
   void dispose() {
-    LocaleService.languageSwitches.removeListener(_onLanguageSwitched);
+    LocaleService.languageSwitches.removeListener(_resyncReminder);
+    NotificationService.permissionGrants.removeListener(_resyncReminder);
     super.dispose();
   }
 
