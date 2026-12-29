@@ -196,7 +196,8 @@ def load(lang: str) -> dict:
 def esc(text: str) -> str:
     """Escape, then turn email addresses into links."""
     safe = html.escape(text, quote=False)
-    return re.sub(r"([\w.+-]+@[\w-]+\.[\w.-]+\w)", r'<a href="mailto:\1">\1</a>', safe)
+    # ASCII: Korean writes its particle straight after the address, and \w would take it in.
+    return re.sub(r"([\w.+-]+@[\w-]+\.[\w.-]+\w)", r'<a href="mailto:\1">\1</a>', safe, flags=re.ASCII)
 
 
 def contact_email(en: dict) -> str:
