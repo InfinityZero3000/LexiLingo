@@ -111,10 +111,12 @@ class _LogsScreenState extends State<LogsScreen> {
         mimeType: 'text/csv',
         name: 'audit-logs.csv',
       );
-      await Share.shareXFiles(
-        [file],
-        fileNameOverrides: const ['audit-logs.csv'],
-        sharePositionOrigin: anchor,
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [file],
+          fileNameOverrides: const ['audit-logs.csv'],
+          sharePositionOrigin: anchor,
+        ),
       );
     } catch (e) {
       if (mounted) {

@@ -1242,8 +1242,10 @@ class _SettingsPageState extends State<SettingsPage> {
                           minimumSize: const Size(double.infinity, 48),
                         ),
                         onPressed: () {
-                          Share.share(
-                            '${'settings.invite_message'.tr()}\n\n${link.isNotEmpty ? link : code}',
+                          SharePlus.instance.share(
+                            ShareParams(
+                              text: '${'settings.invite_message'.tr()}\n\n${link.isNotEmpty ? link : code}',
+                            ),
                           );
                         },
                       ),

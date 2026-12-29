@@ -31,9 +31,7 @@ class _LoginPageState extends State<LoginPage> {
   static const String _savedEmailKey = 'saved_email';
   static const String _savedPasswordKey = 'saved_password';
 
-  static const _secureStorage = FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
-  );
+  static const _secureStorage = FlutterSecureStorage();
 
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
