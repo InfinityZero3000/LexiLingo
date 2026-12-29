@@ -37,6 +37,11 @@ BACKEND_CONTAINER="${BACKEND_CONTAINER:-lexilingo-backend-service}"
 # Containers whose image can send mail, first one that answers.
 MAIL_CONTAINERS="${MAIL_CONTAINERS:-lexilingo-backend-service lexilingo-backend-service-b lexilingo-reminder-worker lexilingo-long-worker}"
 HEALTH_CONSECUTIVE="${HEALTH_CONSECUTIVE:-2}"
+# A healthy container writes 0 error lines; Grafana without its dashboards folder wrote 90 in 5 minutes for 24 days.
+LOG_ERRORS_WINDOW_SECONDS="${LOG_ERRORS_WINDOW_SECONDS:-300}"
+LOG_ERRORS_WARN="${LOG_ERRORS_WARN:-20}"
+LOG_ERRORS_CONSECUTIVE="${LOG_ERRORS_CONSECUTIVE:-2}"
+LOG_ERRORS_PATTERN='level=(error|crit)|"s":"[EF]"| (ERROR|CRITICAL|FATAL|PANIC)[: ]|\[ ?(ERROR|CRITICAL)/|: (ERROR|CRITICAL)/|Traceback \(most recent'
 # Volumes no container uses. One leaked backup check leaves three.
 VOLUMES_WARN_COUNT="${VOLUMES_WARN_COUNT:-3}"
 NOW_EPOCH="${NOW_EPOCH:-}"
@@ -230,6 +235,23 @@ check_health() {
   done <<< "${out}"
 }
 
+# A container can stay healthy while it fails at something every few seconds. The gateway logs to files, not here.
+check_log_errors() {
+  local names name count hits level
+  names="$($DOCKER ps --format '{{.Names}}' 2>/dev/null)"
+  [[ -n "${names}" ]] || { record logerrors skip "no containers listed"; return; }
+  while read -r name; do
+    count="$($DOCKER logs --since "${LOG_ERRORS_WINDOW_SECONDS}s" "${name}" 2>&1 </dev/null | grep -cE "${LOG_ERRORS_PATTERN}")"
+    hits=0; level=ok
+    if (( count >= LOG_ERRORS_WARN )); then
+      hits="$(state_get "logerr.${name}")"; hits=$(( ${hits:-0} + 1 ))
+    fi
+    state_put "logerr.${name}" "${hits}"
+    (( hits >= LOG_ERRORS_CONSECUTIVE )) && level=warn
+    record "logerrors.${name}" "${level}" "${name} wrote ${count} error lines in ${LOG_ERRORS_WINDOW_SECONDS}s (warn >= ${LOG_ERRORS_WARN}; ${hits}/${LOG_ERRORS_CONSECUTIVE} runs in a row)"
+  done <<< "${names}"
+}
+
 check_volumes() {
   local ids count
   ids="$($DOCKER volume ls -q --filter dangling=true 2>/dev/null)" || { record volumes skip "docker did not list volumes"; return; }
@@ -342,7 +364,7 @@ notify() {
 }
 
 run_checks() {
-  check_disk; check_host_disk; check_redis; check_swap; check_memory; check_restarts; check_health; check_volumes; check_pg; check_5xx
+  check_disk; check_host_disk; check_redis; check_swap; check_memory; check_restarts; check_health; check_log_errors; check_volumes; check_pg; check_5xx
 }
 
 if [[ "${MODE}" == "test" ]]; then
