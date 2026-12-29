@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 from fastapi import HTTPException
 
-from api.services import embedding_service_v3 as embeddings
 from api.services import lexi_idempotency_store as idem
 from api.services import lexi_session_store as sessions
 from api.services import retrieval_service_v3 as retrieval
@@ -124,25 +123,6 @@ def service(monkeypatch):
     return retrieval.RetrievalServiceV3(kg)
 
 
-@pytest.mark.parametrize("dimension", [4, 384])
-def test_outage_and_recovery_use_matching_encoder_even_at_same_width(service, monkeypatch, dimension):
-    monkeypatch.setenv("TRACECAG_CLOUD_EMBEDDINGS", "true")
-    monkeypatch.setenv("GEMINI_API_KEY", "mock")
-    monkeypatch.setenv("V3_FORCE_HASH_EMBEDDINGS", "1")
-    cloud = MagicMock()
-    cloud.embed_content.return_value = {"embedding": [1.0] + [0.0] * (dimension - 1)}
-    monkeypatch.setattr(embeddings, "import_generativeai", lambda: cloud)
-    first = service._prepare_search("hotel")
-    cloud.embed_content.side_effect = OSError("provider offline")
-    fallback = service._prepare_search("hotel")
-    assert fallback.index.encoder == "hash-v1"
-    assert fallback.index is not first.index
-    assert service.route_to_topics("hotel", search=fallback)[0] == ["topic:hotel"]
-    assert service._semantic_retrieval("hotel", search=fallback)[0].id == "topic:hotel"
-    cloud.embed_content.side_effect = None
-    assert service._prepare_search("hotel").index is first.index
-
-
 def test_failed_index_build_can_retry_same_metadata(service, monkeypatch):
     encode = MagicMock(side_effect=[
         ("hash-v1", np.empty((0, 3))),
@@ -171,7 +151,6 @@ async def test_production_does_not_create_worker_local_claims_on_redis_failure(m
 
 
 def test_empty_kg_returns_no_dense_hits(service, monkeypatch):
-    monkeypatch.setenv("TRACECAG_CLOUD_EMBEDDINGS", "false")
     monkeypatch.setenv("V3_FORCE_HASH_EMBEDDINGS", "1")
     service.kg.get_concepts.return_value = {}
     assert service._semantic_retrieval("hotel") == []
@@ -179,26 +158,10 @@ def test_empty_kg_returns_no_dense_hits(service, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_cloud_vector_never_reused_for_local_cards(service, monkeypatch):
-    from api.models.v3_schemas import V3PipelineContext
-
-    monkeypatch.setenv("TRACECAG_CLOUD_EMBEDDINGS", "true")
-    monkeypatch.setenv("GEMINI_API_KEY", "mock")
-    cloud = MagicMock()
-    cloud.embed_content.return_value = {"embedding": [1.0] + [0.0] * 383}
-    monkeypatch.setattr(embeddings, "import_generativeai", lambda: cloud)
-    service.kg.get_topic_members.return_value = {"topic:hotel": ["topic:hotel"]}
-    ctx = V3PipelineContext(user_input="hotel", session_id="s", user_id="u")
-    bundle = await service.retrieve("hotel", [], ctx)
-    assert bundle.routed_topics == ["topic:hotel"]
-    assert ctx.query_vec is None
-
-
-@pytest.mark.asyncio
 async def test_concurrent_cold_queries_share_one_complete_index(service, monkeypatch):
     builds = []
 
-    def encode(texts, *, allow_cloud=True, cache=False):
+    def encode(texts, *, cache=False):
         if texts == ["hotel."]:
             builds.append(texts)
         return "test", np.ones((len(texts), 3), dtype=np.float32)

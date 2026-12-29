@@ -2,7 +2,8 @@ import json
 import os
 import asyncio
 from crawl4ai import AsyncWebCrawler
-import google.generativeai as genai
+
+from api.services.handlers.gemini_handler import GeminiConfig, GeminiHandler
 
 # Đường dẫn tới file knowledge_extended.json (từ thư mục scripts trỏ ra data)
 KG_FILE_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "../data/knowledge_extended.json"))
@@ -46,16 +47,13 @@ async def crawl_and_extract(url: str):
         print("LỖI: Bạn chưa set biến môi trường GEMINI_API_KEY. Hãy chạy lệnh: export GEMINI_API_KEY='your_key'")
         return None
         
-    genai.configure(api_key=api_key)
-    # Sử dụng gemini-2.5-flash để parse (phù hợp với API key của bạn)
-    model = genai.GenerativeModel('gemini-2.5-flash')
-    
+    gemini = GeminiHandler(GeminiConfig(api_key=api_key, max_output_tokens=8192))
+
     # Giới hạn độ dài nội dung để tránh vượt quá context window
     prompt = PROMPT_TEMPLATE + markdown_content[:30000]
     
     try:
-        response = model.generate_content(prompt)
-        raw_json = response.text.strip()
+        raw_json = await gemini.chat([{"role": "user", "content": prompt}])
         
         # Tiền xử lý xóa bỏ markdown codeblocks nếu LLM lỡ sinh ra
         if raw_json.startswith("```json"):

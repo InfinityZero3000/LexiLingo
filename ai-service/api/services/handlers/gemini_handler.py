@@ -6,15 +6,28 @@ Used as fallback when local models are unavailable.
 """
 
 import logging
-import asyncio
 from typing import Optional, Dict, Any, List
 from dataclasses import dataclass
 import os
 
-from api.core.gemini_model import DEFAULT_GEMINI_MODEL
-from api.services.gemini_compat import import_generativeai
+import httpx
+
+from api.core.gemini_model import DEFAULT_GEMINI_MODEL, resolve_gemini_model
 
 logger = logging.getLogger(__name__)
+
+_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+
+def _answer_text(body: Dict[str, Any]) -> str:
+    """The answer in a generateContent reply; a refused prompt has no candidate, a cut one may have no text."""
+    candidates = body.get("candidates") or [{}]
+    parts = (candidates[0].get("content") or {}).get("parts") or []
+    text = "".join(part.get("text", "") for part in parts if not part.get("thought")).strip()
+    if not text:
+        reason = (body.get("promptFeedback") or {}).get("blockReason") or candidates[0].get("finishReason")
+        raise RuntimeError(f"Gemini gave no text ({reason or 'no reason given'})")
+    return text
 
 
 @dataclass
@@ -38,58 +51,34 @@ class GeminiHandler:
     """
 
     def __init__(self, config: Optional[GeminiConfig] = None):
-        self.config = config or GeminiConfig()
-        self._client = None
-        self._loaded = False
-        self._lock = asyncio.Lock()
+        self.config = config or GeminiConfig(model=resolve_gemini_model())
+        self._client: Optional[httpx.AsyncClient] = None
 
     @property
     def is_loaded(self) -> bool:
-        return self._loaded
+        return self._client is not None
 
     @property
     def memory_usage_mb(self) -> float:
         """Cloud API uses minimal local memory."""
-        return 10.0 if self._loaded else 0.0
+        return 10.0 if self.is_loaded else 0.0
 
     async def load(self) -> bool:
-        """Initialize Gemini client."""
-        if self._loaded:
-            return True
-
-        async with self._lock:
-            if self._loaded:
-                return True
-
-            try:
-                logger.info("[GeminiHandler] Initializing Gemini client...")
-
-                # Get API key
-                api_key = self.config.api_key or os.environ.get("GEMINI_API_KEY")
-
-                if not api_key:
-                    logger.error("[GeminiHandler] No API key found")
-                    return False
-
-                genai = import_generativeai()
-
-                genai.configure(api_key=api_key)
-                self._client = genai.GenerativeModel(self.config.model)
-
-                self._loaded = True
-                logger.info("[GeminiHandler]  Gemini client initialized")
-                return True
-
-            except Exception as e:
-                logger.error(f"[GeminiHandler] Failed to initialize: {e}")
-                self._loaded = False
-                return False
+        """Open the HTTP client; False without an API key."""
+        api_key = self.config.api_key or os.environ.get("GEMINI_API_KEY")
+        if not api_key:
+            logger.error("[GeminiHandler] No API key found")
+            return False
+        if self._client is None:
+            # The key goes in a header: a URL ends up in logs.
+            self._client = httpx.AsyncClient(headers={"x-goog-api-key": api_key}, timeout=20.0)
+        return True
 
     async def unload(self) -> None:
         """Cleanup resources."""
-        self._client = None
-        self._loaded = False
-        logger.info("[GeminiHandler] Client unloaded")
+        client, self._client = self._client, None
+        if client is not None:
+            await client.aclose()
 
     async def chat(
         self,
@@ -113,37 +102,27 @@ class GeminiHandler:
         if not await self.load():
             raise RuntimeError("Failed to initialize Gemini")
 
-        # Build prompt
-        parts = []
-
-        if system_prompt:
-            parts.append(f"System: {system_prompt}\n\n")
-
-        for msg in messages:
-            role = msg.get("role", "user")
-            content = msg.get("content", "")
-            if role == "user":
-                parts.append(f"User: {content}\n")
-            elif role in ("assistant", "model"):
-                parts.append(f"Assistant: {content}\n")
-
-        prompt = "".join(parts)
-
-        # Generate
-        generation_config = {
-            "temperature": temperature or self.config.temperature,
-            "max_output_tokens": max_tokens or self.config.max_output_tokens,
-            "top_p": self.config.top_p,
-            "top_k": self.config.top_k,
+        turns = "".join(
+            f"{'User' if msg.get('role', 'user') == 'user' else 'Assistant'}: {msg.get('content', '')}\n"
+            for msg in messages
+            if msg.get("role", "user") in ("user", "assistant", "model")
+        )
+        payload: Dict[str, Any] = {
+            "contents": [{"role": "user", "parts": [{"text": turns}]}],
+            "generationConfig": {
+                "temperature": self.config.temperature if temperature is None else temperature,
+                "maxOutputTokens": max_tokens or self.config.max_output_tokens,
+                "topP": self.config.top_p,
+                "topK": self.config.top_k,
+            },
         }
+        if system_prompt:
+            payload["systemInstruction"] = {"parts": [{"text": system_prompt}]}
 
         try:
-            response = await asyncio.to_thread(
-                self._client.generate_content,
-                prompt,
-                generation_config=generation_config,
-            )
-            return response.text.strip()
+            response = await self._client.post(_URL.format(model=self.config.model), json=payload)
+            response.raise_for_status()
+            return _answer_text(response.json())
         except Exception as e:
             logger.error(f"[GeminiHandler] Generation failed: {e}")
             raise

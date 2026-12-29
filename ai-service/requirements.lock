@@ -19,16 +19,7 @@ faster-whisper==1.2.1
 filelock==4.6.1
 flatbuffers==25.12.19
 fsspec==2026.9.0
-google-ai-generativelanguage==0.6.15
-google-api-core==2.33.0
-google-api-python-client==2.204.1
-google-auth==2.63.6
-google-auth-httplib2==0.4.4
 google-crc32c==1.9.1
-google-generativeai==0.8.6
-googleapis-common-protos==1.75.0
-grpcio==1.86.1
-grpcio-status==1.71.2
 gtts==2.5.4
 h11==0.16.0
 h2==4.4.1
@@ -36,7 +27,6 @@ hf-xet==1.8.2
 hpack==4.2.0
 httpcore==1.0.9
 httpcore2==2.18.1
-httplib2==0.32.1
 httptools==0.9.0
 httpx==0.29.0
 httpx2==2.18.1
@@ -69,11 +59,8 @@ piper-tts==1.9.1
 platformdirs==4.15.1
 prometheus-client==0.26.0
 prometheus-fastapi-instrumentator==8.1.1
-proto-plus==1.28.2
 protobuf==5.29.6
 psutil==7.2.2
-pyasn1==0.6.5
-pyasn1-modules==0.4.2
 pycparser==3.12
 pydantic==2.14.4
 pydantic-core==2.50.5
@@ -81,7 +68,6 @@ pydantic-settings==2.16.4
 pygments==2.21.0
 pyjwt==2.15.1
 pymongo==4.20.3
-pyparsing==3.3.3
 python-dotenv==1.2.4
 python-multipart==0.0.34
 pyyaml==6.0.5
@@ -104,7 +90,6 @@ truststore==0.10.5
 typer==0.29.3
 typing-extensions==4.16.0
 typing-inspection==0.4.5
-uritemplate==4.2.0
 urllib3==2.8.0
 uuid-utils==0.20.0
 uvicorn==0.55.0
