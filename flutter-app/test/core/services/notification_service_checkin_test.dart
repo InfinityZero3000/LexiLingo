@@ -73,6 +73,24 @@ void main() {
     );
   });
 
+  test('iOS is asked for permission only when the learner opts in', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    IOSFlutterLocalNotificationsPlugin.registerWith();
+    final service = NotificationService();
+
+    await service.init();
+    final args = calls.first.arguments as Map;
+    expect(calls.first.method, 'initialize');
+    final asked = args.entries.where(
+      (e) => '${e.key}'.startsWith('request') && e.value == true,
+    );
+    expect(asked, isEmpty);
+    expect(args, contains('requestAlertPermission'));
+
+    await service.requestPermissions();
+    expect(calls.last.method, 'requestPermissions');
+  });
+
   test('plugin initialization can be retried after a failure', () async {
     final service = NotificationService();
     failInit = true;
