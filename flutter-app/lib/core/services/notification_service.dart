@@ -54,7 +54,13 @@ class NotificationService {
         AndroidInitializationSettings(_androidIcon);
 
     const DarwinInitializationSettings initializationSettingsDarwin =
-        DarwinInitializationSettings();
+        // Every flag defaults to true, which would ask at first launch. iOS asks
+        // only once, so [requestPermissions] does it when the learner opts in.
+        DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        );
 
     const InitializationSettings initializationSettings =
         InitializationSettings(
