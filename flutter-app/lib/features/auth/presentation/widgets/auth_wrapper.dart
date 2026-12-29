@@ -34,6 +34,10 @@ class AuthWrapper extends StatefulWidget {
 }
 
 class _AuthWrapperState extends State<AuthWrapper> {
+  // One instance, so a change in AuthProvider does not rebuild the whole screen.
+  final Widget _mainScreen = LearnerTheme(
+    child: DeferredScreens.mainScreen(onSettled: StartupSplash.markAppReady),
+  );
   bool _showOnboarding = false;
   bool _showPreAuthWelcome = false;
   bool _showPreAuthQuestions = false;
@@ -398,11 +402,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
           onTakePlacementTest: () => _takePlacementTest(authProvider),
         );
       } else {
-        currentPage = LearnerTheme(
-          child: DeferredScreens.mainScreen(
-            onSettled: StartupSplash.markAppReady,
-          ),
-        );
+        currentPage = _mainScreen;
         if (PendingRoute.name != null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             final target = PendingRoute.take();
