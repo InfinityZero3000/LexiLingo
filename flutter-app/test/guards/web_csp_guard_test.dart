@@ -73,6 +73,12 @@ void main() {
     ).firstMatch(sources)![1];
     final loader = File('web/firebase_loader.js').readAsStringSync();
     expect(loader, contains("VERSION = '$version'"));
+    // The push worker shares the page's token store, so it runs the same SDK.
+    final worker = File('web/firebase-messaging-sw.js').readAsStringSync();
+    expect(
+      RegExp(r'firebasejs/([0-9.]+)/').allMatches(worker).map((m) => m[1]),
+      [version, version],
+    );
     expect(sources, contains(r'ff_trigger_$windowVar'));
   });
 
