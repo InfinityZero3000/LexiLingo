@@ -50,6 +50,13 @@ post_install do |installer|
         config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
       end
 
+      # Location is only read while the app is open; without this the plugin contains the
+      # "always" request, and App Store Connect asks for a text that explains it.
+      if target.name == 'geolocator_apple'
+        definitions = Array(config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] || '$(inherited)')
+        config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] = definitions + ['BYPASS_PERMISSION_LOCATION_ALWAYS=1']
+      end
+
       # Fix minimum deployment target warnings
       if config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f < 15.0
         config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'

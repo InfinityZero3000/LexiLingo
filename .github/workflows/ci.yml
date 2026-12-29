@@ -650,6 +650,13 @@ jobs:
           export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
           cp android/app/google-services.json.example android/app/google-services.json
           flutter build apk --debug --no-pub
+          # What the SDKs add: read from the APK, because a manifest rule that is ignored looks fine in the source.
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)"
+          permissions="$("$aapt2" dump permissions build/app/outputs/flutter-apk/app-debug.apk)"
+          grep -q 'android.permission.INTERNET' <<<"$permissions"
+          if grep -E 'AD_ID|ACCESS_ADSERVICES|ACCESS_FINE_LOCATION' <<<"$permissions"; then
+            echo "::error::a permission the privacy policy does not cover is in the app"; exit 1
+          fi
 
       - name: Web auth popup script
         working-directory: .

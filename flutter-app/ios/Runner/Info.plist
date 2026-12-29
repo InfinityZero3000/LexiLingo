@@ -49,6 +49,12 @@
 	<string>4db1a6d33987329b59863f04d66c7671</string>
 	<key>FacebookDisplayName</key>
 	<string>LexiLingo</string>
+	<key>FacebookAutoLogAppEventsEnabled</key>
+	<false/>
+	<key>FacebookAdvertiserIDCollectionEnabled</key>
+	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>LexiLingo does not take photos. The photo picker it uses can offer the camera for your profile picture.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>LexiLingo uses the microphone to hear you speak in lessons, pronunciation practice and voice chat with Lexi.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
