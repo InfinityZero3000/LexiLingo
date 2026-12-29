@@ -543,7 +543,7 @@ learner_score = 0.50 × relevance                  # fusion_score của retrieva
 | `prereq_known` / `prereq_min_readiness` | số khái niệm có ít nhất một tiền đề đo được / readiness thấp nhất |
 | `prereq_reason`, `prereq_ms` | `null` hoặc `error`; thời gian tra chỉ mục tiền đề |
 | `reference_chars` | độ dài khối tham chiếu (`retrieved_context`) |
-| `learner_state_ms`, `learner_state_degraded` | đã có: độ trễ và tình trạng đọc backend |
+| `learner_state_ms`, `learner_state_degraded`, `learner_state_reason`, `learner_state_late_reason` | độ trễ và tình trạng đọc backend; mã lý do khi degraded, chỉ từ tập đóng `DEGRADED_REASONS` + `http_<status>` (`learner_state_client.degraded_reason_code`), không văn bản. `learner_state_reason` là lần đọc cuối trong `kg_diagnose` (lượt cache hit: lần đọc epoch ở `input_node`; một epoch degraded rồi overlay thành công thì không còn dấu vết); `learner_state_late_reason` là lần đọc muộn trong `retrieve_node` |
 
 Lỗi "overlay đọc 0 dòng cho mọi người học" (phát hiện 2026-11-30) giờ hiện ngay ở `learner_states_found`.
 

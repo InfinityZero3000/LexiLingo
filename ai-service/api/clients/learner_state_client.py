@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import random
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC
@@ -20,6 +21,21 @@ def _iso_utc(value: Any) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=UTC)
     return value.isoformat()
+
+
+# Every code a degraded read may carry, plus `http_<status>`; turn metrics store nothing else.
+DEGRADED_REASONS = frozenset({
+    "circuit_open", "circuit_half_open", "deadline_exceeded", "timeout",
+    "transport_error", "invalid_response", "unexpected_error",
+})
+_HTTP_REASON = re.compile(r"http_[1-5][0-9]{2}")
+
+
+def degraded_reason_code(value: Any) -> str | None:
+    """`value` when it is one of the closed codes, else None."""
+    if not isinstance(value, str):
+        return None
+    return value if value in DEGRADED_REASONS or _HTTP_REASON.fullmatch(value) else None
 
 
 @dataclass(frozen=True, slots=True)

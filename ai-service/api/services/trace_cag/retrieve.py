@@ -600,6 +600,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
     learner_states = dict(state.get("learner_concept_states") or {})
     chat_errors = dict(state.get("learner_chat_errors") or {})
     learner_states_late = 0
+    learner_state_late_reason = None
     if (
         settings.LEARNER_STATE_MODE in {"read", "primary"}
         and not benchmark_candidates
@@ -634,6 +635,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
 
                 result = await read_learner_state(str(state["user_id"]), missing_ids)
                 if result.degraded:
+                    learner_state_late_reason = result.reason
                     logger.warning("Late learner-state overlay degraded: %s", result.reason)
                 else:
                     late_states = {key: result.states[key] for key in missing_ids if key in result.states}
@@ -641,6 +643,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
                     chat_errors.update({key: result.chat_errors[key] for key in missing_ids if key in result.chat_errors})
                     learner_states_late = len(late_states)
             except Exception as exc:
+                learner_state_late_reason = "unexpected_error"
                 logger.warning("Late learner-state overlay unavailable: %s", exc)
         now = datetime.now(timezone.utc)
         roots = set(state.get("diagnosis_root_causes") or [])
@@ -797,6 +800,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         "retrieved_context": retrieved_context,
         "overlay_reordered": overlay_reordered,
         "learner_states_late": learner_states_late,
+        "learner_state_late_reason": learner_state_late_reason,
         "card_lookup": card_lookup,
         "external_context": external_context,
         "jit_soft_graph": jit_soft_graph or None,
