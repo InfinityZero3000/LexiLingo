@@ -193,6 +193,8 @@ jobs:
       - name: Run tests with coverage
         env:
           COVERAGE_FILE: coverage-data.shard-${{ matrix.shard }}
+          # Python's own monitoring instead of a trace function: coverage then costs almost no test time.
+          COVERAGE_CORE: sysmon
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}
         run: |

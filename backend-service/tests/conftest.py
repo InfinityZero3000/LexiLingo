@@ -36,6 +36,12 @@ os.environ["APP_ENV"] = "testing"
 # users.timezone themselves, and test_learner_time covers the production default.
 os.environ.setdefault("LEARNER_DEFAULT_TIMEZONE", "UTC")
 
+import bcrypt
+
+# Real cost (12 rounds, ~0.2 s a hash) is what production needs; tests only need a valid hash.
+_gensalt = bcrypt.gensalt
+bcrypt.gensalt = lambda rounds=4, prefix=b"2b": _gensalt(rounds, prefix)
+
 from app.core.database import Base, get_db
 from app.core.security import create_access_token
 from app.main import app
