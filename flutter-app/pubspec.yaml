@@ -75,7 +75,7 @@ dependencies:
   flutter_dotenv: ^6.0.0
   
   # Flashcard Animations
-  confetti: ^0.7.0
+  confetti: ^0.8.0
   
   # Shimmer Loading Effect
   shimmer: ^3.0.0
@@ -88,9 +88,9 @@ dependencies:
   web_socket_channel: ^3.0.3
   # Last release compatible with the repo's Dart 3.10 toolchain.
   flutter_soloud: 3.5.4
-  just_audio: ^0.9.46
+  just_audio: ^0.10.6
   audio_service: ^0.18.16        # Phase 4: Background podcast playback + lock screen
-  audio_session: ^0.1.25         # iOS AVAudioSession category for background podcasts
+  audio_session: ^0.2.4         # iOS AVAudioSession category for background podcasts
   path_provider: ^2.1.5
   geolocator: ^13.0.1
 
