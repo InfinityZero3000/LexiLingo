@@ -19,7 +19,9 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.18.4+28
 
 environment:
-  sdk: ^3.8.1
+  # The upper bound is the Dart that CI and CD pin (Flutter 3.38.9). Without it Dependabot resolves on the newest
+  # Flutter and opens a PR that cannot be built. Raise both together.
+  sdk: ">=3.8.1 <3.11.0"
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
