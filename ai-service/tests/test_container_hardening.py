@@ -6,21 +6,25 @@ from api.services.onnx_encoder import ENCODER_ID
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PINNED_PYTHON_IMAGE = (
-    "python:3.11.18-slim-bookworm"
-    "@sha256:a83ba18aef0f865b1a4a611c2cf460fe446f2795673bbb9fe43be570439e3b39"
-)
 
 
 def _read(name: str) -> str:
     return (ROOT / name).read_text(encoding="utf-8")
 
 
+# Pinned by digest, whichever digest: Dependabot moves it every month.
+PINNED_PYTHON_IMAGE = re.search(
+    r"^FROM (python:3\.11\.\d+-slim-bookworm@sha256:[0-9a-f]{64}) AS builder$",
+    _read("Dockerfile.prod"),
+    re.MULTILINE,
+)[1]
+
+
 def test_production_image_uses_pinned_multi_stage_runtime():
     dockerfile = _read("Dockerfile.prod")
 
     assert dockerfile.count(f"FROM {PINNED_PYTHON_IMAGE}") == 2
-    assert f"FROM {PINNED_PYTHON_IMAGE} AS builder" in dockerfile
+    assert _read("Dockerfile").startswith(f"FROM {PINNED_PYTHON_IMAGE}\n")
     runtime = dockerfile.split(f"FROM {PINNED_PYTHON_IMAGE}", maxsplit=2)[-1]
 
     assert "gcc" not in runtime
