@@ -424,7 +424,7 @@ async def _groq_json(
     messages: list[dict[str, str]], *, max_tokens: int, temperature: float, effort: str | None
 ) -> Any:
     from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage, resolve_groq_model
-    from api.services.trace_cag.llm_client import _throttled_post_json
+    from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_used
 
     key = await get_available_groq_key(estimated_tokens=max_tokens + 1500)
     if not key:
@@ -449,7 +449,7 @@ async def _groq_json(
     if response is None or response.status_code != 200:
         raise EnrichmentError(f"Groq returned {getattr(response, 'status_code', 'no response')}")
     data = response.json()
-    await record_groq_key_usage(key, int(data.get("usage", {}).get("total_tokens", max_tokens)))
+    await record_groq_key_usage(groq_key_used(response, key), int(data.get("usage", {}).get("total_tokens", max_tokens)))
     try:
         return json.loads(data["choices"][0]["message"]["content"])
     except (KeyError, IndexError, json.JSONDecodeError) as exc:

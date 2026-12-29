@@ -271,6 +271,10 @@ def groq_key_used(response: Any, default: str) -> str:
     return extensions.get("groq_key", default) if isinstance(extensions, dict) else default
 
 
+# Each rotation costs a pool lookup; past this many the pool is busy and waiting (or giving up) is the answer.
+_MAX_KEY_ROTATIONS = 3
+
+
 async def _another_groq_key(provider: str, tokens: int) -> Optional[str]:
     """A free key to retry on. Only with the Redis pool: benchmarks run without it and pace one key on purpose."""
     from api.core.groq_key_pool import get_available_groq_key, get_groq_key_pool
@@ -329,11 +333,26 @@ async def _throttled_post_json(
     retry_after: float = 0.0
 
     waited = 0.0
+    rotations = 0
+
+    async def _rotate_key() -> bool:
+        """Move to another free pool key; False when there is none, it is this key, or the cap is reached."""
+        nonlocal headers, state_key, rotations
+        if rotations >= _MAX_KEY_ROTATIONS:
+            return False
+        rotated = await _another_groq_key(provider, _estimate_payload_tokens(payload))
+        if not rotated or rotated == _bearer_key(headers):
+            return False
+        rotations += 1
+        headers = {**(headers or {}), "Authorization": f"Bearer {rotated}"}
+        state_key = _state_key()
+        return True
 
     for attempt in range(1, max_retries + 1):
-        if _provider_is_disabled(state_key):
-            logger.warning(f"[llm_throttle] Skipping disabled provider={provider} (quota cooldown active)")
-            return response
+        while _provider_is_disabled(state_key):
+            if not await _rotate_key():
+                logger.warning(f"[llm_throttle] Skipping disabled provider={provider} (quota cooldown active)")
+                return response
 
         rpm = _provider_rpm(provider)
         min_interval = 60.0 / max(rpm, 1)
@@ -349,6 +368,9 @@ async def _throttled_post_json(
             wait = max(wait, _token_window_wait(state_key, provider, est_tokens))
             if wait > 0:
                 if max_wait is not None and waited + wait > max_wait:
+                    # A cooling key is no reason to fail the turn while another key is free.
+                    if await _rotate_key():
+                        continue
                     logger.warning("[llm_throttle] %s queue is longer than %.0fs; giving up", provider, max_wait)
                     return response
                 waited += min(wait, 1.0)
@@ -415,11 +437,8 @@ async def _throttled_post_json(
             f"backing off for {retry_after:.1f}s"
         )
         if attempt < max_retries:
-            rotated = await _another_groq_key(provider, est_tokens)
-            if rotated:
+            if await _rotate_key():
                 # Waiting out one key's window while others are free cost the turn its whole deadline.
-                headers = {**(headers or {}), "Authorization": f"Bearer {rotated}"}
-                state_key = _state_key()
                 continue
             if max_wait is not None and waited + retry_after > max_wait:
                 return response

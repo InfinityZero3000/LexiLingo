@@ -82,7 +82,7 @@ async def build_visual_card(text: str, level: str, focus: str = "") -> Optional[
         resolve_groq_model,
     )
     from api.core.groq_endpoint import groq_chat_url
-    from api.services.trace_cag.llm_client import _throttled_post_json
+    from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_used
 
     key = await get_available_groq_key(estimated_tokens=_TOKEN_ESTIMATE)
     if not key:
@@ -107,7 +107,7 @@ async def build_visual_card(text: str, level: str, focus: str = "") -> Optional[
             logger.warning("[lexi_visual] Groq returned %s", getattr(resp, "status_code", None))
             return None
         data = resp.json()
-        await record_groq_key_usage(key, data.get("usage", {}).get("total_tokens", _TOKEN_ESTIMATE))
+        await record_groq_key_usage(groq_key_used(resp, key), data.get("usage", {}).get("total_tokens", _TOKEN_ESTIMATE))
         card = parse_card(data["choices"][0]["message"]["content"])
         if card is None:
             logger.warning("[lexi_visual] model returned no usable card")

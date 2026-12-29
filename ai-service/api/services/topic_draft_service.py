@@ -213,7 +213,7 @@ def validate_draft(raw: Any, title_en: str, level: str, category: str) -> tuple[
 async def groq_json(prompt: str) -> Any:
     """One Groq JSON call through the shared key pool; reasoning stays low to keep the cost down."""
     from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage, resolve_groq_model
-    from api.services.trace_cag.llm_client import _throttled_post_json
+    from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_used
 
     max_tokens = int(os.getenv("TOPIC_DRAFT_MAX_TOKENS", "4500"))
     key = await get_available_groq_key(estimated_tokens=max_tokens + 1000)
@@ -239,7 +239,7 @@ async def groq_json(prompt: str) -> Any:
         status = getattr(response, "status_code", "no response")
         raise DraftError(f"the AI service is busy (Groq {status}); try again shortly")
     data = response.json()
-    await record_groq_key_usage(key, int(data.get("usage", {}).get("total_tokens", max_tokens)))
+    await record_groq_key_usage(groq_key_used(response, key), int(data.get("usage", {}).get("total_tokens", max_tokens)))
     try:
         return json.loads(data["choices"][0]["message"]["content"])
     except (KeyError, IndexError, json.JSONDecodeError) as exc:
