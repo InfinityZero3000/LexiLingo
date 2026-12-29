@@ -34,6 +34,7 @@ FLUSH_INTERVAL_SECONDS = 15.0
 TIMEOUT_SECONDS = 5.0
 MESSAGE_LIMIT = 300
 UNMATCHED_ROUTE = "<unmatched>"
+SMOKE_AGENT = b"lexilingo-smoke/"  # scripts/smoke-prod.sh
 NO_RETRY_STATUSES = frozenset({401, 403, 422})
 _SKIPPED_PATHS = ("/health", "/metrics", "/ping", "/live", "/docs", "/redoc", "/openapi.json")
 
@@ -85,6 +86,14 @@ def _request_id(scope: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+def _is_smoke_check(scope: Dict[str, Any], status: int) -> bool:
+    """The deploy check asks without a token on purpose; a tried token is still recorded."""
+    if status != 401 or scope.get("method") != "GET":
+        return False
+    headers = dict(scope.get("headers", ()))
+    return b"authorization" not in headers and headers.get(b"user-agent", b"").startswith(SMOKE_AGENT)
+
+
 def _enqueue(event: Dict[str, Any]) -> None:
     global _dropped
     if not _enabled:
@@ -128,7 +137,7 @@ class OpsErrorMiddleware:
             if message["type"] == "http.response.start" and message["status"] >= 400:
                 try:
                     state = scope.get("state") or {}
-                    if not state.get("ops_error_recorded"):
+                    if not state.get("ops_error_recorded") and not _is_smoke_check(scope, message["status"]):
                         state["ops_error_recorded"] = True
                         _enqueue(
                             _event(scope, message["status"], None, None, state.get("ops_detail"))
