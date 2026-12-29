@@ -356,7 +356,7 @@ Production cấm namespace `concept:benchmark.*` trộn vào runtime KG.
 2. exact/keyword IDF seeds;
 3. regex grammar/topic patterns.
 
-Deduplicate nhưng giữ thứ tự.
+Deduplicate nhưng giữ thứ tự. Khi concept cache trong bộ nhớ đã warm, việc này là CPU thuần (~30 ms) nên chạy trên thread để lời gọi Groq của diagnose bắt đầu ngay; nếu cache chưa build được lúc khởi động thì nó phải query Kuzu (connection không thread-safe) nên chạy trên event loop.
 
 #### Semantic TF-IDF seed
 
@@ -833,6 +833,8 @@ System prompt gồm:
 7. native-language hint;
 8. tối đa 12 history messages;
 9. current user input.
+
+Chữ của learner hoặc của model nằm trong system prompt (session recap, span/correction/explanation của lỗi, loại lỗi hay gặp trong `common_errors`, goal của partner) đi qua `untrusted.inline_quote`: một dòng, không thẻ, có giới hạn độ dài, nên không mở được section riêng. `native_hint` được giữ nhiều dòng nhưng bỏ dòng bắt đầu bằng `---` và thẻ, tối đa `NATIVE_HINT_MAX_CHARS` (1200) ký tự; nó được cache cùng entry nên cũng được phát lại khi hit.
 
 Nếu user hỏi một câu, prompt bắt buộc trả lời trước rồi mới correction. Nếu user không hỏi và không lỗi, prompt yêu cầu phản hồi như conversation partner, không chấm điểm [S22].
 
@@ -1373,8 +1375,9 @@ _Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this k
   timeout, error) and `card_lookup_ms` in turn metrics. Description embeddings warm when the retrieval singleton is built.
 - **Only `root_cause` and `question` hits are ever served** (`CardLookup.servable`, `card_servable` in metrics); a `seed` hit
   is only a guess at the topic ("Hello Lexi!" seeded a card) and is measured for RQ5 in shadow and `on` alike.
-- **When the mapper misses, the numbers say why**: `card_map_top/sim/margin/vec_source/flags` are recorded whenever it ran, not
-  only on a hit. The description matrix must re-embed its own first row at cosine >= 0.95 or it is discarded
+- **When the mapper misses, the numbers say why**: `card_map_top/sim/margin/vec_source/flags/reason` are recorded whenever it
+  ran, not only on a hit; `card_map_reason` keeps a mapper failure when a seed then picked the card (`card_reason` is then the
+  lookup's own outcome). The description matrix must re-embed its own first row at cosine >= 0.95 or it is discarded
   (`mapper_bad_matrix`); a retrieval query vector with the wrong shape or non-finite values is replaced by a thread embedding
   (`mapper_bad_vector`). `scripts/probe_question_mapper.py` compares the live path with a fresh model.
 - **Name**: the profile brief says `Preferred name: X`, and the prompt tells the model to use exactly it. A common Vietnamese
@@ -1388,7 +1391,9 @@ _Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this k
   issues fed back (`attempts`); a final failure is `rejected` with `quality.reject_reason`, and `--retry-rejected` rebuilds those only.
   The first prod run verified 19% (93 cards) with a single-shot rubric that over-blocked B1/B2 on grammar terms. `--max-tokens-total` counts real usage and stops cleanly (also on a daily-quota 429); `--resume`
   skips keys that have any document; an approved card is never rebuilt. Review: `--list --status verified --format jsonl`,
-  then `--approve-file keys.txt --reviewer <name>` (verified only) or `--reject <key> --reason`. The running service holds the
+  then `--approve-file keys.txt --reviewer <name>` (verified only) or `--reject <key> --reason`. The service keeps a looked-up card
+  in memory for 10 minutes but re-reads an approved one after `APPROVED_RECHECK_S` (60 s), so a reject stops serving it within a
+  minute (the CLI runs in its own process and cannot clear the service's cache). The running service holds the
   Kuzu lock, so `--kuzu-copy` reads a temp copy of `kuzu_runtime.db` + `.wal` + `<db>_synced_files.json` (that file is what
   `kg_version` hashes) and prints `kg_version` to compare with the service. `kg:subgraph:v3:` keys carry the KG content version.
 - `scripts/eval_concept_cards.py` (RQ6): same pipeline state, same model, only `retrieved_context` differs; synthetic learner

@@ -82,7 +82,9 @@ def build_chat_pipeline(since: datetime, window: Window) -> list[dict[str, Any]]
                 "partial_turns": {"$sum": {"$cond": [{"$eq": ["$usage_source", "partial"]}, 1, 0]}},
             }}],
             "latency_all": [{"$group": {"_id": None, **latency}}],
-            "latency_by_hit": [{"$group": {"_id": {"$eq": ["$cache_hit", True]}, **latency}}],
+            "latency_by_hit": [{"$group": {
+                "_id": {"$cond": [_OBSERVED_CACHE, {"$eq": ["$cache_hit", True]}, None]}, **latency,
+            }}],
             "usage_source": _count_by({"$cond": [
                 {"$in": ["$usage_source", ["provider", "partial", "none"]]}, "$usage_source", "not_recorded",
             ]}),
@@ -190,7 +192,7 @@ def shape_chat_report(
     now = _utc(now)
     totals = (raw.get("totals") or [{}])[0]
     turns = totals.get("turns", 0)
-    by_hit = {bool(r["_id"]): r for r in raw.get("latency_by_hit") or []}
+    by_hit = {r["_id"]: r for r in raw.get("latency_by_hit") or [] if r["_id"] is not None}
     prompt_avg, completion_avg = totals.get("prompt_avg"), totals.get("completion_avg")
     per_turn = None if prompt_avg is None and completion_avg is None else (prompt_avg or 0) + (completion_avg or 0)
     compared = _to_int((shadow or {}).get("compared"))

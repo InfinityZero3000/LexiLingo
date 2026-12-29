@@ -169,7 +169,7 @@ def _personalization_hint(state: Dict[str, Any]) -> str:
         common_errors = learner_profile.get("common_errors") or []
         if common_errors:
             top_error, _count = Counter(common_errors).most_common(1)[0]
-            readable = top_error.replace("_", " ").strip()
+            readable = inline_quote(str(top_error).replace("_", " "), 60)
             if readable:
                 hint += (
                     f"This learner has repeatedly struggled with '{readable}' across "
@@ -180,6 +180,15 @@ def _personalization_hint(state: Dict[str, Any]) -> str:
                     "mistake keeps happening, and don't force it into an unrelated message.\n"
                 )
     return hint
+
+
+NATIVE_HINT_MAX_CHARS = 1200
+
+
+def _bounded_native_hint(text: Any) -> str:
+    """Model output (and, since it is cached, replayed on hits): multi-line, but no section markers or tags, and bounded."""
+    lines = str(text or "").replace("<", "‹").replace(">", "›").splitlines()
+    return "\n".join(line for line in lines if not line.strip().startswith("---")).strip()[:NATIVE_HINT_MAX_CHARS]
 
 
 def _assemble_messages(
@@ -475,6 +484,7 @@ def build_generation_prompt(
             errors, strategy, _is_asking(user_input, intent)
         )
 
+    native_hint = _bounded_native_hint(native_hint)
     if native_hint:
         system_prompt += f"\n--- Native-Language Hint ---\n{native_hint}\n"
 
@@ -849,6 +859,7 @@ async def generate_node(state: TraceCAGState) -> Dict[str, Any]:
             errors, strategy, _is_asking(str(user_input), intent)
         )
 
+    native_hint = _bounded_native_hint(native_hint)
     if native_hint:
         system_prompt += f"\n--- Native-Language Hint (for reference) ---\n{native_hint}\n"
 

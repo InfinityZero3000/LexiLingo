@@ -40,8 +40,9 @@ async def test_orchestrator_turns_the_apology_into_a_failure_callers_can_retry()
 
 
 class _KG:
-    def __init__(self):
+    def __init__(self, warm: bool = True):
         self.seeds = None
+        self._concepts_cache = {} if warm else None
 
     async def expand_best_first(self, *, seed_nodes, **_kwargs):
         self.seeds = seed_nodes
@@ -203,3 +204,26 @@ async def test_seed_ranking_leaves_the_event_loop_free(monkeypatch):
     )
     assert out["kg_seed_concepts"] == ["turn"]
     assert seen_while_seeding and seen_while_seeding[0] >= 5
+
+
+@pytest.mark.asyncio
+async def test_a_cold_concept_cache_seeds_on_the_loop(monkeypatch):
+    """Cold, seeding queries Kuzu, whose connection is not thread-safe; only the warm, pure-Python path may move."""
+    import threading
+
+    seen: list[int] = []
+
+    def seeds(*_a, **_k):
+        seen.append(threading.get_ident())
+        return ["turn"]
+
+    monkeypatch.setattr(nodes_v2, "collect_seed_concepts", seeds)
+    monkeypatch.setattr(nodes_v2.settings, "KG_ENABLED", True)
+    monkeypatch.setattr(nodes_v2.settings, "KG_EXPANSION_ENABLED", True)
+    monkeypatch.setattr(nodes_v2.settings, "KG_MASTERY_TRAVERSAL", False)
+    for warm, on_loop in ((False, True), (True, False)):
+        seen.clear()
+        monkeypatch.setattr("api.services.kg_service_v3.get_kg_service", lambda: _KG(warm=warm))
+        out = await nodes_v2.kg_expand_node({"user_input": "x", "learner_profile": {}})
+        assert out["kg_seed_concepts"] == ["turn"]
+        assert (seen == [threading.get_ident()]) is on_loop

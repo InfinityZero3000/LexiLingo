@@ -83,6 +83,7 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "card_map_margin": card.get("map_margin"),
         "card_map_vec_source": card.get("map_vec_source"),
         "card_map_flags": card.get("map_flags") or None,
+        "card_map_reason": card.get("map_reason"),
         "card_lookup_ms": card.get("lookup_ms"),
         "card_hit": card.get("hit"),
         "card_any_status": card.get("would_hit_any_status"),
