@@ -18,7 +18,7 @@ TABLE_GROWTH: dict[str, str] = {
     "admin_request_receipts": "catalog",  # one small row per keyed admin write
     "api_cache_entries": "pruned:prune-old-rows",
     "app_settings": "catalog",
-    "audit_logs": "open:DATA_RETENTION#7-audit_logs",
+    "audit_logs": "pruned:prune-old-rows",
     "banners": "catalog",
     "challenge_reward_claims": "rollup",  # UNIQUE (user, challenge, claim_date)
     "content_agent_jobs": "catalog",

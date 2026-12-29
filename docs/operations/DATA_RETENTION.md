@@ -1,7 +1,7 @@
 # Data retention — what grows without bound, and what must move before it can be pruned
 
 Status: **implemented 2026-12-28 as one rule per table in `services/retention_service.py`** (beat `prune-old-rows`, 04:30
-UTC), except `audit_logs` (section 7, owner decision) and the tables kept on purpose (sections 5 and 13-17).
+UTC), except the tables kept on purpose (sections 5 and 13-17).
 Deletion is **on** since 2026-12-29 (`RETENTION_DELETE_ENABLED` defaults to true). To stop it, set the variable to `false`
 in `.env.production` and recreate the worker: the task then only logs how many rows are past their window. A rule that
 would touch more than 1,000 rows and more than 20% of its table is refused, and a refused or failed rule fails the task,
@@ -22,6 +22,7 @@ proposal, this table wins:
 | `reminder_deliveries` | after 90 d | the dedupe key only matters on its own day |
 | `mistake_notebook_entries` | all but the newest 1,000 of each learner | |
 | `ai_answer_reports` | after 180 d | at most 20 new reports per learner and day |
+| `audit_logs` | after 400 d | owner decision 2026-12-29; for a longer record, export the CSV in the admin audit page first |
 | `api_cache_entries` | not refreshed for 400 d, never `books_quiz` | captions and news quizzes are declared fresh for a year; a book quiz is generated once per chapter and kept |
 
 Facts below come from the code on `dev` as of 2026-12-09 (file:function given for every reader). Row counts per
@@ -254,12 +255,10 @@ the number of admins, not learners. Rows carry `ip_address`, `user_agent` and a 
 
 **Totals elsewhere:** none; the log is the record.
 
-**Proposed window:** keep 400 d (13 months) online, then export to cold storage before deleting; nothing is
-deleted until the export exists. Growth is not the driver here; privacy is: the rows outlive the account
-(`user_id` is `SET NULL` on deletion) and hold IP, user agent and email.
-
-**Move first:** an export job (CSV/JSONL to the same place as the backups) and the owner's call on the required
-retention for admin accountability.
+**Window:** 400 d (13 months), then deleted. The reason is privacy, not growth: the rows outlive the account (`user_id`
+is `SET NULL` on deletion) and hold IP, user agent and email. There is no automatic archive on purpose, since one would
+keep that personal data after the window. The admin audit page exports CSV by date range (10,000 rows a file). The oldest
+row on production is from 2026-07-04, so nothing is due before August 2027.
 
 **Risk:** a deletion here is a compliance decision, not a performance one. Lowest priority.
 
@@ -361,7 +360,7 @@ never evicted. Grows with days, not learners. A prune of entries older than thei
 | 5 | `notifications` | read 90 d / unread 180 d | time index | small | user-visible inbox, steady growth |
 | 6 | `activity_feeds` | 90 d | none | trivial | tiny, one writer |
 | 7 | `lesson_attempts` | 365 d | legacy-completion check, analytics decision, time index | medium | all-time analytics and reconciliation readers |
-| 8 | `audit_logs` | 400 d online, export first | export job, owner decision | medium | compliance, not capacity |
+| 8 | `audit_logs` | 400 d | done | medium | privacy, not capacity |
 | 9 | `xp_transactions` | **do not prune** | rollup + permanent dedup keys | large | the dedup guard and the balance identity |
 
 Suggested sequencing: 1, 2 and 4 can share one PR shape (a `retention_service` per table next to

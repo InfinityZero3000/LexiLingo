@@ -26,6 +26,7 @@ from app.models.ai_answer_report import AiAnswerReport
 from app.models.mistake import MistakeNotebookEntry
 from app.models.notification import Notification
 from app.models.progress import LessonAttempt, LessonCompletion, QuestionAttempt
+from app.models.rbac import AuditLog
 from app.models.reminder import ReminderDelivery
 from app.models.vocabulary import VocabularyReview
 
@@ -120,6 +121,8 @@ RULES: tuple[Rule, ...] = (
     Rule("reminder_deliveries", ReminderDelivery, _older(ReminderDelivery.scheduled_for, 90)),
     Rule("mistake_notebook_entries", MistakeNotebookEntry, _beyond_newest_mistakes),
     Rule("ai_answer_reports", AiAnswerReport, _older(AiAnswerReport.created_at, 180)),
+    # They hold IP addresses and emails and outlive the account; the owner chose 400 days.
+    Rule("audit_logs", AuditLog, _older(AuditLog.created_at, 400)),
     # Captions and news quizzes are declared fresh for a year; a book quiz is generated once and kept.
     Rule(
         "api_cache_entries",
