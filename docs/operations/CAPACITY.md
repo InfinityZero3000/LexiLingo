@@ -157,6 +157,7 @@ snapshot and a quiet window**, and look at the quota first (`sudo lxc storage in
 | Container memory | >= 90% of its limit | | one check per container, `docker stats` |
 | Restarts, OOM | `RestartCount` up, or `OOMKilled` turned true | | event, reported once; a recreated container is not an alert |
 | Container health | | stopped or `unhealthy` on 2 runs in a row | only containers with a restart policy (`HEALTH_CONSECUTIVE`) |
+| Error lines in container logs | >= 20 in 5 min on 2 runs in a row | | per container (`LOG_ERRORS_WARN`); healthy ones write 0. Catches a service that stays healthy while failing in a loop: Grafana wrote 26,000 a day from 5 to 29 December 2026 and nothing said so. The gateway logs to files and is not covered |
 | Unused volumes | >= 3 | | `docker volume ls --filter dangling=true`; a leaked backup check leaves three, each time a full copy of the databases (1.7 GB by 2026-12-27). Look inside, then `docker volume rm <name>`; never `docker volume prune` |
 | Postgres connections | >= 80% of `max_connections` | >= 90% | client backends only |
 | Gateway 5xx share | >= 2% | >= 10% | last 5 min of `gateway/nginx/logs/access.log`, only with >= 50 requests |

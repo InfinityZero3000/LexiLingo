@@ -23,7 +23,8 @@ cat > "${WORK}/bin/docker" <<'E'
 #!/usr/bin/env bash
 case "$1" in
   stats)   cat "${FIX}/stats" ;;
-  ps)      echo "id1 id2" ;;
+  ps)      case "$*" in *Names*) printf 'lexilingo-backend-service\nlexilingo-grafana\n' ;; *) echo "id1 id2" ;; esac ;;
+  logs)    for name; do :; done; if [[ -e "${FIX}/logs.${name}" ]]; then cat "${FIX}/logs.${name}" >&2; fi ;;
   volume)  [[ -e "${FIX}/volumes" ]] || exit 1; cat "${FIX}/volumes" ;;
   inspect) case "$*" in *Health*) cat "${FIX}/health" ;; *) cat "${FIX}/inspect" ;; esac ;;
   exec)    case "$*" in *redis-cli*) printf 'expired_keys:9\r\nevicted_keys:%s\r\n' "$(cat "${FIX}/evicted")" ;; *send_ops_alert*) [[ "$3" == "$(cat "${FIX}/mail_from")" ]] || exit 1; echo "from $3" >> "${OUT}/mail"; cat >> "${OUT}/mail" ;; *python*) cat > "${OUT}/ops_body"; echo 200 ;; esac ;;
@@ -58,6 +59,7 @@ healthy() {
   printf '/lexilingo-backend-service 0 false\n/lexilingo-postgres 0 false\n' > "${FIX}/inspect"
   printf '/lexilingo-backend-service running healthy unless-stopped\n/lexilingo-reminder-worker running healthy unless-stopped\n/lexilingo-verify-1 exited none no\n' > "${FIX}/health"
   echo lexilingo-backend-service > "${FIX}/mail_from"
+  rm -f "${FIX}"/logs.*
   echo "38 100" > "${FIX}/pg"
   printf 'v1\nv2\n' > "${FIX}/volumes"
   echo 0 > "${FIX}/evicted"
@@ -255,7 +257,7 @@ echo "/dev/loop3 $(cut -d' ' -f1 "${FIX}/df") $(cut -d' ' -f2 "${FIX}/df") 0 0% 
 E
 rm -rf "${STATE}"; mkdir -p "${STATE}"
 out="$(run bash "${SCRIPT}" --report)"
-for name in disk hostdisk redis swap mem.lexilingo-backend-service restarts.lexilingo-postgres health.lexilingo-reminder-worker volumes postgres http5xx; do
+for name in disk hostdisk redis swap mem.lexilingo-backend-service restarts.lexilingo-postgres health.lexilingo-reminder-worker logerrors.lexilingo-grafana volumes postgres http5xx; do
   expect_contains "report lists ${name}" "${out}" "${name}"
 done
 expect_contains "report shows the breach level" "${out}" "CRIT"
@@ -284,6 +286,32 @@ reset; : > "${FIX}/volumes"
 expect_contains "no unused volume counts as 0" "$(run bash "${SCRIPT}" --report)" "0 docker volumes belong to no container"
 reset; rm -f "${FIX}/volumes"
 expect_contains "a docker failure is skipped, not read as 0" "$(run bash "${SCRIPT}" --report)" "docker did not list volumes"
+
+# ---- 14. a healthy container that keeps writing errors (Grafana, 5 to 29 December 2026)
+repeat() { local i; for ((i = 0; i < $2; i++)); do echo "$1"; done; }
+GRAFANA_LINE='logger=provisioning.dashboard t=2026-12-29 level=error msg="Cannot read directory"'
+reset; repeat "${GRAFANA_LINE}" 90 > "${FIX}/logs.lexilingo-grafana"
+run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "one noisy window alerts nothing" || bad "one noisy window alerts nothing"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "errors that go on alert" "$(cat "${OUT}/logger")" "BREACH [warn] logerrors.lexilingo-grafana: lexilingo-grafana wrote 90 error lines"
+expect_lacks "a quiet container is not named" "$(cat "${OUT}/logger")" "logerrors.lexilingo-backend-service"
+: > "${OUT}/logger"; run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "the log alert is not repeated" || bad "the log alert is not repeated"
+rm -f "${FIX}/logs.lexilingo-grafana"; run bash "${SCRIPT}" >/dev/null
+expect_contains "the end of the errors is announced" "$(cat "${OUT}/logger")" "RECOVERED logerrors.lexilingo-grafana"
+while IFS= read -r line; do
+  reset; repeat "${line}" 20 > "${FIX}/logs.lexilingo-backend-service"
+  expect_contains "counted: ${line:0:45}" "$(run bash "${SCRIPT}" --report)" "lexilingo-backend-service wrote 20 error lines"
+done <<'LINES'
+2026-12-29 07:00:00 - app.main - ERROR - boom
+[2026-12-29 07:00:00,1: ERROR/MainProcess] Task failed
+2026-12-29 07:00:00 UTC [9] ERROR:  relation "x" does not exist
+{"t":{"$date":"2026-12-29"},"s":"E",  "c":"STORAGE"}
+Traceback (most recent call last):
+LINES
+reset; repeat '[INFO/MainProcess] Task succeeded: {"errors": 0} level=info error=""' 200 > "${FIX}/logs.lexilingo-backend-service"
+expect_contains "a line that only mentions errors is not one" "$(run bash "${SCRIPT}" --report)" "lexilingo-backend-service wrote 0 error lines"
 
 echo
 echo "capacity-watch: ${pass} passed, ${failn} failed"

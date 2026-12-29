@@ -72,6 +72,8 @@ step_packages() {
   apt-get update -qq
   apt-get install -y -qq docker.io docker-compose-v2 git rsync curl jq gzip python3 ca-certificates >/dev/null
   systemctl enable --now docker
+  # Comes with fwupd; a container has no disks to manage, and it logs "Error statting" for the loop device all day.
+  systemctl mask --now udisks2.service
   docker --version && docker compose version
 }
 
