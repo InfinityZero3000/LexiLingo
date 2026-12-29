@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import delete, exists, func, select
+from sqlalchemy import and_, delete, exists, func, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -22,8 +23,9 @@ from app.models.notification import Notification
 from app.models.progress import DailyActivity, LessonCompletion, Streak, UserProgress
 from app.models.reminder import UserReminderPreference
 from app.models.user import User, UserDevice
-from app.services.email_service import EmailService, is_undeliverable
+from app.services.email_service import EmailService, SendOutcome, SendStatus, is_undeliverable
 from app.services.push_copy import nudge_copy
+from app.services.push_devices import push_allowed_clause
 from app.services.push_notification_service import PushNotificationService
 
 logger = logging.getLogger(__name__)
@@ -63,8 +65,11 @@ def _eligible_user():
     )
 
 
-def _has_device():
-    return exists().where(UserDevice.user_id == User.id, UserDevice.fcm_token.isnot(None))
+def _can_push():
+    return and_(
+        exists().where(UserDevice.user_id == User.id, UserDevice.fcm_token.isnot(None)),
+        push_allowed_clause(),
+    )
 
 
 def _zone(name: str | None) -> ZoneInfo:
@@ -126,11 +131,11 @@ async def select_streak_risk(
 ) -> list[Recipient]:
     """Live streaks that end tonight, in the learner's own evening.
 
-    Learners with a device get the push, the others the email; the email opt-out
+    Learners with a device and push on get the push, the others the email; the email opt-out
     and address rules do not apply to the push.
     """
     kind = STREAK_RISK_PUSH if push else STREAK_RISK
-    audience = (User.is_active.is_(True), _has_device()) if push else (*_eligible_user(), ~_has_device())
+    audience = (User.is_active.is_(True), real_user_clause(), _can_push()) if push else (*_eligible_user(), ~_can_push())
     # A loose prefilter on stored dates; the learner's own calendar decides below.
     utc_today = now.astimezone(timezone.utc).date()
     rows = (
@@ -202,11 +207,31 @@ async def select_streak_risk(
     return [r for r in out if (r.user_id, r.period) not in sent]
 
 
+def weekly_sunday(local: datetime) -> date | None:
+    """The Sunday whose week is due at this local time: Sunday evening and Monday, in waking hours."""
+    if not 8 <= local.hour < 21:
+        return None
+    if local.weekday() == 6 and local.hour >= settings.NURTURE_WEEKLY_LOCAL_HOUR:
+        return local.date()
+    return local.date() - timedelta(days=1) if local.weekday() == 0 else None
+
+
 async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
-    today = now.date()
-    year, week, _ = today.isocalendar()
+    due = [r for sunday in weekly_candidates(now) for r in await _select_week(db, now, sunday)]
+    # Shuffled per week: the daily budget would otherwise serve the same first ids every time.
+    return sorted(due, key=lambda r: hashlib.sha256(f"{r.period}:{r.user_id}".encode()).digest())
+
+
+def weekly_candidates(now: datetime) -> list[date]:
+    """Every Sunday that is due somewhere on Earth at this instant (at most one)."""
+    offsets = (timezone(timedelta(hours=h)) for h in range(-12, 15))
+    return sorted({s for tz in offsets if (s := weekly_sunday(now.astimezone(tz))) is not None})
+
+
+async def _select_week(db: AsyncSession, now: datetime, sunday: date) -> list[Recipient]:
+    year, week, _ = sunday.isocalendar()
     period = f"{year}-W{week:02d}"
-    week_start = today - timedelta(days=6)
+    this_week = DailyActivity.activity_date.between(sunday - timedelta(days=6), sunday)
     rows = (
         await db.execute(
             select(
@@ -216,13 +241,13 @@ async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
                 User.native_language,
                 func.coalesce(
                     select(func.sum(DailyActivity.xp_earned))
-                    .where(DailyActivity.user_id == User.id, DailyActivity.activity_date >= week_start)
+                    .where(DailyActivity.user_id == User.id, this_week)
                     .scalar_subquery(),
                     0,
                 ).label("xp"),
                 func.coalesce(
                     select(func.sum(DailyActivity.vocabulary_reviewed))
-                    .where(DailyActivity.user_id == User.id, DailyActivity.activity_date >= week_start)
+                    .where(DailyActivity.user_id == User.id, this_week)
                     .scalar_subquery(),
                     0,
                 ).label("words"),
@@ -241,13 +266,17 @@ async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
                 *_eligible_user(),
                 exists().where(
                     DailyActivity.user_id == User.id,
-                    DailyActivity.activity_date >= today - timedelta(days=14),
+                    DailyActivity.activity_date >= sunday - timedelta(days=14),
                 ),
             )
-            .order_by(User.id)
         )
     ).all()
-    rows = [r for r in rows if not is_undeliverable(r.email)]
+    clocks = {
+        r.id: clock_from_columns(r.timezone, r.previous_timezone, r.timezone_effective_at, now)
+        for r in rows
+        if not is_undeliverable(r.email)
+    }
+    rows = [r for r in rows if r.id in clocks and weekly_sunday(clocks[r.id].local_now) == sunday]
     done = await _already_sent(db, [r.id for r in rows], WEEKLY, period)
     return [
         Recipient(
@@ -255,9 +284,7 @@ async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
             r.email,
             r.display_name,
             period,
-            streak_days=clock_from_columns(
-                r.timezone, r.previous_timezone, r.timezone_effective_at, now
-            ).streak_days(r.streak, r.streak_last_day),
+            streak_days=clocks[r.id].streak_days(r.streak, r.streak_last_day),
             xp=r.xp,
             words=r.words,
             lang=r.native_language,
@@ -310,25 +337,31 @@ async def _release(db: AsyncSession, recipient: Recipient, kind: str) -> None:
 
 async def _tokens(db: AsyncSession, user_id: uuid.UUID) -> list[str]:
     rows = await db.execute(
-        select(UserDevice.fcm_token).where(
-            UserDevice.user_id == user_id, UserDevice.fcm_token.isnot(None)
-        )
+        select(UserDevice.fcm_token)
+        .join(User, User.id == UserDevice.user_id)
+        .where(User.id == user_id, UserDevice.fcm_token.isnot(None), push_allowed_clause())
     )
     return [t for t in rows.scalars() if t]
 
 
 _NURTURE_KINDS = (D1, D3, STREAK_RISK, WEEKLY)
+# The weekly summary can wait a day; the others are about today, so it may take half the budget at most.
+WEEKLY_BUDGET_SHARE = 0.5
 
 
-async def _sent_today(db: AsyncSession) -> int:
+async def _sent_today(db: AsyncSession, kinds: tuple[str, ...] = _NURTURE_KINDS) -> int:
     start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     return (
         await db.execute(
             select(func.count())
             .select_from(Notification)
-            .where(Notification.type.in_(_NURTURE_KINDS), Notification.created_at >= start)
+            .where(Notification.type.in_(kinds), Notification.created_at >= start)
         )
     ).scalar_one()
+
+
+def _may_have_arrived(outcome: object) -> bool:
+    return isinstance(outcome, SendOutcome) and outcome.status is SendStatus.UNKNOWN
 
 
 async def _deliver(
@@ -339,9 +372,12 @@ async def _deliver(
     route: str,
     send,
 ) -> dict[str, int]:
-    """Claim, send, and give the claim back when nothing went out."""
-    result = {"selected": len(recipients), "sent": 0, "duplicate": 0, "failed": 0, "deferred": 0}
+    """Claim, send, and give the claim back when certainly nothing went out."""
+    result = {"selected": len(recipients), "sent": 0, "duplicate": 0, "failed": 0, "unknown": 0, "deferred": 0}
     room = max(0, settings.NURTURE_DAILY_BUDGET - await _sent_today(db))
+    if kind == WEEKLY:
+        share = int(settings.NURTURE_DAILY_BUDGET * WEEKLY_BUDGET_SHARE)
+        room = min(room, max(0, share - await _sent_today(db, (WEEKLY,))))
     batch = recipients[: min(settings.NURTURE_MAX_PER_RUN, room)]
     result["deferred"] = len(recipients) - len(batch)
     if result["deferred"]:
@@ -361,6 +397,8 @@ async def _deliver(
             delivered = False
         if delivered:
             result["sent"] += 1
+        elif _may_have_arrived(delivered):
+            result["unknown"] += 1  # the claim stays: a second mail is worse than none
         else:
             result["failed"] += 1
             await _release(db, recipient, kind)
@@ -399,7 +437,7 @@ async def run_activation(db: AsyncSession, kind: str, now: datetime | None = Non
         pushed = bool(tokens) and await push.send_nurture(
             tokens=tokens, kind=kind, title=title, body=body, route=route
         )
-        return bool(emailed or pushed)
+        return True if pushed else emailed
 
     return {"kind": kind, "mode": "live", **await _deliver(db, recipients, kind, copy, route, send)}
 

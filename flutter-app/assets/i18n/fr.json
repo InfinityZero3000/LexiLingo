@@ -281,6 +281,16 @@
     "verifyEmailDoneMessage": "Vous pouvez vous connecter et commencer à apprendre.",
     "verifyEmailFailedTitle": "Ce lien ne fonctionne plus",
     "verifyEmailFailedMessage": "Il a déjà été utilisé ou a expiré. Saisissez votre e-mail pour en recevoir un nouveau. Déjà vérifié ? Connectez-vous.",
+    "verifyEmailPasswordTitle": "Encore une étape",
+    "verifyEmailPasswordMessage": "Saisissez le mot de passe choisi à l’inscription pour confirmer que ce compte est le vôtre.",
+    "verifyEmailNewPasswordMessage": "Choisissez un nouveau mot de passe. Les sessions ouvertes sur ce compte seront fermées.",
+    "verifyEmailWrongPassword": "Ce n’est pas le mot de passe de ce compte.",
+    "verifyEmailConfirm": "Confirmer",
+    "verifyEmailNotMyPassword": "Oublié, ou ce n’était pas vous ?",
+    "verifyEmailUseOldPassword": "Utiliser mon mot de passe d’inscription",
+    "verifyEmailTryAgainTitle": "Impossible de vérifier le lien",
+    "verifyEmailTryAgain": "Un problème est survenu. Vérifiez votre connexion et réessayez.",
+    "passwordTooLong": "Ce mot de passe est trop long. Choisissez-en un plus court.",
     "googleLoginFailed": "La connexion Google a échoué. Réessayez.",
     "facebookLoginFailed": "La connexion Facebook a échoué. Réessayez.",
     "continueWithApple": "Continuer avec Apple",
@@ -659,6 +669,7 @@
     "noExerciseAvailable": "Aucun exercice disponible",
     "contentUnavailableTitle": "Cette leçon est en préparation",
     "contentUnavailableMessage": "Son contenu n'est pas encore prêt. Reviens bientôt !",
+    "updateAppToAnswer": "Mettez l'application à jour pour répondre à cette question. Vous pouvez la passer ; une question passée compte comme non réussie.",
     "exerciseTypeNotImplemented": "Le type d'exercice \"{type}\" n'est pas encore pris en charge",
     "checkAnswer": "Vérifier",
     "continueButton": "Continuer",
@@ -1584,7 +1595,9 @@
     "delete_account_confirm_btn": "Supprimer définitivement",
     "delete_account_error": "Impossible de supprimer le compte. Veuillez réessayer.",
     "delete_account_reauth_title": "Reconnectez-vous pour continuer",
-    "delete_account_reauth_message": "Pour votre sécurité, un compte ne peut être supprimé que juste après la connexion. Déconnectez-vous, reconnectez-vous, puis supprimez votre compte."
+    "delete_account_reauth_message": "Pour votre sécurité, un compte ne peut être supprimé que juste après la connexion. Déconnectez-vous, reconnectez-vous, puis supprimez votre compte.",
+    "publicProfile": "Profil public",
+    "publicProfileHint": "Les autres apprenants peuvent te trouver, te suivre et voir ton niveau, ta série et tes badges. La ligue hebdomadaire affiche toujours ton nom."
   },
   "notifications": {
     "pageTitle": "Notifications",
@@ -1695,7 +1708,7 @@
     "totalXp": "Total : {xp} XP",
     "levelProficiency": "Niveau {level} · {proficiency}",
     "score": "Score",
-    "gems": "Pierres précieuses",
+    "gems": "Gemmes",
     "howToEarnGems": "Comment gagner des gemmes",
     "transactionHistory": "Historique des transactions",
     "noTransactions": "Aucune transaction pour l'instant",
@@ -1770,6 +1783,27 @@
       "verifyA": "La Boutique exige une adresse e-mail vérifiée. Vérifiez-la dans votre profil, puis réessayez.",
       "historyQ": "Pourquoi l'ancien historique a-t-il disparu ?",
       "historyA": "L'historique de plus de 12 mois est supprimé automatiquement pour alléger vos données. Votre solde et vos totaux gagnés et dépensés ne changent jamais."
+    },
+    "walletTx": {
+      "achievementNamed": "Succès : {name}",
+      "achievement": "Succès débloqué",
+      "streakDay": "Récompense de série, jour {day} sur 7",
+      "streak": "Récompense de série",
+      "challengeNamed": "Défi : {name}",
+      "challenge": "Récompense de défi quotidien",
+      "dailyBonus": "Tous les défis du jour réussis",
+      "levelNumbered": "Récompense du niveau {level}",
+      "level": "Récompense de niveau",
+      "unitComplete": "Unité terminée",
+      "unitScramble": "Défi de vocabulaire de l'unité",
+      "leagueWeek": "Récompense de la ligue hebdomadaire",
+      "referralBonus": "Bonus de bienvenue (parrainage)",
+      "referralReward": "Récompense pour avoir invité un ami",
+      "starterGift": "Cadeau de bienvenue",
+      "purchaseNamed": "Achat : {name}",
+      "purchase": "Achat en boutique",
+      "lessonComplete": "Leçon terminée",
+      "other": "Transaction de gemmes"
     }
   },
   "social": {
@@ -1808,7 +1842,15 @@
     "refreshNearby": "Actualiser à proximité",
     "searchFailed": "Impossible de rechercher des utilisateurs. Veuillez réessayer.",
     "locationPermissionDenied": "Autorisation de localisation refusée.",
-    "locationServicesDisabled": "Les services de localisation sont désactivés."
+    "locationServicesDisabled": "Les services de localisation sont désactivés.",
+    "viewProfile": "Voir le profil",
+    "profileUnavailable": "Ce profil est privé ou n’existe plus.",
+    "badges": "Badges",
+    "noBadgesYet": "Pas encore de badge",
+    "activityLevelUp": "a atteint le niveau {level}",
+    "activityAchievement": "a débloqué le badge « {name} »",
+    "activityStreak": "a gardé une série de {days} jours",
+    "activityLeague": "a terminé à la place {place} de la ligue {league}"
   },
   "onboarding": {
     "welcome": "Bienvenue sur LexiLingo !",
@@ -1985,7 +2027,8 @@
     "restored": "Achats restaurés avec succès !",
     "no_purchases": "Aucun achat antérieur trouvé.",
     "unavailable": "L’abonnement est indisponible dans votre région.",
-    "purchaseFailed": "L'achat a échoué. Réessayez."
+    "purchaseFailed": "L'achat a échoué. Réessayez.",
+    "notAvailableYet": "Il n'est pas encore possible d'acheter Premium ici."
   },
   "support": {
     "faq": "FAQ",
@@ -2845,6 +2888,11 @@
     "deckName": "Nom du paquet",
     "deckDescription": "Description",
     "selectColor": "Choisir une couleur",
+    "deleteWord": "Supprimer le mot",
+    "deleteWordTitle": "Supprimer « {} » ?",
+    "deleteWordMessage": "Le mot, son calendrier de révision et sa place dans vos paquets sont supprimés. Vous gardez les XP gagnés.",
+    "deleteWordFailed": "Impossible de supprimer le mot. Réessayez.",
+    "deleteWordDone": "« {} » supprimé",
     "addToDeck": "Ajouter au paquet",
     "addToDeckTitle": "Ajouter au paquet",
     "noDecksFound": "Aucun paquet trouvé.",
@@ -2967,7 +3015,7 @@
     "privacy3Title": "3. Stockage et sécurité des données",
     "privacy3Body": "Vos données sont stockées sur des serveurs sécurisés. Nous utilisons un chiffrement standard en transit (TLS) et au repos. Firebase Authentication gère vos identifiants.",
     "privacy4Title": "4. Services tiers",
-    "privacy4Body": "LexiLingo s'intègre à Google (Firebase, YouTube) et, si vous choisissez de vous connecter avec Facebook, à Meta (Facebook Login) ; ces services disposent de leurs propres politiques de confidentialité. Lorsque vous vous connectez avec Facebook, nous recevons de Meta votre nom, votre adresse e-mail et votre photo de profil, uniquement pour créer votre compte et vous y connecter ; nous ne recevons jamais votre mot de passe Facebook et ne publions jamais en votre nom. Nous utilisons Sentry pour la surveillance des erreurs — les rapports peuvent inclure des informations anonymisées sur l'appareil.",
+    "privacy4Body": "LexiLingo s'intègre à Google (Firebase, YouTube) et, si vous choisissez de vous connecter avec Facebook, à Meta (Facebook Login) ; ces services disposent de leurs propres politiques de confidentialité. Lorsque vous vous connectez avec Facebook, nous recevons de Meta votre nom, votre adresse e-mail et votre photo de profil, uniquement pour créer votre compte et vous y connecter ; nous ne recevons jamais votre mot de passe Facebook et ne publions jamais en votre nom. Nous utilisons Sentry pour la surveillance des erreurs — les rapports peuvent inclure des informations anonymisées sur l'appareil. Sur le site web, nous utilisons Cloudflare Web Analytics pour mesurer les visites et la vitesse de chargement ; cet outil n'utilise pas de cookies.",
     "privacy5Title": "5. Vos droits",
     "privacy5Body": "Vous pouvez demander l'accès, la correction ou la suppression définitive de vos données personnelles à tout moment via Paramètres → Compte → Supprimer le compte. La suppression est irréversible et immédiate.",
     "privacy6Title": "6. Confidentialité des enfants",
@@ -3090,14 +3138,37 @@
         "subtitle": "Révisez les questions manquées dans les quiz de lecture.",
         "action": "Revoir les erreurs",
         "estimate": "4-8 min"
+      },
+      "grammarLibrary": {
+        "title": "Bibliothèque de grammaire",
+        "subtitle": "Lis de courtes leçons avec des exemples clairs.",
+        "action": "Lire",
+        "estimate": "3-5 min"
       }
     },
     "noFocusHint": "Terminez quelques exercices et vos compétences à travailler apparaîtront ici."
   },
+  "aiReport": {
+    "action": "Signaler cette réponse",
+    "title": "Quel est le problème avec cette réponse ?",
+    "privacy": "Nous recevons votre question et cette réponse. Les personnes qui la relisent ne voient pas votre nom.",
+    "reason": {
+      "wrong": "Elle est fausse",
+      "confusing": "Elle est confuse",
+      "inappropriate": "Elle est inappropriée",
+      "other": "Autre raison"
+    },
+    "note": "Précisez (facultatif)",
+    "send": "Envoyer",
+    "sending": "Envoi…",
+    "sent": "Merci. Nous allons vérifier.",
+    "limit": "Vous avez envoyé beaucoup de signalements aujourd'hui. Réessayez demain.",
+    "failed": "Impossible d'envoyer le signalement. Réessayez."
+  },
   "mistakeNotebook": {
     "title": "Carnet d'erreurs",
     "heroTitle": "Transformez vos erreurs en révisions",
-    "heroSubtitle": "Les mauvaises réponses des quiz de livres et d'actualités sont enregistrées ici pour une révision rapide.",
+    "heroSubtitle": "Les mauvaises réponses des leçons, des jeux et des quiz sont gardées ici pour une révision rapide.",
     "total": "Total",
     "toReview": "À revoir",
     "reviewed": "Revu",
@@ -3106,7 +3177,7 @@
     "filterToReview": "À revoir",
     "filterReviewed": "Revus",
     "emptyTitle": "Aucune erreur pour l'instant",
-    "emptySubtitle": "Les réponses manquées des quiz de livres et d'actualités apparaîtront ici automatiquement.",
+    "emptySubtitle": "Les questions ratées dans les leçons, les jeux et les quiz apparaîtront ici automatiquement.",
     "emptyFilterTitle": "Rien dans ce filtre",
     "emptyFilterSubtitle": "Changez de filtre pour voir le reste de votre carnet.",
     "sourceBookQuiz": "Quiz de livre",
@@ -3114,6 +3185,7 @@
     "sourceFillBlank": "Texte à trous",
     "sourceGrammarQuiz": "Quiz de grammaire",
     "sourceChatCorrection": "Correction de chat",
+    "sourceLesson": "Leçon",
     "sourceQuiz": "Quiz",
     "yourAnswer": "Votre réponse",
     "correctAnswer": "Bonne réponse",
@@ -4365,5 +4437,13 @@
     "badgeBonus": "Bonus du badge : +{xp} XP · +{gems} gemmes",
     "allMilestones": "Toutes les étapes",
     "badgesOnly": "Badges"
+  },
+  "grammarLibrary": {
+    "title": "Bibliothèque de grammaire",
+    "searchHint": "Chercher une leçon de grammaire",
+    "allLevels": "Tous les niveaux",
+    "emptyTitle": "Pas encore de leçon ici",
+    "emptyDescription": "Essaie un autre niveau ou un autre mot.",
+    "examples": "Exemples"
   }
 }

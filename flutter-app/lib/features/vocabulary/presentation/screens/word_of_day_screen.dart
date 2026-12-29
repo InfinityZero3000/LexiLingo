@@ -127,10 +127,7 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               if (word.difficultyLevel.isNotEmpty)
-                                CefrBadge(
-                                  level: word.difficultyLevel,
-                                  onColored: true,
-                                ),
+                                CefrBadge(level: word.difficultyLevel),
                               if (word.partOfSpeech.isNotEmpty)
                                 Text(
                                   word.partOfSpeech,

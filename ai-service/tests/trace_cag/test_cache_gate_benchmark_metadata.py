@@ -5,6 +5,9 @@ import pytest
 
 import api.services.trace_cag.nodes_v2 as nodes
 import api.services.trace_cag.cache_utils as cache_mod
+from api.services.trace_cag import l1_state_cache
+from api.services.trace_cag import cache_keys
+from api.services.trace_cag import cache_utils
 
 
 @pytest.mark.asyncio
@@ -27,8 +30,8 @@ async def test_cache_gate_enforces_benchmark_evidence_certificate(
     profile = {"level": level}
     monkeypatch.setattr(cache_mod.settings, "SECRET_KEY", "test-secret")
     monkeypatch.setattr(cache_mod.settings, "LEARNER_STATE_MODE", "off")
-    scope = cache_mod._user_cache_scope({"user_id": "u1"})
-    cache_key = cache_mod._build_cache_key(scope, query, level)
+    scope = cache_keys._user_cache_scope({"user_id": "u1"})
+    cache_key = cache_keys._build_cache_key(scope, query, level)
     entry = {
         "fingerprint": {
             "query_norm": query.lower(),
@@ -38,15 +41,15 @@ async def test_cache_gate_enforces_benchmark_evidence_certificate(
             "session_turn": 0,
         },
         "admissibility_certificate": {
-            "schema_version": cache_mod.CERTIFICATE_SCHEMA_VERSION,
+            "schema_version": l1_state_cache.CERTIFICATE_SCHEMA_VERSION,
             "user_scope": scope,
             "required_dimensions": ["intent", "level", "profile_epoch", "policy_version", "kg_version", "answer_target", "evidence_hash"],
             "query_norm": query.lower(),
             "intent": "ask",
             "level": level,
-            "profile_epoch": nodes._profile_epoch(profile),
-            "policy_version": f"policy_v{cache_mod._POLICY_VERSION}",
-            "kg_version": f"kg_schema_v{cache_mod._GRAPH_SCHEMA_VERSION}",
+            "profile_epoch": cache_keys._profile_epoch(profile),
+            "policy_version": f"policy_v{cache_keys._POLICY_VERSION}",
+            "kg_version": f"kg_schema_v{cache_keys._GRAPH_SCHEMA_VERSION}",
             "answer_target": "word",
             "native_language": "Vietnamese",
             "evidence_hash": "old",
@@ -75,8 +78,8 @@ async def test_cache_gate_enforces_benchmark_evidence_certificate(
     async def no_candidates(_bucket):
         return []
 
-    monkeypatch.setattr(cache_mod, "_get_cache_entry", fake_get_cache_entry)
-    monkeypatch.setattr(cache_mod, "_get_bucket_candidate_keys", no_candidates)
+    monkeypatch.setattr(cache_utils, "_get_cache_entry", fake_get_cache_entry)
+    monkeypatch.setattr(cache_utils, "_get_bucket_candidate_keys", no_candidates)
 
     result = await nodes.cache_gate_node({
         "user_id": "u1",

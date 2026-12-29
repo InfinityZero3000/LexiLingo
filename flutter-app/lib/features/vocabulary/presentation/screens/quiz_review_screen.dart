@@ -3,7 +3,6 @@ import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/widgets.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/quiz_question_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/quiz_provider.dart';
@@ -79,8 +78,9 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
+          tooltip: 'common.close'.tr(),
           icon: const Icon(Icons.close),
-          onPressed: () => _showExitDialog(context),
+          onPressed: _confirmExit,
         ),
         title: Consumer<QuizProvider>(
           builder: (context, provider, _) {
@@ -143,30 +143,15 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
     );
   }
 
-  void _showExitDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('vocabQuiz.exitTitle'.tr()),
-        content: Text('vocabQuiz.exitMessage'.tr()),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text('common.cancel'.tr()),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              Navigator.of(context).pop();
-            },
-            child: Text(
-              'lesson.exit'.tr(),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ),
-        ],
-      ),
+  Future<void> _confirmExit() async {
+    final leave = await showConfirm(
+      context,
+      title: 'vocabQuiz.exitTitle'.tr(),
+      message: 'vocabQuiz.exitMessage'.tr(),
+      confirmLabel: 'lesson.exit'.tr(),
+      danger: true,
     );
+    if (leave && mounted) Navigator.of(context).pop();
   }
 }
 
@@ -365,19 +350,11 @@ class _FeedbackBar extends StatelessWidget {
     return Container(
       padding: EdgeInsets.fromLTRB(20, AppSpacing.lg, 20, AppSpacing.lg),
       decoration: BoxDecoration(
-        color: theme.brightness == Brightness.dark
-            ? AppColors.surfaceDarkMuted
-            : Colors.white,
+        color: theme.colorScheme.surface,
         borderRadius: const BorderRadius.vertical(
           top: Radius.circular(AppRadius.xl),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -5),
-          ),
-        ],
+        boxShadow: AppShadows.card(theme),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

@@ -202,6 +202,17 @@ def test_groq_endpoint_references_require_reasoning_override() -> None:
     )
 
 
+def test_the_groq_url_is_built_in_one_place() -> None:
+    """A second copy ignores GROQ_BASE_URL, so load tests on staging would spend the real quota."""
+    copies = sorted(
+        path.relative_to(ROOT).as_posix()
+        for folder in ("api", "scripts")
+        for path in (ROOT / folder).rglob("*.py")
+        if "api.groq.com" in path.read_text(encoding="utf-8")
+    )
+    assert copies == ["api/core/groq_endpoint.py"], "Use groq_chat_url() (api/core/groq_endpoint.py)"
+
+
 def test_routes_have_no_new_mongo_access() -> None:
     offenders = {
         path.relative_to(ROOT).as_posix()

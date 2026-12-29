@@ -5,11 +5,16 @@ import base64
 import io
 import logging
 import re
+from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional
 
 from api.services.internal_payloads import strip_jit_graph_blocks
 
 logger = logging.getLogger(__name__)
+
+_GTTS_REQUEST_TIMEOUT_S = 5.0
+# Its own small pool: a slow Google must not hold the default threads that KG lookups use.
+_GTTS_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="gtts")
 
 _INTERNAL_CONTEXT_FALLBACK = (
     "Squawk! I couldn't form a safe reply just now. Please try again."
@@ -139,7 +144,7 @@ def sanitize_lexi_response(
 def _generate_gtts_b64(clean_text: str) -> str:
     from gtts import gTTS
 
-    tts = gTTS(text=clean_text, lang='en', slow=False)
+    tts = gTTS(text=clean_text, lang='en', slow=False, timeout=_GTTS_REQUEST_TIMEOUT_S)
     buf = io.BytesIO()
     tts.write_to_fp(buf)
     buf.seek(0)
@@ -210,7 +215,9 @@ async def synthesize_tts(text: str) -> Optional[str]:
         if not clean:
             return None
 
-        audio_b64 = await asyncio.to_thread(_generate_gtts_b64, clean)
+        audio_b64 = await asyncio.get_running_loop().run_in_executor(
+            _GTTS_POOL, _generate_gtts_b64, clean
+        )
         logger.info(f" Lexi TTS: {len(audio_b64)} bytes base64")
         return audio_b64
     except Exception as e:

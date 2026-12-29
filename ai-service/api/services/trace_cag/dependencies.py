@@ -9,12 +9,12 @@ from typing import Iterable
 
 
 # Canonical schema/policy version integers — single source of truth shared by
-# the L1 hard-gate mismatch check (cache_utils._GRAPH_SCHEMA_VERSION /
+# the L1 hard-gate mismatch check (cache_keys._GRAPH_SCHEMA_VERSION /
 # _POLICY_VERSION) and the dependency/reverse-invalidation certificate system
 # below. Bump these (not a duplicate literal elsewhere) when a KG
 # contamination fix or policy/prompt change must invalidate every certified
 # cache artifact. Previously these drifted independently (v1 here vs v2 in
-# cache_utils.py), which silently defeated certificate-based invalidation.
+# the cache module), which silently defeated certificate-based invalidation.
 GRAPH_SCHEMA_VERSION = 2
 POLICY_SCHEMA_VERSION = 3
 

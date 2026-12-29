@@ -85,7 +85,7 @@ async def user_for_apple_claims(
             {
                 "email": email,
                 "email_verified": verified,
-                "name": (display_name or "").strip() or email.split("@", 1)[0],
+                "name": (display_name or "").strip() or None,
                 "sub": subject,
             },
             provider_tag=APPLE,

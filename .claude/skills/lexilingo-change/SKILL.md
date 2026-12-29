@@ -46,6 +46,9 @@ Never re-implement one of these. Extend it, or call it.
 | Admin hand-outs (gifts, wallet adjust) | `lock_users` + `replayed_response` (`app/services/admin_receipts.py`) | none — convention |
 | Exclude seed/test accounts from metrics | `analytics_user_clause` / `role_test_account_ids` (`app/core/real_users.py`) | `tests/test_architecture_guards.py` (`test_test_accounts_are_filtered_in_one_place`) |
 | Is this user premium now (read or write an entitlement) | `EntitlementService.is_active` / `require_premium` (`app/services/entitlement_service.py`, `app/core/dependencies.py`) | `tests/test_architecture_guards.py` (`test_premium_is_decided_in_one_place`) |
+| Name or show one learner to another | `public_profile` (`app/core/public_profile.py`), `social_profiles` (`app/services/social_profiles.py`) | `tests/test_architecture_guards.py` (`test_other_learners_are_named_through_public_profile`) |
+| Tell followers about a moment | `social_feed.publish_*` (`app/services/social_feed.py`) | `tests/test_architecture_guards.py` (`ALLOWED_WRITES`) |
+| Text of an exception that is stored, answered or logged | `error_message` (`core/error_text.py` in backend-service and ai-service, change both); logs go through `install_safe_log_records` | `tests/test_error_text.py` in both |
 | API refusals with a reason | `refusal` (`app/core/refusal.py`) | none — convention |
 | Row lock for read-check-write (user row first, then the child row) | `lock_users` / `lock_row` (`app/core/db_locks.py`) | `tests/test_architecture_guards.py` (`SITTING_LOCKS`, sitting paths only) |
 | Daily quest counters | `DAILY_CHALLENGE_TEMPLATES` + `CONTENT_QUEST_SOURCES` (`app/routes/challenges.py`) | `tests/test_challenges_routes.py` |
@@ -55,6 +58,7 @@ Never re-implement one of these. Extend it, or call it.
 | Live DB vs models | `app/services/schema_drift.py` | `tests/test_schema_drift.py` |
 | LLM quota (abuse ceiling + Free cap) | `enforce_llm_quota` (`ai-service/api/core/quota_guard.py`); one shared counter `llm.free_tier`, charged per chat turn and per duplex voice turn (ticket only checks). A route reaching an `LLM_ENTRYPOINTS` name charges it or is classified in `LLM_QUOTA_EXEMPT` (admin/internal, or abuse ceiling only by design); add a new LLM service to `LLM_ENTRYPOINTS` | `ai-service/tests/test_architecture_guards.py` (`test_every_route_reaching_an_llm_is_classified`) |
 | Groq request options | `_qwen_reasoning_overrides` / `_throttled_post_json` (`ai-service/api/services/trace_cag/llm_client.py`) | `ai-service/tests/test_architecture_guards.py` |
+| Shape of an ai-service answer the app reads | `answers` / `event_stream` (`ai-service/api/models/app_contract.py`) | `ai-service/tests/test_app_contract.py` |
 | Optional ai-service subsystem at boot | `lifespan` (`ai-service/api/main.py`) | `ai-service/tests/test_main_lifespan.py` |
 | Observation payload allowlist | `app/schemas/learner_state.py` **and** `ai-service/api/services/learner_observation_spool.py` | none — change both by hand |
 | Per-account reset (Flutter) | `UserSessionSync` (`flutter-app/lib/features/auth/presentation/user_session_sync.dart`) | `test/features/auth/user_session_sync_guard_test.dart` |
@@ -66,6 +70,7 @@ Never re-implement one of these. Extend it, or call it.
 | Progress refresh after a mutation | `ProgressRefreshCoordinator` (`flutter-app/lib/core/services/progress_refresh_coordinator.dart`) | none — convention |
 | Shared widgets (confirm, list, states) | `flutter-app/lib/core/` (`showConfirm`, `ViewStateBody`, `PaginatedListView`, …) | `test/core/navigation/learner_surface_inventory_test.dart` (inventory only) |
 | Flutter layer direction | `data/` → `domain/` → `presentation/` | `test/guards/clean_architecture_layers_guard_test.dart` |
+| Flutter cross-layer imports | baseline that only shrinks (`flutter-app/test/guards/import_ratchet_baseline.json`) | `test/guards/import_ratchet_guard_test.dart` |
 | Bundled image size | `flutter-app/assets/` | `test/guards/bundled_asset_size_test.dart` |
 
 A row marked "none — convention" is a candidate for a guard. If your change makes it easy to

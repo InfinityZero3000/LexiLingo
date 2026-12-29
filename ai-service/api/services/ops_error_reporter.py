@@ -18,11 +18,12 @@ from datetime import datetime, timezone
 from typing import Any, Deque, Dict, List, Optional
 
 import httpx
-from fastapi import Request
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from api.core.background import spawn
 from api.core.config import settings
+from api.core.error_text import WRONG_SHAPE, error_message
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ FLUSH_INTERVAL_SECONDS = 15.0
 TIMEOUT_SECONDS = 5.0
 MESSAGE_LIMIT = 300
 UNMATCHED_ROUTE = "<unmatched>"
+SMOKE_AGENT = b"lexilingo-smoke/"  # scripts/smoke-prod.sh
 NO_RETRY_STATUSES = frozenset({401, 403, 422})
 _SKIPPED_PATHS = ("/health", "/metrics", "/ping", "/live", "/docs", "/redoc", "/openapi.json")
 
@@ -84,6 +86,14 @@ def _request_id(scope: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+def _is_smoke_check(scope: Dict[str, Any], status: int) -> bool:
+    """The deploy check asks without a token on purpose; a tried token is still recorded."""
+    if status != 401 or scope.get("method") != "GET":
+        return False
+    headers = dict(scope.get("headers", ()))
+    return b"authorization" not in headers and headers.get(b"user-agent", b"").startswith(SMOKE_AGENT)
+
+
 def _enqueue(event: Dict[str, Any]) -> None:
     global _dropped
     if not _enabled:
@@ -127,7 +137,7 @@ class OpsErrorMiddleware:
             if message["type"] == "http.response.start" and message["status"] >= 400:
                 try:
                     state = scope.get("state") or {}
-                    if not state.get("ops_error_recorded"):
+                    if not state.get("ops_error_recorded") and not _is_smoke_check(scope, message["status"]):
                         state["ops_error_recorded"] = True
                         _enqueue(
                             _event(scope, message["status"], None, None, state.get("ops_detail"))
@@ -144,11 +154,21 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         state = request.scope.setdefault("state", {})
         if not _skipped(request.url.path) and not state.get("ops_error_recorded"):
             state["ops_error_recorded"] = True
-            _enqueue(_event(request.scope, 500, type(exc).__name__, _location(exc), str(exc)))
+            _enqueue(_event(request.scope, 500, type(exc).__name__, _location(exc), error_message(exc)))
     except Exception:
         logger.debug("ops error capture failed", exc_info=True)
-    logger.error("Unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path, exc_info=exc)
+    if isinstance(exc, WRONG_SHAPE):  # its traceback quotes the value too
+        logger.error("Unhandled %s on %s %s: %s", type(exc).__name__, request.scope.get("method", "WS"), request.url.path, error_message(exc))
+    else:
+        logger.error("Unhandled %s on %s %s", type(exc).__name__, request.scope.get("method", "WS"), request.url.path, exc_info=exc)
     return JSONResponse({"detail": "Internal server error"}, status_code=500)
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(Exception, unhandled_exception_handler)
+    # Named, so they are answered inside the app: after the catch-all the server logs the whole error.
+    for wrong_shape in WRONG_SHAPE:
+        app.add_exception_handler(wrong_shape, unhandled_exception_handler)
 
 
 def is_configured() -> bool:

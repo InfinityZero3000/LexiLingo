@@ -19,6 +19,7 @@ import re
 import time
 from typing import Any, Dict
 
+from api.core.groq_endpoint import groq_chat_url
 from api.core.groq_key_pool import resolve_groq_model
 from api.services.trace_cag.env_helpers import _env_float, _env_flag, _env_int
 from api.services.trace_cag.llm_client import usage_counts
@@ -472,7 +473,7 @@ async def _groq_chat_with_retry(
     from api.core.groq_key_pool import (
         get_available_groq_key, record_groq_key_usage, get_configured_key_count,
     )
-    from api.services.trace_cag.llm_client import _throttled_post_json
+    from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_used
 
     groq_model = resolve_groq_model()
     _max_503_retries = 5
@@ -490,7 +491,7 @@ async def _groq_chat_with_retry(
         try:
             resp = await _throttled_post_json(
                 provider="groq",
-                url="https://api.groq.com/openai/v1/chat/completions",
+                url=groq_chat_url(),
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
                 payload={
                     "model": groq_model,
@@ -510,7 +511,7 @@ async def _groq_chat_with_retry(
             if resp is not None and resp.status_code == 200:
                 data = resp.json()
                 _ledger_add(ledger_role, data, wall_started=_attempt_started, response=resp)
-                await record_groq_key_usage(key, data.get("usage", {}).get("total_tokens", max_tokens))
+                await record_groq_key_usage(groq_key_used(resp, key), data.get("usage", {}).get("total_tokens", max_tokens))
                 raw = data["choices"][0]["message"]["content"].strip()
                 raw = re.sub(r"<think>.*?</think>\s*", "", raw, flags=re.DOTALL).strip()
                 if not raw and reasoning_effort != "none":
@@ -962,9 +963,9 @@ async def _generate_benchmark_qa_response(state: TraceCAGState, start_time: floa
 async def _generate_benchmark_qa_response_impl(state: TraceCAGState, start_time: float) -> Dict[str, Any]:
     """Generate concise QA outputs for paper-style public benchmarks."""
     from api.services.trace_cag.llm_client import (
-        _is_qwen_model, _throttled_post_json,
+        _is_qwen_model, _throttled_post_json, groq_key_used,
     )
-    from api.services.trace_cag.cache_utils import _write_cache_entry
+    from api.services.trace_cag.cache_store import _write_cache_entry
 
     question = state.get("user_input", "")
     context = state.get("retrieved_context", "") or (state.get("benchmark_context") or "")
@@ -1150,7 +1151,7 @@ async def _generate_benchmark_qa_response_impl(state: TraceCAGState, start_time:
                         try:
                             resp = await _throttled_post_json(
                                 provider="groq",
-                                url="https://api.groq.com/openai/v1/chat/completions",
+                                url=groq_chat_url(),
                                 headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"},
                                 payload={
                                     "model": groq_model,
@@ -1172,7 +1173,7 @@ async def _generate_benchmark_qa_response_impl(state: TraceCAGState, start_time:
                                 )
                                 usage_state = _usage_state_from_provider_usage(data.get("usage") or {})
                                 tokens = usage_state.get("total_tokens") or data.get("usage", {}).get("total_tokens", _bench_max_tokens)
-                                await record_groq_key_usage(groq_key, tokens)
+                                await record_groq_key_usage(groq_key_used(resp, groq_key), tokens)
                                 _raw = data["choices"][0]["message"]["content"].strip()
                                 # Strip <think>…</think> blocks (Qwen3 thinking mode)
                                 _raw = re.sub(r"<think>.*?</think>\s*", "", _raw, flags=re.DOTALL).strip()

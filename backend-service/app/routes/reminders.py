@@ -1,16 +1,15 @@
 """Reminder preference API routes."""
 
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.learner_time import learner_clock, next_local_time, set_learner_timezone
 from app.models.reminder import UserReminderPreference
 from app.models.user import User
 from app.schemas.common import ApiResponse
@@ -19,20 +18,9 @@ from app.schemas.reminders import ReminderPreferenceResponse, ReminderPreference
 router = APIRouter(prefix="/users/me/reminder-preferences", tags=["Reminder Preferences"])
 
 
-def compute_next_check_at(
-    time_text: str,
-    timezone_name: str,
-    now_utc: datetime | None = None,
-) -> datetime:
-    """Return the next UTC reminder check time for a local HH:MM preference."""
-    from app.core.learner_time import next_local_time
-
-    now_utc = now_utc or datetime.now(timezone.utc)
-    try:
-        ZoneInfo(timezone_name)
-    except (ZoneInfoNotFoundError, ValueError):
-        timezone_name = settings.REMINDER_DEFAULT_TIMEZONE
-    return next_local_time(time_text, timezone_name, now_utc)
+def _response(preference: UserReminderPreference, user: User) -> ReminderPreferenceResponse:
+    fields = {name: getattr(preference, name) for name in ReminderPreferenceResponse.model_fields if name != "timezone"}
+    return ReminderPreferenceResponse(**fields, timezone=learner_clock(user).current)
 
 
 async def _get_or_create_preferences(
@@ -46,8 +34,6 @@ async def _get_or_create_preferences(
     if preference:
         return preference
 
-    from app.core.learner_time import learner_clock
-
     # A new preference starts in the learner's own zone, the one their day follows.
     zone = learner_clock(user).current
     preference = UserReminderPreference(
@@ -55,8 +41,7 @@ async def _get_or_create_preferences(
         enabled=True,
         push_enabled=True,
         reminder_time_local="09:00",
-        timezone=zone,
-        next_check_at=compute_next_check_at("09:00", zone),
+        next_check_at=next_local_time("09:00", zone, datetime.now(timezone.utc)),
     )
     try:
         async with db.begin_nested():
@@ -83,7 +68,7 @@ async def get_reminder_preferences(
 ):
     """Get or initialize current user's FSRS review reminder preferences."""
     preference = await _get_or_create_preferences(db, current_user)
-    return ApiResponse(data=ReminderPreferenceResponse.model_validate(preference))
+    return ApiResponse(data=_response(preference, current_user))
 
 
 @router.put("", response_model=ApiResponse[ReminderPreferenceResponse])
@@ -95,10 +80,9 @@ async def update_reminder_preferences(
     """Update current user's FSRS review reminder preferences."""
     preference = await _get_or_create_preferences(db, current_user)
     update_data = update.model_dump(exclude_unset=True)
-    # users.timezone is the one zone: it moves the learner's day and mirrors into this row.
+    # users.timezone is the one zone: it moves the learner's day; reminders follow it.
     zone = update_data.pop("timezone", None)
     if zone is not None:
-        from app.core.learner_time import set_learner_timezone
         from app.services.xp_service import lock_reward_user
 
         user = await lock_reward_user(db, current_user)
@@ -108,12 +92,11 @@ async def update_reminder_preferences(
     for field, value in update_data.items():
         setattr(preference, field, value)
 
-    preference.next_check_at = compute_next_check_at(
-        preference.reminder_time_local,
-        preference.timezone,
+    preference.next_check_at = next_local_time(
+        preference.reminder_time_local, learner_clock(current_user).current, datetime.now(timezone.utc)
     )
     preference.updated_at = datetime.now(timezone.utc)
 
     await db.commit()
     await db.refresh(preference)
-    return ApiResponse(data=ReminderPreferenceResponse.model_validate(preference))
+    return ApiResponse(data=_response(preference, current_user))

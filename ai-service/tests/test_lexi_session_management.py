@@ -7,6 +7,7 @@ from starlette.requests import Request
 
 from api.routes import lexi_chat as lexi_route
 from api.services import lexi_chat_service as svc
+from api.services import lexi_turn_store
 from api.core.auth import AuthenticatedUser
 
 
@@ -30,7 +31,7 @@ def mock_store(monkeypatch):
     store.get_session = AsyncMock(return_value=None)
     store.delete_session = AsyncMock()
     store.init_messages = AsyncMock()
-    monkeypatch.setattr(svc, "lexi_store", store)
+    monkeypatch.setattr(lexi_turn_store, "lexi_store", store)
     return store
 
 
@@ -299,7 +300,7 @@ async def test_lexi_stream_cache_miss_updates_cache_and_ranker(
     import api.core.audit_emitter as audit_mod
     import api.services.orchestrator as orch_mod
     import api.services.trace_cag.benchmark.ranking as ranking_mod
-    import api.services.trace_cag.cache_utils as cache_mod
+    from api.services.trace_cag import cache_store
     import api.services.trace_cag.nodes_v2 as nodes_mod
     import api.services.learner_observation_spool as spool_mod
 
@@ -335,12 +336,14 @@ async def test_lexi_stream_cache_miss_updates_cache_and_ranker(
     monkeypatch.setattr(nodes_mod, "stream_llm_tokens", _tokens)
     write_cache = AsyncMock()
     update_ranker = MagicMock()
-    monkeypatch.setattr(cache_mod, "_write_cache_entry", write_cache)
+    monkeypatch.setattr(cache_store, "_write_cache_entry", write_cache)
     monkeypatch.setattr(ranking_mod, "_update_ranker_from_generation", update_ranker)
     monkeypatch.setattr(audit_mod, "emit_ai_audit_event", AsyncMock())
     terminal_order = []
+    persisted = []
 
-    async def _persist_before_terminal(**_kwargs):
+    async def _persist_before_terminal(**kwargs):
+        persisted.append(kwargs)
         terminal_order.append("spool")
         return {
             "observation_count": 1,
@@ -376,6 +379,7 @@ async def test_lexi_stream_cache_miss_updates_cache_and_ranker(
     write_cache.assert_awaited_once()
     assert write_cache.call_args.args[1] == "Hello there"
     assert terminal_order == ["spool", "done"]
+    assert persisted[0]["learner_text"] == "hello"
 
 
 @pytest.mark.asyncio
@@ -388,7 +392,7 @@ async def test_lexi_stream_provider_outage_safe_response_is_not_cached(
     import api.services.learner_observation_spool as spool_mod
     import api.services.orchestrator as orch_mod
     import api.services.trace_cag.benchmark.ranking as ranking_mod
-    import api.services.trace_cag.cache_utils as cache_mod
+    from api.services.trace_cag import cache_store
     import api.services.trace_cag.nodes_v2 as nodes_mod
 
     pipeline = MagicMock()
@@ -422,7 +426,7 @@ async def test_lexi_stream_provider_outage_safe_response_is_not_cached(
 
     monkeypatch.setattr(nodes_mod, "stream_llm_tokens", _no_tokens)
     write_cache = AsyncMock()
-    monkeypatch.setattr(cache_mod, "_write_cache_entry", write_cache)
+    monkeypatch.setattr(cache_store, "_write_cache_entry", write_cache)
     monkeypatch.setattr(ranking_mod, "_update_ranker_from_generation", MagicMock())
     monkeypatch.setattr(audit_mod, "emit_ai_audit_event", AsyncMock())
     monkeypatch.setattr(
@@ -458,7 +462,7 @@ async def _run_stream_with(raw_state, mock_db, monkeypatch, *, tokens=("Fresh", 
     import api.services.learner_observation_spool as spool_mod
     import api.services.orchestrator as orch_mod
     import api.services.trace_cag.benchmark.ranking as ranking_mod
-    import api.services.trace_cag.cache_utils as cache_mod
+    from api.services.trace_cag import cache_store
     import api.services.trace_cag.nodes_v2 as nodes_mod
 
     pipeline = MagicMock()
@@ -474,7 +478,7 @@ async def _run_stream_with(raw_state, mock_db, monkeypatch, *, tokens=("Fresh", 
 
     monkeypatch.setattr(nodes_mod, "stream_llm_tokens", _tokens)
     write_cache = AsyncMock()
-    monkeypatch.setattr(cache_mod, "_write_cache_entry", write_cache)
+    monkeypatch.setattr(cache_store, "_write_cache_entry", write_cache)
     monkeypatch.setattr(ranking_mod, "_update_ranker_from_generation", MagicMock())
     monkeypatch.setattr(audit_mod, "emit_ai_audit_event", AsyncMock())
     monkeypatch.setattr(
@@ -685,7 +689,7 @@ async def _run_stream_with_failing_graph(failure, mock_db, monkeypatch, *, token
     import api.core.audit_emitter as audit_mod
     import api.services.learner_observation_spool as spool_mod
     import api.services.orchestrator as orch_mod
-    import api.services.trace_cag.cache_utils as cache_mod
+    from api.services.trace_cag import cache_store
     import api.services.trace_cag.nodes_v2 as nodes_mod
 
     pipeline = MagicMock()
@@ -701,7 +705,7 @@ async def _run_stream_with_failing_graph(failure, mock_db, monkeypatch, *, token
     monkeypatch.setattr(nodes_mod, "stream_llm_tokens", _tokens)
     # The real persist_trace_observations runs; only the spool behind it is watched.
     write_cache, persist = AsyncMock(), AsyncMock()
-    monkeypatch.setattr(cache_mod, "_write_cache_entry", write_cache)
+    monkeypatch.setattr(cache_store, "_write_cache_entry", write_cache)
     monkeypatch.setattr(spool_mod, "get_learner_observation_spool", lambda: MagicMock(persist_many=persist))
     from api.core.config import settings
 

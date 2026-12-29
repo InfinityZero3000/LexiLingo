@@ -8,6 +8,8 @@ This state flows through all nodes in the TraceCAG pipeline.
 from typing import TypedDict, List, Optional, Any, Dict, Annotated, Union
 from operator import add
 
+DIAGNOSIS_INTENTS = frozenset({"correct", "explain", "practice", "ask"})
+
 
 class LearnerProfile(TypedDict, total=False):
     """Learner profile from Redis cache."""
@@ -114,6 +116,7 @@ class CacheEntry(TypedDict, total=False):
     diagnosis_root_causes: List[str]
     kg_seed_concepts: List[str]
     struggling_concept: str  # the root cause the reply reinforced, "" if none
+    native_hint: str  # "" if the turn had none
     overall_score: float
     grammar_score: float
     fluency_score: float
@@ -173,6 +176,7 @@ class TraceCAGState(TypedDict, total=False):
     prereq_ms: float
     overlay_reordered: bool
     learner_states_late: int
+    learner_state_late_reason: Optional[str]  # why the late read in retrieve degraded, else None
     dependency_events: Annotated[List[DependencyRecord], add]
     
     # ============================================

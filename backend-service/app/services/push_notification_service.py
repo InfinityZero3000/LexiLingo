@@ -9,6 +9,7 @@ from firebase_admin import messaging
 
 from app.core.firebase_auth import _init_firebase_app
 from app.services.push_copy import word_of_day_copy
+from app.services.push_devices import forget_tokens, unregistered_tokens
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +110,7 @@ class PushNotificationService:
             logger.exception("Failed to send %s push: %s", kind, exc)
             return None
 
+        await forget_tokens(unregistered_tokens(tokens, response))
         return (
             int(getattr(response, "success_count", 0) or 0),
             int(getattr(response, "failure_count", 0) or 0),

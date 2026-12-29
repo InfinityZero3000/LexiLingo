@@ -14,6 +14,12 @@ import logging
 from datetime import datetime, timezone
 from typing import List, Dict, Any
 
+from api.models.app_contract import (
+    answers,
+    ChatSession,
+    SessionMessagesMetadata,
+    SessionMessagesPage,
+)
 from api.utils.cursor import (
     build_pagination,
     decode_cursor_dt,
@@ -348,6 +354,7 @@ async def _send_message_impl(
                 session_id=msg_req.session_id,
                 turn_id=user_message["message_id"],
                 trace_result=observation_trace_result,
+                learner_text=msg_req.message,
             )
         except Exception as observation_err:
             logger.error("Learner observation durability degraded: %s", observation_err)
@@ -449,6 +456,7 @@ async def get_session_messages(
 
 @router.get(
     "/sessions/{session_id}/messages/paged",
+    **answers(SessionMessagesPage),
     summary="Get session messages with cursor pagination",
 )
 async def get_session_messages_paged(
@@ -515,6 +523,7 @@ async def get_session_messages_paged(
 
 @router.get(
     "/sessions/{session_id}/messages/metadata",
+    **answers(SessionMessagesMetadata),
     summary="Get session message metadata",
 )
 async def get_session_messages_metadata(
@@ -590,6 +599,7 @@ async def get_session_messages_metadata(
 
 @router.get(
     "/sessions/user/{user_id}",
+    **answers(list[ChatSession]),
     summary="Get user sessions"
 )
 async def get_user_sessions(

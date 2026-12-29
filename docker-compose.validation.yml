@@ -57,6 +57,16 @@ services:
       - ./backend-service/app:/app/app
       - ./backend-service/alembic:/app/alembic
 
+  backend-long-worker:
+    container_name: !reset null
+    profiles:
+      - reminders
+    environment:
+      FIREBASE_CREDENTIALS_FILE: ""
+    volumes: !override
+      - ./backend-service/app:/app/app
+      - ./backend-service/alembic:/app/alembic
+
   ai-service:
     container_name: !reset null
     ports: !override

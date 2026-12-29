@@ -21,6 +21,7 @@ from app.core.cache import (
     get_cached,
     set_cached,
 )
+from app.core.public_profile import public_name, public_username
 from app.models.user import User
 from app.models.gamification import LeaderboardEntry, ShopItem, UserInventory
 from app.models.reward_grant import UserRewardGrant
@@ -34,17 +35,20 @@ from app.schemas.gamification import (
     BundleContent, ShopItemResponse, PurchaseRequest, PurchaseResponse,
     EquipAvatarRequest, EquipAvatarResponse,
     InventoryResponse, UserInventoryItemResponse, UseItemRequest, UseItemResponse,
-    FollowResponse, UserSocialProfile, FollowersListResponse,
+    FollowResponse, PublicProfileResponse, UserSocialProfile, FollowersListResponse,
     ActivityFeedResponse, ActivityFeedItem, FriendSuggestionsResponse,
     LocationUpdateRequest, LocationUpdateResponse, NearbyUsersResponse,
     StarterRewardResponse,
 )
+from app.routes.challenges import DAILY_CHALLENGE_TEMPLATES
 from app.schemas.response import ApiResponse
 from app.core.shop_catalog import BUNDLE_PACKS
 from app.services.rank_service import heal_stored_rank, rank_for_user, rank_proficiency_level
 from app.services.starter_reward_service import StarterRewardService
 from app.services import level_rewards as level_rewards_service
 from app.services.request_facts import release_after_read
+from app.services.social_profiles import public_profile, social_cards, visible_user
+from app.services.wallet_subjects import wallet_subjects
 
 router = APIRouter(prefix="/gamification", tags=["Gamification"])
 
@@ -335,9 +339,14 @@ async def get_wallet_history(
         db, current_user.id, limit, offset
     )
     
-    response_data = [
-        WalletTransactionResponse.model_validate(t) for t in transactions
-    ]
+    subjects = await wallet_subjects(
+        db, transactions, {t["title"]: t["id"] for t in DAILY_CHALLENGE_TEMPLATES}
+    )
+    response_data = []
+    for t in transactions:
+        row = WalletTransactionResponse.model_validate(t)
+        row.subject_key, row.subject_effects = subjects.get(t.id, (None, None))
+        response_data.append(row)
     
     return ApiResponse(
         success=True,
@@ -363,8 +372,8 @@ def _board_payload(
             LeaderboardUserEntry(
                 rank=rank,
                 user_id=user.id,
-                username=user.username,
-                display_name=user.display_name,
+                username=public_username(user),
+                display_name=public_name(user),
                 avatar_url=user.avatar_url,
                 # The tier the row competes in, not one reached since.
                 user_rank=entry.league,
@@ -798,11 +807,13 @@ async def follow_user(
     
     Creates a following relationship between current user and target user.
     """
+    if user_id != current_user.id:
+        await visible_user(db, current_user.id, user_id)
     success, message = await SocialCRUD.follow_user(db, current_user.id, user_id)
 
     if success:
         from app.models.notification import Notification
-        follower_name = current_user.display_name or current_user.username or "Someone"
+        follower_name = public_name(current_user)
         notification = Notification(
             user_id=user_id,
             title="New Follower",
@@ -837,24 +848,10 @@ async def get_user_followers(
     
     Returns list of users following the specified user.
     """
-    followers, total = await SocialCRUD.get_followers(db, user_id, limit, offset)
-    
-    following_ids = await SocialCRUD.get_following_ids(
-        db, current_user.id, [u.id for u in followers]
-    )
-    profiles = []
-    for user in followers:
-        profiles.append(UserSocialProfile(
-            user_id=user.id,
-            username=user.username,
-            display_name=user.display_name,
-            avatar_url=user.avatar_url,
-            total_xp=user.total_xp,
-            current_streak=0,
-            league=user.rank,
-            is_following=user.id in following_ids
-        ))
-    
+    await visible_user(db, current_user.id, user_id)
+    followers, total = await SocialCRUD.get_followers(db, user_id, current_user.id, limit, offset)
+    profiles = await social_cards(db, current_user.id, followers)
+
     return ApiResponse(
         success=True,
         message=f"Retrieved {len(profiles)} followers",
@@ -875,28 +872,26 @@ async def get_user_following(
     
     Returns list of users the specified user follows.
     """
-    following, total = await SocialCRUD.get_following(db, user_id, limit, offset)
-    
-    following_ids = await SocialCRUD.get_following_ids(
-        db, current_user.id, [u.id for u in following]
-    )
-    profiles = []
-    for user in following:
-        profiles.append(UserSocialProfile(
-            user_id=user.id,
-            username=user.username,
-            display_name=user.display_name,
-            avatar_url=user.avatar_url,
-            total_xp=user.total_xp,
-            current_streak=0,
-            league=user.rank,
-            is_following=user.id in following_ids
-        ))
-    
+    await visible_user(db, current_user.id, user_id)
+    following, total = await SocialCRUD.get_following(db, user_id, current_user.id, limit, offset)
+    profiles = await social_cards(db, current_user.id, following)
+
     return ApiResponse(
         success=True,
         message=f"Retrieved {len(profiles)} following",
         data=FollowersListResponse(users=profiles, total=total)
+    )
+
+
+@router.get("/users/{user_id}/profile", response_model=ApiResponse[PublicProfileResponse])
+async def get_public_profile(
+    user_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Another learner's public page: name, picture, level, streak and badges."""
+    return ApiResponse(
+        success=True, message="Profile retrieved", data=await public_profile(db, current_user.id, user_id)
     )
 
 
@@ -921,8 +916,8 @@ async def get_activity_feed(
         feed_items.append(ActivityFeedItem(
             id=activity.id,
             user_id=user.id,
-            username=user.username,
-            display_name=user.display_name,
+            username=public_username(user),
+            display_name=public_name(user),
             avatar_url=user.avatar_url,
             activity_type=activity.activity_type,
             message=activity.message,
@@ -951,21 +946,10 @@ async def get_friend_suggestions(
     """Get friend suggestions for the current user based on profile similarity."""
     suggestions = await SocialCRUD.get_friend_suggestions(db, current_user.id, limit, offset)
 
+    cards = await social_cards(db, current_user.id, [user for user, *_ in suggestions])
     users = [
-        UserSocialProfile(
-            user_id=user.id,
-            username=user.username,
-            display_name=user.display_name,
-            avatar_url=user.avatar_url,
-            total_xp=user.total_xp,
-            current_streak=0,
-            league=user.rank,
-            is_following=False,
-            mutual_connections=mutual_count,
-            suggestion_reasons=reasons,
-            similarity_score=score,
-        )
-        for user, score, mutual_count, reasons in suggestions
+        card.model_copy(update={"mutual_connections": mutual, "suggestion_reasons": reasons, "similarity_score": score})
+        for card, (_, score, mutual, reasons) in zip(cards, suggestions, strict=True)
     ]
 
     return ApiResponse(
@@ -1055,8 +1039,9 @@ async def get_nearby_users(
     current_lon = float(current_location["longitude"])
     suggestions = await SocialCRUD.get_friend_suggestions(db, current_user.id, limit * 4)
 
+    cards = await social_cards(db, current_user.id, [user for user, *_ in suggestions])
     nearby_users: List[UserSocialProfile] = []
-    for user, score, mutual_count, reasons in suggestions:
+    for card, (user, score, mutual_count, reasons) in zip(cards, suggestions, strict=True):
         user_location = await get_cached(_social_location_key(user.id))
         if not user_location:
             continue
@@ -1072,19 +1057,13 @@ async def get_nearby_users(
             suggestion_reasons.append("nearby")
 
         nearby_users.append(
-            UserSocialProfile(
-                user_id=user.id,
-                username=user.username,
-                display_name=user.display_name,
-                avatar_url=user.avatar_url,
-                total_xp=user.total_xp,
-                current_streak=0,
-                league=user.rank,
-                is_following=False,
-                mutual_connections=mutual_count,
-                suggestion_reasons=suggestion_reasons,
-                similarity_score=score,
-                distance_km=round(distance, 2),
+            card.model_copy(
+                update={
+                    "mutual_connections": mutual_count,
+                    "suggestion_reasons": suggestion_reasons,
+                    "similarity_score": score,
+                    "distance_km": round(distance, 2),
+                }
             )
         )
 

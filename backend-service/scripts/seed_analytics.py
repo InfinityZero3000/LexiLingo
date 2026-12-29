@@ -693,6 +693,7 @@ async def seed_xp_transactions(
                 leveled_up=(random.random() < 0.05),
             )
             tx.created_at = days_ago(random.randint(0, min(user_days, SEED_DAYS)))  # type: ignore
+            tx.learner_day = tx.created_at.date()
             batch.append(tx)
 
         if len(batch) >= 300:

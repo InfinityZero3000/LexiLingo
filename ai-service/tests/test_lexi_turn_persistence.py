@@ -16,9 +16,12 @@ import api.core.audit_emitter as audit_mod
 import api.core.redis_client as redis_mod
 import api.services.learner_observation_spool as spool_mod
 import api.services.lexi_chat_service as svc
+from api.services import lexi_chat_schemas
+from api.services import lexi_turn_hints
+from api.services import lexi_turn_store
 import api.services.orchestrator as orch_mod
 import api.services.trace_cag.benchmark.ranking as ranking_mod
-import api.services.trace_cag.cache_utils as cache_mod
+from api.services.trace_cag import cache_store
 import api.services.trace_cag.nodes_v2 as nodes_mod
 from api.core.auth import AuthenticatedUser
 from api.core.quota_guard import QuotaDecision
@@ -105,8 +108,8 @@ def rig(monkeypatch):
     # The chat exists before the turn, in both stores.
     collections["lexi_sessions"].docs.append({"session_id": "s1", "user_id": "u1", "message_count": 0})
     store._local("s1", create=True).metadata = {"session_id": "s1", "user_id": "u1", "message_count": 0}
-    monkeypatch.setattr(svc, "lexi_store", store)
-    monkeypatch.setattr(svc, "lexi_idempotency_store", idem)
+    monkeypatch.setattr(lexi_turn_store, "lexi_store", store)
+    monkeypatch.setattr(lexi_turn_store, "lexi_idempotency_store", idem)
     monkeypatch.setattr(svc, "STREAM_PERSIST_TIMEOUT_S", 0.3, raising=False)
 
     rig = SimpleNamespace(
@@ -155,10 +158,10 @@ def rig(monkeypatch):
          create_autospec(nodes_mod.build_generation_prompt, return_value=("sys", []))),
         (nodes_mod, "stream_llm_tokens", create_autospec(nodes_mod.stream_llm_tokens, side_effect=_tokens)),
         (svc, "_resolve_learner_card",
-         create_autospec(svc._resolve_learner_card, return_value=svc._CardContext())),
+         create_autospec(lexi_turn_hints._resolve_learner_card, return_value=lexi_turn_hints._CardContext())),
         (svc, "load_memory_block", create_autospec(svc.load_memory_block, return_value="")),
-        (svc, "_build_session_recap", create_autospec(svc._build_session_recap, return_value=None)),
-        (cache_mod, "_write_cache_entry", create_autospec(cache_mod._write_cache_entry)),
+        (svc, "_build_session_recap", create_autospec(lexi_turn_hints._build_session_recap, return_value=None)),
+        (cache_store, "_write_cache_entry", create_autospec(cache_store._write_cache_entry)),
         (ranking_mod, "_update_ranker_from_generation",
          create_autospec(ranking_mod._update_ranker_from_generation)),
         (audit_mod, "emit_ai_audit_event", create_autospec(audit_mod.emit_ai_audit_event)),
@@ -171,7 +174,7 @@ def rig(monkeypatch):
 
 
 def _request():
-    return svc.LexiChatRequest(user_id="u1", session_id="s1", message="hello")
+    return lexi_chat_schemas.LexiChatRequest(user_id="u1", session_id="s1", message="hello")
 
 
 def _quota():
@@ -361,6 +364,8 @@ async def test_normal_stream_order_and_done_match_what_is_stored(rig):
 
     assert names[0] == "thinking" and names[-1] == "done"
     assert set(names[1:-1]) == {"chunk"}
+    # `success` is the one field the stream never sent.
+    assert set(lexi_chat_schemas.LexiChatResponse.model_fields) - {"success"} <= set(done)
     assert done["message_id"] == rig.messages.docs[1]["id"]
     assert done["audio_base64"] == "QVVESU8="
     await _assert_one_turn(rig)
@@ -403,7 +408,7 @@ def _by_time(rig):
 @pytest.mark.parametrize("path", ["claimed", "unclaimed", "voice"])
 async def test_the_question_sorts_before_its_answer(rig, path):
     if path == "voice":
-        await svc.persist_duplex_voice_turn(
+        await lexi_turn_store.persist_duplex_voice_turn(
             rig.db, session_id="s1", user_id="u1", turn_id="t1", user_text="hello", assistant_text="Hi",
         )
     else:
@@ -507,7 +512,7 @@ async def test_cancelled_chat_keeps_the_key_until_its_save_is_done(rig):
     turn.cancel()
     with pytest.raises(asyncio.CancelledError):
         await turn
-    await svc.release_claim(claim, saves)  # as the /chat route does in its `finally`
+    await lexi_turn_store.release_claim(claim, saves)  # as the /chat route does in its `finally`
     await _settle()
     with pytest.raises(HTTPException) as busy:
         await _claim(rig)
@@ -517,3 +522,28 @@ async def test_cancelled_chat_keeps_the_key_until_its_save_is_done(rig):
     await _settle()
     await _claim(rig)
     await _assert_one_turn(rig)
+
+
+@pytest.mark.asyncio
+async def test_chat_feeds_its_corrections_into_the_common_errors_cache(rig, monkeypatch):
+    """/lexi/chat writes the same common-errors cache /lexi/stream writes; input_node reads it next turn."""
+    async def _process(*args, **kwargs):
+        return {
+            "tutor_response": "Hello there",
+            "metadata": {"models_used": ["groq/m"]},
+            "corrections": [
+                {"error": "I has", "correction": "I have", "type": "subject_verb_agreement"},
+                {"error": "hello", "correction": "Hello", "type": "capitalization"},
+            ],
+        }
+
+    orch_mod.get_orchestrator.return_value.process.side_effect = _process
+    recorded = create_autospec(redis_mod.record_learner_errors)
+    monkeypatch.setattr(redis_mod, "record_learner_errors", recorded)
+
+    await _pipeline(rig, await _claim(rig))
+
+    recorded.assert_awaited_once()
+    user_id, errors = recorded.await_args.args
+    assert user_id == _request().user_id
+    assert errors == [{"type": "subject_verb_agreement"}]

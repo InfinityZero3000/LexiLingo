@@ -181,6 +181,9 @@ async def safe_stream_get(
     raise HTTPException(status_code=400, detail="Too many redirects.")
 
 
+_PAGE_TYPES = frozenset({"application/xhtml+xml", "application/xml", "application/json", "image/svg+xml"})
+
+
 async def safe_resolve_final_url(
     client: httpx.AsyncClient,
     url: str,
@@ -203,6 +206,12 @@ async def safe_resolve_final_url(
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,
                     detail=f"Audio source answered HTTP {response.status_code}.",
+                )
+            media_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
+            if media_type.startswith("text/") or media_type in _PAGE_TYPES:
+                # The caller redirects a browser here: a web page would make the API an open redirect.
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY, detail="Audio source is not a media file."
                 )
             return current_url
         finally:

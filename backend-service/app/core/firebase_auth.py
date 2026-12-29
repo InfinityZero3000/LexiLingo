@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
+import unicodedata
 import uuid
 from functools import lru_cache
 from typing import Any, Dict, Optional
@@ -12,14 +14,14 @@ from typing import Any, Dict, Optional
 import firebase_admin
 from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.security import get_password_hash_async
 from app.core.token_blacklist import SessionCut
 from app.models.rbac import Role
-from app.models.user import RefreshToken, User
+from app.models.user import RefreshToken, User, UserAuthIdentity, UserDevice
 from app.services.role_guard import allowlisted_role_for_sign_in
 from app.services.starter_reward_service import StarterRewardService
 from app.services.user_lookup import find_user_by_email, normalize_email
@@ -84,17 +86,14 @@ async def _get_role_id(db: AsyncSession, role_slug: str) -> Optional[uuid.UUID]:
     return role.id if role else None
 
 
-async def _generate_unique_username(db: AsyncSession, base_username: str) -> str:
-    """Generate a unique username for first-time Google/Firebase logins."""
-    username = base_username
-    counter = 1
-
+async def _generate_unique_username(db: AsyncSession, display_name: str | None) -> str:
+    """Other learners see it, so it comes from the name on the account and never from the email address."""
+    folded = unicodedata.normalize("NFKD", display_name or "").encode("ascii", "ignore").decode().lower()
+    base = re.sub(r"[^a-z0-9]+", "_", folded).strip("_")[:40] or "learner"
     while True:
-        result = await db.execute(select(User).where(User.username == username))
-        if not result.scalar_one_or_none():
+        username = f"{base}_{uuid.uuid4().hex[:6]}"
+        if await db.scalar(select(User.id).where(User.username == username)) is None:
             return username
-        username = f"{base_username}{counter}"
-        counter += 1
 
 
 async def revoke_all_refresh_tokens(db: AsyncSession, user_id: uuid.UUID) -> None:
@@ -107,12 +106,16 @@ async def revoke_all_refresh_tokens(db: AsyncSession, user_id: uuid.UUID) -> Non
     )
 
 
-async def drop_unproven_credentials(user: User) -> None:
-    """Remove the sign-in methods set by someone who never proved they own the address."""
-    if user.has_local_auth:
-        user.hashed_password = await get_password_hash_async(uuid.uuid4().hex)
-    if "facebook" in (user.provider or []):
-        user.provider = [p for p in user.provider if p != "facebook"]
+async def drop_unproven_credentials(db: AsyncSession, user: User) -> None:
+    """Remove every way in, and every device, of someone who never proved they own the address."""
+    # Whatever the provider: access tokens die with the hash they were issued under, and a live one
+    # could link Facebook again.
+    user.hashed_password = await get_password_hash_async(uuid.uuid4().hex)
+    await revoke_all_refresh_tokens(db, user.id)
+    await db.execute(update(UserDevice).where(UserDevice.user_id == user.id).values(fcm_token=None))
+    await db.execute(delete(UserAuthIdentity).where(UserAuthIdentity.user_id == user.id))
+    if set(user.provider or []) & {"facebook", "apple"}:
+        user.provider = [p for p in user.provider if p not in ("facebook", "apple")]
 
 
 class AccountLinkRequired(ValueError):
@@ -136,8 +139,7 @@ async def get_or_create_user_from_claims(
     apple.com token stays unsupported, because Apple accounts are matched by `sub`, not email.
     """
     email = claims.get("email")
-    uid = claims.get("uid") or claims.get("sub")
-    display_name = claims.get("name") or (email or "user")
+    display_name = claims.get("name") or None
     avatar_url = claims.get("picture")
     is_verified = claims.get("email_verified") is True
 
@@ -175,8 +177,7 @@ async def get_or_create_user_from_claims(
         sessions_cut = False
 
         if is_verified and not user.is_verified:
-            await drop_unproven_credentials(user)
-            await revoke_all_refresh_tokens(db, user.id)
+            await drop_unproven_credentials(db, user)
             user.is_verified = True
             updated = sessions_cut = True
         if provider_tag not in (user.provider or []):
@@ -198,8 +199,7 @@ async def get_or_create_user_from_claims(
             await SessionCut.publish(user.id)
         return user
 
-    username_base = (email.split("@", 1)[0]) if "@" in email else (uid or "user")
-    generated_username = await _generate_unique_username(db, username_base)
+    generated_username = await _generate_unique_username(db, display_name)
     role_slug = allowlisted_role or "user"
     role_id = await _get_role_id(db, role_slug)
 

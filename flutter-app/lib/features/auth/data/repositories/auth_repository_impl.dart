@@ -5,6 +5,7 @@ import 'package:dartz/dartz.dart';
 import '../../../../core/error/exceptions.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/network/response_models.dart';
+import '../../domain/entities/email_confirmation.dart';
 import '../../domain/entities/user_entity.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/auth_backend_datasource.dart';
@@ -234,6 +235,7 @@ class AuthRepositoryImpl implements AuthRepository {
     String? avatarUrl,
     String? nativeLanguage,
     String? lexiReplyLanguage,
+    bool? profilePublic,
     String? targetLanguage,
     String? level,
     String? goal,
@@ -247,6 +249,7 @@ class AuthRepositoryImpl implements AuthRepository {
         avatarUrl: avatarUrl,
         nativeLanguage: nativeLanguage,
         lexiReplyLanguage: lexiReplyLanguage,
+        profilePublic: profilePublic,
         targetLanguage: targetLanguage,
         level: level,
         goal: goal,
@@ -286,29 +289,32 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<Either<Failure, void>> verifyEmail(String token) async {
+  Future<Either<Failure, EmailConfirmation>> confirmEmail(
+    String token, {
+    required bool signIn,
+    String? password,
+    String? newPassword,
+  }) async {
     try {
-      await backendDataSource.verifyEmail(token, issueSession: false);
-      return const Right(null);
-    } on ApiErrorException catch (e) {
-      return Left(_mapApiErrorToFailure(e));
-    } catch (e) {
-      debugPrint('Email verification failed: $e');
-      return const Left(ServerFailure());
-    }
-  }
-
-  @override
-  Future<Either<Failure, UserEntity?>> verifyEmailAndSignIn(
-    String token,
-  ) async {
-    try {
-      final session = await backendDataSource.verifyEmail(token);
-      if (session == null) return const Right(null);
+      final answer = await backendDataSource.verifyEmail(
+        token,
+        issueSession: signIn,
+        password: password,
+        newPassword: newPassword,
+      );
+      if (answer.needsPassword) {
+        return Right(
+          EmailConfirmation.needsPassword(hasPassword: answer.hasPassword),
+        );
+      }
+      final session = answer.session;
+      if (session == null) return const Right(EmailConfirmation.verified());
       try {
-        return Right(await backendDataSource.getCurrentUser());
+        return Right(
+          EmailConfirmation.verified(await backendDataSource.getCurrentUser()),
+        );
       } on ServerException {
-        return Right(_buildFallbackUser(session));
+        return Right(EmailConfirmation.verified(_buildFallbackUser(session)));
       }
     } on ApiErrorException catch (e) {
       return Left(_mapApiErrorToFailure(e));

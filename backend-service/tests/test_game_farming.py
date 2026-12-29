@@ -77,7 +77,7 @@ async def _played(db_session, user, started_ago: int) -> str:
 
 
 async def _complete(client, headers, session_id: str, later: int = 0):
-    with patch("app.routes.games.datetime", wraps=datetime) as clock:
+    with patch("app.routes.game_sessions.datetime", wraps=datetime) as clock:
         clock.now.side_effect = lambda tz=None: datetime.now(tz) + timedelta(seconds=later)
         response = await client.post(f"{BASE}/sessions/{session_id}/complete", headers=headers,
                                      json={"answers": []})

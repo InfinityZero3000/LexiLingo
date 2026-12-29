@@ -21,10 +21,6 @@ export 'domain/services/level_calculator.dart';
 export 'presentation/providers/level_provider.dart';
 export 'presentation/providers/proficiency_provider.dart';
 
-// Data sources
-export 'data/datasources/proficiency_data_source.dart';
-export 'data/datasources/level_rewards_data_source.dart';
-
 // Widgets
 export 'presentation/widgets/level_widgets.dart';
 export 'presentation/widgets/level_rewards_sheet.dart';

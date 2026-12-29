@@ -25,7 +25,7 @@ from api.services.trace_cag.graph import TraceCAGPipeline
 
 CAPTURED_FROM_SPOOL_SHA256 = "1dc0dbf6f0a593a617a00726e1d24eab8cf4417208fc1cc489de30bd5955b76a"
 CAPTURED_FROM_COMMIT = "15663a3c46ed11e18c0a3d0c8756aaf30b75c490"
-BASELINE_SPOOL_SHA256 = "3ee2356524b5484ea6bd2cac50e12a091582aadbcd077be90e4045f2bd26e276"
+BASELINE_SPOOL_SHA256 = "47c0bb3201ff7fe1e1a46abe68585b705b2ed537f480e9c438922974f131626f"
 
 FIXED = datetime(2026, 11, 6, 12, 0, 0, tzinfo=UTC)
 USER, SESSION, TURN = "user-1", "session-1", "turn-1"
@@ -201,6 +201,7 @@ async def capture(spec: dict) -> dict:
             trace_result=trace_result,
             skill=skill,
             difficulty_level=difficulty,
+            learner_text=None,
         )
 
     assert trace_result == before
@@ -1537,6 +1538,7 @@ def test_marker_write_failure_is_logged_and_does_not_change_the_return(caplog):
                     trace_result=trace_result,
                     skill=skill,
                     difficulty_level=difficulty,
+                    learner_text=None,
                 )
             )
     assert returned == EXPECTED["err17_rc|raw|read|u|t|degraded"]["returned"]

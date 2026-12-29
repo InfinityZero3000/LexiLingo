@@ -123,7 +123,7 @@ class ExerciseModel {
   Exercise toEntity() {
     return Exercise(
       id: id,
-      type: _parseExerciseType(type),
+      type: _parseExerciseType(type, hasOptions: options?.isNotEmpty ?? false),
       uiType: uiType,
       phase: phase,
       question: question,
@@ -141,7 +141,7 @@ class ExerciseModel {
     );
   }
 
-  ExerciseType _parseExerciseType(String type) {
+  ExerciseType _parseExerciseType(String type, {required bool hasOptions}) {
     switch (type.toLowerCase()) {
       case 'multiple_choice':
         return ExerciseType.multipleChoice;
@@ -161,7 +161,8 @@ class ExerciseModel {
       case 'speaking':
         return ExerciseType.speaking;
       default:
-        return ExerciseType.multipleChoice;
+        // Options still make an answerable question, as before.
+        return hasOptions ? ExerciseType.multipleChoice : ExerciseType.unknown;
     }
   }
 }

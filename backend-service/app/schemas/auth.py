@@ -22,7 +22,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     username: str = Field(..., min_length=3, max_length=50)
     password: str = Field(..., min_length=8, max_length=100)
-    display_name: Optional[str] = None
+    display_name: Optional[str] = Field(None, max_length=100)
     # UI language, for the verification email sent before onboarding has
     # saved the learner's native language.
     locale: str | None = Field(None, max_length=16)
@@ -181,6 +181,16 @@ class VerifyEmailRequest(BaseModel):
     issue_session: bool = Field(
         True, description="Legacy app sign-in; browser confirmation pages send false"
     )
+    ask_password: bool = Field(
+        False, description="The client can ask for a password when the answer is `needs_password`"
+    )
+    password: Optional[str] = Field(None, max_length=100, description="The password set at registration")
+    new_password: Optional[str] = Field(None, min_length=8, max_length=100)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_bcrypt_length(cls, v: Optional[str]) -> Optional[str]:
+        return None if v is None else _fits_bcrypt(v)
 
 
 class VerifyEmailResponse(BaseModel):
@@ -191,6 +201,9 @@ class VerifyEmailResponse(BaseModel):
     """
     verified: bool
     message: str
+    # Nothing changed yet: send the registration password, or a new one, with the same token.
+    needs_password: bool = False
+    has_password: bool = False
     access_token: Optional[str] = None
     refresh_token: Optional[str] = None
     token_type: Optional[str] = None

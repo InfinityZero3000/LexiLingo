@@ -8,6 +8,7 @@ import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_p
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/new_deck_composer.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/widgets/confirm_dialog.dart';
 
 /// Full flashcard bottom sheet for a [VocabWord].
 /// Front: word + IPA + part of speech + tap hint.
@@ -34,6 +35,7 @@ class _VocabWordDetailSheetState extends State<_VocabWordDetailSheet>
   late final AnimationController _ctrl;
   late final Animation<double> _anim;
   bool _showBack = false;
+  bool _deleting = false;
 
   @override
   void initState() {
@@ -206,6 +208,13 @@ class _VocabWordDetailSheetState extends State<_VocabWordDetailSheet>
                           onTap: () => _showAddToDeckOptions(context),
                           color: Theme.of(context).colorScheme.primary,
                         ),
+                        const SizedBox(height: AppSpacing.md),
+                        _ActionButton(
+                          icon: Icons.delete_outline_rounded,
+                          label: 'vocabulary.deleteWord'.tr(),
+                          onTap: _delete,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ],
                       const SizedBox(height: 32),
                     ],
@@ -217,6 +226,30 @@ class _VocabWordDetailSheetState extends State<_VocabWordDetailSheet>
         );
       },
     );
+  }
+
+  Future<void> _delete() async {
+    if (_deleting) return;
+    final provider = context.read<VocabProvider>();
+    final confirmed = await showConfirm(
+      context,
+      title: 'vocabulary.deleteWordTitle'.tr(args: [widget.word.word]),
+      message: 'vocabulary.deleteWordMessage'.tr(),
+      confirmLabel: 'vocabulary.deleteWord'.tr(),
+      danger: true,
+    );
+    if (!confirmed || !mounted) return;
+    _deleting = true;
+    final removed = await provider.removeWord(widget.word);
+    _deleting = false;
+    if (!removed) {
+      AppNotifier.error('vocabulary.deleteWordFailed'.tr());
+      return;
+    }
+    AppNotifier.success(
+      'vocabulary.deleteWordDone'.tr(args: [widget.word.word]),
+    );
+    if (mounted) Navigator.pop(context);
   }
 
   void _showAddToDeckOptions(BuildContext context) {

@@ -19,6 +19,8 @@ CARD_POLICY_VERSION = "card-v1"
 LOOKUP_TIMEOUT_S = 0.05
 CACHE_MAX_ENTRIES = 2000
 CACHE_TTL_S = 600.0
+# A reject runs in another process (build_concept_cards.py), so a served card is re-read this often.
+APPROVED_RECHECK_S = 60.0
 BAND_NEW_BELOW = 0.40
 BAND_DEVELOPING_BELOW = 0.70
 MAX_SERVED_EVIDENCE = 3
@@ -54,6 +56,7 @@ class CardLookup:
     map_margin: float | None = None
     map_vec_source: str | None = None
     map_flags: tuple[str, ...] = ()
+    map_reason: str | None = None
 
     @property
     def servable(self) -> bool:
@@ -77,6 +80,7 @@ class CardLookup:
             "map_margin": self.map_margin,
             "map_vec_source": self.map_vec_source,
             "map_flags": list(self.map_flags),
+            "map_reason": self.map_reason,
             "served": served,
         }
 
@@ -344,7 +348,8 @@ def _kg_version() -> str:
 
 def _cache_get(key: str) -> tuple[bool, dict[str, Any] | None]:
     entry = _cache.get(key)
-    if entry is None or time.monotonic() - entry[0] > CACHE_TTL_S:
+    ttl = APPROVED_RECHECK_S if entry and (entry[1] or {}).get("status") == "approved" else CACHE_TTL_S
+    if entry is None or time.monotonic() - entry[0] > ttl:
         _cache.pop(key, None)
         return False, None
     _cache.move_to_end(key)
@@ -447,7 +452,8 @@ async def lookup_for_state(state: Mapping[str, Any], query_vec: Any = None) -> C
         choice = await choose_concept(state, query_vec)
         mapped = choice.mapped or MapOutcome(None, "no_concept")
         diag = dict(map_top=mapped.top, map_sim=mapped.sim, map_margin=mapped.margin,
-                    map_vec_source=mapped.vec_source, map_flags=mapped.flags)
+                    map_vec_source=mapped.vec_source, map_flags=mapped.flags,
+                    map_reason=choice.mapped.reason if choice.mapped else None)
         concept_id, source = choice.concept_id, choice.source
         if not concept_id:
             return timed(CardLookup(hit=False, card=None, key="", band="", reason=mapped.reason,

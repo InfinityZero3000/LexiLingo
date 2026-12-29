@@ -29,6 +29,10 @@ class _Repo implements VocabRepository {
   final List<VocabWord> words;
 
   @override
+  Future<Either<Failure, void>> removeWord(VocabWord word) async =>
+      const Right(null);
+
+  @override
   Future<Either<Failure, void>> addWord(VocabWord word) async =>
       const Right(null);
 

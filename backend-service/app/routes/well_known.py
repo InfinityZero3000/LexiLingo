@@ -15,6 +15,8 @@ from app.core.config import settings
 
 router = APIRouter(tags=["Well-Known"])
 
+IOS_BUNDLE_IDS = ("com.lexilingo.lexilingoApp", "com.nhthang.lexilingoApp")
+
 
 @router.get("/.well-known/assetlinks.json", include_in_schema=False)
 async def assetlinks() -> JSONResponse:
@@ -33,23 +35,23 @@ async def assetlinks() -> JSONResponse:
 
 @router.get("/.well-known/apple-app-site-association", include_in_schema=False)
 async def apple_app_site_association() -> JSONResponse:
-    app_id = f"{settings.IOS_TEAM_ID}.{settings.IOS_BUNDLE_ID}"
+    # Both ids: Xcode builds com.lexilingo, the older registration was com.nhthang.
+    bundle_ids = dict.fromkeys([settings.IOS_BUNDLE_ID, *IOS_BUNDLE_IDS])
+    paths = [
+        "/vocabulary/review",
+        "/course/*",
+        "/lesson/*",
+        "/leaderboard",
+        "/achievement/*",
+        "/referral/*",
+        "/settings",
+    ]
     payload = {
         "applinks": {
             "apps": [],
             "details": [
-                {
-                    "appID": app_id,
-                    "paths": [
-                        "/vocabulary/review",
-                        "/course/*",
-                        "/lesson/*",
-                        "/leaderboard",
-                        "/achievement/*",
-                        "/referral/*",
-                        "/settings",
-                    ],
-                }
+                {"appID": f"{settings.IOS_TEAM_ID}.{bundle_id}", "paths": paths}
+                for bundle_id in bundle_ids
             ],
         }
     }

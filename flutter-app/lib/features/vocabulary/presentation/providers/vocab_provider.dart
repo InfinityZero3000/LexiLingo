@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
+import 'package:lexilingo_app/core/network/http_status.dart';
 import 'package:lexilingo_app/core/services/quick_save_vocabulary_service.dart';
 import 'package:lexilingo_app/core/state/reset_epoch.dart';
 import 'package:lexilingo_app/core/usecase/usecase.dart';
@@ -13,6 +14,7 @@ import 'package:lexilingo_app/features/vocabulary/domain/entities/vocab_word.dar
 import 'package:lexilingo_app/features/vocabulary/domain/entities/word_translation.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/add_word_usecase.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/get_words_usecase.dart';
+import 'package:lexilingo_app/features/vocabulary/domain/usecases/remove_word_usecase.dart';
 import 'package:lexilingo_app/core/utils/hex_color.dart';
 
 /// Result from the free Dictionary API lookup.
@@ -44,6 +46,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
 
   final GetWordsUseCase getWordsUseCase;
   final AddWordUseCase addWordUseCase;
+  final RemoveWordUseCase? removeWordUseCase;
   final ApiClient? _apiClient;
   final QuickSaveVocabularyService? _quickSaveService;
   StreamSubscription<QuickSaveVocabularyResult>? _savedWordsSubscription;
@@ -80,6 +83,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
   VocabProvider({
     required this.getWordsUseCase,
     required this.addWordUseCase,
+    this.removeWordUseCase,
     ApiClient? apiClient,
     QuickSaveVocabularyService? quickSaveService,
   }) : _apiClient = apiClient,
@@ -657,6 +661,33 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
       debugPrint('Failed to add word to deck: $e');
       return DeckAddResult.failed;
     }
+  }
+
+  /// Deletes a saved word everywhere: the server's card with its review
+  /// schedule, then this device's copy. Earned XP stays.
+  Future<bool> removeWord(VocabWord word) async {
+    final id = word.userVocabularyId;
+    if (_apiClient == null || id == null) return false;
+    final epoch = resetEpoch;
+    try {
+      await _apiClient.delete('/vocabulary/collection/$id');
+    } catch (e) {
+      // Already deleted on another device: finish here too.
+      if (httpStatusOf(e) != 404) {
+        debugPrint('Failed to delete saved word: $e');
+        return false;
+      }
+    }
+    if (isStale(epoch)) return false;
+    await removeWordUseCase?.call(word);
+    if (isStale(epoch)) return true;
+    _replaceWords([
+      for (final w in _words)
+        if (w.userVocabularyId != id) w,
+    ]);
+    notifyListeners();
+    unawaited(loadDecks().then((_) => isStale(epoch) ? null : loadWords()));
+    return true;
   }
 
   Future<bool> removeWordFromDeck(

@@ -122,9 +122,10 @@ async def _stream_events(
     import api.core.audit_emitter as audit_mod
     import api.services.learner_observation_spool as spool_mod
     import api.services.lexi_chat_service as svc
+    from api.services import lexi_turn_hints
     import api.services.orchestrator as orch_mod
     import api.services.trace_cag.benchmark.ranking as ranking_mod
-    import api.services.trace_cag.cache_utils as cache_mod
+    from api.services.trace_cag import cache_store
     import api.services.trace_cag.nodes_v2 as nodes_mod
     import api.services.trace_cag.turn_metrics as metrics_mod
     from api.core.auth import AuthenticatedUser
@@ -134,7 +135,7 @@ async def _stream_events(
     pipeline.analyze_for_streaming = AsyncMock(return_value=raw_state)
     monkeypatch.setattr(orch_mod, "get_orchestrator", AsyncMock(return_value=MagicMock(pipeline=pipeline)))
     monkeypatch.setattr(nodes_mod, "build_generation_prompt", lambda _state: ("sys", []))
-    monkeypatch.setattr(svc, "_resolve_learner_card", AsyncMock(return_value=svc._CardContext(facts=card_facts)))
+    monkeypatch.setattr(svc, "_resolve_learner_card", AsyncMock(return_value=lexi_turn_hints._CardContext(facts=card_facts)))
 
     async def _tokens(**kwargs):
         kwargs["provider_info"].update(provider_info or {})
@@ -142,7 +143,7 @@ async def _stream_events(
             yield token
 
     monkeypatch.setattr(nodes_mod, "stream_llm_tokens", _tokens)
-    monkeypatch.setattr(cache_mod, "_write_cache_entry", AsyncMock())
+    monkeypatch.setattr(cache_store, "_write_cache_entry", AsyncMock())
     monkeypatch.setattr(ranking_mod, "_update_ranker_from_generation", MagicMock())
     monkeypatch.setattr(audit_mod, "emit_ai_audit_event", AsyncMock())
     monkeypatch.setattr(
@@ -213,12 +214,12 @@ def mock_db():
 
 @pytest.fixture(autouse=True)
 def _store(monkeypatch):
-    import api.services.lexi_chat_service as svc
+    from api.services import lexi_turn_store
 
     store = MagicMock()
     for name in ("has_session", "get_messages", "set_session", "get_session", "append_message", "init_messages"):
         setattr(store, name, AsyncMock(return_value=None))
-    monkeypatch.setattr(svc, "lexi_store", store)
+    monkeypatch.setattr(lexi_turn_store, "lexi_store", store)
 
 
 @pytest.mark.asyncio

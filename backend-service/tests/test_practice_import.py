@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.database import Base, get_db
 from app.models.course import Course, Lesson, Unit
-from app.routes import admin_courses
+from app.routes import admin_course_import
 
 ROOT = "/admin/courses/practice"
 ADMIN_ID = uuid4()
@@ -33,17 +33,17 @@ async def client(monkeypatch):
             Base.metadata.create_all, tables=[m.__table__ for m in TABLES]
         )
     api = FastAPI()
-    api.include_router(admin_courses.router)
+    api.include_router(admin_course_import.router)
 
     async def session():
         async with AsyncSession(engine) as db:
             yield db
 
     api.dependency_overrides[get_db] = session
-    api.dependency_overrides[admin_courses.require_courses] = lambda: SimpleNamespace(
+    api.dependency_overrides[admin_course_import.require_courses] = lambda: SimpleNamespace(
         id=ADMIN_ID
     )
-    monkeypatch.setattr(admin_courses, "invalidate_course_caches", AsyncMock())
+    monkeypatch.setattr(admin_course_import, "invalidate_course_caches", AsyncMock())
     try:
         async with AsyncClient(
             transport=ASGITransport(app=api), base_url="http://test"

@@ -6,15 +6,11 @@ import json
 import logging
 import re
 
-import httpx
-
-from api.core.groq_key_pool import resolve_groq_model
 from api.services.notification_agent.state import NotificationAgentState, NotificationVariant
+from api.services.trace_cag.llm_client import groq_chat
 
-from api.services.trace_cag.llm_client import _qwen_reasoning_overrides
 logger = logging.getLogger(__name__)
 
-_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 _MAX_RETRIES = 2
 _QUALITY_THRESHOLD = 0.70
 
@@ -42,16 +38,6 @@ def analyze_audience_node(state: NotificationAgentState) -> dict:
 
 async def generate_variants_node(state: NotificationAgentState) -> dict:
     """Call Groq to generate 3 notification copy variants."""
-    groq_key = await _get_groq_key()
-    if not groq_key:
-        logger.warning("No Groq API key available — skipping AI copy generation")
-        return {
-            "variants": [],
-            "generation_skipped": True,
-            "retries": state.get("retries", 0),
-        }
-
-    model = resolve_groq_model()
     audience = state["audience_summary"]
     orig_title = state["original_title"]
     orig_body = state["original_body"]
@@ -72,31 +58,15 @@ async def generate_variants_node(state: NotificationAgentState) -> dict:
         f'[{{"title":"...","body":"...","rationale":"..."}}, ...]'
     )
 
+    skipped = {"variants": [], "generation_skipped": True, "retries": state.get("retries", 0)}
+    content = await groq_chat(
+        [{"role": "user", "content": prompt}], max_tokens=600, temperature=0.7, timeout=25.0
+    )
+    if content is None:
+        logger.warning("Groq gave no notification copy")
+        return skipped
+
     try:
-        async with httpx.AsyncClient(timeout=25.0) as client:
-            resp = await client.post(
-                _GROQ_URL,
-                headers={"Authorization": f"Bearer {groq_key}"},
-                json={
-                    "model": model,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "max_tokens": 600,
-                    "temperature": 0.7,
-                    **_qwen_reasoning_overrides(model),
-                },
-            )
-        if resp.status_code != 200:
-            logger.warning("Groq returned %d for notification copy generation", resp.status_code)
-            return {"variants": [], "generation_skipped": True, "retries": state.get("retries", 0)}
-
-        payload = resp.json()
-        from api.core.groq_key_pool import record_groq_key_usage
-
-        await record_groq_key_usage(
-            groq_key, payload.get("usage", {}).get("total_tokens", 600)
-        )
-
-        content = payload["choices"][0]["message"]["content"].strip()
         # Strip markdown code fences if present (handles ```json ... ``` or ``` ... ```)
         content = re.sub(r"^```[a-zA-Z]*\s*", "", content)
         content = re.sub(r"\s*```$", "", content).strip()
@@ -121,7 +91,7 @@ async def generate_variants_node(state: NotificationAgentState) -> dict:
 
     except Exception as exc:
         logger.exception("Groq notification copy generation failed: %s", exc)
-        return {"variants": [], "generation_skipped": True, "retries": state.get("retries", 0)}
+        return skipped
 
 
 def evaluate_variants_node(state: NotificationAgentState) -> dict:
@@ -194,18 +164,6 @@ def _score_variant(variant: NotificationVariant, state: NotificationAgentState) 
         score += 0.15
 
     return min(score, 1.0)
-
-
-async def _get_groq_key() -> str | None:
-    """Next key from the shared rotating pool.
-
-    This used to read GROQ_API_KEY_1..9 — a naming scheme configured nowhere —
-    and then fall back to the single GROQ_API_KEY, so every notification job
-    hammered one key while the other six sat idle.
-    """
-    from api.core.groq_key_pool import get_available_groq_key
-
-    return await get_available_groq_key(estimated_tokens=600)
 
 
 def should_regenerate(state: NotificationAgentState) -> str:

@@ -186,11 +186,11 @@ def test_voice_socket_rejects_bearer_without_single_use_ticket(monkeypatch):
 @pytest.mark.asyncio
 async def test_duplex_session_rejects_missing_owner(monkeypatch):
     from api.core.database import mongodb_manager
-    import api.services.lexi_chat_service as lexi_service
+    from api.services import lexi_turn_store
 
     monkeypatch.setattr(mongodb_manager, "_db", MagicMock())
     monkeypatch.setattr(
-        lexi_service,
+        lexi_turn_store,
         "ensure_session_owner",
         AsyncMock(return_value={"session_id": "s1"}),
     )
@@ -273,6 +273,42 @@ def test_websocket_start_ack_and_stop(monkeypatch, tmp_path):
             socket.send_json({"type": "stop", "session_id": "s1"})
             while socket.receive_json()["type"] != "session_closed":
                 pass
+
+
+def test_a_frame_sent_after_the_server_ended_the_session_is_ignored(monkeypatch, tmp_path):
+    monkeypatch.setenv("SECRET_KEY", "test-secret")
+    config = STTConfig(temp_dir=str(tmp_path), verify_enabled=False)
+    registry = STTModelRegistry(config, primary=FakePrimary(), verifier=FakeVerifier())
+    registry.status = "ready"
+    manager = SessionManager(config, registry)
+    monkeypatch.setattr(stt_route, "get_stt_config", lambda: config)
+    monkeypatch.setattr(stt_route, "get_stt_sessions", lambda: manager)
+    monkeypatch.setattr(stt_route, "enforce_user_quota", AsyncMock(return_value=None))
+    released = []
+    release = manager.release_connection
+    monkeypatch.setattr(
+        manager, "release_connection", lambda user_id: (released.append(user_id), release(user_id))
+    )
+    app = FastAPI()
+    app.include_router(stt_route.router, prefix="/api/v1/stt")
+
+    with TestClient(app) as client:
+        with client.websocket_connect(
+            "/api/v1/stt/stream", headers={"Authorization": f"Bearer {_access_token()}"}
+        ) as socket:
+            socket.send_json(
+                {
+                    "type": "start", "session_id": "s1", "user_id": "u1",
+                    "sample_rate": 16000, "channels": 1, "format": "pcm16",
+                }
+            )
+            assert socket.receive_json()["type"] == "session_started"
+            client.portal.call(manager.close, "s1", "engine_error")
+            closed = socket.receive_json()
+            assert (closed["type"], closed["reason"]) == ("session_closed", "engine_error")
+            # Leaving the block raises whatever the route raised.
+            socket.send_bytes(HEADER.pack(1, 0, 0, 0) + struct.pack("<h", 5000) * 320)
+    assert released == ["u1"]
 
 
 def test_websocket_final_event_starts_duplex_turn(monkeypatch, tmp_path):

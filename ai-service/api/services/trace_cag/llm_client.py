@@ -20,7 +20,6 @@ from typing import Any, Dict, Optional
 
 from api.core.groq_endpoint import groq_chat_url
 from api.services.trace_cag.provider_state import (
-    _PROVIDER_QUEUE_LOCKS,
     _PROVIDER_NEXT_REQUEST_AT,
     _PROVIDER_LAST_WAIT_LOG_AT,
     _PROVIDER_TOKEN_WINDOW,
@@ -254,6 +253,7 @@ async def groq_chat(
                 timeout=timeout,
             )
             if response is None or response.status_code != 200:
+                logger.warning("[groq_chat] HTTP %s", response.status_code if response is not None else "none")
                 return None
             data = response.json()
             await record_groq_key_usage(
@@ -269,6 +269,10 @@ def groq_key_used(response: Any, default: str) -> str:
     """The key that answered, which is not the caller's when a 429 rotated it."""
     extensions = getattr(response, "extensions", None)
     return extensions.get("groq_key", default) if isinstance(extensions, dict) else default
+
+
+# Each rotation costs a pool lookup; past this many the pool is busy and waiting (or giving up) is the answer.
+_MAX_KEY_ROTATIONS = 3
 
 
 async def _another_groq_key(provider: str, tokens: int) -> Optional[str]:
@@ -296,9 +300,8 @@ async def _throttled_post_json(
 ) -> Any:
     """Queue provider requests and enforce a conservative per-minute cap.
 
-    Rate-limit waits and 429 backoff sleeps happen OUTSIDE the lock so that a
-    cooling key does not block other callers (e.g. a rotated key) from proceeding.
-    The lock is held only during the actual HTTP round-trip + timestamp update.
+    A caller reserves its slot per key and then sends: neither a cooling key nor a long generation
+    holds up the callers after it.
 
     `max_wait` caps the seconds spent waiting for a slot; past it the last response (or None) is returned.
     Leave it unset for batch work, which paces itself on purpose.
@@ -326,24 +329,39 @@ async def _throttled_post_json(
         return provider
 
     state_key = _state_key()
-    lock = _PROVIDER_QUEUE_LOCKS.setdefault(state_key, asyncio.Lock())
     response = None
     retry_after: float = 0.0
 
     waited = 0.0
+    rotations = 0
+
+    async def _rotate_key() -> bool:
+        """Move to another free pool key; False when there is none, it is this key, or the cap is reached."""
+        nonlocal headers, state_key, rotations
+        if rotations >= _MAX_KEY_ROTATIONS:
+            return False
+        rotated = await _another_groq_key(provider, _estimate_payload_tokens(payload))
+        if not rotated or rotated == _bearer_key(headers):
+            return False
+        rotations += 1
+        headers = {**(headers or {}), "Authorization": f"Bearer {rotated}"}
+        state_key = _state_key()
+        return True
 
     for attempt in range(1, max_retries + 1):
-        if _provider_is_disabled(state_key):
-            logger.warning(f"[llm_throttle] Skipping disabled provider={provider} (quota cooldown active)")
-            return response
-
         rpm = _provider_rpm(provider)
         min_interval = 60.0 / max(rpm, 1)
         est_tokens = _estimate_payload_tokens(payload)
 
-        # Wait outside the lock, then retry admission without consuming an HTTP
-        # retry when another coroutine reserved the next provider slot first.
+        # Wait, then try again without consuming an HTTP retry when another
+        # coroutine reserved the next provider slot first.
         while True:
+            # Checked on every pass: a rotation can land on a key that is out of its daily quota too.
+            if _provider_is_disabled(state_key):
+                if await _rotate_key():
+                    continue
+                logger.warning(f"[llm_throttle] Skipping disabled provider={provider} (quota cooldown active)")
+                return response
             now = time.monotonic()
             wait = max(0.0, _PROVIDER_NEXT_REQUEST_AT.get(state_key, now) - now)
             # Pace on tokens too: at 8 req/min a 700-token arm stays inside the
@@ -351,6 +369,9 @@ async def _throttled_post_json(
             wait = max(wait, _token_window_wait(state_key, provider, est_tokens))
             if wait > 0:
                 if max_wait is not None and waited + wait > max_wait:
+                    # A cooling key is no reason to fail the turn while another key is free.
+                    if await _rotate_key():
+                        continue
                     logger.warning("[llm_throttle] %s queue is longer than %.0fs; giving up", provider, max_wait)
                     return response
                 waited += min(wait, 1.0)
@@ -364,71 +385,61 @@ async def _throttled_post_json(
                 await asyncio.sleep(min(wait, 1.0))
                 continue
 
-            async with lock:
-                now = time.monotonic()
-                if _PROVIDER_NEXT_REQUEST_AT.get(state_key, now) > now:
-                    continue
+            # Reserve the slot before any await: no other coroutine can take it in between.
+            _token_window_record(state_key, provider, est_tokens)
+            _PROVIDER_NEXT_REQUEST_AT[state_key] = now + min_interval
 
-                client = _get_httpx_client(provider)
-                response = await client.post(url, headers=headers, json=payload, timeout=timeout)
-                _token_window_record(state_key, provider, est_tokens)
-                _PROVIDER_NEXT_REQUEST_AT[state_key] = time.monotonic() + min_interval
+            client = _get_httpx_client(provider)
+            response = await client.post(url, headers=headers, json=payload, timeout=timeout)
 
-                refused = (
-                    groq_refusal_seconds(
-                        response.status_code, response.headers.get("Retry-After"),
-                        str(getattr(response, "text", "") or ""),
-                    )
-                    if provider == "groq" and response.status_code in (401, 403, 429) else 0.0
+            refused = (
+                groq_refusal_seconds(
+                    response.status_code, response.headers.get("Retry-After"),
+                    str(getattr(response, "text", "") or ""),
                 )
-                if refused:
-                    from api.core.groq_key_pool import park_groq_key
+                if provider == "groq" and response.status_code in (401, 403, 429) else 0.0
+            )
+            if refused:
+                from api.core.groq_key_pool import park_groq_key
 
-                    park_groq_key(_bearer_key(headers), refused)
+                park_groq_key(_bearer_key(headers), refused)
 
-                if response.status_code != 429:
-                    if response.status_code == 200 and provider == "groq" and isinstance(
-                        getattr(response, "extensions", None), dict
-                    ):
-                        response.extensions["groq_key"] = _bearer_key(headers)
-                    return response
+            if response.status_code != 429:
+                if response.status_code == 200 and provider == "groq" and isinstance(
+                    getattr(response, "extensions", None), dict
+                ):
+                    response.extensions["groq_key"] = _bearer_key(headers)
+                return response
 
-                retry_after = _parse_retry_after_seconds(response.headers.get("Retry-After"))
-                daily = _is_daily_limit(str(getattr(response, "text", "") or ""))
-                if daily:
-                    _disable_provider(state_key, max(retry_after, 300.0))
-                if retry_after <= 0:
-                    retry_after = max(min_interval * 2.0, 15.0)
-                elif not daily:
-                    # Groq's per-minute token bucket refills continuously --
-                    # measured 10-21s to recover after a 1.4k-token request --
-                    # but its Retry-After on a TPM breach can say 246s. Callers
-                    # here are sequential, so one such header stalled an entire
-                    # 500-question run: 2h36m of wall clock for 75s of CPU and
-                    # no output. A per-minute limit cannot need more than the
-                    # window itself; a daily limit is the branch above, which
-                    # disables the key instead of sleeping on it.
-                    retry_after = min(retry_after, _TPM_BACKOFF_CAP_SECONDS)
-                _PROVIDER_NEXT_REQUEST_AT[state_key] = max(
-                    _PROVIDER_NEXT_REQUEST_AT.get(state_key, time.monotonic()),
-                    time.monotonic() + retry_after,
-                )
-                break
+            retry_after = _parse_retry_after_seconds(response.headers.get("Retry-After"))
+            daily = _is_daily_limit(str(getattr(response, "text", "") or ""))
+            if daily:
+                _disable_provider(state_key, max(retry_after, 300.0))
+            if retry_after <= 0:
+                retry_after = max(min_interval * 2.0, 15.0)
+            elif not daily:
+                # Groq's per-minute token bucket refills continuously --
+                # measured 10-21s to recover after a 1.4k-token request --
+                # but its Retry-After on a TPM breach can say 246s. Callers
+                # here are sequential, so one such header stalled an entire
+                # 500-question run: 2h36m of wall clock for 75s of CPU and
+                # no output. A per-minute limit cannot need more than the
+                # window itself; a daily limit is the branch above, which
+                # disables the key instead of sleeping on it.
+                retry_after = min(retry_after, _TPM_BACKOFF_CAP_SECONDS)
+            _PROVIDER_NEXT_REQUEST_AT[state_key] = max(
+                _PROVIDER_NEXT_REQUEST_AT.get(state_key, time.monotonic()),
+                time.monotonic() + retry_after,
+            )
+            break
 
-        # --- Step 3: 429 backoff sleep OUTSIDE the lock ---
-        # Releasing the lock here lets a rotated key (which clears
-        # _PROVIDER_NEXT_REQUEST_AT) proceed immediately without waiting.
         logger.warning(
             f"[llm_throttle] {provider} returned 429 on attempt {attempt}/{max_retries}; "
             f"backing off for {retry_after:.1f}s"
         )
         if attempt < max_retries:
-            rotated = await _another_groq_key(provider, est_tokens)
-            if rotated:
+            if await _rotate_key():
                 # Waiting out one key's window while others are free cost the turn its whole deadline.
-                headers = {**(headers or {}), "Authorization": f"Bearer {rotated}"}
-                state_key = _state_key()
-                lock = _PROVIDER_QUEUE_LOCKS.setdefault(state_key, asyncio.Lock())
                 continue
             if max_wait is not None and waited + retry_after > max_wait:
                 return response

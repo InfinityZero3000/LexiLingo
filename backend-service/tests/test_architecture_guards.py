@@ -21,6 +21,7 @@ GUARDED_MODELS = frozenset({
     "UserSkillScore",
     "LearnerConceptState",
     "UserLevelHistory",
+    "ActivityFeed",
 })
 GUARDED_ATTRIBUTES = frozenset({"total_xp", "level", "certified_level", "rank", "assessed_level"})
 LEARNER_NAMES = frozenset({"user", "current_user", "target_user", "profile", "learner", "db_user"})
@@ -57,12 +58,16 @@ ALLOWED_WRITES: dict[str, dict[str, str]] = {
     },
     "services/learner_state.py": {
         "insert LearnerConceptState": "record_concept_observation: the one concept-state writer",
+        "update LearnerConceptState": "stop_concept_reviews: a deleted saved word leaves the review queue",
     },
     "services/cefr_level_service.py": {
         "new UserLevelHistory": "apply_level_change: every level change leaves a history row",
         "profile.assessed_level": "apply_level_change: the working level",
         "user.level": "apply_level_change: the working level",
         "user.certified_level": "apply_level_change: only the level exam moves it, only upward",
+    },
+    "services/social_feed.py": {
+        "new ActivityFeed": "publish_*: every feed line, in the transaction of what it tells",
     },
     "services/rank_service.py": {
         "user.rank": "apply_rank_info_to_user: rank reads the certified level",
@@ -266,10 +271,6 @@ ALLOWED_DUPLICATE_CONSTANTS: dict[str, tuple[frozenset[str], str]] = {
         frozenset({"services/ielts_paper_builder.py", "services/question_bank_builder.py"}),
         "IELTS question groups vs promotion-exam category mix",
     ),
-    "CEFR_LEVELS": (
-        frozenset({"core/cefr.py", "routes/books.py", "routes/news.py", "routes/podcasts.py"}),
-        "the routes hold per-surface label/colour catalogs (news adds max_words); core/cefr.py is the level list",
-    ),
     "LEVELS": (
         frozenset({"services/cefr_level_fit.py", "services/question_bank_builder.py", "services/reference_content.py", "services/youtube_pool.py"}),
         "different sets: exam levels exclude A1, youtube maps labels to levels, reference_content reads the enum",
@@ -299,7 +300,7 @@ ALLOWED_DUPLICATE_CONSTANTS: dict[str, tuple[frozenset[str], str]] = {
         "different verification passes (blind answer vs blind evidence)",
     ),
     "SECONDS_PER_ITEM": (
-        frozenset({"routes/games.py", "services/learning_eval_study.py"}),
+        frozenset({"routes/game_sessions.py", "services/learning_eval_study.py"}),
         "minimum game round pace vs study paper time limit per item",
     ),
     "SUBMIT_GRACE": (
@@ -311,7 +312,7 @@ ALLOWED_DUPLICATE_CONSTANTS: dict[str, tuple[frozenset[str], str]] = {
         "each route strips the answer fields its own payload carries",
     ),
     "_CONTRACTIONS": (
-        frozenset({"core/free_form_writing.py", "routes/learning.py"}),
+        frozenset({"core/free_form_writing.py", "services/answer_matching.py"}),
         "different expansions: tokenising suffixes vs normalising whole words for exact grading",
     ),
     "_QUOTED": (frozenset({"core/free_form_writing.py", "services/template_fit.py"}), "different quote patterns"),
@@ -718,3 +719,19 @@ def test_the_entitlement_decision_detector_sees_each_form() -> None:
     assert entitlement_decisions("now < row.expires_at")
     assert not entitlement_decisions('"status": row.status if row else "none"')
     assert not entitlement_decisions('"expires_at": _iso(row.expires_at)')
+
+
+def test_bearer_auth_accepts_only_our_own_tokens():
+    """A provider token taken as a session outlives a password change; exchange it at /auth/*."""
+    source = (Path(__file__).resolve().parents[1] / "app/core/dependencies.py").read_text()
+    assert "firebase_auth" not in source and "google_auth" not in source
+
+
+OTHER_LEARNER_ROUTES = ("routes/gamification.py", "services/social_profiles.py", "crud/user.py", "routes/xp.py")
+
+
+def test_other_learners_are_named_through_public_profile() -> None:
+    """A Google sign-up once got its username from the email address, and every list showed it."""
+    sources = _app_sources()
+    raw = {path: re.findall(r"(?<!current_)user\.(?:username|display_name|email)\b", sources[path]) for path in OTHER_LEARNER_ROUTES}
+    assert not any(raw.values()), f"use public_name()/public_username() from app.core.public_profile: {raw}"

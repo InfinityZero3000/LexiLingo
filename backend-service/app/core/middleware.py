@@ -34,6 +34,7 @@ def _build_strict_limits(is_dev: bool) -> Dict[str, int]:
             "/api/v1/auth/login": 300,          # relaxed — load testing from single IP
             "/api/v1/auth/register": 100,
             "/api/v1/auth/forgot-password": 50,
+            "/api/v1/auth/verify-email": 100,
             "/api/v1/auth/resend-verification": 50,
             "/api/v1/auth/resend-verification/me": 50,
             "/api/v1/auth/change-unverified-email": 50,
@@ -50,6 +51,7 @@ def _build_strict_limits(is_dev: bool) -> Dict[str, int]:
     return {
         "/api/v1/auth/login": 10,           # 10 req/min — brute-force protection
         "/api/v1/auth/register": 5,         # 5 req/min — signup abuse
+        "/api/v1/auth/verify-email": 10,    # it can check a password
         "/api/v1/auth/forgot-password": 3,  # 3 req/min — email bombing
         "/api/v1/auth/resend-verification": 3,  # 3 req/min — email bombing
         "/api/v1/auth/resend-verification/me": 3,
@@ -91,6 +93,7 @@ _SENSITIVE_ROUTES_EXACT = {
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/register"),
     ("POST", "/api/v1/auth/forgot-password"),
+    ("POST", "/api/v1/auth/verify-email"),
     ("POST", "/api/v1/auth/resend-verification"),
     ("POST", "/api/v1/auth/resend-verification/me"),
     ("POST", "/api/v1/auth/change-unverified-email"),

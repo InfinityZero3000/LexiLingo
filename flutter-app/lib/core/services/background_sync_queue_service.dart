@@ -177,6 +177,8 @@ WHERE user_scope = ?
   }) async {
     final pending = await getPending(userScope: userScope, limit: limit);
     for (final item in pending) {
+      // Removed since this batch was read, such as a word deleted meanwhile.
+      if (!await _stillQueued(item.id)) continue;
       try {
         await processor(item);
         await _markDone(item.id);
@@ -192,6 +194,40 @@ WHERE user_scope = ?
         await _scheduleRetry(item);
       }
     }
+  }
+
+  /// Drops this user's queued items of one type that [matches] accepts.
+  Future<void> removeWhere({
+    required String userScope,
+    required String queueType,
+    required bool Function(Map<String, dynamic> payload) matches,
+  }) async {
+    if (!_supportsPersistentQueue) return;
+
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      tableName,
+      columns: ['id', 'payload'],
+      where: 'user_scope = ? AND queue_type = ?',
+      whereArgs: [userScope, queueType],
+    );
+    for (final row in rows) {
+      final payload = jsonDecode(row['payload'] as String);
+      if (matches(payload as Map<String, dynamic>)) {
+        await _markDone(row['id'] as int);
+      }
+    }
+  }
+
+  Future<bool> _stillQueued(int id) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      tableName,
+      columns: ['id'],
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return rows.isNotEmpty;
   }
 
   Future<void> clearUserScope(String userScope) async {

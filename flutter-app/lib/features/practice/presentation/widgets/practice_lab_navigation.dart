@@ -30,5 +30,8 @@ Future<void> openPracticeLabItem(
     case PracticeLabDestination.mistakeNotebook:
       await Navigator.of(context).pushNamed('/mistake-notebook');
       break;
+    case PracticeLabDestination.grammarLibrary:
+      await Navigator.of(context).pushNamed('/grammar');
+      break;
   }
 }

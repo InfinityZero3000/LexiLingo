@@ -115,7 +115,7 @@ def _make_mock_session(
     async def fake_execute(query):
         return mock_result
 
-    async def fake_refresh(obj):
+    async def fake_refresh(obj, attribute_names=None):
         if not getattr(obj, "id", None):
             obj.id = uuid.UUID("550e8400-e29b-41d4-a716-446655440002")
         if not getattr(obj, "created_at", None):
@@ -837,7 +837,12 @@ class TestEmailVerificationEndToEnd:
 
             assert sent.call_count == 1
             token = sent.call_args.args[1]
-            verified = await async_client.post(f"{BASE}/verify-email", json={"token": token})
+            # The app that registered is still signed in, which keeps the password it chose.
+            verified = await async_client.post(
+                f"{BASE}/verify-email",
+                json={"token": token},
+                headers={"Authorization": f"Bearer {renewed.json()['access_token']}"},
+            )
 
         assert verified.status_code == 200
         body = verified.json()
@@ -1416,6 +1421,19 @@ class TestChangePassword:
             )
         assert response.status_code == 400
         assert "incorrect" in response.json()["error"]["message"].lower()
+
+    async def test_change_password_locks_after_repeated_wrong_guesses(self, auth_client):
+        from app.core import login_lockout
+
+        payload = {"current_password": "wrongpass", "new_password": "newpass456"}
+        with patch("app.routes.auth.verify_password_async", new=AsyncMock(return_value=False)) as verify:
+            codes = [
+                (await auth_client.post(f"{BASE}/change-password", json=payload)).status_code
+                for _ in range(login_lockout.MAX_FAILURES + 1)
+            ]
+        assert codes[:-2] == [400] * (login_lockout.MAX_FAILURES - 1)
+        assert codes[-2:] == [429, 429]
+        assert verify.await_count == login_lockout.MAX_FAILURES
 
     async def test_change_password_oauth_only_account_returns_400(self):
         """An OAuth-only account (no 'local' provider) cannot change a password it doesn't have."""

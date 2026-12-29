@@ -24,7 +24,7 @@ void main() {
         _app(
           VerifyEmailPage(
             token: 'tok',
-            verify: (t) async {
+            verify: (t, {password, newPassword}) async {
               used = t;
               return VerifyEmailOutcome.signedIn;
             },
@@ -48,7 +48,8 @@ void main() {
         _app(
           VerifyEmailPage(
             token: 'tok',
-            verify: (_) async => VerifyEmailOutcome.verified,
+            verify: (_, {password, newPassword}) async =>
+                VerifyEmailOutcome.verified,
           ),
         ),
       );
@@ -66,7 +67,8 @@ void main() {
       _app(
         VerifyEmailPage(
           token: 'tok',
-          verify: (_) async => VerifyEmailOutcome.failed,
+          verify: (_, {password, newPassword}) async =>
+              VerifyEmailOutcome.failed,
         ),
       ),
     );
@@ -81,7 +83,7 @@ void main() {
       _app(
         VerifyEmailPage(
           token: null,
-          verify: (_) async {
+          verify: (_, {password, newPassword}) async {
             called = true;
             return VerifyEmailOutcome.signedIn;
           },

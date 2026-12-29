@@ -83,7 +83,3 @@ services:
       - redis-exporter
       - node-exporter
       - cadvisor
-
-  grafana:
-    volumes:
-      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro

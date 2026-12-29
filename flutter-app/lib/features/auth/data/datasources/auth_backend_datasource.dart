@@ -222,6 +222,7 @@ class AuthBackendDataSource {
     String? avatarUrl,
     String? nativeLanguage,
     String? lexiReplyLanguage,
+    bool? profilePublic,
     String? targetLanguage,
     String? level,
     String? goal,
@@ -236,6 +237,8 @@ class AuthBackendDataSource {
         if (avatarUrl != null) 'avatar_url': avatarUrl,
         if (nativeLanguage != null) 'native_language': nativeLanguage,
         if (lexiReplyLanguage != null) 'lexi_reply_language': lexiReplyLanguage,
+        if (profilePublic != null)
+          'profile_visibility': profilePublic ? 'public' : 'private',
         if (targetLanguage != null) 'target_language': targetLanguage,
         if (level != null) 'level': level,
         if (goal != null) 'goal': goal,
@@ -300,27 +303,42 @@ class AuthBackendDataSource {
 
   /// Verify email with token
   /// POST /auth/verify-email
-  Future<LoginResponse?> verifyEmail(
+  Future<({bool needsPassword, bool hasPassword, LoginResponse? session})>
+  verifyEmail(
     String token, {
-    bool issueSession = true,
+    required bool issueSession,
+    String? password,
+    String? newPassword,
   }) async {
     final envelope = await apiClient.postEnvelope<Map<String, dynamic>>(
       '/auth/verify-email',
-      body: {'token': token, 'issue_session': issueSession},
+      body: {
+        'token': token,
+        'issue_session': issueSession,
+        'ask_password': true,
+        'password': ?password,
+        'new_password': ?newPassword,
+      },
       fromJson: (data) => data as Map<String, dynamic>,
     );
     // The first verification also returns a session shaped like /auth/login; a link that was
     // already used returns none. Saved exactly as a login would be.
     final data = envelope.data;
+    final needsPassword = data['needs_password'] == true;
+    final hasPassword = data['has_password'] == true;
     final accessToken = data['access_token'];
     if (!issueSession || accessToken is! String || accessToken.isEmpty) {
-      return null;
+      return (
+        needsPassword: needsPassword,
+        hasPassword: hasPassword,
+        session: null,
+      );
     }
     final session = LoginResponse.fromJson(data);
     await tokenStorage.saveTokens(session.tokens);
     await UserScopeService.setActiveUserId(session.userId);
     await _registerDevice();
-    return session;
+    return (needsPassword: false, hasPassword: false, session: session);
   }
 
   /// Resend verification email

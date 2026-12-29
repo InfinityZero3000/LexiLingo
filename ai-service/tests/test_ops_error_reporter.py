@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
 from starlette.testclient import TestClient
 
 from api.core.config import settings
@@ -27,10 +28,14 @@ def _clean(monkeypatch: pytest.MonkeyPatch):
     reporter.reset()
 
 
+class Shape(BaseModel):
+    count: int
+
+
 def _app() -> FastAPI:
     app = FastAPI()
     app.add_middleware(reporter.OpsErrorMiddleware)
-    app.add_exception_handler(Exception, reporter.unhandled_exception_handler)
+    reporter.register_exception_handlers(app)
 
     @app.get("/items/{item_id}")
     async def item(item_id: int):
@@ -41,6 +46,18 @@ def _app() -> FastAPI:
     @app.get("/boom")
     async def boom():
         raise ValueError("bad token Bearer abc.def and a@b.co")
+
+    @app.get("/wrong-shape", response_model=Shape)
+    async def wrong_shape():
+        return {"count": "PRIVATE learner text"}
+
+    @app.get("/wrong-model")
+    async def wrong_model():
+        return Shape(count="PRIVATE learner text")
+
+    @app.get("/refused")
+    async def refused():
+        raise HTTPException(401, "Missing token")
 
     @app.get("/health")
     async def health():
@@ -68,6 +85,18 @@ def test_unhandled_exception_returns_json_500_and_records_once(
     assert "a@b.co" not in event["message"] and "abc.def" not in event["message"]
 
 
+@pytest.mark.parametrize("path", ["/wrong-shape", "/wrong-model"])
+def test_a_wrong_shape_names_the_field_and_never_its_value(path: str, caplog) -> None:
+    # Raises if the error reaches the server, which would log it with its value.
+    response = TestClient(_app()).get(path)
+
+    assert response.status_code == 500
+    (event,) = reporter._buffer
+    assert "count: int_parsing" in event["message"]
+    assert "count: int_parsing" in caplog.text
+    assert "PRIVATE" not in caplog.text + str(event) + response.text
+
+
 def test_http_errors_use_the_route_template() -> None:
     client = TestClient(_app(), raise_server_exceptions=False)
 
@@ -86,6 +115,18 @@ def test_health_and_successful_requests_are_not_recorded() -> None:
     client.get("/items/1")
 
     assert len(reporter._buffer) == 0
+
+
+def test_only_the_refusal_the_deploy_check_expects_is_left_out() -> None:
+    client = TestClient(_app(), raise_server_exceptions=False)
+    smoke = {"user-agent": "lexilingo-smoke/1"}
+
+    client.get("/refused", headers=smoke)
+    assert len(reporter._buffer) == 0
+
+    client.get("/refused", headers={**smoke, "authorization": "Bearer guessed"})
+    client.get("/items/503", headers=smoke)
+    assert [e["status"] for e in reporter._buffer] == [401, 503]
 
 
 def test_overflow_counts_dropped_events() -> None:

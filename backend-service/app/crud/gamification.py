@@ -8,10 +8,11 @@ from datetime import datetime, timezone
 
 from app.core.weeks import week_range_of
 from uuid import UUID
-from sqlalchemy import select, func, and_, desc
+from sqlalchemy import select, func, and_, desc, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
+from app.core.public_profile import visible_to
 from app.core.shop_catalog import BUNDLE_PACKS
 from app.models.gamification import (
     Achievement, UserAchievement, UserWallet, WalletTransaction,
@@ -567,6 +568,11 @@ class ShopCRUD:
 # Social CRUD
 # ============================================================================
 
+def _listed(owner_id: UUID, viewer_id: UUID):
+    """Your own lists keep the people you already know; anyone else's show public accounts only."""
+    return User.is_active.is_(True) if owner_id == viewer_id else visible_to(viewer_id)
+
+
 class SocialCRUD:
     """CRUD operations for Social features"""
     
@@ -673,25 +679,37 @@ class SocialCRUD:
         return {row[0] for row in result.all()}
     
     @staticmethod
+    async def count_followers(db: AsyncSession, user_id: UUID, viewer_id: UUID) -> int:
+        return await db.scalar(
+            select(func.count()).select_from(UserFollowing)
+            .join(User, User.id == UserFollowing.follower_id)
+            .where(UserFollowing.following_id == user_id, _listed(user_id, viewer_id))
+        ) or 0
+
+    @staticmethod
+    async def count_following(db: AsyncSession, user_id: UUID, viewer_id: UUID) -> int:
+        return await db.scalar(
+            select(func.count()).select_from(UserFollowing)
+            .join(User, User.id == UserFollowing.following_id)
+            .where(UserFollowing.follower_id == user_id, _listed(user_id, viewer_id))
+        ) or 0
+
+    @staticmethod
     async def get_followers(
         db: AsyncSession,
         user_id: UUID,
+        viewer_id: UUID,
         limit: int = 50,
         offset: int = 0
     ) -> Tuple[List[User], int]:
         """Get user's followers"""
-        # Count
-        count_result = await db.execute(
-            select(func.count())
-            .where(UserFollowing.following_id == user_id)
-        )
-        total = count_result.scalar()
-        
+        total = await SocialCRUD.count_followers(db, user_id, viewer_id)
         # Get followers
         result = await db.execute(
             select(User)
             .join(UserFollowing, UserFollowing.follower_id == User.id)
-            .where(UserFollowing.following_id == user_id)
+            .where(UserFollowing.following_id == user_id, _listed(user_id, viewer_id))
+            .order_by(UserFollowing.created_at.desc(), User.id)
             .offset(offset)
             .limit(limit)
         )
@@ -701,48 +719,22 @@ class SocialCRUD:
     async def get_following(
         db: AsyncSession,
         user_id: UUID,
+        viewer_id: UUID,
         limit: int = 50,
         offset: int = 0
     ) -> Tuple[List[User], int]:
         """Get users that user is following"""
-        # Count
-        count_result = await db.execute(
-            select(func.count())
-            .where(UserFollowing.follower_id == user_id)
-        )
-        total = count_result.scalar()
-        
+        total = await SocialCRUD.count_following(db, user_id, viewer_id)
         # Get following
         result = await db.execute(
             select(User)
             .join(UserFollowing, UserFollowing.following_id == User.id)
-            .where(UserFollowing.follower_id == user_id)
+            .where(UserFollowing.follower_id == user_id, _listed(user_id, viewer_id))
+            .order_by(UserFollowing.created_at.desc(), User.id)
             .offset(offset)
             .limit(limit)
         )
         return list(result.scalars().all()), total
-    
-    @staticmethod
-    async def create_activity(
-        db: AsyncSession,
-        user_id: UUID,
-        activity_type: str,
-        message: str,
-        activity_data: dict = None,
-        is_public: bool = True
-    ) -> ActivityFeed:
-        """Create activity feed entry"""
-        activity = ActivityFeed(
-            user_id=user_id,
-            activity_type=activity_type,
-            message=message,
-            activity_data=activity_data,
-            is_public=is_public
-        )
-        db.add(activity)
-        await db.commit()
-        await db.refresh(activity)
-        return activity
     
     @staticmethod
     async def get_activity_feed(
@@ -772,7 +764,8 @@ class SocialCRUD:
             .where(
                 and_(
                     ActivityFeed.user_id.in_(following_ids),
-                    ActivityFeed.is_public == True
+                    or_(ActivityFeed.is_public.is_(True), ActivityFeed.user_id == user_id),
+                    visible_to(user_id),
                 )
             )
             .order_by(desc(ActivityFeed.created_at))
@@ -806,7 +799,7 @@ class SocialCRUD:
             select(User)
             .where(
                 and_(
-                    User.is_active == True,
+                    visible_to(user_id),
                     User.id != user_id,
                     User.id.notin_(list(following_ids)) if following_ids else True,
                 )

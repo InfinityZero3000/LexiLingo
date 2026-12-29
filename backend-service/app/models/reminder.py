@@ -28,11 +28,6 @@ class UserReminderPreference(Base):
         default="09:00",
         nullable=False,
     )
-    timezone: Mapped[str] = mapped_column(
-        String(64),
-        default="Asia/Ho_Chi_Minh",
-        nullable=False,
-    )
     # Activation, streak-at-risk and weekly-summary mail. Separate from
     # email_enabled: that one is the review-reminder opt-in, defaults off, and
     # the row is auto-created on first read, so it cannot tell "never chose"

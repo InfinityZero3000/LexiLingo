@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
-from contextlib import suppress
 from uuid import uuid4
 
 from api.services.stt.audio_ingest import AudioFrame
@@ -19,6 +19,8 @@ from api.services.stt.schemas import (
 from api.services.stt.sentence_finalizer import SentenceFinalizer
 from api.services.stt.temp_audio_writer import TempAudioWriter
 from api.services.stt.transcript_state import TranscriptState
+
+logger = logging.getLogger(__name__)
 
 
 class VoiceSession:
@@ -70,6 +72,18 @@ class VoiceSession:
         self._primary = await self.registry.create_primary_session(self.start.language)
         self._task = asyncio.create_task(
             self._run(), name=f"stt-{self.start.session_id}"
+        )
+
+    @property
+    def failed(self) -> bool:
+        """The worker died on an error while the session is still open."""
+        task = self._task
+        return bool(
+            not self.closed
+            and task
+            and task.done()
+            and not task.cancelled()
+            and task.exception() is not None
         )
 
     def enqueue(self, frame: AudioFrame) -> bool:
@@ -247,15 +261,18 @@ class VoiceSession:
                 self.input_queue.get_nowait()
                 self.metrics.increment("stt_dropped_frames")
                 self.input_queue.put_nowait(None)
-            with suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(
-                    asyncio.shield(self._task),
-                    timeout=self.config.session_stop_timeout_seconds,
-                )
+            # asyncio.wait never re-raises the worker's error, so the rest of stop() always runs.
+            await asyncio.wait(
+                {self._task}, timeout=self.config.session_stop_timeout_seconds
+            )
             if not self._task.done():
                 self._task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await self._task
+                await asyncio.wait({self._task})
+            if not self._task.cancelled() and self._task.exception() is not None:
+                self.metrics.increment("stt_session_worker_errors")
+                logger.error(
+                    "STT session worker failed", exc_info=self._task.exception()
+                )
         elif self._primary:
             await self._primary.close()
         if self._downstream_futures:

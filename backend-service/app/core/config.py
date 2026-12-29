@@ -316,8 +316,10 @@ class Settings(BaseSettings):
     TTS_RATE_LIMIT_ENABLED: bool = False
     TTS_RATE_LIMIT_PER_MINUTE: int = 30
     # Tapped-word lookups that miss the cache, so each one costs an LLM call from the quota chat uses.
-    TRANSLATE_LOOKUPS_PER_HOUR_PER_IP: int = 150
-    TRANSLATE_LOOKUPS_PER_DAY: int = 5000
+    # About 200 tokens each: the day's total has to stay well under one Groq org's 200k tokens a day.
+    TRANSLATE_LOOKUPS_PER_HOUR_PER_IP: int = 60
+    TRANSLATE_LOOKUPS_PER_DAY_PER_IP: int = 150
+    TRANSLATE_LOOKUPS_PER_DAY: int = 500
     LEARNER_STATE_INTERNAL_TOKEN: str = ""
     LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS: str = ""
     LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS_EXPIRES_AT: datetime | None = None
@@ -344,7 +346,13 @@ class Settings(BaseSettings):
     RANKING_AGENT_MAX_ACTIVE_JOBS_PER_ADMIN: int = 3
     RANKING_AGENT_AI_INSIGHTS_TIMEOUT_SECONDS: float = 30.0
 
+    # `false` in the env file (and a worker recreate) stops deletion: the task then only counts.
+    RETENTION_DELETE_ENABLED: bool = True
+
     # Notification Campaign Agent
+    # Sends the tasks in celery_app.LONG_TASKS to the `long` queue. Turn on only while
+    # backend-long-worker runs: nobody else reads that queue.
+    CELERY_LONG_QUEUE_ENABLED: bool = False
     NOTIFICATION_CAMPAIGN_ENABLED: bool = True
     NOTIFICATION_CAMPAIGN_MAX_ACTIVE_JOBS_PER_ADMIN: int = 3
     NOTIFICATION_CAMPAIGN_AI_TIMEOUT_SECONDS: float = 30.0
@@ -456,6 +464,8 @@ class Settings(BaseSettings):
     NURTURE_EMAILS_ENABLED: bool = False
     NURTURE_START_ROUTE: str = "/courses"
     NURTURE_STREAK_LOCAL_HOUR: int = 20
+    WORD_OF_DAY_LOCAL_HOUR: int = 8
+    NURTURE_WEEKLY_LOCAL_HOUR: int = 18
     NURTURE_MAX_PER_RUN: int = 200
     # Resend's free tier is 100 a day and shares it with verification and
     # password-reset mail, so nurture may use only part of it.
@@ -502,7 +512,7 @@ class Settings(BaseSettings):
     # Debug key is pre-filled; replace with release key in production .env.
     ANDROID_SHA256_FINGERPRINT: str = "A4:B6:A1:51:F6:7E:AA:A0:61:0C:BC:51:55:43:E6:AA:45:4B:58:9D:73:77:CF:02:75:F2:25:F7:99:1B:B1:89"
     IOS_TEAM_ID: str = "LN798L6Y6X"
-    IOS_BUNDLE_ID: str = "com.nhthang.lexilingoApp"
+    IOS_BUNDLE_ID: str = "com.lexilingo.lexilingoApp"
 
     # Celery. Falls back to REDIS_URL when unset.
     CELERY_BROKER_URL: str | None = None

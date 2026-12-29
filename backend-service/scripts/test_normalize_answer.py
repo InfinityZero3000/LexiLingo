@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.routes.learning import _normalize_answer
+from app.services.answer_matching import _normalize_answer
 
 def run_tests():
     print("Running tests for _normalize_answer...")

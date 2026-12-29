@@ -24,7 +24,7 @@ from typing import Dict, Any, List, Optional, Sequence
 from api.core.groq_key_pool import resolve_groq_model
 from api.core.groq_endpoint import groq_chat_url
 from api.core.config import settings
-from api.services.trace_cag.state import TraceCAGState, DiagnosisError
+from api.services.trace_cag.state import DIAGNOSIS_INTENTS, TraceCAGState, DiagnosisError
 from api.services.lexi_memory import clean_facts
 from api.services.trace_cag.evaluation_agent import EvaluationAgent
 from api.services.trace_cag.dependencies import (
@@ -47,18 +47,15 @@ from api.services.trace_cag.llm_client import (
 )
 
 # PCC cache R/W helpers used by the generation path
-from api.services.trace_cag.cache_utils import _detect_native_request, publish_dependency_version
+from api.services.trace_cag.cache_keys import _detect_native_request
+from api.services.trace_cag.cache_store import publish_dependency_version
 
 # Façade re-exports: graph.py imports cache_gate_node from this module, and the
 # cache-gate tests reach these helpers through the nodes_v2 namespace.
-from api.services.trace_cag.cache_utils import (  # noqa: F401
-    cache_gate_node,
-    _build_graph_bucket,
-    _extract_lightweight_graph_concepts,
-    _infer_intent_pre_diagnosis,
-    _profile_epoch,
+from api.services.trace_cag.cache_keys import (
     prompt_profile_version,
 )
+from api.services.trace_cag.cache_utils import cache_gate_node  # noqa: F401
 
 # retrieve_node / generate_node live in their own modules (Phase 4 split) —
 # re-exported here so existing `from nodes_v2 import ...` call sites keep working.
@@ -147,6 +144,12 @@ def is_pedagogical_error(span: Any, correction: Any, error_type: Any) -> bool:
     if normalize_diagnosis_label(error_type) in _NON_PEDAGOGICAL_ERROR_TYPES:
         return False
     return True
+
+
+def _diagnosis_intent(value: Any) -> str:
+    """A model's JSON can hold any text here, and turn metrics store this field."""
+    intent = value.strip().lower() if isinstance(value, str) else ""
+    return intent if intent in DIAGNOSIS_INTENTS else "correct"
 
 
 def _unit_score(value: Any, default: float) -> float:
@@ -506,10 +509,15 @@ async def kg_expand_node(state: TraceCAGState) -> Dict[str, Any]:
         kg = get_kg_service()
         learner_level = state.get("learner_profile", {}).get("level", "B1")
 
-        # ── Phase 1: Seed concept matching (fast O(words) lookup) ──────
-        seed_concepts = collect_seed_concepts(
-            kg, state.get("user_input", ""), learner_level
-        )
+        # ── Phase 1: Seed concept matching ──────
+        # Pure CPU over the warm concept cache (about 30 ms a turn): on a thread, so diagnose_node's Groq call starts
+        # at once. A cold cache queries Kuzu, whose connection is not thread-safe: that rare path stays on the loop, as
+        # it was before, so at least two seeding threads never share the connection.
+        user_input = state.get("user_input", "")
+        if getattr(kg, "_concepts_cache", None) is not None:
+            seed_concepts = await asyncio.to_thread(collect_seed_concepts, kg, user_input, learner_level)
+        else:
+            seed_concepts = collect_seed_concepts(kg, user_input, learner_level)
         # Caller-supplied seeds (topic, exercise) only steer expansion when the turn names nothing itself.
         # They are never returned as kg_seed_concepts: the observation spool grades those as this turn's evidence.
         expansion_seeds = seed_concepts or list(state.get("kg_seed_concepts") or [])
@@ -925,7 +933,7 @@ async def diagnose_node(state: TraceCAGState) -> Dict[str, Any]:
                     ))
 
                 root_causes = root_causes_for(errors, bridge)
-                intent = ai_data.get("intent", "correct")
+                intent = _diagnosis_intent(ai_data.get("intent"))
                 confidence = _unit_score(ai_data.get("confidence"), 0.9)
                 grammar_score = _unit_score(ai_data.get("grammar_score"), 0.8)
                 fluency_score = _unit_score(ai_data.get("fluency_score"), 0.8)
@@ -1371,66 +1379,6 @@ _ASK_CLARIFY_HINT_DEFAULT = (
 def _get_ask_clarify_hint(native_language: str) -> str:
     """Clarification hint in the learner's configured language (falls back to English)."""
     return _ASK_CLARIFY_HINTS.get(native_language, _ASK_CLARIFY_HINT_DEFAULT)
-
-
-# ============================================================
-# NODE 7: TEXT-TO-SPEECH (AI-POWERED via ModelGateway)
-# ============================================================
-
-async def tts_node(state: TraceCAGState) -> Dict[str, Any]:
-    """
-    Convert tutor response to speech using TTS model.
-    
-    Uses ModelGateway to:
-    - Load Piper TTS only when audio is requested
-    - Generate natural speech
-    - Auto-unload after idle timeout
-    """
-    logger.info("[tts_node] Generating speech...")
-    start_time = time.time()
-    
-    tutor_response = state.get("tutor_response", "")
-    if not tutor_response:
-        return {"tts_audio_bytes": None, "tts_audio_url": None}
-    
-    try:
-        gateway = await get_gateway()
-        
-        # Clean response for TTS (remove emojis, etc.)
-        clean_text = re.sub(r'[^\w\s.,!?\'-]', '', tutor_response)
-        clean_text = clean_text[:500]  # Limit length
-        
-        # Call Piper TTS via ModelGateway
-        result = await gateway.execute_task(
-            "tts",
-            {
-                "text": clean_text,
-                "voice_id": "en_US-lessac-medium",
-                "speed": 0.9,  # Slightly slower for learners
-            }
-        )
-        
-        if result.get("success") and result.get("data"):
-            audio_data = result["data"]
-            audio_bytes = audio_data.get("audio_bytes")
-            
-            latency_ms = int((time.time() - start_time) * 1000)
-            logger.info(f"[tts_node] Audio generated in {latency_ms}ms")
-
-            return {
-                "tts_audio_bytes": audio_bytes,
-                "tts_duration_ms": audio_data.get("duration", 0) * 1000,
-                "models_used": ["piper_tts"],
-            }
-        else:
-            return {"tts_audio_bytes": None, "tts_audio_url": None}
-        
-    except Exception as e:
-        logger.warning(f"[tts_node] TTS failed: {e}")
-        return {
-            "tts_audio_bytes": None,
-            "tts_audio_url": None,
-        }
 
 
 # ============================================================

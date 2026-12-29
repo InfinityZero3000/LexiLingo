@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:lexilingo_app/core/error/exceptions.dart';
 import 'package:lexilingo_app/core/di/core_di.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import '../../../../core/utils/app_logger.dart';
@@ -184,40 +185,51 @@ class StoryApiDataSource {
       body: body,
     );
 
-    await for (final sse in parseSseLines(rawStream)) {
-      switch (sse.event) {
-        case 'thinking':
-          yield const TopicStreamThinking();
-          break;
-        case 'chunk':
-          try {
-            final json = jsonDecode(sse.data) as Map<String, dynamic>;
-            final text = json['text'] as String? ?? '';
-            if (text.isNotEmpty) yield TopicStreamChunk(text);
-          } catch (_) {}
-          break;
-        case 'done':
-          try {
-            final json = jsonDecode(sse.data) as Map<String, dynamic>;
-            yield TopicStreamDone(TopicChatResponse.fromJson(json).toEntity());
-          } catch (e) {
-            logError(
-              _tag,
-              'sendTopicMessageStream: failed to parse done event: $e',
-            );
-          }
-          break;
-        case 'error':
-          try {
-            final json = jsonDecode(sse.data) as Map<String, dynamic>;
-            yield TopicStreamError(json['error'] as String? ?? 'Unknown error');
-          } catch (_) {
-            yield const TopicStreamError('Stream error');
-          }
-          break;
-        default:
-          break;
+    var finished = false;
+    try {
+      await for (final sse in parseSseLines(rawStream)) {
+        switch (sse.event) {
+          case 'thinking':
+            yield const TopicStreamThinking();
+            break;
+          case 'chunk':
+            try {
+              final json = jsonDecode(sse.data) as Map<String, dynamic>;
+              final text = json['text'] as String? ?? '';
+              if (text.isNotEmpty) yield TopicStreamChunk(text);
+            } catch (_) {}
+            break;
+          case 'done':
+            try {
+              final json = jsonDecode(sse.data) as Map<String, dynamic>;
+              yield TopicStreamDone(
+                TopicChatResponse.fromJson(json).toEntity(),
+              );
+              finished = true;
+            } catch (e) {
+              logError(
+                _tag,
+                'sendTopicMessageStream: failed to parse done event: $e',
+              );
+            }
+            break;
+          case 'error':
+            try {
+              final json = jsonDecode(sse.data) as Map<String, dynamic>;
+              yield TopicStreamError(
+                json['error'] as String? ?? 'Unknown error',
+              );
+            } catch (_) {
+              yield const TopicStreamError('Stream error');
+            }
+            break;
+          default:
+            break;
+        }
       }
+    } on StreamTimeoutException {
+      // After `done` the turn is complete; a socket left open changes nothing.
+      if (!finished) rethrow;
     }
   }
 

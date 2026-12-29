@@ -56,11 +56,13 @@ async def reminder_overview(
     """Reminder deliveries by status, channel and day, plus whether the feature is switched on."""
     since = _since(days)
     day = func.date(ReminderDelivery.scheduled_for)
+    # The word of the day keeps its daily claims in the same table.
+    reminders = (ReminderDelivery.scheduled_for >= since, ReminderDelivery.reminder_type != "word_of_day")
 
     per_day = (
         await db.execute(
             select(day, ReminderDelivery.status, func.count())
-            .where(ReminderDelivery.scheduled_for >= since)
+            .where(*reminders)
             .group_by(day, ReminderDelivery.status)
             .order_by(day)
         )
@@ -68,7 +70,7 @@ async def reminder_overview(
     per_channel = (
         await db.execute(
             select(ReminderDelivery.channel, ReminderDelivery.status, func.count())
-            .where(ReminderDelivery.scheduled_for >= since)
+            .where(*reminders)
             .group_by(ReminderDelivery.channel, ReminderDelivery.status)
         )
     ).all()

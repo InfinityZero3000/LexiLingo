@@ -5,55 +5,60 @@ Classes:
   bounded_per_user   a fixed number of rows per user or per (user, catalog item), enforced by a key
   rollup             a bounded aggregate (one row per user/day, per week, per fingerprint ...)
   pruned:<name>      has a retention task; <name> is its Celery beat entry (or task path)
+  kept:DATA_RETENTION#<anchor>   grows with usage and is kept on purpose while the account exists;
+                     the section says why and what bounds the rate
   open:DATA_RETENTION#<anchor>   grows with usage and has no retention yet; the anchor is a heading
                      of docs/operations/DATA_RETENTION.md, which says what must move before pruning
 """
 
 TABLE_GROWTH: dict[str, str] = {
     "achievements": "catalog",
-    "activity_feeds": "open:DATA_RETENTION#8-activity_feeds",
+    "activity_feeds": "pruned:prune-old-rows",
     "admin_gem_grants": "catalog",  # one row per admin gem grant
     "admin_request_receipts": "catalog",  # one small row per keyed admin write
-    "api_cache_entries": "open:DATA_RETENTION#18-api_cache_entries",
+    "api_cache_entries": "pruned:prune-old-rows",
     "app_settings": "catalog",
-    "audit_logs": "open:DATA_RETENTION#7-audit_logs",
+    "audit_logs": "pruned:prune-old-rows",
     "banners": "catalog",
     "challenge_reward_claims": "rollup",  # UNIQUE (user, challenge, claim_date)
     "content_agent_jobs": "catalog",
     "content_agent_uploads": "pruned:cleanup-expired-content-agent-uploads",
     "content_provenance": "catalog",
-    "content_quiz_attempts": "open:DATA_RETENTION#10-content_quiz_attempts",
+    "content_quiz_attempts": "pruned:prune-old-rows",
     "course_categories": "catalog",
     "course_publish_records": "catalog",
     "courses": "catalog",
     "daily_activities": "rollup",  # UNIQUE (user, activity_date)
     "daily_review_sessions": "bounded_per_user",  # no writer left in app/; only account deletion touches it
+    "exam_item_exposures": "kept:DATA_RETENTION#15-level_exam_attempts",
     "exercise_attempts": "pruned:prune-exercise-attempts",
-    "game_sessions": "open:DATA_RETENTION#6-game_sessions",
+    "game_sessions": "pruned:prune-old-rows",
     "game_words": "catalog",
     "grammar_items": "catalog",
-    "ielts_attempts": "open:DATA_RETENTION#13-ielts_attempts",
-    "ielts_gradings": "open:DATA_RETENTION#14-ielts_gradings",
+    "ielts_attempts": "kept:DATA_RETENTION#13-ielts_attempts",
+    "ielts_gradings": "kept:DATA_RETENTION#14-ielts_gradings",
     "ielts_tests": "catalog",
     "kg_prerequisite_edges": "catalog",
     "leaderboard_entries": "rollup",  # UNIQUE (user, week_start)
     "learner_concept_states": "bounded_per_user",  # UNIQUE (user, concept)
-    "learner_errors": "open:DATA_RETENTION#3-learner_errors",
+    "learner_errors": "pruned:prune-old-rows",
     "learner_observation_events": "pruned:cleanup-learner-observations",
     "learner_state_profiles": "bounded_per_user",
     "learning_eval_attempts": "bounded_per_user",  # UNIQUE (user, form)
     "learning_eval_enrollments": "bounded_per_user",
-    "lesson_attempts": "open:DATA_RETENTION#2-lesson_attempts",
+    "lesson_attempts": "pruned:prune-old-rows",
     "lesson_completions": "bounded_per_user",  # UNIQUE (user, lesson)
     "lesson_generation_drafts": "catalog",  # admin AI drafts, short expires_at
     "lesson_vocabulary_items": "catalog",
     "lessons": "catalog",
-    "level_assessment_tests": "open:DATA_RETENTION#16-level_assessment_tests",
-    "level_exam_attempts": "open:DATA_RETENTION#15-level_exam_attempts",
+    "level_assessment_tests": "kept:DATA_RETENTION#16-level_assessment_tests",
+    "level_exam_attempts": "kept:DATA_RETENTION#15-level_exam_attempts",
     "media_resources": "catalog",
-    "mistake_notebook_entries": "open:DATA_RETENTION#12-mistake_notebook_entries",
+    "mistake_notebook_entries": "pruned:prune-old-rows",
     "notification_campaign_jobs": "catalog",
-    "notifications": "open:DATA_RETENTION#9-notifications",
+    "notification_campaign_recipients": "pruned:prune-campaign-recipients",
+    "notifications": "pruned:prune-old-rows",
+    "ai_answer_reports": "pruned:prune-old-rows",
     "ops_error_counts": "pruned:prune-error-counts",
     "ops_error_groups": "rollup",  # one row per error fingerprint
     "partner_api_keys": "catalog",
@@ -62,12 +67,12 @@ TABLE_GROWTH: dict[str, str] = {
     "productive_grade_daily_stats": "rollup",  # day x skill x CEFR x outcome
     "productive_label_items": "catalog",  # one per answer a human rated: grows with admin labelling, answer_text cleared at 180 days
     "productive_labels": "catalog",  # at most one per (item, rater); admin work, not usage
-    "question_attempts": "open:DATA_RETENTION#1-question_attempts",
+    "question_attempts": "pruned:prune-old-rows",
     "question_bank": "catalog",
     "ranking_agent_jobs": "catalog",  # one weekly_settlement job per week plus admin runs
     "refresh_tokens": "pruned:prune-refresh-tokens",
     "revenuecat_webhook_events": "pruned:prune-revenuecat-webhook-events",  # dedup ids, 90 days
-    "reminder_deliveries": "open:DATA_RETENTION#11-reminder_deliveries",
+    "reminder_deliveries": "pruned:prune-old-rows",
     "role_permissions": "catalog",
     "roles": "catalog",
     "shop_items": "catalog",
@@ -83,7 +88,7 @@ TABLE_GROWTH: dict[str, str] = {
     "user_following": "bounded_per_user",  # UNIQUE (follower, following)
     "user_grammar_items": "bounded_per_user",
     "user_inventory": "bounded_per_user",  # one row per (user, shop item), quantity column
-    "user_level_history": "open:DATA_RETENTION#17-user_level_history",
+    "user_level_history": "kept:DATA_RETENTION#17-user_level_history",
     "user_proficiency_profiles": "bounded_per_user",
     "user_progress": "bounded_per_user",  # one row per (user, lesson), updated in place
     "user_reminder_preferences": "bounded_per_user",
@@ -98,7 +103,7 @@ TABLE_GROWTH: dict[str, str] = {
     "vocabulary_decks": "bounded_per_user",  # user-authored, a handful per learner
     "vocabulary_feedback": "bounded_per_user",  # PK (user, vocabulary item)
     "vocabulary_items": "catalog",  # UNIQUE (word, part_of_speech), so bounded by the language
-    "vocabulary_reviews": "open:DATA_RETENTION#4-vocabulary_reviews",
+    "vocabulary_reviews": "pruned:prune-old-rows",
     "wallet_transactions": "pruned:prune-wallet-transactions",
-    "xp_transactions": "open:DATA_RETENTION#5-xp_transactions",
+    "xp_transactions": "kept:DATA_RETENTION#5-xp_transactions",
 }

@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import String, and_, case, cast, func, literal, or_, select, text, update
+from sqlalchemy import String, and_, case, cast, delete, func, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
 from app.models.content_agent import LessonVocabularyItem
 from app.models.course import Lesson
+from app.models.learner_state import LearnerObservationEvent
 from app.models.vocabulary import (
     DifficultyLevel,
     PartOfSpeech,
@@ -30,9 +31,11 @@ from app.models.vocabulary import (
     VocabularyReview,
     VocabularyStatus,
 )
+from app.services.concept_ids import canonical_concept_id
 from app.services.learner_state import (
     grade_to_observation,
     record_concept_observation,
+    stop_concept_reviews,
 )
 
 
@@ -784,7 +787,9 @@ class VocabularyCRUD:
             quality=quality,
             time_spent_ms=time_spent_ms,
             ease_factor_after=user_vocab.ease_factor,
-            interval_after=user_vocab.interval
+            interval_after=user_vocab.interval,
+            # The same instant as its observation: last_deleted_review matches them.
+            reviewed_at=now,
         )
 
         db.add(review)
@@ -990,6 +995,51 @@ class VocabularyCRUD:
         if not deck_item:
             return False
         await db.delete(deck_item)
+        await db.commit()
+        return True
+
+    async def last_deleted_review(
+        self, db: AsyncSession, user_id: uuid.UUID, word: str, since: datetime
+    ) -> datetime | None:
+        """When the learner last reviewed this word on a card since deleted; its observation outlives the card."""
+        kept = (
+            select(VocabularyReview.id)
+            .join(UserVocabulary, UserVocabulary.id == VocabularyReview.user_vocabulary_id)
+            .where(
+                UserVocabulary.user_id == user_id,
+                VocabularyReview.reviewed_at == LearnerObservationEvent.observed_at,
+            )
+        )
+        return await db.scalar(
+            select(func.max(LearnerObservationEvent.observed_at)).where(
+                LearnerObservationEvent.user_id == user_id,
+                LearnerObservationEvent.concept_id == canonical_concept_id(_vocab_concept_id(word)),
+                LearnerObservationEvent.source == "vocab_review",
+                LearnerObservationEvent.created_at > since,
+                ~kept.exists(),
+            )
+        )
+
+    async def remove_from_collection(self, db: AsyncSession, user_id: uuid.UUID, user_vocabulary_id: uuid.UUID) -> bool:
+        """Forget one saved word: its card, reviews and deck places. XP already earned stays in the ledger."""
+        saved = (
+            await db.execute(
+                select(VocabularyItem.word)
+                .join(UserVocabulary, UserVocabulary.vocabulary_id == VocabularyItem.id)
+                .where(UserVocabulary.id == user_vocabulary_id, UserVocabulary.user_id == user_id)
+            )
+        ).scalar_one_or_none()
+        if saved is None:
+            return False
+        await db.execute(delete(UserVocabulary).where(UserVocabulary.id == user_vocabulary_id))
+        other_sense = await db.scalar(
+            select(UserVocabulary.id)
+            .join(VocabularyItem, VocabularyItem.id == UserVocabulary.vocabulary_id)
+            .where(UserVocabulary.user_id == user_id, func.lower(VocabularyItem.word) == saved.lower())
+            .limit(1)
+        )
+        if other_sense is None:
+            await stop_concept_reviews(db, user_id, _vocab_concept_id(saved))
         await db.commit()
         return True
 

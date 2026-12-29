@@ -1,5 +1,7 @@
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
+import 'package:lexilingo_app/core/widgets/app_surface.dart';
+import 'package:lexilingo_app/core/widgets/confirm_dialog.dart';
 import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -101,30 +103,15 @@ class _OfflineSyncCenterPageState extends State<OfflineSyncCenterPage> {
   }
 
   Future<void> _confirmClearAllCache() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text('offlineSync.clearAllTitle'.tr()),
-          content: Text('offlineSync.clearAllMessage'.tr()),
-          actions: [
-            TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(kMinTapTarget, kMinTapTarget),
-              ),
-              onPressed: () => Navigator.pop(context, false),
-              child: Text('common.cancel'.tr()),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text('offlineSync.clearAllConfirm'.tr()),
-            ),
-          ],
-        );
-      },
+    final confirmed = await showConfirm(
+      context,
+      title: 'offlineSync.clearAllTitle'.tr(),
+      message: 'offlineSync.clearAllMessage'.tr(),
+      confirmLabel: 'offlineSync.clearAllConfirm'.tr(),
+      danger: true,
     );
 
-    if (confirmed != true) return;
+    if (!confirmed || !mounted) return;
 
     setState(() => _isMutating = true);
     try {
@@ -169,17 +156,22 @@ class _OfflineSyncCenterPageState extends State<OfflineSyncCenterPage> {
                   onRefresh: _loadSnapshot,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.md,
+                      AppSpacing.lg,
+                      AppSpacing.xl,
+                    ),
                     children: [
                       _ConnectionCard(snapshot: _snapshot!),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.lg),
                       _CacheCard(
                         snapshot: _snapshot!,
                         isMutating: _isMutating,
                         onClearExpired: _clearExpiredCache,
                         onClearAll: _confirmClearAllCache,
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.lg),
                       _QueueCard(snapshot: _snapshot!),
                     ],
                   ),
@@ -216,7 +208,6 @@ class _ConnectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final color = snapshot.isOnline
         ? context.status.success
         : context.status.warning;
@@ -240,7 +231,7 @@ class _ConnectionCard extends StatelessWidget {
                       ? 'offlineSync.onlineTitle'.tr()
                       : 'offlineSync.offlineTitle'.tr(),
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -249,7 +240,7 @@ class _ConnectionCard extends StatelessWidget {
                       ? 'offlineSync.onlineSubtitle'.tr()
                       : 'offlineSync.offlineSubtitle'.tr(),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColorRoles.textSecondary(isDark),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     height: 1.3,
                   ),
                 ),
@@ -291,7 +282,7 @@ class _CacheCard extends StatelessWidget {
             title: 'offlineSync.cacheTitle'.tr(),
             subtitle: 'offlineSync.cacheSubtitle'.tr(),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.lg),
           _MetricRow(
             label: 'offlineSync.totalEntries'.tr(),
             value: '${snapshot.cacheSize}',
@@ -306,25 +297,27 @@ class _CacheCard extends StatelessWidget {
                 value: '${entry.value}',
               ),
           const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: isMutating ? null : onClearExpired,
-                  child: Text('offlineSync.clearExpired'.tr()),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: isMutating ? null : onClearAll,
-                  icon: isMutating
-                      ? const SizedBox.square(dimension: 16, child: AppLoader())
-                      : const Icon(Icons.delete_sweep_rounded),
-                  label: Text('offlineSync.clearAll'.tr()),
-                ),
-              ),
-            ],
+          // Stacked, so a long label never breaks in a half-width button.
+          OutlinedButton(
+            onPressed: isMutating ? null : onClearExpired,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
+            child: Text('offlineSync.clearExpired'.tr()),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextButton.icon(
+            onPressed: isMutating || snapshot.cacheSize == 0
+                ? null
+                : onClearAll,
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+              minimumSize: const Size.fromHeight(48),
+            ),
+            icon: isMutating
+                ? const SizedBox.square(dimension: 16, child: AppLoader())
+                : const Icon(Icons.delete_sweep_rounded),
+            label: Text('offlineSync.clearAll'.tr()),
           ),
         ],
       ),
@@ -345,7 +338,6 @@ class _QueueCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final summary = snapshot.queueSummary;
 
     return _Panel(
@@ -358,7 +350,7 @@ class _QueueCard extends StatelessWidget {
             title: 'offlineSync.queueTitle'.tr(),
             subtitle: 'offlineSync.queueSubtitle'.tr(),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.lg),
           if (!snapshot.hasActiveUser)
             _EmptyLine(text: 'offlineSync.noUserScope'.tr())
           else if (!summary.persistentQueueAvailable)
@@ -385,7 +377,7 @@ class _QueueCard extends StatelessWidget {
           Text(
             'offlineSync.queueHint'.tr(),
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColorRoles.textSecondary(isDark),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               height: 1.35,
             ),
           ),
@@ -402,13 +394,8 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
+    return AppSurface(
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: child,
     );
   }
@@ -429,8 +416,6 @@ class _PanelTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Row(
       children: [
         _IconBadge(icon: icon, color: color),
@@ -443,13 +428,13 @@ class _PanelTitle extends StatelessWidget {
                 title,
                 style: Theme.of(
                   context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 3),
               Text(
                 subtitle,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColorRoles.textSecondary(isDark),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   height: 1.3,
                 ),
               ),
@@ -481,8 +466,6 @@ class _MetricRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
@@ -491,7 +474,7 @@ class _MetricRow extends StatelessWidget {
             child: Text(
               label,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: AppColorRoles.textSecondary(isDark),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ),
@@ -499,7 +482,7 @@ class _MetricRow extends StatelessWidget {
             value,
             style: Theme.of(
               context,
-            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w900),
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w800),
           ),
         ],
       ),
@@ -514,12 +497,10 @@ class _EmptyLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Text(
       text,
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-        color: AppColorRoles.textSecondary(isDark),
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
         height: 1.35,
       ),
     );
@@ -534,8 +515,6 @@ class _ErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -553,14 +532,14 @@ class _ErrorState extends StatelessWidget {
               textAlign: TextAlign.center,
               style: Theme.of(
                 context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
               message,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: AppColorRoles.textSecondary(isDark),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: AppSpacing.lg),

@@ -65,8 +65,8 @@ async def _issue_long_token_issued_days_ago(db_session, user, days_ago: float) -
 async def test_admin_tokens_get_the_short_window_and_learners_the_long_one(
     db_session, test_user, admin_user
 ):
-    learner = await issue_refresh_token(db_session, test_user.id)
-    admin = await issue_refresh_token(db_session, admin_user.id)
+    learner = await issue_refresh_token(db_session, test_user.id, test_user.hashed_password)
+    admin = await issue_refresh_token(db_session, admin_user.id, admin_user.hashed_password)
 
     for token, days in ((learner, 90), (admin, 7)):
         assert days - 1 < _days_from_now((await _row(db_session, token)).expires_at) <= days
@@ -89,8 +89,10 @@ async def test_the_privileged_window_can_be_tuned_but_never_exceeds_the_base(
 @pytest.mark.asyncio
 async def test_rotation_keeps_each_roles_window(client, db_session, test_user, admin_user):
     # Ids first: _row() expires the session, and a loaded user cannot refresh itself outside a greenlet.
-    for user_id, days in ((test_user.id, 90), (admin_user.id, 7)):
-        first = await issue_refresh_token(db_session, user_id)
+    for user_id, hashed, days in (
+        (test_user.id, test_user.hashed_password, 90), (admin_user.id, admin_user.hashed_password, 7)
+    ):
+        first = await issue_refresh_token(db_session, user_id, hashed)
         response = await client.post(f"{BASE}/refresh", json={"refresh_token": first})
         assert response.status_code == 200
 

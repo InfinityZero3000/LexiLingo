@@ -1,5 +1,6 @@
 import { useConfirm } from "../ConfirmDialog";
 import { useI18n } from "../../lib/i18n";
+import { fillText } from "../../lib/deletion";
 import React, { useState } from "react";
 import { useJobActions } from "../../lib/useJobActions";
 import {
@@ -23,9 +24,7 @@ import {
   getRankingAgentJob,
   canCancelRankingAgentJob,
   isRankingAgentJobActive,
-  JOB_TYPE_LABELS,
   retryRankingAgentJob,
-  STATUS_LABELS,
   type RankingAgentJob,
 } from "../../lib/rankingAgentApi";
 
@@ -38,6 +37,7 @@ type Props = {
 export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
   const confirm = useConfirm();
   const { t } = useI18n();
+  const rj = t.rankingJobs;
   const [previewExpanded, setPreviewExpanded] = useState(true);
   const { runAction, pending, actionError } = useJobActions(
     job.id,
@@ -46,12 +46,27 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
     onJobUpdated,
   );
 
-  const handleApply = () => runAction(async () => (await applyRankingAgentJob(job.id)).job, "Apply failed.");
-  const handleRetry = () => runAction(() => retryRankingAgentJob(job.id), "Retry failed.");
+  async function handleApply() {
+    const art = job.artifact ?? {};
+    const message =
+      job.job_type === "xp_event"
+        ? fillText(rj.applyXpConfirm, {
+            n: String(art.target_user_count ?? "?"),
+            multiplier: String(art.multiplier ?? "?"),
+            hours: String(art.duration_hours ?? "?"),
+          })
+        : fillText(rj.applyAchievementsConfirm, {
+            n: String(art.total_users_affected ?? "?"),
+            xp: String(art.total_xp_to_award ?? "?"),
+          });
+    if (!(await confirm({ message, confirmLabel: rj.applyAction }))) return;
+    await runAction(async () => (await applyRankingAgentJob(job.id)).job, rj.applyFailed);
+  }
+  const handleRetry = () => runAction(() => retryRankingAgentJob(job.id), rj.retryFailed);
 
   async function handleCancel() {
     const ok = await confirm({ message: t.deletion.cancelJob, confirmLabel: t.deletion.cancelJobAction, danger: true });
-    if (ok) await runAction(() => cancelRankingAgentJob(job.id), "Cancel failed.");
+    if (ok) await runAction(() => cancelRankingAgentJob(job.id), rj.cancelFailed);
   }
 
   const jobTypeIcon = {
@@ -81,7 +96,7 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
           <div>
             <div className="flex items-center gap-2">
               <span className="font-semibold text-slate-900 text-sm">
-                {JOB_TYPE_LABELS[job.job_type] ?? job.job_type}
+                {rj.jobType[job.job_type] ?? job.job_type}
               </span>
               {jobTypeIcon}
             </div>
@@ -92,12 +107,12 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
           <span
             className={`text-xs font-medium px-2.5 py-0.5 rounded-full ${statusColor[job.status] ?? "text-slate-600 bg-slate-100"}`}
           >
-            {STATUS_LABELS[job.status] ?? job.status}
+            {rj.jobStatus[job.status] ?? job.status}
           </span>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={rj.close}
             className="inline-flex items-center justify-center w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 border-0 bg-transparent transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -125,7 +140,7 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
           <div className="flex flex-col items-center gap-3 py-8 text-slate-400">
             <Clock className="w-8 h-8 animate-spin text-orange-600" />
             <p className="text-sm">
-              {job.status === "calculating" ? "Calculating preview…" : "Validating results…"}
+              {job.status === "calculating" ? rj.calculatingPreview : rj.validatingResults}
             </p>
           </div>
         )}
@@ -133,7 +148,7 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
         {job.blocking_errors.length > 0 && (
           <div className="bg-red-50 border border-red-200 rounded-2xl p-3.5 space-y-1">
             <p className="text-xs font-semibold text-red-700 flex items-center gap-1">
-              <XCircle className="w-3.5 h-3.5" /> Blocking errors
+              <XCircle className="w-3.5 h-3.5" /> {rj.blockingErrors}
             </p>
             {job.blocking_errors.map((e, i) => (
               <p key={i} className="text-xs text-red-600">
@@ -146,7 +161,7 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
         {job.warnings.length > 0 && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 space-y-1">
             <p className="text-xs font-semibold text-amber-700 flex items-center gap-1">
-              <AlertTriangle className="w-3.5 h-3.5" /> Warnings
+              <AlertTriangle className="w-3.5 h-3.5" /> {rj.warningsTitle}
             </p>
             {job.warnings.map((w, i) => (
               <p key={i} className="text-xs text-amber-700">
@@ -163,7 +178,7 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
               onClick={() => setPreviewExpanded((v) => !v)}
               className="w-full flex items-center justify-between px-4 py-3 bg-slate-50 text-sm font-medium text-slate-700 hover:bg-slate-100 border-0 cursor-pointer"
             >
-              <span>Preview</span>
+              <span>{rj.preview}</span>
               {previewExpanded ? (
                 <ChevronUp className="w-4 h-4" />
               ) : (
@@ -181,7 +196,7 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
         {!!job.artifact?.ai_insights && (
           <div className="rounded-2xl border border-orange-200 bg-orange-50/70 px-4 py-3 space-y-1">
             <p className="text-xs font-semibold text-orange-700 flex items-center gap-1">
-              <Brain className="w-3.5 h-3.5" /> AI Insight (Groq)
+              <Brain className="w-3.5 h-3.5" /> {rj.aiInsight}
             </p>
             <p className="text-xs text-orange-950 leading-relaxed">
               {String(job.artifact.ai_insights)}
@@ -192,14 +207,14 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
         {job.status === "completed" && (
           <div className="flex flex-col items-center gap-3 py-8 text-orange-600">
             <CheckCircle className="w-10 h-10" />
-            <p className="text-sm font-medium">Job applied successfully</p>
+            <p className="text-sm font-medium">{rj.appliedSuccess}</p>
             <CompletedSummary ids={job.created_entity_ids} />
           </div>
         )}
 
         {job.status === "failed" && (
           <div className="bg-red-50 border border-red-200 rounded-2xl p-4">
-            <p className="text-sm font-medium text-red-700">Job failed</p>
+            <p className="text-sm font-medium text-red-700">{rj.jobFailed}</p>
             {job.error_message && (
               <p className="text-xs text-red-600 mt-1">{job.error_message}</p>
             )}
@@ -222,7 +237,7 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
               disabled={pending}
               className="px-4 py-1.5 text-sm text-red-600 hover:text-red-700 bg-transparent border border-red-200 rounded-full hover:bg-red-50 transition-colors cursor-pointer"
             >
-              Cancel
+              {rj.cancel}
             </button>
           )}
           {job.status === "failed" && (
@@ -232,7 +247,7 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
               disabled={pending}
               className="px-4 py-1.5 text-sm text-orange-600 bg-transparent border border-orange-200 rounded-full hover:bg-orange-50 transition-colors cursor-pointer"
             >
-              Retry
+              {rj.retry}
             </button>
           )}
         </div>
@@ -243,7 +258,7 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
             disabled={pending}
             className="px-5 py-2 text-sm bg-orange-600 text-white border-0 rounded-full hover:bg-orange-700 disabled:opacity-50 transition-colors font-medium cursor-pointer"
           >
-            {pending ? "Applying…" : "Apply to live DB"}
+            {pending ? rj.applying : rj.applyAction}
           </button>
         )}
       </div>
@@ -252,25 +267,27 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
 }
 
 function PreviewSummary({ job }: { job: RankingAgentJob }) {
+  const { t, locale } = useI18n();
+  const rj = t.rankingJobs;
   const art = job.artifact!;
 
   if (job.job_type === "weekly_settlement") {
     return (
       <div className="space-y-2 text-sm">
         <div className="grid grid-cols-3 gap-2">
-          <Stat label="Participants" value={String(art.entries ?? 0)} />
+          <Stat label={rj.participants} value={String(art.entries ?? 0)} />
           <Stat
-            label="Paid"
+            label={rj.paid}
             value={String((art.paid as unknown[])?.length ?? 0)}
             color="text-orange-600"
           />
           <Stat
-            label="Held for review"
+            label={rj.held}
             value={String((art.held as unknown[])?.length ?? 0)}
             color="text-red-500"
           />
         </div>
-        <p className="text-xs text-slate-400">Week: {String(art.week_start ?? "")}</p>
+        <p className="text-xs text-slate-400">{fillText(rj.week, { week: String(art.week_start ?? "") })}</p>
       </div>
     );
   }
@@ -279,12 +296,15 @@ function PreviewSummary({ job }: { job: RankingAgentJob }) {
     return (
       <div className="space-y-2 text-sm">
         <div className="grid grid-cols-2 gap-2">
-          <Stat label="Users affected" value={String(art.target_user_count ?? 0)} />
-          <Stat label="Estimated XP boost" value={String(art.estimated_total_xp_delta ?? "")} color="text-orange-600" />
+          <Stat label={rj.usersAffected} value={String(art.target_user_count ?? 0)} />
+          <Stat label={rj.estimatedXp} value={String(art.estimated_total_xp_delta ?? "")} color="text-orange-600" />
         </div>
         <p className="text-xs text-slate-400">
-          {String(art.multiplier ?? "")}× for {String(art.duration_hours ?? "")}h · expires{" "}
-          {art.expires_at ? new Date(String(art.expires_at)).toLocaleString() : "—"}
+          {fillText(rj.boostSummary, {
+            multiplier: String(art.multiplier ?? ""),
+            hours: String(art.duration_hours ?? ""),
+            time: art.expires_at ? new Date(String(art.expires_at)).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB") : "—",
+          })}
         </p>
       </div>
     );
@@ -297,15 +317,15 @@ function PreviewSummary({ job }: { job: RankingAgentJob }) {
     return (
       <div className="space-y-2 text-sm">
         <div className="grid grid-cols-2 gap-2">
-          <Stat label="Users affected" value={String(art.total_users_affected ?? 0)} />
-          <Stat label="Total XP to award" value={String(art.total_xp_to_award ?? 0)} color="text-orange-600" />
+          <Stat label={rj.usersAffected} value={String(art.total_users_affected ?? 0)} />
+          <Stat label={rj.totalXp} value={String(art.total_xp_to_award ?? 0)} color="text-orange-600" />
         </div>
         <div className="mt-2 divide-y text-xs">
           {achievements.map((a) => (
             <div key={a.slug} className="py-1.5 flex justify-between">
               <span className="font-mono text-slate-600">{a.slug}</span>
               <span className="text-slate-500">
-                {a.to_grant} to grant · {a.already_unlocked} already unlocked
+                {fillText(rj.grantSummary, { grant: a.to_grant, unlocked: a.already_unlocked })}
               </span>
             </div>
           ))}
@@ -339,6 +359,7 @@ function Stat({
 }
 
 function CompletedSummary({ ids }: { ids: Record<string, unknown> }) {
+  const rj = useI18n().t.rankingJobs;
   if (!Object.keys(ids).length) return null;
   return (
     <div className="text-xs text-slate-600 bg-slate-50 rounded-2xl px-3.5 py-2.5 space-y-0.5 border border-slate-100">
@@ -347,7 +368,7 @@ function CompletedSummary({ ids }: { ids: Record<string, unknown> }) {
           <span className="font-medium">{k}: </span>
           <span>
             {Array.isArray(v)
-              ? `${(v as unknown[]).length} records`
+              ? fillText(rj.records, { n: (v as unknown[]).length })
               : String(v)}
           </span>
         </div>

@@ -407,11 +407,10 @@ class AIServiceClient:
                 "audio/mpeg",
             )
         }
-        data = {"language": language}
-
+        # /stt/transcribe reads `language` from the query string, not the form.
         resp = await self._http().post(
             url,
-            data=data,
+            params={"language": language},
             files=files,
             headers=headers,
             timeout=httpx.Timeout(120.0),

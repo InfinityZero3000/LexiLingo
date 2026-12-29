@@ -47,6 +47,7 @@ export const LearningOutcomesPanel = ({ days }: { days: number }) => {
       <p className="funnel-note">
         {text.reviews.replace("{n}", String(r.n)).replace("{learners}", String(r.learners))}
       </p>
+      {!!r.awaiting && <p className="funnel-note">{text.awaiting.replace("{n}", String(r.awaiting))}</p>}
       {r.n === 0 && <p className="funnel-note">{text.none}</p>}
       {r.n > 0 && r.n < RELIABLE_N && (
         <p className="form-error" role="status">{text.small}</p>

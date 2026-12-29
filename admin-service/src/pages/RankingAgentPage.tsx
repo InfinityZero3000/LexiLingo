@@ -9,9 +9,7 @@ import { SectionHeader } from "../components/SectionHeader";
 import { StatusPill } from "../components/StatusPill";
 import {
   isRankingAgentJobActive,
-  JOB_TYPE_LABELS,
   listRankingAgentJobs,
-  STATUS_LABELS,
   type RankingAgentJob,
   type RankingAgentJobStatus,
 } from "../lib/rankingAgentApi";
@@ -149,11 +147,11 @@ export function RankingAgentPage() {
                       >
                         {JOB_TYPE_ICONS[job.job_type]}
                       </span>
-                      <span className="font-medium">{JOB_TYPE_LABELS[job.job_type] ?? job.job_type}</span>
+                      <span className="font-medium">{t.rankingJobs.jobType[job.job_type] ?? job.job_type}</span>
                     </span>
                   </td>
                   <td>
-                    <StatusPill tone={STATUS_TONE[job.status]} label={STATUS_LABELS[job.status]} />
+                    <StatusPill tone={STATUS_TONE[job.status]} label={t.rankingJobs.jobStatus[job.status]} />
                   </td>
                   <td>
                     <span

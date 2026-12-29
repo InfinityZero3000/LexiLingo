@@ -38,8 +38,9 @@ async def find_existing_entry(
             MistakeNotebookEntry.source_type == payload.source_type,
             MistakeNotebookEntry.source_id == payload.source_id,
             MistakeNotebookEntry.question_hash == question_hash(payload.question),
-        )
+        ).order_by(MistakeNotebookEntry.last_seen_at.desc()).limit(1)
     )
+    # Not unique: re-pointing a client id at another question can leave two rows for one.
     return result.scalar_one_or_none()
 
 
@@ -136,4 +137,29 @@ def game_mistake_entry(
         explanation=str(reveal.get("explanation") or reveal.get("grammar_tip") or ""),
         skill="grammar",
         metadata={"game_type": game_type, "session_id": session_id},
+    )
+
+
+def lesson_mistake_entry(
+    exercise: dict, *, lesson_id: uuid.UUID, lesson_title: str, submitted_answer: object
+) -> MistakeNotebookEntryCreate | None:
+    """A notebook entry for one wrong, server-graded lesson answer; None when it has no question to show.
+
+    The source is the question, not the attempt: missing it again reopens its entry.
+    """
+    question = str(exercise.get("question") or "").replace("{blank}", "____").strip()
+    if not question:
+        return None
+    if isinstance(submitted_answer, dict):
+        submitted_answer = ", ".join(f"{k}: {v}" for k, v in submitted_answer.items())
+    return MistakeNotebookEntryCreate(
+        source_type="lesson",
+        source_id=f"{lesson_id}:{exercise['id']}"[:255],
+        source_title=(lesson_title or "")[:500],
+        question=question[:5000],
+        selected_answer=str(submitted_answer or "")[:5000],
+        correct_answer=str(exercise.get("correct_answer") or "")[:5000],
+        explanation=str(exercise.get("explanation") or "")[:5000],
+        skill=str(exercise.get("skill") or "general")[:80],
+        metadata={"lesson_id": str(lesson_id), "question_id": exercise["id"], "ui_type": exercise.get("ui_type")},
     )

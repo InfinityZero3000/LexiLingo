@@ -54,6 +54,11 @@ services:
     profiles: [reminders]
     volumes: !override []
 
+  backend-long-worker:
+    <<: *staging-env
+    profiles: [reminders]
+    volumes: !override []
+
   ai-service:
     <<: *staging-env
     depends_on:

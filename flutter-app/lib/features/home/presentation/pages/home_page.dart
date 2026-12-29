@@ -23,7 +23,6 @@ import 'package:lexilingo_app/features/home/presentation/widgets/home_page/promo
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/quick_actions_grid.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/section_title.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/streak_goal_strip.dart';
-import 'package:lexilingo_app/features/user/presentation/providers/user_provider.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/widgets/daily_reward_dialog.dart';
@@ -173,8 +172,8 @@ class _HomePageNewState extends State<HomePageNew> {
           : AppColors.skyBackground,
       body: SafeArea(
         bottom: false,
-        child: Consumer3<HomeProvider, UserProvider, AuthProvider>(
-          builder: (context, homeProvider, userProvider, authProvider, child) {
+        child: Consumer2<HomeProvider, AuthProvider>(
+          builder: (context, homeProvider, authProvider, child) {
             final hasContent =
                 homeProvider.featuredCourses.isNotEmpty ||
                 homeProvider.enrolledCourses.isNotEmpty;

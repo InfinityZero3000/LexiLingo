@@ -12,6 +12,7 @@ from starlette.datastructures import UploadFile
 
 from api.services.model_gateway import ModelGateway, get_gateway
 from api.services.stt.audio_ingest import validate_audio_magic
+from api.services.stt.bounded_decode import AudioTooLongError, decode_bounded
 from api.services.stt.schemas import VerificationResult
 
 logger = logging.getLogger(__name__)
@@ -36,9 +37,9 @@ class AudioClipError(Exception):
 
 def decode_audio_file(path: str) -> tuple[np.ndarray, int]:
     try:
-        from faster_whisper.audio import decode_audio
-
-        return decode_audio(path, sampling_rate=16000), 16000
+        return decode_bounded(path, _MAX_SECONDS), 16000
+    except AudioTooLongError:
+        raise
     except Exception:
         logger.debug("Falling back to scipy WAV decoder", exc_info=True)
 
@@ -95,7 +96,10 @@ async def transcribe_short_clip(
             if total == 0:
                 raise AudioClipError("silence", 400, "Audio file is empty")
 
-        waveform, sample_rate = await run_in_threadpool(decode_audio, tmp_path)
+        try:
+            waveform, sample_rate = await run_in_threadpool(decode_audio, tmp_path)
+        except AudioTooLongError as exc:
+            raise AudioClipError("too_long", 413, "Audio clip is too long") from exc
         if len(waveform) > _MAX_SECONDS * sample_rate:
             raise AudioClipError("too_long", 413, "Audio clip is too long")
         if reject_silence and not np.any(waveform):

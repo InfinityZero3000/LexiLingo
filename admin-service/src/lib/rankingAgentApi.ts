@@ -85,23 +85,6 @@ export function canApplyRankingAgentJob(job: RankingAgentJob): boolean {
   return job.status === "preview_ready" && job.blocking_errors.length === 0;
 }
 
-export const JOB_TYPE_LABELS: Record<RankingAgentJobType, string> = {
-  weekly_settlement: "Weekly Settlement",
-  xp_event: "XP Event",
-  achievement_batch: "Achievement Batch",
-};
-
-export const STATUS_LABELS: Record<RankingAgentJobStatus, string> = {
-  queued: "Queued",
-  calculating: "Calculating",
-  validating: "Validating",
-  applying: "Applying",
-  preview_ready: "Preview Ready",
-  completed: "Completed",
-  failed: "Failed",
-  cancelled: "Cancelled",
-};
-
 // ---------------------------------------------------------------------------
 // API functions
 // ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from typing import Optional
 import logging
 
+from api.core.error_text import error_message
 from api.routes.admin import verify_admin_api_key
 from api.services.ollama_service import get_ollama_service
 from api.core.config import settings
@@ -33,10 +34,10 @@ class AnalyzeRequest(BaseModel):
 
 
 async def _require_ollama_enabled_admin(admin_key: str | None) -> None:
-    if not settings.USE_OLLAMA:
+    if not settings.OLLAMA_ENABLED:
         raise HTTPException(
             status_code=503,
-            detail="Ollama service is disabled. Set USE_OLLAMA=true"
+            detail="Ollama service is disabled. Set OLLAMA_ENABLED=true"
         )
     await verify_admin_api_key(admin_key)
 
@@ -77,7 +78,7 @@ async def ollama_health(
         raise
     except Exception as e:
         logger.error(f"Ollama health check failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=error_message(e))
 
 
 @router.post("/ollama/chat")
@@ -117,7 +118,7 @@ async def ollama_chat(
         raise
     except Exception as e:
         logger.error(f"Ollama chat failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=error_message(e))
 
 
 @router.post("/ollama/analyze")
@@ -156,7 +157,7 @@ async def ollama_analyze(
         raise
     except Exception as e:
         logger.error(f"Text analysis failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=error_message(e))
 
 
 @router.get("/ollama/models")
@@ -185,4 +186,4 @@ async def list_ollama_models(
         raise
     except Exception as e:
         logger.error(f"Failed to list models: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=error_message(e))

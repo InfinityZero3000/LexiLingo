@@ -12,6 +12,8 @@ from typing import Dict, Any, Optional
 from datetime import datetime, timezone
 from contextvars import ContextVar
 
+from .error_text import install_safe_log_records
+
 # Context variable for request tracking
 request_context: ContextVar[Optional[Dict[str, Any]]] = ContextVar('request_context', default=None)
 
@@ -52,7 +54,7 @@ class StructuredFormatter(logging.Formatter):
         
         # Add exception info if present
         if record.exc_info:
-            log_data["exception"] = self.formatException(record.exc_info)
+            log_data["exception"] = record.exc_text or self.formatException(record.exc_info)
             log_data["exc_type"] = record.exc_info[0].__name__ if record.exc_info[0] else None
         
         return json.dumps(log_data)
@@ -184,12 +186,9 @@ def setup_logging(
     
     logger.addHandler(console_handler)
 
-    # HTTP client INFO records include complete request URLs. Some providers
-    # authenticate with a query parameter, so allowing those records to inherit
-    # the root INFO level can disclose credentials in application logs.
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    logging.getLogger("httpcore").setLevel(logging.WARNING)
-    
+    # Here, not only in main.py: scripts and the content CLI import api.core without it.
+    install_safe_log_records()
+
     # File handler if specified
     if log_file:
         file_handler = logging.FileHandler(log_file)

@@ -8,7 +8,6 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 _MAX_INPUT_CHARS = 1500
 _MAX_OUTPUT_TOKENS = 350
 _TOKEN_ESTIMATE = 900
@@ -82,7 +81,8 @@ async def build_visual_card(text: str, level: str, focus: str = "") -> Optional[
         record_groq_key_usage,
         resolve_groq_model,
     )
-    from api.services.trace_cag.llm_client import _throttled_post_json
+    from api.core.groq_endpoint import groq_chat_url
+    from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_used
 
     key = await get_available_groq_key(estimated_tokens=_TOKEN_ESTIMATE)
     if not key:
@@ -90,7 +90,7 @@ async def build_visual_card(text: str, level: str, focus: str = "") -> Optional[
     try:
         resp = await _throttled_post_json(
             provider="groq",
-            url=_GROQ_URL,
+            url=groq_chat_url(),
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
             payload={
                 "model": resolve_groq_model(),
@@ -107,7 +107,7 @@ async def build_visual_card(text: str, level: str, focus: str = "") -> Optional[
             logger.warning("[lexi_visual] Groq returned %s", getattr(resp, "status_code", None))
             return None
         data = resp.json()
-        await record_groq_key_usage(key, data.get("usage", {}).get("total_tokens", _TOKEN_ESTIMATE))
+        await record_groq_key_usage(groq_key_used(resp, key), data.get("usage", {}).get("total_tokens", _TOKEN_ESTIMATE))
         card = parse_card(data["choices"][0]["message"]["content"])
         if card is None:
             logger.warning("[lexi_visual] model returned no usable card")

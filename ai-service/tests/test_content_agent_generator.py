@@ -292,6 +292,7 @@ async def test_groq_mission_generator_sends_the_qwen_reasoning_override(monkeypa
     """Without it qwen writes <think> prose, Groq answers 400 json_validate_failed
     and every content-agent job silently degrades to the deterministic template."""
     from api.services.content_agent import generator as generator_module
+    from api.services.trace_cag import llm_client
 
     seen: dict = {}
 
@@ -305,11 +306,20 @@ async def test_groq_mission_generator_sends_the_qwen_reasoning_override(monkeypa
                 "type": "fill_blank", "ui_type": "dictation", "phase": "task_cycle",
                 "question": "Type {blank}.", "correct_answer": "room"}]})}}]})
 
+    spent: list = []
+
+    async def record(key: str, tokens: int):
+        spent.append((key, tokens))
+
     monkeypatch.setattr(generator_module, "get_available_groq_key", fake_key)
+    monkeypatch.setattr(generator_module, "record_groq_key_usage", record)
     gen = generator_module.GroqMissionGenerator(model="qwen/qwen3.8-27b")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        monkeypatch.setattr(llm_client, "_get_httpx_client", lambda _provider: client)
         await gen._call_model(client, "Return JSON.")
+
+    assert spent == [("test-key", 2000)], "the shared key pool must know what a lesson cost"
 
     assert seen["reasoning_effort"] == "none"
     assert seen["response_format"] == {"type": "json_object"}

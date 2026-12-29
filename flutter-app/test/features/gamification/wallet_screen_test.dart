@@ -15,7 +15,7 @@ class _Ledger extends Fake implements GamificationRepository {
             'id': 'tx$i',
             'transaction_type': 'earn',
             'amount': 5,
-            'source': 'daily_streak_reward',
+            'source': 'admin_gift',
             'description': 'Reward $i',
             'created_at': DateTime(2026, 11, 30).toIso8601String(),
           }),

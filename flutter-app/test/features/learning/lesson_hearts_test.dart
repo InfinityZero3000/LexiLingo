@@ -73,7 +73,7 @@ Exercise _mc(String id) => Exercise(
 );
 
 class _LearningRepo implements LearningRepository {
-  final lesson = LessonEntity(
+  LessonEntity lesson = LessonEntity(
     id: 'lesson',
     title: 'Two questions',
     outcome: 'Can do it',
@@ -475,6 +475,51 @@ void main() {
       expect(repo.purchases, 1);
       expect(repo.uses, 2);
     });
+  });
+
+  testWidgets('a type this build cannot draw asks for an update and skips', (
+    tester,
+  ) async {
+    final repo = _LearningRepo()
+      ..lesson = LessonEntity(
+        id: 'lesson',
+        title: 'Newer server',
+        orderIndex: 0,
+        estimatedMinutes: 5,
+        xpReward: 10,
+        exercises: [
+          Exercise(
+            id: 'new',
+            type: ExerciseType.unknown,
+            uiType: 'hologram',
+            question: 'Something new',
+            correctAnswer: '',
+          ),
+          _mc('q2'),
+        ],
+      );
+    final provider = _learningProvider(repo);
+    await tester.pumpWidget(
+      _localized(
+        const LearningSessionScreen(lessonId: 'lesson', courseId: 'course'),
+        providers: [
+          ChangeNotifierProvider.value(value: provider),
+          ChangeNotifierProvider(create: (_) => TtsSettingsProvider()),
+          ChangeNotifierProvider(
+            create: (_) =>
+                GamificationProvider(repository: _GamificationRepo()),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Update the app'), findsOneWidget);
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('alpha'), findsOneWidget);
+    expect(repo.submitCalls, 0);
   });
 
   group('LearningSessionScreen out of hearts', () {

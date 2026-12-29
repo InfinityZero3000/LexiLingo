@@ -170,8 +170,6 @@ async def test_invalid_tokens_keep_required_and_optional_contracts(
         await memory_db.commit()
     blacklist = AsyncMock(return_value=failure == "blacklisted")
     monkeypatch.setattr(dependencies.TokenBlacklist, "is_blacklisted", blacklist)
-    firebase = Mock(side_effect=AssertionError("Local token must not reach Firebase"))
-    monkeypatch.setattr(dependencies, "verify_firebase_token", firebase)
     headers = {"Authorization": f"Bearer {token}"}
 
     required = await real_client.get("/api/v1/auth/me", headers=headers)
@@ -187,7 +185,6 @@ async def test_invalid_tokens_keep_required_and_optional_contracts(
     assert optional.json() == {"user": None}
     assert active_limiter.await_count == 2
     assert blacklist.await_count == 2
-    firebase.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -276,35 +273,6 @@ async def _assert_optional_auth_one_select_and_later_write(
     db_session.expunge_all()
     saved = (await db_session.execute(select(User).where(User.id == user_id))).scalar_one()
     assert saved.display_name == "Written after optional authentication"
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("optional", [False, True])
-async def test_external_token_still_uses_firebase_fallback(
-    optional: bool,
-    memory_db: Mock,
-    memory_users: tuple[User, User],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    test_user = memory_users[0]
-    claims = {"sub": "firebase-user", "auth_time": 123}
-    verify = Mock(return_value=claims)
-    lookup = AsyncMock(return_value=test_user)
-    monkeypatch.setattr(dependencies, "verify_firebase_token", verify)
-    monkeypatch.setattr(dependencies, "get_or_create_user_from_claims", lookup)
-    request = Request({"type": "http", "headers": [(b"authorization", b"Bearer firebase-token")]})
-    assert RateLimitMiddleware._limit_key(request, "127.0.0.1") == "127.0.0.1"
-    dependency = dependencies.get_current_user_optional if optional else dependencies.get_current_user
-
-    user = await dependency(
-        credentials=HTTPAuthorizationCredentials(scheme="Bearer", credentials="firebase-token"),
-        db=memory_db,
-        request=request,
-    )
-
-    assert user is not None and user.id == test_user.id
-    verify.assert_called_once_with("firebase-token")
-    lookup.assert_awaited_once_with(memory_db, claims)
 
 
 async def _assert_optional_auth_preserves_unfinished_writes(

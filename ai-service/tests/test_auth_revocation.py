@@ -14,7 +14,7 @@ from api.core import auth_revocation
 from api.core.auth import get_current_user
 from api.models.schemas import MAX_CHAT_MESSAGE_CHARS, SendMessageRequest
 from api.models.story_schemas import TopicChatRequest
-from api.services.lexi_chat_service import LexiChatRequest
+from api.services.lexi_chat_schemas import LexiChatRequest
 
 SECRET = "test-secret"
 

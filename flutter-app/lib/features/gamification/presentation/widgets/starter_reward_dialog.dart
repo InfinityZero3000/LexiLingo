@@ -122,7 +122,7 @@ class StarterRewardDialog extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    '+$gems GEM',
+                    'achievements.gemsReward'.tr(namedArgs: {'gems': '$gems'}),
                     style: theme.textTheme.headlineMedium?.copyWith(
                       color: isDark
                           ? AppColors.accentMint

@@ -11,6 +11,7 @@ from app.schemas.onboarding_profile import SLUG_PATTERN, OnboardingProfile
 
 
 LexiReplyLanguage = Literal["app", "native"]
+ProfileVisibility = Literal["public", "private"]
 
 
 def lexi_reply_language_of(value: object) -> LexiReplyLanguage:
@@ -21,7 +22,7 @@ class UserBase(BaseModel):
     """Base user schema."""
     email: EmailStr
     username: str = Field(..., min_length=3, max_length=50)
-    display_name: Optional[str] = None
+    display_name: Optional[str] = Field(default=None, max_length=100)
     native_language: str = "vi"
     target_language: str = "en"
     level: str = "A1"
@@ -34,7 +35,7 @@ class UserCreate(UserBase):
 
 class UserUpdate(BaseModel):
     """Schema for user profile update."""
-    display_name: Optional[str] = None
+    display_name: Optional[str] = Field(default=None, max_length=100)
     avatar_url: Optional[str] = None
     native_language: Optional[str] = None
     target_language: Optional[str] = None
@@ -45,6 +46,7 @@ class UserUpdate(BaseModel):
     interest: Optional[str] = Field(default=None, pattern=SLUG_PATTERN)
     onboarding_profile: Optional[OnboardingProfile] = None
     is_onboarding_completed: Optional[bool] = None
+    profile_visibility: Optional[ProfileVisibility] = None
     # The device's IANA zone; the learner's day follows it (app/core/learner_time.py).
     timezone: Optional[str] = Field(default=None, min_length=1, max_length=64)
 
@@ -66,6 +68,7 @@ class UserResponse(UserBase):
     can_correct_email: bool = False
     is_onboarding_completed: bool = False
     lexi_reply_language: LexiReplyLanguage = "app"
+    profile_visibility: ProfileVisibility = "public"
     created_at: datetime
     last_login: Optional[datetime] = None
     

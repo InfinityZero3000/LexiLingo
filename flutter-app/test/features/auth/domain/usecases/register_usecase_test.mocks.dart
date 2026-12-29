@@ -8,6 +8,8 @@ import 'dart:typed_data' as _i7;
 
 import 'package:dartz/dartz.dart' as _i2;
 import 'package:lexilingo_app/core/error/failures.dart' as _i5;
+import 'package:lexilingo_app/features/auth/domain/entities/email_confirmation.dart'
+    as _i8;
 import 'package:lexilingo_app/features/auth/domain/entities/user_entity.dart'
     as _i6;
 import 'package:lexilingo_app/features/auth/domain/repositories/auth_repository.dart'
@@ -156,6 +158,7 @@ class MockAuthRepository extends _i1.Mock implements _i3.AuthRepository {
     String? avatarUrl,
     String? nativeLanguage,
     String? lexiReplyLanguage,
+    bool? profilePublic,
     String? targetLanguage,
     String? level,
     String? goal,
@@ -169,6 +172,7 @@ class MockAuthRepository extends _i1.Mock implements _i3.AuthRepository {
               #avatarUrl: avatarUrl,
               #nativeLanguage: nativeLanguage,
               #lexiReplyLanguage: lexiReplyLanguage,
+              #profilePublic: profilePublic,
               #targetLanguage: targetLanguage,
               #level: level,
               #goal: goal,
@@ -184,6 +188,7 @@ class MockAuthRepository extends _i1.Mock implements _i3.AuthRepository {
                       #avatarUrl: avatarUrl,
                       #nativeLanguage: nativeLanguage,
                       #lexiReplyLanguage: lexiReplyLanguage,
+                      #profilePublic: profilePublic,
                       #targetLanguage: targetLanguage,
                       #level: level,
                       #goal: goal,
@@ -227,33 +232,37 @@ class MockAuthRepository extends _i1.Mock implements _i3.AuthRepository {
           as _i4.Future<bool>);
 
   @override
-  _i4.Future<_i2.Either<_i5.Failure, void>> verifyEmail(String? token) =>
+  _i4.Future<_i2.Either<_i5.Failure, _i8.EmailConfirmation>> confirmEmail(
+    String? token, {
+    required bool? signIn,
+    String? password,
+    String? newPassword,
+  }) =>
       (super.noSuchMethod(
-            Invocation.method(#verifyEmail, [token]),
-            returnValue: _i4.Future<_i2.Either<_i5.Failure, void>>.value(
-              _FakeEither_0<_i5.Failure, void>(
-                this,
-                Invocation.method(#verifyEmail, [token]),
-              ),
+            Invocation.method(
+              #confirmEmail,
+              [token],
+              {#signIn: signIn, #password: password, #newPassword: newPassword},
             ),
-          )
-          as _i4.Future<_i2.Either<_i5.Failure, void>>);
-
-  @override
-  _i4.Future<_i2.Either<_i5.Failure, _i6.UserEntity?>> verifyEmailAndSignIn(
-    String? token,
-  ) =>
-      (super.noSuchMethod(
-            Invocation.method(#verifyEmailAndSignIn, [token]),
             returnValue:
-                _i4.Future<_i2.Either<_i5.Failure, _i6.UserEntity?>>.value(
-                  _FakeEither_0<_i5.Failure, _i6.UserEntity?>(
+                _i4.Future<
+                  _i2.Either<_i5.Failure, _i8.EmailConfirmation>
+                >.value(
+                  _FakeEither_0<_i5.Failure, _i8.EmailConfirmation>(
                     this,
-                    Invocation.method(#verifyEmailAndSignIn, [token]),
+                    Invocation.method(
+                      #confirmEmail,
+                      [token],
+                      {
+                        #signIn: signIn,
+                        #password: password,
+                        #newPassword: newPassword,
+                      },
+                    ),
                   ),
                 ),
           )
-          as _i4.Future<_i2.Either<_i5.Failure, _i6.UserEntity?>>);
+          as _i4.Future<_i2.Either<_i5.Failure, _i8.EmailConfirmation>>);
 
   @override
   _i4.Future<_i2.Either<_i5.Failure, void>> resendVerificationEmail(

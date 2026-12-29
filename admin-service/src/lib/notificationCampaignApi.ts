@@ -17,6 +17,7 @@ export const NOTIFICATION_CAMPAIGN_ACTIVE_STATUSES = [
 export type NotificationCampaignJobStatus =
   | (typeof NOTIFICATION_CAMPAIGN_ACTIVE_STATUSES)[number]
   | "preview_ready"
+  | "scheduled"
   | "completed"
   | "failed"
   | "cancelled";
@@ -53,37 +54,24 @@ export function isNotificationCampaignJobActive(
   return (NOTIFICATION_CAMPAIGN_ACTIVE_STATUSES as readonly string[]).includes(status);
 }
 
-/** Cancel is offered while running (not mid-send) and while a preview waits for review. */
+/** Cancel is offered while running (not mid-send), while a preview waits, and until a scheduled send starts. */
 export function canCancelNotificationCampaignJob(status: NotificationCampaignJobStatus): boolean {
-  return (isNotificationCampaignJobActive(status) && status !== "sending") || status === "preview_ready";
+  return isNotificationCampaignJobActive(status) || status === "preview_ready" || status === "scheduled";
 }
 
 export function canApplyNotificationCampaignJob(job: NotificationCampaignJob): boolean {
   return job.status === "preview_ready" && job.blocking_errors.length === 0;
 }
 
+/** The worker still has to act: poll. A `scheduled` job turns into `sending` by itself. */
+export function isNotificationCampaignJobMoving(status: NotificationCampaignJobStatus): boolean {
+  return isNotificationCampaignJobActive(status) || status === "scheduled";
+}
+
 /** True while the job needs user attention — either still running or awaiting apply. */
 export function needsAttention(status: NotificationCampaignJobStatus): boolean {
   return isNotificationCampaignJobActive(status) || status === "preview_ready";
 }
-
-export const JOB_TYPE_LABELS: Record<NotificationCampaignJobType, string> = {
-  targeted_push: "Targeted Push",
-  in_app_broadcast: "In-App Broadcast",
-  scheduled_push: "Scheduled Push",
-};
-
-export const STATUS_LABELS: Record<NotificationCampaignJobStatus, string> = {
-  queued: "Queued",
-  segmenting: "Segmenting",
-  generating: "Generating",
-  validating: "Validating",
-  sending: "Sending",
-  preview_ready: "Preview Ready",
-  completed: "Completed",
-  failed: "Failed",
-  cancelled: "Cancelled",
-};
 
 // ---------------------------------------------------------------------------
 // API functions
