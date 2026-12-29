@@ -41,12 +41,12 @@ import logging; logging.disable(logging.WARNING)
 import httpx
 import redis.asyncio as _redis
 from api.core.groq_endpoint import groq_chat_url
-from api.core.groq_key_pool import build_groq_key_pool, get_available_groq_key
+from api.core.groq_key_pool import build_groq_key_pool, get_available_groq_key, record_groq_key_usage
 import api.services.retrieval_service_v3 as V3
 import api.services.trace_cag.retrieve as R
 import api.services.trace_cag.generate as G
 from api.services.trace_cag.nodes_v2 import kg_expand_node
-from api.services.trace_cag.llm_client import _throttled_post_json
+from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_used
 from api.services.trace_cag.provider_state import _PROVIDER_DISABLED_UNTIL
 
 class _NoL2:
@@ -94,7 +94,9 @@ async def judge_groq(prompt):
     )
     if resp is None or resp.status_code != 200:
         return None
-    return json.loads(resp.json()["choices"][0]["message"]["content"])
+    data = resp.json()
+    await record_groq_key_usage(groq_key_used(resp, key), int((data.get("usage") or {}).get("total_tokens") or 500))
+    return json.loads(data["choices"][0]["message"]["content"])
 
 
 async def judge_local(prompt):

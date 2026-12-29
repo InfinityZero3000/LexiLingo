@@ -168,6 +168,31 @@ async def test_a_key_out_of_daily_quota_hands_the_call_to_another_key(monkeypatc
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("offered", [None, "key-a"])
+async def test_without_another_key_an_exhausted_key_still_gives_up_unsent(monkeypatch, groq_state, offered):
+    sent: list = []
+    monkeypatch.setattr(llm_client, "_get_httpx_client", lambda _: SimpleNamespace(post=_ok_post(sent)))
+    monkeypatch.setattr(llm_client, "_another_groq_key", AsyncMock(return_value=offered))
+    groq_state.disable("key-a")
+
+    assert await _call(max_retries=1) is None
+    assert sent == []
+
+
+@pytest.mark.asyncio
+async def test_a_rotation_onto_an_exhausted_key_moves_on_again(monkeypatch, groq_state):
+    sent: list = []
+    monkeypatch.setattr(llm_client, "_get_httpx_client", lambda _: SimpleNamespace(post=_ok_post(sent)))
+    monkeypatch.setattr(llm_client, "_another_groq_key", AsyncMock(side_effect=["key-b", "key-c"]))
+    groq_state.cool("key-a")
+    groq_state.disable("key-b")
+
+    response = await asyncio.wait_for(_call(max_wait=10.0, max_retries=1), timeout=2)
+
+    assert response.status_code == 200 and sent == ["Bearer key-c"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("offered", [None, "key-a"])
 async def test_without_another_key_a_cooling_key_still_gives_up_unsent(monkeypatch, groq_state, offered):
     sent: list = []
     monkeypatch.setattr(llm_client, "_get_httpx_client", lambda _: SimpleNamespace(post=_ok_post(sent)))
@@ -220,6 +245,15 @@ def test_usage_after_a_throttled_call_is_recorded_under_the_key_that_answered():
             calls = list(own_calls(fn))
             if not any(name(c) == "_throttled_post_json" for c in calls):
                 continue
+            groq = any(
+                name(c) == "_throttled_post_json" and any(
+                    k.arg == "provider" and isinstance(k.value, ast.Constant) and k.value.value == "groq"
+                    for k in c.keywords
+                )
+                for c in calls
+            )
+            if groq and not any(name(c) == "record_groq_key_usage" for c in calls):
+                offenders.append(f"{path.relative_to(root)}:{fn.lineno} (no usage recorded)")
             for c in calls:
                 if name(c) == "record_groq_key_usage" and not (
                     c.args and isinstance(c.args[0], ast.Call) and name(c.args[0]) == "groq_key_used"

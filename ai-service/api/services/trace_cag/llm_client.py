@@ -349,11 +349,6 @@ async def _throttled_post_json(
         return True
 
     for attempt in range(1, max_retries + 1):
-        while _provider_is_disabled(state_key):
-            if not await _rotate_key():
-                logger.warning(f"[llm_throttle] Skipping disabled provider={provider} (quota cooldown active)")
-                return response
-
         rpm = _provider_rpm(provider)
         min_interval = 60.0 / max(rpm, 1)
         est_tokens = _estimate_payload_tokens(payload)
@@ -361,6 +356,12 @@ async def _throttled_post_json(
         # Wait, then try again without consuming an HTTP retry when another
         # coroutine reserved the next provider slot first.
         while True:
+            # Checked on every pass: a rotation can land on a key that is out of its daily quota too.
+            if _provider_is_disabled(state_key):
+                if await _rotate_key():
+                    continue
+                logger.warning(f"[llm_throttle] Skipping disabled provider={provider} (quota cooldown active)")
+                return response
             now = time.monotonic()
             wait = max(0.0, _PROVIDER_NEXT_REQUEST_AT.get(state_key, now) - now)
             # Pace on tokens too: at 8 req/min a 700-token arm stays inside the
