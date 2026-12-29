@@ -192,6 +192,10 @@ def make_app() -> FastAPI:
     async def direct():
         return JSONResponse({"x": 1}, status_code=503)
 
+    @app.api_route("/refused", methods=["GET", "POST"])
+    async def refused():
+        raise HTTPException(401, "sign in")
+
     @app.get("/missing/{item_id}")
     async def missing(item_id: str):
         raise HTTPException(404, "nope")
@@ -317,10 +321,32 @@ async def test_http_exception_503_and_a_direct_503_response_are_each_recorded_on
 async def test_a_4xx_is_a_client_group_and_health_is_never_recorded(client, redis):
     await client.get("/missing/9")
     await client.get("/health")
-    await client.get("/nowhere")
+    await client.get("/api/v1/nowhere")
 
     kinds = {(m["route"], m["kind"], m["status"]) for m in metas(redis)}
     assert kinds == {("/missing/{item_id}", "client", 404), ("<unmatched>", "client", 404)}
+
+
+async def test_scanner_paths_are_not_recorded(client, redis):
+    await client.get("/.env")
+    await client.post("/graphql")
+
+    assert metas(redis) == []
+
+
+async def test_only_the_refusal_the_deploy_check_expects_is_left_out(client, redis):
+    smoke = {"user-agent": "lexilingo-smoke/1"}
+    await client.get("/refused", headers=smoke)
+    assert metas(redis) == []
+
+    await client.post("/refused", headers=smoke)
+    await client.get("/refused", headers={**smoke, "authorization": "Bearer guessed"})
+    await client.get("/missing/9", headers=smoke)
+    await client.get("/unavailable", headers=smoke)
+    assert {(m["method"], m["route"], m["status"]) for m in metas(redis)} == {
+        ("POST", "/refused", 401), ("GET", "/refused", 401),
+        ("GET", "/missing/{item_id}", 404), ("GET", "/unavailable", 503),
+    }
 
 
 async def test_redis_down_leaves_the_failing_request_a_plain_500(client, monkeypatch):

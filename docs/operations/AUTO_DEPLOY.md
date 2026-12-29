@@ -81,6 +81,8 @@ out of the checkout (a data move, done separately with a fresh backup), then a s
 - **Pull before swap.** A failed download leaves the running containers as they were.
 - **Free disk is checked first.** The LXD pool is btrfs; at ~97% even `docker rmi` failed (2026-11-13).
 - **A failed SHA is not retried** (`failed_sha`) until a newer green commit arrives.
+- **An old list of CI runs is waited out.** GitHub sometimes answers with runs from days ago (seven times on 28-29
+  December 2026). If `origin/dev` still contains the deployed commit it is a stale answer, not a force-push: no alert.
 - **Never restarts the docker daemon.** If rollback is not healthy either, the alert says so and a human takes over
   (`systemctl restart docker`, then `docker rm -f <svc>` + `compose up -d --no-deps <svc>` for any container left without a network).
 - `docker-compose*.yml`, `gateway/` and `.env.production*` changes are not carried by images; the log notes them,

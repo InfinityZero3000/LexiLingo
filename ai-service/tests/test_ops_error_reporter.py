@@ -55,6 +55,10 @@ def _app() -> FastAPI:
     async def wrong_model():
         return Shape(count="PRIVATE learner text")
 
+    @app.get("/refused")
+    async def refused():
+        raise HTTPException(401, "Missing token")
+
     @app.get("/health")
     async def health():
         raise HTTPException(503, "unhealthy")
@@ -111,6 +115,18 @@ def test_health_and_successful_requests_are_not_recorded() -> None:
     client.get("/items/1")
 
     assert len(reporter._buffer) == 0
+
+
+def test_only_the_refusal_the_deploy_check_expects_is_left_out() -> None:
+    client = TestClient(_app(), raise_server_exceptions=False)
+    smoke = {"user-agent": "lexilingo-smoke/1"}
+
+    client.get("/refused", headers=smoke)
+    assert len(reporter._buffer) == 0
+
+    client.get("/refused", headers={**smoke, "authorization": "Bearer guessed"})
+    client.get("/items/503", headers=smoke)
+    assert [e["status"] for e in reporter._buffer] == [401, 503]
 
 
 def test_overflow_counts_dropped_events() -> None:
