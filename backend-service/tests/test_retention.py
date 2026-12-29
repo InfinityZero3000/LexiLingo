@@ -14,6 +14,7 @@ from app.models.learner_error import LearnerError
 from app.models.mistake import MistakeNotebookEntry
 from app.models.notification import Notification
 from app.models.progress import LessonAttempt, LessonCompletion, QuestionAttempt
+from app.models.rbac import AuditLog
 from app.services import retention_service
 from app.services.retention_service import RULES, RetentionReport, run_retention
 
@@ -165,6 +166,15 @@ async def test_the_nightly_task_deletes_only_when_switched_on(monkeypatch, enabl
     monkeypatch.setattr(task.settings, "RETENTION_DELETE_ENABLED", enabled)
     assert (await task._prune_old_rows())["applied"] is enabled
     assert seen["apply"] is enabled
+
+
+async def test_the_audit_log_is_kept_for_400_days(db_session):
+    db_session.add_all(
+        AuditLog(action=f"a{days}", resource_type="user", created_at=_ago(days)) for days in (1, 399, 401)
+    )
+    await db_session.commit()
+    await run_retention(db_session, NOW, apply=True)
+    assert set(await db_session.scalars(select(AuditLog.action))) == {"a1", "a399"}
 
 
 @pytest.mark.parametrize("report", [RetentionReport(failed=["x"]), RetentionReport(refused={"x": 5000})])
