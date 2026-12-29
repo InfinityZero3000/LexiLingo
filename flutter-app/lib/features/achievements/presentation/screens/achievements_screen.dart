@@ -578,7 +578,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         'description': achievement.localizedDescription(),
       },
     );
-    Share.share(text);
+    SharePlus.instance.share(ShareParams(text: text));
   }
 
   Widget _buildRewardBadge(IconData icon, String text, Color color) {

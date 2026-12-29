@@ -93,7 +93,7 @@ void main() {
     );
     final slot = scheduled().single;
     expect(slot['id'], 0);
-    expect(slot['timeZoneName'], 'UTC');
+    expect(slot['timeZoneName'], 'Etc/UTC');
     expect(scheduledAt(slot).toUtc(), expected.toUtc());
     expect(slot['payload'], '/vocabulary/review');
   });

@@ -23,7 +23,6 @@ class EncryptedLocalCacheService {
   static const String tableName = 'secure_api_cache';
   static const int _maxEntriesPerUser = 500;
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
     iOptions: IOSOptions(
       accessibility: KeychainAccessibility.first_unlock_this_device,
     ),

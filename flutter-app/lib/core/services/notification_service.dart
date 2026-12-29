@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -43,6 +44,9 @@ class NotificationService {
   });
 
   Future<void> _initialize() async {
+    // Reminders are for the phone apps. In a browser the plugin would register a
+    // service worker of its own at startup, and it cannot schedule anything.
+    if (kIsWeb) return;
     // Schedules use an instant computed in device local time and sent as UTC.
     // Preserve the previous default without decoding every IANA zone at boot.
     tz.setLocalLocation(tz.UTC);
@@ -59,7 +63,7 @@ class NotificationService {
         );
 
     await flutterLocalNotificationsPlugin.initialize(
-      initializationSettings,
+      settings: initializationSettings,
       onDidReceiveNotificationResponse: _onNotificationTap,
       onDidReceiveBackgroundNotificationResponse: _onNotificationTapBackground,
     );
@@ -174,15 +178,16 @@ class NotificationService {
   /// It repeats unchanged every day, so it must not quote a count: one taken
   /// when it was scheduled would be stale by the next morning.
   Future<void> scheduleDailyReminder(TimeOfDay time) async {
+    if (kIsWeb) return;
     await ensureInitialized();
     final title = 'notifications.reviewTitle'.tr();
     final body = 'notifications.reviewBodyStreak'.tr();
     await flutterLocalNotificationsPlugin.zonedSchedule(
-      _dailyReminderId,
-      title,
-      body,
-      _nextInstanceOfTime(time.hour, time.minute),
-      NotificationDetails(
+      id: _dailyReminderId,
+      title: title,
+      body: body,
+      scheduledDate: _nextInstanceOfTime(time.hour, time.minute),
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           _reviewChannelId,
           'notifications.reviewChannelName'.tr(),
@@ -201,8 +206,9 @@ class NotificationService {
   }
 
   Future<void> cancelDailyReminder() async {
+    if (kIsWeb) return;
     await ensureInitialized();
-    await flutterLocalNotificationsPlugin.cancel(_dailyReminderId);
+    await flutterLocalNotificationsPlugin.cancel(id: _dailyReminderId);
   }
 
   /// Fills the next [checkinDays] reminder slots, skipping today once the
@@ -214,6 +220,7 @@ class NotificationService {
     required bool doneToday,
     DateTime? now,
   }) async {
+    if (kIsWeb) return;
     await cancelCheckinReminders();
     final clock = now ?? DateTime.now();
     var day = DateTime(clock.year, clock.month, clock.day, time.hour, time.minute);
@@ -239,11 +246,11 @@ class NotificationService {
           : null;
 
       await flutterLocalNotificationsPlugin.zonedSchedule(
-        _checkinBaseId + i,
-        title,
-        body,
-        tz.TZDateTime.from(at, tz.local),
-        NotificationDetails(
+        id: _checkinBaseId + i,
+        title: title,
+        body: body,
+        scheduledDate: tz.TZDateTime.from(at, tz.local),
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             _checkinChannelId,
             'notifications.checkin.channelName'.tr(),
@@ -269,9 +276,10 @@ class NotificationService {
   }
 
   Future<void> cancelCheckinReminders() async {
+    if (kIsWeb) return;
     await ensureInitialized();
     for (var i = 0; i < checkinDays; i++) {
-      await flutterLocalNotificationsPlugin.cancel(_checkinBaseId + i);
+      await flutterLocalNotificationsPlugin.cancel(id: _checkinBaseId + i);
     }
   }
 
