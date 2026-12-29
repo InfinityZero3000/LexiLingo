@@ -31,7 +31,7 @@ graph TB
  NGINX["nginx API Gateway<br/>Port 80/443<br/>TLS · Rate Limiting · Routing"]
  end
 
- subgraph BACKEND[" Backend API Service<br/>FastAPI · Python 3.11 · Port 8000"]
+ subgraph BACKEND[" Backend API Service<br/>FastAPI · Python 3.13 · Port 8000"]
  B_AUTH["Auth<br/>(JWT + Firebase)"]
  B_LEARN["Learning<br/>(Courses · Progress)"]
  B_VOCAB["Vocabulary<br/>(FSRS)"]
