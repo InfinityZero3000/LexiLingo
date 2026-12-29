@@ -47,7 +47,7 @@ LexiLingo is an English learning app with 4 services:
 - State management: Provider pattern
 - API calls via `http` package, grouped in `services/` folder
 - Follow `analysis_options.yaml` strictly
-- Localization: use `l10n/` ARB files, never hardcode strings
+- Localization: strings live in `assets/i18n/*.json` (all 7 locales), never hardcode them
 
 ### TypeScript (admin-service)
 - React + Vite + TypeScript
@@ -66,9 +66,7 @@ When modifying the AI pipeline:
 2. **Nodes**: Each node is a pure function `async def node(state) -> dict` in `nodes_v2.py`
 3. **Edges**: Routing logic in `edges.py` — conditional edges decide next node
 4. **Graph**: Compiled in `graph.py` — add nodes/edges there
-5. **KNOWN ISSUE**: `check_cache_hit()` exists in edges.py but is NOT wired — cache fast-path not implemented
-6. **KNOWN ISSUE**: `nodes.py` (v1) is dead code — only `nodes_v2.py` is used
-7. **Models**: Always go through `ModelGateway`, never import model handlers directly
+5. **Models**: Always go through `ModelGateway`, never import model handlers directly
 
 ## MCP Tools Reference
 
