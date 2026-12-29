@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:encrypt/encrypt.dart' as encrypt;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:lexilingo_app/core/storage/secure_storage_options.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -23,6 +24,7 @@ class EncryptedLocalCacheService {
   static const String tableName = 'secure_api_cache';
   static const int _maxEntriesPerUser = 500;
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
+    aOptions: androidSecureStorage,
     iOptions: IOSOptions(
       accessibility: KeychainAccessibility.first_unlock_this_device,
     ),

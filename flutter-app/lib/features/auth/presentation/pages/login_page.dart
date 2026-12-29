@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:lexilingo_app/core/storage/secure_storage_options.dart';
 import 'package:lexilingo_app/core/widgets/language_switcher_button.dart';
 import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
@@ -31,7 +32,9 @@ class _LoginPageState extends State<LoginPage> {
   static const String _savedEmailKey = 'saved_email';
   static const String _savedPasswordKey = 'saved_password';
 
-  static const _secureStorage = FlutterSecureStorage();
+  static const _secureStorage = FlutterSecureStorage(
+    aOptions: androidSecureStorage,
+  );
 
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
@@ -93,8 +96,12 @@ class _LoginPageState extends State<LoginPage> {
     if (!remember) return;
 
     final savedEmail = prefs.getString(_savedEmailKey) ?? '';
-    final savedPassword =
-        await _secureStorage.read(key: _savedPasswordKey) ?? '';
+    var savedPassword = '';
+    try {
+      savedPassword = await _secureStorage.read(key: _savedPasswordKey) ?? '';
+    } catch (e) {
+      debugPrint('Saved password unreadable: $e');
+    }
 
     if (!mounted) return;
     setState(() {
@@ -104,6 +111,12 @@ class _LoginPageState extends State<LoginPage> {
     });
   }
 
+  /// The learner is signed in by now: a password that cannot be remembered must
+  /// not get in the way.
+  Future<void> _bestEffort(Future<void> write) => write.catchError(
+    (Object e) => debugPrint('Saved password not updated: $e'),
+  );
+
   Future<void> _persistCredentialPreference() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_rememberPasswordKey, _rememberPassword);
@@ -111,9 +124,11 @@ class _LoginPageState extends State<LoginPage> {
     if (_rememberPassword) {
       await Future.wait([
         prefs.setString(_savedEmailKey, _emailController.text.trim()),
-        _secureStorage.write(
-          key: _savedPasswordKey,
-          value: _passwordController.text,
+        _bestEffort(
+          _secureStorage.write(
+            key: _savedPasswordKey,
+            value: _passwordController.text,
+          ),
         ),
       ]);
       return;
@@ -121,7 +136,7 @@ class _LoginPageState extends State<LoginPage> {
 
     await Future.wait([
       prefs.remove(_savedEmailKey),
-      _secureStorage.delete(key: _savedPasswordKey),
+      _bestEffort(_secureStorage.delete(key: _savedPasswordKey)),
     ]);
   }
 

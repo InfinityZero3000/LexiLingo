@@ -1,7 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:lexilingo_app/core/storage/secure_storage_options.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/services/account_data_cleaner.dart';
 import '../../../../core/services/background_sync_queue_service.dart';
@@ -26,6 +27,7 @@ class TokenStorage {
   static const String _sessionUserKey = 'session_user';
 
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
+    aOptions: androidSecureStorage,
     iOptions: IOSOptions(
       accessibility: KeychainAccessibility.first_unlock_this_device,
     ),
@@ -89,16 +91,42 @@ class TokenStorage {
     await freshPreferences();
   }
 
+  /// Runs [action], once more after a moment, and on Android a last time with an
+  /// emptied storage. When the storage key is lost every call fails, deleting
+  /// included, so without this nobody could sign in or out on that phone. What
+  /// it held was unreadable already.
+  Future<void> _orStartOver(Future<void> Function() action) async {
+    try {
+      return await action();
+    } catch (_) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    try {
+      return await action();
+    } catch (_) {
+      if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) rethrow;
+      logWarn(_tag, 'Secure storage started over: it failed twice');
+      await const FlutterSecureStorage(
+        aOptions: androidSecureStorageReset,
+      ).deleteAll();
+    }
+    await action();
+  }
+
+  Future<void> _writeTokens(AuthTokens tokens) async {
+    // Refresh token first: it is single-use, so if the process dies between
+    // writes the learner must be left holding the newest one.
+    await _write(_refreshTokenKey, tokens.refreshToken);
+    await _write(_accessTokenKey, tokens.accessToken);
+    await _write(_tokenTypeKey, tokens.tokenType);
+  }
+
   /// Save authentication tokens securely
   Future<void> saveTokens(AuthTokens tokens) async {
     logDebug(_tag, 'Saving tokens...');
     logDebug(_tag, 'Access token length: ${tokens.accessToken.length}');
     try {
-      // Refresh token first: it is single-use, so if the process dies between
-      // writes the learner must be left holding the newest one.
-      await _write(_refreshTokenKey, tokens.refreshToken);
-      await _write(_accessTokenKey, tokens.accessToken);
-      await _write(_tokenTypeKey, tokens.tokenType);
+      await _orStartOver(() => _writeTokens(tokens));
       _account = tokenSubject(tokens.accessToken);
       logInfo(_tag, 'Tokens saved successfully');
     } catch (e) {
@@ -119,27 +147,24 @@ class TokenStorage {
     return await _read(_refreshTokenKey);
   }
 
-  /// Get complete stored tokens
+  /// The stored tokens; null means there are none. Storage that cannot be read
+  /// throws: a caller that took that for "signed out" would delete a good
+  /// session.
   Future<AuthTokens?> getTokens() async {
-    try {
-      final accessToken = await getAccessToken();
-      final refreshToken = await getRefreshToken();
-      final tokenType = await _read(_tokenTypeKey);
+    final accessToken = await getAccessToken();
+    final refreshToken = await getRefreshToken();
+    final tokenType = await _read(_tokenTypeKey);
 
-      if (accessToken == null || refreshToken == null) {
-        logWarn(_tag, 'Tokens not found');
-        return null;
-      }
-
-      return AuthTokens(
-        accessToken: accessToken,
-        refreshToken: refreshToken,
-        tokenType: tokenType ?? 'bearer',
-      );
-    } catch (e) {
-      logError(_tag, 'Error getting tokens', e);
+    if (accessToken == null || refreshToken == null) {
+      logWarn(_tag, 'Tokens not found');
       return null;
     }
+
+    return AuthTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      tokenType: tokenType ?? 'bearer',
+    );
   }
 
   /// The learner as the server last described them (`/users/me`), so a cold
@@ -200,17 +225,21 @@ class TokenStorage {
   Future<void> clearTokens() async {
     // Signing this tab out must not sign the other account out. [_account]
     // stays, so this tab keeps refusing their tokens until it signs in again.
-    if (await heldByAnotherAccount()) return;
+    var othersTokens = false;
+    await _orStartOver(() async => othersTokens = await heldByAnotherAccount());
+    if (othersTokens) return;
     _account = null;
 
     final userScope = await UserScopeService.getActiveUserId();
 
-    await Future.wait([
-      _delete(_accessTokenKey),
-      _delete(_refreshTokenKey),
-      _delete(_tokenTypeKey),
-      _delete(_sessionUserKey),
-    ]);
+    await _orStartOver(
+      () => Future.wait([
+        _delete(_accessTokenKey),
+        _delete(_refreshTokenKey),
+        _delete(_tokenTypeKey),
+        _delete(_sessionUserKey),
+      ]),
+    );
 
     if (userScope != null && userScope.isNotEmpty) {
       // Security hardening: wipe scoped cache + pending jobs on logout.
@@ -229,7 +258,7 @@ class TokenStorage {
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
     } else {
-      await _secureStorage.deleteAll();
+      await _orStartOver(_secureStorage.deleteAll);
     }
 
     await EncryptedLocalCacheService.instance.clearAll();
