@@ -795,6 +795,13 @@ jobs:
             lib/firebase_options.dart.example > lib/firebase_options.dart
           touch .env .env.production
 
+      # Built on its own: `flutter test` allows 12 minutes to load a test, build
+      # included, and a clean build on this runner takes most of that.
+      - name: Build for the simulator
+        run: >-
+          flutter build ios --simulator --debug
+          --target integration_test/boot_smoke_test.dart --dart-define=API_BASE_URL=http://127.0.0.1:9
+
       - name: Open the app on a simulator
         run: |
           device="$(xcrun simctl list devices available -j | python3 -c '
