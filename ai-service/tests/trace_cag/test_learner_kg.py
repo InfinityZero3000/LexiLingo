@@ -25,6 +25,8 @@ NEW_FIELDS = {
     "reference_chars": int,
     "prereq_reason": (str, type(None)),
     "prereq_ms": (float, type(None)),
+    "learner_state_reason": (str, type(None)),
+    "learner_state_late_reason": (str, type(None)),
 }
 
 
@@ -232,6 +234,8 @@ STATE = {
     "prereq_ms": 12.5,
     "overlay_reordered": True,
     "learner_states_late": 1,
+    "learner_state_reason": "deadline_exceeded",
+    "learner_state_late_reason": "circuit_open",
 }
 
 
@@ -264,6 +268,33 @@ def test_no_new_metric_holds_free_text():
     assert "SECRET" not in repr({key: doc[key] for key in NEW_FIELDS})
     assert {type(doc[key]) for key in NEW_FIELDS} <= {int, float, bool, str, type(None)}
     assert doc["prereq_reason"] in {None, "timeout", "error"}
+    assert doc["learner_state_reason"] == "deadline_exceeded"
+
+
+@pytest.mark.parametrize(
+    ("reason", "stored"),
+    [("http_503", "http_503"), ("circuit_open", "circuit_open"), ("unexpected_error", "unexpected_error"),
+     ("SECRET learner text", None), ("secret_learner_text", None), ("Deadline_exceeded", None),
+     ("http_503\n", None), ("http_5034", None), (["deadline_exceeded"], None), (None, None)],
+)
+@pytest.mark.parametrize("field", ["learner_state_reason", "learner_state_late_reason"])
+def test_a_learner_state_reason_is_stored_only_as_a_known_code(field, reason, stored):
+    assert turn_metrics.build_turn_metrics({**STATE, field: reason})[field] == stored
+
+
+def test_every_reason_the_learner_state_client_writes_is_a_known_code():
+    import ast
+    import inspect
+
+    from api.clients import learner_state_client
+
+    literals = {
+        node.args[0].value
+        for node in ast.walk(ast.parse(inspect.getsource(learner_state_client)))
+        if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "_degraded"
+        and node.args and isinstance(node.args[0], ast.Constant)
+    }
+    assert literals and literals <= learner_state_client.DEGRADED_REASONS
 
 
 def test_the_struggling_flag_is_the_decision_the_prompt_makes():
@@ -361,6 +392,29 @@ async def test_late_read_loads_unseen_retrieval_concepts(
     assert "learner_concept_states" not in result
     assert existing == original
     assert turn_metrics.build_turn_metrics(result)["learner_states_late"] == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reader_kwargs", "reason"),
+    [
+        ({"return_value": LearnerStateResult(degraded=True, reason="deadline_exceeded")}, "deadline_exceeded"),
+        ({"side_effect": RuntimeError("boom")}, "unexpected_error"),
+        ({"return_value": LearnerStateResult(states={})}, None),
+    ],
+)
+async def test_a_degraded_late_read_leaves_its_reason_in_the_turn_row(
+    monkeypatch: pytest.MonkeyPatch, reader_kwargs: dict[str, Any], reason: str | None,
+) -> None:
+    reader = create_autospec(read_learner_state, **reader_kwargs)
+    result = await _retrieve(
+        monkeypatch, learner_reader=reader, learner_concept_states={},
+        query_nodes=[{"id": "concept:grammar.late", "title": "Late concept", "score": 0.8}],
+    )
+
+    reader.assert_awaited_once()
+    assert result["learner_state_late_reason"] == reason
+    assert turn_metrics.build_turn_metrics(result)["learner_state_late_reason"] == reason
 
 
 @pytest.mark.asyncio

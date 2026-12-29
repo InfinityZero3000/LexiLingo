@@ -176,6 +176,7 @@ class TraceCAGState(TypedDict, total=False):
     prereq_ms: float
     overlay_reordered: bool
     learner_states_late: int
+    learner_state_late_reason: Optional[str]  # why the late read in retrieve degraded, else None
     dependency_events: Annotated[List[DependencyRecord], add]
     
     # ============================================

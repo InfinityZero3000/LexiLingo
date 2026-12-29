@@ -6,6 +6,7 @@ import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any
+from api.clients.learner_state_client import degraded_reason_code
 from api.services.production_telemetry import context_fields, health
 
 from api.services.trace_cag.state import DIAGNOSIS_INTENTS
@@ -51,6 +52,8 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "pre_handler_ms": state.get("pre_handler_ms"),
         "learner_state_ms": state.get("learner_state_latency_ms"),
         "learner_state_degraded": state.get("learner_state_degraded") if isinstance(state.get("learner_state_degraded"), bool) else None,
+        "learner_state_reason": degraded_reason_code(state.get("learner_state_reason")),
+        "learner_state_late_reason": degraded_reason_code(state.get("learner_state_late_reason")),
         "learner_states_found": len(concept_states),
         "learner_states_late": int(state.get("learner_states_late") or 0),
         "struggling_hint": bool(
