@@ -2,6 +2,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:lexilingo_app/core/services/firebase_messaging_service.dart';
+import 'package:lexilingo_app/core/services/notification_service.dart';
 import 'package:lexilingo_app/features/notifications/domain/services/push_permission_gateway.dart';
 
 import 'firebase_messaging_service_test.mocks.dart';
@@ -70,8 +71,10 @@ void main() {
         sound: anyNamed('sound'),
       ),
     ).thenAnswer((_) async => _settings(AuthorizationStatus.authorized));
+    final grants = NotificationService.permissionGrants.value;
     final result = await service.requestPermission();
     expect(result, PushPermission.granted);
+    expect(NotificationService.permissionGrants.value, grants + 1);
     expect(service.token, 'tok');
   });
 
