@@ -383,10 +383,7 @@ print(f'STATE_OK keys={len(state)}')
     script3 = """
 import sys
 sys.path.insert(0, '.')
-from api.services.trace_cag.edges import (
-    route_after_diagnosis, should_generate_tts,
-    check_cache_hit, route_voice_or_text, should_analyze_pronunciation
-)
+from api.services.trace_cag.edges import route_after_diagnosis, check_cache_hit
 print('EDGES_OK')
 """
     r3 = subprocess.run(

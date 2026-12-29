@@ -13,6 +13,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, StringConstraints
 from starlette.datastructures import UploadFile
 
+from api.core.error_text import error_message
 from api.services.ielts_grader import request_groq_grade
 from api.services.short_clip_stt import AudioClipError, transcribe_short_clip
 from api.services.trace_cag.evaluation_agent import EvaluationAgent
@@ -268,7 +269,7 @@ async def _grade_writing(body: LessonGradeRequest, answer: str, model: str) -> L
         if not all(_quoted_from(answer, row.excerpt) for row in grade.criteria.values()):
             raise ValueError("Evidence must be quoted from the learner answer")
     except (ValueError, TypeError, KeyError, IndexError) as exc:
-        logger.warning("lesson grader rejected model output: %s", str(exc)[:300])
+        logger.warning("lesson grader rejected model output: %s", error_message(exc)[:300])
         return abstain("malformed_model_output", skill=body.skill, model=model)
 
     flags = [

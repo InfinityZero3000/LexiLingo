@@ -536,6 +536,7 @@ async def stream_tracecag_topic_message(
                 # Topic chat is typed only, and TopicChatRequest carries no
                 # CEFR level, so the band is left to the backend's default.
                 skill="writing",
+                learner_text=message,
             )
         except Exception as observation_err:
             logger.error(

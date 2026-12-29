@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:lexilingo_app/features/social/data/repositories/social_repository.dart';
+import 'package:lexilingo_app/features/social/domain/entities/public_profile_entity.dart';
 import 'package:lexilingo_app/features/social/domain/entities/social_entities.dart';
 import 'package:lexilingo_app/core/state/reset_epoch.dart';
 import 'package:lexilingo_app/core/error/user_error_text.dart';
@@ -177,6 +178,17 @@ class SocialProvider extends ChangeNotifier with ResetEpoch {
 
   // ============== Follow/Unfollow Methods ==============
 
+  // The profile page last opened, so following from it reaches the lists.
+  UserSocialProfileEntity? _openedProfile;
+
+  /// Throws the API error; a private or deleted account is a 404.
+  Future<PublicProfileEntity> loadPublicProfile(String userId) async {
+    final epoch = resetEpoch;
+    final profile = await _repo.getPublicProfile(userId);
+    if (!isStale(epoch)) _openedProfile = profile.card;
+    return profile;
+  }
+
   /// Returns `null` on success, or an error message string to show as SnackBar.
   Future<String?> followUser(String userId) async {
     final epoch = resetEpoch;
@@ -187,7 +199,7 @@ class SocialProvider extends ChangeNotifier with ResetEpoch {
       return null;
     } catch (e) {
       debugPrint('Error following user: $e');
-      return e.toString();
+      return userErrorText(e);
     }
   }
 
@@ -201,7 +213,7 @@ class SocialProvider extends ChangeNotifier with ResetEpoch {
       return null;
     } catch (e) {
       debugPrint('Error unfollowing user: $e');
-      return e.toString();
+      return userErrorText(e);
     }
   }
 
@@ -222,6 +234,7 @@ class SocialProvider extends ChangeNotifier with ResetEpoch {
         ..._searchResults,
         ..._followers,
         ..._nearbyUsers,
+        ?_openedProfile,
       ].where((user) => user.userId == userId).firstOrNull;
       if (known != null) {
         _following = [known, ..._following];
@@ -441,6 +454,7 @@ class SocialProvider extends ChangeNotifier with ResetEpoch {
   void reset() {
     bumpResetEpoch();
     _searchSeq++;
+    _openedProfile = null;
     _activityFeed = [];
     _isLoadingFeed = false;
     _feedError = null;

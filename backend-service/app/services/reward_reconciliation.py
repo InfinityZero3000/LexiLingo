@@ -7,6 +7,7 @@ exactly the whole account balance. Old lesson transactions could persist a
 finished attempt before crediting XP, so an unrelated legacy balance must not
 be used to infer that a particular lesson was paid. Projection repair is allowed
 only once the ledger explains the entire account, and only raises missing XP.
+Source rows are pruned after 400 days (retention_service), so older gaps cannot be rebuilt.
 """
 
 from collections import defaultdict
@@ -22,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.games import GameSession, XPTransaction
 from app.models.gamification import ChallengeRewardClaim, LeaderboardEntry
-from app.models.progress import DailyActivity, LessonAttempt
+from app.models.progress import DailyActivity, LessonAttempt, LessonCompletion
 from app.models.user import User
 from app.services.level_service import calculate_numeric_level
 from app.services.rank_service import apply_rank_info_to_user, rank_for_user
@@ -98,7 +99,9 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
     lessons = defaultdict(list)
     for attempt in attempts:
         lessons[str(attempt.lesson_id)].append(attempt)
-    known_lesson_keys = set(lessons) | {str(row.id) for row in attempts}
+    # Old attempts are pruned; the completion they left still explains the row they were paid with.
+    completed = await db.scalars(select(LessonCompletion.lesson_id).where(LessonCompletion.user_id == user_id))
+    known_lesson_keys = set(lessons) | {str(row.id) for row in attempts} | {str(i) for i in completed}
     unknown_lesson_keys = any(
         row.source == "lesson" and row.source_id not in known_lesson_keys for row in ledger
     )
@@ -234,10 +237,10 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
     if residual:
         unresolved.append({"reason": "unexplained_legacy_balance", "xp": residual})
 
-    # The day an award counted toward: its stamped learner day, else (older rows) its UTC date.
+    # The learner day stamped on each award.
     expected_daily = defaultdict(int)
     for row in ledger:
-        expected_daily[row.learner_day or _utc(row.created_at).date()] += row.amount
+        expected_daily[row.learner_day] += row.amount
     for row in candidates:
         expected_daily[row["learner_day"]] += row["amount"]
     daily_rows = {

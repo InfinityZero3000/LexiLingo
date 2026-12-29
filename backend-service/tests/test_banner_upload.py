@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.routes import admin_courses
+from app.routes import admin_uploads
 from app.services import media_storage
 
 BANNER = "/api/v1/admin/upload/banner"
@@ -30,7 +30,7 @@ def _make_client(tmp_path, monkeypatch, has_permission: bool):
     from app.main import app
 
     monkeypatch.setattr(media_storage, "MEDIA_DIR", tmp_path)
-    monkeypatch.setattr(admin_courses.settings, "MEDIA_PUBLIC_BASE_URL", "https://api.example.test")
+    monkeypatch.setattr(admin_uploads.settings, "MEDIA_PUBLIC_BASE_URL", "https://api.example.test")
     result = MagicMock(first=MagicMock(return_value=("banners:create",) if has_permission else None))
     session = MagicMock(execute=AsyncMock(return_value=result))
 
@@ -71,7 +71,7 @@ async def test_valid_png_returns_absolute_url_and_writes_file(client, tmp_path):
 
 
 async def test_origin_falls_back_to_request_base_url(client, monkeypatch):
-    monkeypatch.setattr(admin_courses.settings, "MEDIA_PUBLIC_BASE_URL", "")
+    monkeypatch.setattr(admin_uploads.settings, "MEDIA_PUBLIC_BASE_URL", "")
     resp = await _post(client, BANNER)
     assert resp.json()["data"]["url"].startswith("http://test/media/banners/")
 

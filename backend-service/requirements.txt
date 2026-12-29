@@ -34,7 +34,7 @@ google-auth>=2.62.1
 python-dotenv>=1.2.4
 
 # Logging and Error Tracking
-sentry-sdk[fastapi,sqlalchemy]>=2.74.0
+sentry-sdk[fastapi,sqlalchemy]>=3.1.0
 
 # HTTP Client (optional - for calling AI service)
 httpx>=0.28.1

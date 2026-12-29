@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
 from app.models.content import GrammarItem, QuestionItem, TestExam
+from app.services import grammar_library
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1068,46 +1069,10 @@ EXAM_LEVEL_MAP: dict[str, list[str]] = {
 
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Grammar items the questions hang off: (title, level). None of the earlier seed
-# steps creates them, so without this the question bank stayed empty.
-GRAMMAR_TOPICS: list[tuple[str, str]] = [
-    ("Articles A/An/The", "A1"),
-    ("Present Simple", "A1"),
-    ("Present Continuous", "A1"),
-    ("Past Simple", "A2"),
-    ("Future with Will", "A2"),
-    ("Comparatives", "A2"),
-    ("Superlatives", "A2"),
-    ("Present Perfect", "B1"),
-    ("Conditionals Type 1", "B1"),
-    ("Relative Clauses", "B1"),
-    ("Passive Voice", "B2"),
-    ("Conditionals Type 2/3", "B2"),
-]
-
-
 async def ensure_grammar_items(db: AsyncSession) -> None:
-    """Create the grammar items, only in an empty table.
-
-    They are placeholders, so they stay inactive (learners do not see them) and a
-    database with its own grammar library gets none; unmatched questions are skipped.
-    """
-    if await db.scalar(select(func.count(GrammarItem.id))):
-        return
-    for title, level in GRAMMAR_TOPICS:
-        db.add(
-            GrammarItem(
-                title=title,
-                level=level,
-                topic="grammar",
-                summary=f"Core pattern for {title.lower()}.",
-                content=f"Explanation and guided examples for {title}.",
-                examples=[],
-                tags=[level.lower(), "grammar"],
-                is_active=False,
-            )
-        )
-    await db.flush()
+    """The questions hang off grammar items; an empty table gets the written drafts, unpublished."""
+    if not await db.scalar(select(func.count(GrammarItem.id))):
+        await grammar_library.fill_drafts(db)
 
 
 async def seed_questions(db: AsyncSession, fix_levels: bool = False):

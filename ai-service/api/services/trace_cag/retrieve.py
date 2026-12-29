@@ -14,12 +14,13 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 from api.services.trace_cag.state import TraceCAGState
+from api.services.trace_cag.untrusted import inline_quote
 from api.services.document_intelligence import get_doc_intel_service
 from api.services.trace_cag.env_helpers import _env_float, _env_int, _clip01, kg_context_v2
 from api.services.trace_cag.retrieval_ranker import get_retrieval_ranker
 from api.services.learner_overlay import rank_with_learner_overlay, recent_error_signal
 from api.core.config import settings
-from api.services.trace_cag.cache_utils import publish_dependency_version
+from api.services.trace_cag.cache_store import publish_dependency_version
 from api.services.trace_cag.dependencies import dependency_record, stable_version_token
 
 from api.services.trace_cag.kg_utils import (
@@ -434,7 +435,11 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         evidence_items.append({
             "item_id": f"error:{span or idx}",
             "title": f"Correction: {span}" if span else "Correction",
-            "text": f"Error: '{span}' → '{error.get('correction', '')}' — {error.get('explanation', '')}",
+            # This text reaches the system prompt through retrieved_context.
+            "text": (
+                f"Error: '{inline_quote(span, 120)}' → '{inline_quote(error.get('correction'), 120)}'"
+                f" — {inline_quote(error.get('explanation'), 240)}"
+            ),
             "kg_depth": 0,
             "vec_sim": 0.0,
             "turns_ago": 0,
@@ -595,6 +600,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
     learner_states = dict(state.get("learner_concept_states") or {})
     chat_errors = dict(state.get("learner_chat_errors") or {})
     learner_states_late = 0
+    learner_state_late_reason = None
     if (
         settings.LEARNER_STATE_MODE in {"read", "primary"}
         and not benchmark_candidates
@@ -629,6 +635,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
 
                 result = await read_learner_state(str(state["user_id"]), missing_ids)
                 if result.degraded:
+                    learner_state_late_reason = result.reason
                     logger.warning("Late learner-state overlay degraded: %s", result.reason)
                 else:
                     late_states = {key: result.states[key] for key in missing_ids if key in result.states}
@@ -636,6 +643,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
                     chat_errors.update({key: result.chat_errors[key] for key in missing_ids if key in result.chat_errors})
                     learner_states_late = len(late_states)
             except Exception as exc:
+                learner_state_late_reason = "unexpected_error"
                 logger.warning("Late learner-state overlay unavailable: %s", exc)
         now = datetime.now(timezone.utc)
         roots = set(state.get("diagnosis_root_causes") or [])
@@ -716,7 +724,11 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         try:
             from api.services.trace_cag.concept_cards import lookup_for_state
 
-            outcome = await lookup_for_state(state, query_vec_box[0] if query_vec_box else None)
+            # Late states pick the card band as they pick the ranking; neither is written back to state.
+            outcome = await lookup_for_state(
+                {**state, "learner_concept_states": learner_states},
+                query_vec_box[0] if query_vec_box else None,
+            )
             if outcome is None:
                 card_lookup = {"reason": "error", "served": False}
             else:
@@ -788,6 +800,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         "retrieved_context": retrieved_context,
         "overlay_reordered": overlay_reordered,
         "learner_states_late": learner_states_late,
+        "learner_state_late_reason": learner_state_late_reason,
         "card_lookup": card_lookup,
         "external_context": external_context,
         "jit_soft_graph": jit_soft_graph or None,

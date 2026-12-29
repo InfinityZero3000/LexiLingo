@@ -68,6 +68,7 @@ from app.models.proficiency import (
     ExerciseAttempt,
     SkillDailyStat,
     LevelAssessmentTest,
+    ExamItemExposure,
     LevelExamAttempt,
 )
 
@@ -104,6 +105,7 @@ from app.models.reward_grant import UserRewardGrant
 from app.models.reminder import ReminderDelivery, UserReminderPreference
 
 # Mistake notebook models
+from app.models.ai_answer_report import AiAnswerReport
 from app.models.mistake import MistakeNotebookEntry
 
 # API Cache (Phase 0 — Infrastructure)
@@ -128,7 +130,7 @@ from app.models.content_agent import (
 from app.models.ranking_agent import RankingAgentJob
 
 # Notification Campaign Agent models
-from app.models.notification_campaign import NotificationCampaignJob
+from app.models.notification_campaign import NotificationCampaignJob, NotificationCampaignRecipient
 
 # Durable learner error history
 from app.models.learner_error import LearnerError
@@ -217,6 +219,7 @@ __all__ = [
     "ExerciseAttempt",
     "SkillDailyStat",
     "LevelAssessmentTest",
+    "ExamItemExposure",
     "LevelExamAttempt",
     # Content lab
     "GrammarItem",
@@ -253,6 +256,9 @@ __all__ = [
     "RankingAgentJob",
     # Notification Campaign Agent
     "NotificationCampaignJob",
+    "NotificationCampaignRecipient",
+    # Reported AI answers
+    "AiAnswerReport",
     # Learner error history
     "LearnerError",
     # Learner state

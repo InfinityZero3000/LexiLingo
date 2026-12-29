@@ -4,8 +4,6 @@ import 'package:lexilingo_app/features/vocabulary/data/repositories/vocabulary_r
 import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary_repository.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/get_due_vocabulary_usecase.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/submit_review_usecase.dart';
-import 'package:lexilingo_app/features/vocabulary/domain/usecases/get_user_collection_usecase.dart';
-import 'package:lexilingo_app/features/vocabulary/domain/usecases/add_to_collection_usecase.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/flashcard_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/quiz_provider.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
@@ -37,14 +35,6 @@ void setupVocabularyDependencies() {
 
   getIt.registerLazySingleton(
     () => SubmitReviewUseCase(getIt<VocabularyRepository>()),
-  );
-
-  getIt.registerLazySingleton(
-    () => GetUserCollectionUseCase(getIt<VocabularyRepository>()),
-  );
-
-  getIt.registerLazySingleton(
-    () => AddToCollectionUseCase(getIt<VocabularyRepository>()),
   );
 
   getIt.registerLazySingleton(

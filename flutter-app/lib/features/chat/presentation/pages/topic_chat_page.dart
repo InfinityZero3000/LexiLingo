@@ -35,6 +35,7 @@ import '../providers/story_provider.dart';
 import '../utils/topic_icon_resolver.dart';
 import '../widgets/educational_hints_widgets.dart';
 import '../widgets/markdown_message_content.dart';
+import '../widgets/report_answer_sheet.dart';
 import '../widgets/session_summary_dialog.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
@@ -411,6 +412,15 @@ class _TopicChatPageState extends State<TopicChatPage> {
                                     ? suggestion
                                     : null,
                                 onSuggestionTap: _sendMessage,
+                                // The opening line answers nobody.
+                                reportQuestion:
+                                    index > 0 &&
+                                        provider.messages[index - 1].isUser &&
+                                        !(isLast && provider.isSendingMessage)
+                                    ? provider
+                                          .messages[index - 1]
+                                          .displayContent
+                                    : null,
                               );
                             },
                           ),
@@ -633,7 +643,10 @@ class _TopicChatPageState extends State<TopicChatPage> {
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
               child: ActionChip(
-                label: Text(prompt, style: Theme.of(context).textTheme.bodySmall),
+                label: Text(
+                  prompt,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 onPressed: () => _sendMessage(prompt),
                 backgroundColor: isDark
                     ? AppColors.surfaceDarkInk
@@ -1190,11 +1203,13 @@ class _TopicMessageBubble extends StatelessWidget {
   final TopicChatMessage message;
   final String? nextSuggestion;
   final void Function(String)? onSuggestionTap;
+  final String? reportQuestion;
 
   const _TopicMessageBubble({
     required this.message,
     this.nextSuggestion,
     this.onSuggestionTap,
+    this.reportQuestion,
   });
 
   @override
@@ -1289,6 +1304,16 @@ class _TopicMessageBubble extends StatelessWidget {
               ),
             ],
           ),
+          if (!isUser && reportQuestion != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 36),
+              child: ReportAnswerButton(
+                source: 'topic_chat',
+                messageId: message.id,
+                question: reportQuestion!,
+                answer: message.displayContent,
+              ),
+            ),
           if (!isUser && message.hints != null && message.hints!.hasAnyHints)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm, left: 36),

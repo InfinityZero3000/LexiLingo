@@ -6,14 +6,17 @@ Operations Center and mailed to a configurable list.
 ## What is captured
 
 - Backend: every unhandled exception, every 5xx response (`kind=error`) and every 4xx response (`kind=client`).
-  `/health*`, `/metrics` and `/ping` are skipped.
+  `/health*`, `/metrics` and `/ping` are skipped, and so are a 404/405 on a path outside `/api/` that no route
+  serves (scanners; the gateway logs still have them) and the 401s `scripts/smoke-prod.sh` asks for on purpose
+  (a `GET` with no token and user agent `lexilingo-smoke/`; ai-service skips them too). A tried token or password
+  is always recorded, whatever the user agent says.
 - Worker: every failed Celery task (`service=worker`, `method=TASK`, route = task name).
 - ai-service: pushes batches to `POST /api/v1/internal/ops/errors:batch` (service token, same pair as
   entitlements). It reaches it through the private network, `LEARNER_STATE_API_URL + /ops/errors:batch`; nginx
   blocks `/api/v1/internal/` on purpose, so nothing here is exposed.
 
 A group is `sha1(service | kind | method | route template | status | error type | location)`, where the route is
-the template (`/lessons/{lesson_id}`, `<unmatched>` for scanners) and location is `file.py:function` of the last
+the template (`/lessons/{lesson_id}`, `<unmatched>` when no route serves it) and location is `file.py:function` of the last
 traceback frame in `app/`. Client groups ignore error type and location. The message is not part of the key.
 
 ## What is stored, and what is not
@@ -32,7 +35,11 @@ headers are never read.
 3. `send_error_digest` (every 5 min) mails groups whose `total_count > reported_count` once
    `digest_interval_minutes` has passed since the last digest. 4xx groups only count past their threshold.
    Nothing is sent when nothing is new.
-4. A `resolved` group that recurs reopens and is flagged `REGRESSED`. `muted` groups are never mailed.
+4. A wrong-shape error (a pydantic or response-model mismatch) keeps only the field names and error types: its own
+   text quotes the rejected value, which can be a learner's words. A failed query keeps the first line of the database's
+   message, without the value. Container logs follow the same rule:
+   `install_safe_log_records` (`core/error_text.py` in each service) builds every log record of the process.
+5. A `resolved` group that recurs reopens and is flagged `REGRESSED`. `muted` groups are never mailed.
 
 ## Settings
 

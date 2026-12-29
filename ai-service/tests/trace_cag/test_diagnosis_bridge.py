@@ -13,6 +13,7 @@ from unittest import mock
 import pytest
 
 import api.services.trace_cag.cache_utils as cache_mod
+from api.services.trace_cag import cache_store
 from api.core.config import Settings, settings
 from api.core.redis_client import RedisClient
 from api.services.model_gateway import ModelGateway
@@ -361,8 +362,8 @@ async def test_l0_entry_is_rejected_across_a_bridge_flip(monkeypatch, before, af
         return fake
 
     monkeypatch.setattr(RedisClient, "get_instance", get_instance)
-    cache_mod._MEM_RESPONSE_CACHE.clear()
-    await cache_mod._write_cache_entry(
+    cache_store._MEM_RESPONSE_CACHE.clear()
+    await cache_store._write_cache_entry(
         dict(GATE_STATE), "Ada Example founded ExampleCo.", "qa", [], 1.0, "", model_used="groq/x")
     same = await cache_mod.cache_gate_node(dict(GATE_STATE))
     assert (same["cache_decision"], same.get("cache_layer")) == ("reuse", "L0")
@@ -404,7 +405,7 @@ def _reply_with(errors_value):
 
 def _graph_corrections(errors):
     # graph.py builds `corrections` like this; lexi_chat_service then builds LexiCorrection from it.
-    from api.services.lexi_chat_service import LexiCorrection
+    from api.services.lexi_chat_schemas import LexiCorrection
 
     rows = [{"error": e.get("span", ""), "correction": e.get("correction", ""), "type": e.get("type", ""),
              "explanation": e.get("explanation", "")} for e in errors]

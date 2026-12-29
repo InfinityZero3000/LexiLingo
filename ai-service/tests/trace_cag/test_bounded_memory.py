@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import api.services.trace_cag.cache_utils as cache_mod
+from api.services.trace_cag import cache_store
 import api.services.trace_cag.invalidation as inv
 from api.core.redis_client import RedisClient
 from api.services.trace_cag.bounded import LRUDict
@@ -14,10 +14,10 @@ from api.services.trace_cag.bounded import LRUDict
 
 @pytest.fixture(autouse=True)
 def _clean_indexes():
-    for store in (cache_mod._MEM_RESPONSE_CACHE, cache_mod._MEM_GRAPH_BUCKETS, cache_mod._MEM_BUCKET_VERSIONS):
+    for store in (cache_store._MEM_RESPONSE_CACHE, cache_store._MEM_GRAPH_BUCKETS, cache_store._MEM_BUCKET_VERSIONS):
         store.clear()
     yield
-    for store in (cache_mod._MEM_RESPONSE_CACHE, cache_mod._MEM_GRAPH_BUCKETS, cache_mod._MEM_BUCKET_VERSIONS):
+    for store in (cache_store._MEM_RESPONSE_CACHE, cache_store._MEM_GRAPH_BUCKETS, cache_store._MEM_BUCKET_VERSIONS):
         store.clear()
 
 
@@ -58,24 +58,24 @@ def test_lru_keeps_pinned_keys_and_never_loses_one_when_all_are_pinned():
 
 
 def test_bucket_index_is_capped_and_takes_its_version_records_with_it(monkeypatch):
-    monkeypatch.setattr(cache_mod._MEM_GRAPH_BUCKETS, "max_items", 5)
+    monkeypatch.setattr(cache_store._MEM_GRAPH_BUCKETS, "max_items", 5)
 
     for i in range(200):
-        cache_mod._register_graph_bucket(f"bucket-{i}", f"key-{i}")
+        cache_store._register_graph_bucket(f"bucket-{i}", f"key-{i}")
 
-    assert len(cache_mod._MEM_GRAPH_BUCKETS) == 5
-    assert set(cache_mod._MEM_BUCKET_VERSIONS) == set(cache_mod._MEM_GRAPH_BUCKETS)
+    assert len(cache_store._MEM_GRAPH_BUCKETS) == 5
+    assert set(cache_store._MEM_BUCKET_VERSIONS) == set(cache_store._MEM_GRAPH_BUCKETS)
 
 
 def test_response_cache_cap_also_drops_reverse_edges(monkeypatch):
-    monkeypatch.setattr(cache_mod._MEM_RESPONSE_CACHE, "max_items", 3)
+    monkeypatch.setattr(cache_store._MEM_RESPONSE_CACHE, "max_items", 3)
     inv.clear_reverse_index()
 
     for i in range(10):
         inv.register_reverse_edges(f"artifact-{i}", [{"key": f"dep-{i}"}])
-        cache_mod._MEM_RESPONSE_CACHE[f"artifact-{i}"] = (time.time() + 60, {})
+        cache_store._MEM_RESPONSE_CACHE[f"artifact-{i}"] = (time.time() + 60, {})
 
-    assert len(cache_mod._MEM_RESPONSE_CACHE) == 3
+    assert len(cache_store._MEM_RESPONSE_CACHE) == 3
     assert set(inv._MEM_ARTIFACT_DEPENDENCIES) == {"artifact-7", "artifact-8", "artifact-9"}
     assert set(inv._MEM_REVERSE_INDEX) == {"dep-7", "dep-8", "dep-9"}
 
@@ -119,7 +119,41 @@ async def test_reading_an_entry_from_redis_does_not_copy_it_into_process_memory(
     })
     monkeypatch.setattr(RedisClient, "get_instance", AsyncMock(return_value=fake_redis))
 
-    entry = await cache_mod._get_cache_entry("cache-key", "B1", now)
+    entry = await cache_store._get_cache_entry("cache-key", "B1", now)
 
     assert entry["response"] == "hello"
-    assert "cache-key" not in cache_mod._MEM_RESPONSE_CACHE
+    assert "cache-key" not in cache_store._MEM_RESPONSE_CACHE
+
+
+def _ranker(monkeypatch, cap):
+    from api.services.trace_cag import retrieval_ranker
+
+    monkeypatch.setattr(retrieval_ranker, "_MAX_TRACKED_ITEMS", cap)
+    return retrieval_ranker.OnlinePairwiseRetrievalRanker(retrieval_ranker.RankerConfig(
+        learning_rate=0.05, l2_penalty=0.0, exploration=0.1, max_training_items=20, min_pairs=1,
+    ))
+
+
+def _pair(pos_id, neg_id):
+    return [
+        {"item_id": pos_id, "label": 1.0, "features": {"base_score": 0.9}},
+        {"item_id": neg_id, "label": 0.0, "features": {"base_score": 0.1}},
+    ]
+
+
+def test_ranker_item_counts_are_capped(monkeypatch):
+    ranker = _ranker(monkeypatch, 3)
+
+    for n in range(10):
+        ranker.observe(_pair(f"concept:a{n}", f"concept:b{n}"))
+
+    assert ranker.snapshot()["tracked_items"] == 3
+
+
+def test_ranker_never_keeps_a_learners_correction_span(monkeypatch):
+    ranker = _ranker(monkeypatch, 100)
+
+    ranker.observe(_pair("error:I goes to school", "concept:grammar.verb"))
+
+    assert ranker.snapshot()["tracked_items"] == 1
+    assert "goes" not in repr(ranker._item_seen)

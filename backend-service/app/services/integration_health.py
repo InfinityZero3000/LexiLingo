@@ -18,6 +18,8 @@ from typing import Any, Callable
 
 import httpx
 
+from app.core.llm_endpoints import GROQ_URL
+
 logger = logging.getLogger(__name__)
 
 TIMEOUT = 12.0
@@ -113,7 +115,7 @@ async def _groq_pool(client: httpx.AsyncClient) -> dict:
     async def one(k: str) -> bool:
         try:
             r = await client.post(
-                "https://api.groq.com/openai/v1/chat/completions",
+                GROQ_URL,
                 headers={"Authorization": f"Bearer {k}"},
                 json={"model": _GROQ_MODEL,
                       "messages": [{"role": "user", "content": "ping"}],

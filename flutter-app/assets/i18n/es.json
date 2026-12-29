@@ -1595,7 +1595,9 @@
     "delete_account_confirm_btn": "Eliminar definitivamente",
     "delete_account_error": "No se pudo eliminar la cuenta. Inténtalo de nuevo.",
     "delete_account_reauth_title": "Vuelve a iniciar sesión para continuar",
-    "delete_account_reauth_message": "Por tu seguridad, una cuenta solo se puede eliminar justo después de iniciar sesión. Cierra sesión, vuelve a iniciarla y elimina tu cuenta."
+    "delete_account_reauth_message": "Por tu seguridad, una cuenta solo se puede eliminar justo después de iniciar sesión. Cierra sesión, vuelve a iniciarla y elimina tu cuenta.",
+    "publicProfile": "Perfil público",
+    "publicProfileHint": "Otros estudiantes pueden encontrarte, seguirte y ver tu nivel, racha e insignias. La liga semanal siempre muestra tu nombre."
   },
   "notifications": {
     "pageTitle": "Notificaciones",
@@ -1781,6 +1783,27 @@
       "verifyA": "La Tienda requiere un correo verificado. Verifícalo en tu perfil e inténtalo de nuevo.",
       "historyQ": "¿Por qué falta historial antiguo?",
       "historyA": "El historial de más de 12 meses se elimina automáticamente para mantener tus datos ligeros. Tu saldo y tus totales ganados y gastados nunca cambian por ello."
+    },
+    "walletTx": {
+      "achievementNamed": "Logro: {name}",
+      "achievement": "Logro desbloqueado",
+      "streakDay": "Premio de racha, día {day} de 7",
+      "streak": "Premio de racha diaria",
+      "challengeNamed": "Reto: {name}",
+      "challenge": "Premio de reto diario",
+      "dailyBonus": "Todos los retos del día completados",
+      "levelNumbered": "Premio del nivel {level}",
+      "level": "Premio de nivel",
+      "unitComplete": "Unidad completada",
+      "unitScramble": "Reto de vocabulario de la unidad",
+      "leagueWeek": "Premio de la liga semanal",
+      "referralBonus": "Bono de bienvenida por invitación",
+      "referralReward": "Premio por invitar a un amigo",
+      "starterGift": "Regalo para nuevos estudiantes",
+      "purchaseNamed": "Compra: {name}",
+      "purchase": "Compra en la tienda",
+      "lessonComplete": "Lección completada",
+      "other": "Movimiento de gemas"
     }
   },
   "social": {
@@ -1819,7 +1842,15 @@
     "refreshNearby": "Actualizar cerca",
     "searchFailed": "No se pudo buscar usuarios. Inténtalo de nuevo.",
     "locationPermissionDenied": "Permiso de ubicación denegado.",
-    "locationServicesDisabled": "Los servicios de ubicación están desactivados."
+    "locationServicesDisabled": "Los servicios de ubicación están desactivados.",
+    "viewProfile": "Ver perfil",
+    "profileUnavailable": "Este perfil es privado o ya no existe.",
+    "badges": "Insignias",
+    "noBadgesYet": "Aún no hay insignias",
+    "activityLevelUp": "alcanzó el nivel {level}",
+    "activityAchievement": "desbloqueó la insignia «{name}»",
+    "activityStreak": "mantuvo una racha de {days} días",
+    "activityLeague": "quedó en el puesto {place} de la liga {league}"
   },
   "onboarding": {
     "welcome": "¡Bienvenido a LexiLingo!",
@@ -2857,6 +2888,11 @@
     "deckName": "Nombre del mazo",
     "deckDescription": "Descripción",
     "selectColor": "Seleccionar color",
+    "deleteWord": "Eliminar palabra",
+    "deleteWordTitle": "¿Eliminar «{}»?",
+    "deleteWordMessage": "Se eliminan la palabra, su calendario de repaso y su lugar en tus mazos. Conservas el XP que ganaste.",
+    "deleteWordFailed": "No se pudo eliminar la palabra. Inténtalo de nuevo.",
+    "deleteWordDone": "«{}» eliminada",
     "addToDeck": "Agregar al mazo",
     "addToDeckTitle": "Agregar al mazo",
     "noDecksFound": "No se encontraron mazos.",
@@ -2979,7 +3015,7 @@
     "privacy3Title": "3. Almacenamiento y seguridad de datos",
     "privacy3Body": "Tus datos se almacenan en servidores seguros. Usamos cifrado estándar en tránsito (TLS) y en reposo. Firebase Authentication gestiona tus credenciales de acceso.",
     "privacy4Title": "4. Servicios de terceros",
-    "privacy4Body": "LexiLingo se integra con Google (Firebase, YouTube) y, si decides iniciar sesión con Facebook, con Meta (Facebook Login); estos servicios tienen sus propias políticas de privacidad. Cuando inicias sesión con Facebook, recibimos de Meta tu nombre, correo electrónico y foto de perfil, únicamente para crear tu cuenta e iniciar sesión en ella; nunca recibimos tu contraseña de Facebook ni publicamos en tu nombre. Usamos Sentry para supervisar errores; los informes pueden incluir información anonimizada del dispositivo.",
+    "privacy4Body": "LexiLingo se integra con Google (Firebase, YouTube) y, si decides iniciar sesión con Facebook, con Meta (Facebook Login); estos servicios tienen sus propias políticas de privacidad. Cuando inicias sesión con Facebook, recibimos de Meta tu nombre, correo electrónico y foto de perfil, únicamente para crear tu cuenta e iniciar sesión en ella; nunca recibimos tu contraseña de Facebook ni publicamos en tu nombre. Usamos Sentry para supervisar errores; los informes pueden incluir información anonimizada del dispositivo. En el sitio web usamos Cloudflare Web Analytics para medir las visitas y la velocidad de carga; esta herramienta no utiliza cookies.",
     "privacy5Title": "5. Tus derechos",
     "privacy5Body": "Puedes solicitar el acceso, la corrección o la eliminación permanente de tus datos personales en cualquier momento desde Ajustes → Cuenta → Eliminar cuenta. La eliminación es irreversible e inmediata.",
     "privacy6Title": "6. Privacidad de los menores",
@@ -3102,14 +3138,37 @@
         "subtitle": "Repasa las preguntas que fallaste en los cuestionarios de lectura.",
         "action": "Repasar errores",
         "estimate": "4-8 min"
+      },
+      "grammarLibrary": {
+        "title": "Biblioteca de gramática",
+        "subtitle": "Lee lecciones cortas con ejemplos claros.",
+        "action": "Leer",
+        "estimate": "3-5 min"
       }
     },
     "noFocusHint": "Completa algunos ejercicios y tus habilidades a reforzar aparecerán aquí."
   },
+  "aiReport": {
+    "action": "Informar de esta respuesta",
+    "title": "¿Qué problema tiene esta respuesta?",
+    "privacy": "Recibimos tu pregunta y esta respuesta. Quienes la revisan no ven tu nombre.",
+    "reason": {
+      "wrong": "Es incorrecta",
+      "confusing": "Es confusa",
+      "inappropriate": "Es inapropiada",
+      "other": "Otro motivo"
+    },
+    "note": "Cuéntanos más (opcional)",
+    "send": "Enviar informe",
+    "sending": "Enviando…",
+    "sent": "Gracias. Lo revisaremos.",
+    "limit": "Hoy ya enviaste muchos informes. Inténtalo mañana.",
+    "failed": "No se pudo enviar el informe. Inténtalo de nuevo."
+  },
   "mistakeNotebook": {
     "title": "Cuaderno de errores",
     "heroTitle": "Convierte los fallos en repaso",
-    "heroSubtitle": "Las respuestas incorrectas de los cuestionarios de libros y noticias se guardan aquí para repasarlas rápido.",
+    "heroSubtitle": "Aquí se guardan las respuestas incorrectas de lecciones, juegos y cuestionarios para repasarlas rápido.",
     "total": "Total",
     "toReview": "Por repasar",
     "reviewed": "Repasado",
@@ -3118,7 +3177,7 @@
     "filterToReview": "Por repasar",
     "filterReviewed": "Repasados",
     "emptyTitle": "Aún no hay errores",
-    "emptySubtitle": "Las respuestas falladas de libros y noticias aparecerán aquí automáticamente.",
+    "emptySubtitle": "Las preguntas que falles en lecciones, juegos y cuestionarios aparecerán aquí automáticamente.",
     "emptyFilterTitle": "Nada en este filtro",
     "emptyFilterSubtitle": "Cambia de filtro para ver el resto del cuaderno.",
     "sourceBookQuiz": "Cuestionario de libro",
@@ -3126,6 +3185,7 @@
     "sourceFillBlank": "Rellenar huecos",
     "sourceGrammarQuiz": "Cuestionario de gramática",
     "sourceChatCorrection": "Corrección del chat",
+    "sourceLesson": "Lección",
     "sourceQuiz": "Cuestionario",
     "yourAnswer": "Tu respuesta",
     "correctAnswer": "Respuesta correcta",
@@ -4377,5 +4437,13 @@
     "badgeBonus": "Bono de insignia: +{xp} XP · +{gems} gemas",
     "allMilestones": "Todos los hitos",
     "badgesOnly": "Insignias"
+  },
+  "grammarLibrary": {
+    "title": "Biblioteca de gramática",
+    "searchHint": "Buscar lecciones de gramática",
+    "allLevels": "Todos los niveles",
+    "emptyTitle": "Aún no hay lecciones aquí",
+    "emptyDescription": "Prueba otro nivel u otra palabra.",
+    "examples": "Ejemplos"
   }
 }

@@ -72,6 +72,8 @@ step_packages() {
   apt-get update -qq
   apt-get install -y -qq docker.io docker-compose-v2 git rsync curl jq gzip python3 ca-certificates >/dev/null
   systemctl enable --now docker
+  # Comes with fwupd; a container has no disks to manage, and it logs "Error statting" for the loop device all day.
+  systemctl mask --now udisks2.service
   docker --version && docker compose version
 }
 
@@ -195,9 +197,9 @@ step_restore() {
 
 step_start() {
   if [[ "${REHEARSAL}" == true ]]; then
-    # Everything but the reminder worker: it sends mail and pushes from its own schedule.
+    # Everything but the workers: they send mail and pushes on their own.
     local services
-    services="$(compose config --services | grep -vx backend-reminder-worker | tr '\n' ' ')"
+    services="$(compose config --services | grep -vxE 'backend-(reminder|long)-worker' | tr '\n' ' ')"
     # shellcheck disable=SC2086
     pull_images ${services}
     # shellcheck disable=SC2086

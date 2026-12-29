@@ -105,6 +105,7 @@ class GroqClient:
         timeout: float = 90.0,
         seed: int | None = None,
     ) -> str | None:
+        from api.core.groq_endpoint import groq_chat_url
         from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage, resolve_groq_model
         from api.services.trace_cag.llm_client import (
             _is_daily_limit,
@@ -129,7 +130,7 @@ class GroqClient:
             payload["seed"] = seed
         response = await _throttled_post_json(
             provider="groq",
-            url="https://api.groq.com/openai/v1/chat/completions",
+            url=groq_chat_url(),
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
             payload=payload,
             timeout=timeout,

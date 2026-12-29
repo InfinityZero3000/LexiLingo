@@ -16,6 +16,8 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 
+from api.models.app_contract import answers, Translation
+from api.core.groq_endpoint import groq_chat_url
 from api.core.groq_key_pool import resolve_groq_model
 from api.routes.admin import verify_admin_api_key
 
@@ -28,7 +30,6 @@ _SYSTEM_PROMPT = (
     "Return ONLY valid JSON, no markdown, no explanation."
 )
 
-_GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 
 def _build_user_prompt(word: str, lang: str, context: str) -> str:
@@ -63,7 +64,7 @@ def _parse_llm_json(raw: str) -> dict:
 async def _translate_via_groq(word: str, lang: str, context: str) -> Optional[dict]:
     """Try Groq qwen3.8-27b for contextual translation. Returns None if unavailable."""
     from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage
-    from api.services.trace_cag.llm_client import _throttled_post_json
+    from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_used
 
     groq_key = await get_available_groq_key(estimated_tokens=130)
     if not groq_key:
@@ -82,7 +83,7 @@ async def _translate_via_groq(word: str, lang: str, context: str) -> Optional[di
     try:
         resp = await _throttled_post_json(
             provider="groq",
-            url=_GROQ_URL,
+            url=groq_chat_url(),
             headers={
                 "Authorization": f"Bearer {groq_key}",
                 "Content-Type": "application/json",
@@ -105,7 +106,7 @@ async def _translate_via_groq(word: str, lang: str, context: str) -> Optional[di
 
         data = resp.json()
         tokens_used = data.get("usage", {}).get("total_tokens", 130)
-        await record_groq_key_usage(groq_key, tokens_used)
+        await record_groq_key_usage(groq_key_used(resp, groq_key), tokens_used)
 
         content = data["choices"][0]["message"]["content"]
         parsed = _parse_llm_json(content)
@@ -155,7 +156,7 @@ async def _translate_via_ollama(word: str, lang: str, context: str) -> Optional[
         return None
 
 
-@router.get("/translate")
+@router.get("/translate", **answers(Translation))
 async def translate_word(
     word: str = Query(..., min_length=1, max_length=100, description="English word to translate"),
     lang: str = Query("vi", description="Target language code (vi, fr, ja, …)"),

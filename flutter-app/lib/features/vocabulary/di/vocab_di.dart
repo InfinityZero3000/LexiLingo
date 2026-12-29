@@ -7,6 +7,7 @@ import 'package:lexilingo_app/features/vocabulary/data/repositories/vocab_reposi
 import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocab_repository.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/add_word_usecase.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/get_words_usecase.dart';
+import 'package:lexilingo_app/features/vocabulary/domain/usecases/remove_word_usecase.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 
 void registerVocabModule({required bool skipDatabase}) {
@@ -25,11 +26,13 @@ void registerVocabModule({required bool skipDatabase}) {
 
   sl.registerLazySingleton(() => GetWordsUseCase(sl()));
   sl.registerLazySingleton(() => AddWordUseCase(sl()));
+  sl.registerLazySingleton(() => RemoveWordUseCase(sl()));
 
   sl.registerFactory(
     () => VocabProvider(
       getWordsUseCase: sl(),
       addWordUseCase: sl(),
+      removeWordUseCase: sl(),
       apiClient: sl<ApiClient>(),
       quickSaveService: sl<QuickSaveVocabularyService>(),
     ),

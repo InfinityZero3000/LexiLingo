@@ -31,6 +31,15 @@ void main() {
     expect(scripts.split(' '), isNot(contains('*')));
   });
 
+  test('Cloudflare Web Analytics can load its beacon', () {
+    expect(
+      enforcedPolicy(),
+      matches(
+        RegExp(r'script-src [^;]*https://static\.cloudflareinsights\.com[ ;]'),
+      ),
+    );
+  });
+
   test('index.html has no inline script the policy would block', () {
     final html = File('web/index.html').readAsStringSync();
     for (final tag in RegExp(r'<script[^>]*>').allMatches(html)) {

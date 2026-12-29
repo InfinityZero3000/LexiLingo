@@ -17,13 +17,10 @@ logger = logging.getLogger(__name__)
 # Every stage touches `updated_at`, and none runs this long without doing so.
 JOB_STALE_AFTER = timedelta(hours=1)
 # These wait for an admin or for the queue, not for a worker that may have died.
-_WAITING = ("queued", "preview_ready", "completed", "failed", "cancelled")
+# A campaign that stopped in `sending` is resumed by dispatch_due_campaigns, never failed here.
+_WAITING = ("queued", "preview_ready", "scheduled", "sending", "completed", "failed", "cancelled")
 
 INTERRUPTED = "The worker restarted while this job was running. Retry to run it again."
-INTERRUPTED_SENDING = (
-    "Interrupted while sending: some learners may already have received this. "
-    "Retrying sends it to everyone in the audience again."
-)
 
 
 async def fail_stale_jobs(db: AsyncSession, now: datetime | None = None) -> int:
@@ -39,7 +36,7 @@ async def fail_stale_jobs(db: AsyncSession, now: datetime | None = None) -> int:
         ).scalars().all()
         for job in jobs:
             logger.warning("%s %s was stuck in %s", model.__name__, job.id, job.status)
-            job.error_message = INTERRUPTED_SENDING if job.status == "sending" else INTERRUPTED
+            job.error_message = INTERRUPTED
             job.status = "failed"
             job.progress = {**(job.progress or {}), "stage": "failed"}
             job.updated_at = now

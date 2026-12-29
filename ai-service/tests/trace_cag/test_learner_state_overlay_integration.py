@@ -5,7 +5,10 @@ import pytest
 from api.clients.learner_state_client import LearnerStateResult
 from api.services.trace_cag import nodes_v2
 from api.services.trace_cag import cache_utils
-from api.services.trace_cag.cache_utils import _profile_epoch
+from api.services.trace_cag import cache_certificates
+from api.services.trace_cag import cache_keys
+from api.services.trace_cag import cache_store
+from api.services.trace_cag.cache_keys import _profile_epoch
 
 
 @pytest.mark.asyncio
@@ -182,8 +185,8 @@ async def test_input_fetches_epoch_even_when_redis_is_unavailable(monkeypatch):
 def test_personalized_cache_scope_is_distinct_without_exposing_user_id(monkeypatch):
     monkeypatch.setattr(cache_utils.settings, "LEARNER_STATE_MODE", "read")
     monkeypatch.setattr(cache_utils.settings, "SECRET_KEY", "test-cache-secret")
-    first = cache_utils._user_cache_scope({"user_id": "user-a"})
-    second = cache_utils._user_cache_scope({"user_id": "user-b"})
+    first = cache_keys._user_cache_scope({"user_id": "user-a"})
+    second = cache_keys._user_cache_scope({"user_id": "user-b"})
 
     assert first != second
     assert "user-a" not in first
@@ -194,8 +197,8 @@ def test_personalized_cache_scope_remains_distinct_when_learner_state_is_off(mon
     monkeypatch.setattr(cache_utils.settings, "LEARNER_STATE_MODE", "off")
     monkeypatch.setattr(cache_utils.settings, "SECRET_KEY", "test-cache-secret")
 
-    first = cache_utils._user_cache_scope({"user_id": "user-a"})
-    second = cache_utils._user_cache_scope({"user_id": "user-b"})
+    first = cache_keys._user_cache_scope({"user_id": "user-a"})
+    second = cache_keys._user_cache_scope({"user_id": "user-b"})
 
     assert first
     assert second
@@ -209,8 +212,8 @@ def test_personalized_cache_scope_fails_closed_without_a_secret(monkeypatch):
     monkeypatch.setattr(cache_utils.settings, "SECRET_KEY", "")
     monkeypatch.setattr(cache_utils.settings, "LEARNER_STATE_INTERNAL_TOKEN", "")
 
-    assert cache_utils._user_cache_scope({"user_id": "user-a"}) is None
-    assert cache_utils._user_cache_scope({"user_id": "user-b"}) is None
+    assert cache_keys._user_cache_scope({"user_id": "user-a"}) is None
+    assert cache_keys._user_cache_scope({"user_id": "user-b"}) is None
 
 
 @pytest.mark.asyncio
@@ -219,7 +222,7 @@ async def test_personalized_scope_does_not_enter_semantic_request_signature(monk
     monkeypatch.setattr(cache_utils.settings, "SECRET_KEY", "test-cache-secret")
     monkeypatch.setattr(cache_utils, "_get_cache_entry", AsyncMock(return_value=None))
     monkeypatch.setattr(cache_utils, "_get_bucket_candidate_keys", AsyncMock(return_value=[]))
-    original = cache_utils._build_l1_request_signature
+    original = cache_certificates._build_l1_request_signature
     semantic_inputs = []
 
     def capture_signature(**kwargs):
@@ -241,7 +244,7 @@ async def test_personalized_scope_does_not_enter_semantic_request_signature(monk
     })
 
     assert semantic_inputs == [query]
-    assert cache_utils._user_cache_scope({"user_id": "user-a"}) not in semantic_inputs[0]
+    assert cache_keys._user_cache_scope({"user_id": "user-a"}) not in semantic_inputs[0]
 
 
 @pytest.mark.asyncio
@@ -273,7 +276,7 @@ async def test_personalized_response_entries_are_isolated_per_user(monkeypatch):
         "get_instance",
         AsyncMock(side_effect=RuntimeError("redis intentionally unavailable")),
     )
-    cache_utils._MEM_RESPONSE_CACHE.clear()
+    cache_store._MEM_RESPONSE_CACHE.clear()
     common = {
         "user_input": "Explain this",
         "learner_profile": {
@@ -283,16 +286,16 @@ async def test_personalized_response_entries_are_isolated_per_user(monkeypatch):
         },
     }
 
-    await cache_utils._write_cache_entry(
+    await cache_store._write_cache_entry(
         {**common, "user_id": "user-a"}, "answer-a", "feedback", [], 0.8
     )
-    await cache_utils._write_cache_entry(
+    await cache_store._write_cache_entry(
         {**common, "user_id": "user-b"}, "answer-b", "feedback", [], 0.8
     )
 
-    entries = [entry[1]["response"] for entry in cache_utils._MEM_RESPONSE_CACHE.values()]
+    entries = [entry[1]["response"] for entry in cache_store._MEM_RESPONSE_CACHE.values()]
     assert sorted(entries) == ["answer-a", "answer-b"]
-    assert len(cache_utils._MEM_RESPONSE_CACHE) == 2
+    assert len(cache_store._MEM_RESPONSE_CACHE) == 2
 
 
 @pytest.mark.asyncio

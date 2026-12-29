@@ -18,14 +18,15 @@ from app.models.user import User
 from app.schemas.notification_campaign import (
     NotificationCampaignJobCreate,
     NotificationCampaignJobResponse,
+    ScheduledPushConfig,
 )
 from app.schemas.response import ApiResponse
-from app.services.notification_campaign.apply import NotificationCampaignApplyService
+from app.services.notification_campaign.delivery import RECIPIENTS_KEPT
 from app.services.notification_campaign_jobs import (
     ACTIVE_STATUSES,
     NotificationCampaignJobService,
 )
-from app.tasks.notification_campaign import run_notification_campaign_job
+from app.tasks.notification_campaign import deliver_campaign, run_notification_campaign_job
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin/notification-campaign", tags=["Notification Campaign"])
@@ -117,7 +118,6 @@ async def list_jobs(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_resource("notifications")),
 ):
-    _require_enabled()
     requester_filter = None if _get_user_role_level(admin) >= 2 else admin.id
     jobs = await NotificationCampaignJobService.list_jobs(
         db, limit=limit, offset=offset, requested_by_id=requester_filter
@@ -134,7 +134,6 @@ async def get_job(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_resource("notifications")),
 ):
-    _require_enabled()
     job = await NotificationCampaignJobService.get(db, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Notification-campaign job not found")
@@ -167,47 +166,29 @@ async def apply_job(
             status_code=422,
             detail="Job has blocking errors and cannot be applied.",
         )
+    now = datetime.now(UTC)
+    send_at = now
     if job.job_type == "scheduled_push":
-        send_at_raw = job.config.get("send_at")
-        if send_at_raw:
-            try:
-                send_at = datetime.fromisoformat(str(send_at_raw).replace("Z", "+00:00"))
-                if send_at.tzinfo is None:
-                    send_at = send_at.replace(tzinfo=UTC)
-                if datetime.now(UTC) < send_at:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"Scheduled send time has not arrived yet ({send_at_raw}).",
-                    )
-            except ValueError:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"Invalid send_at format in job config: {send_at_raw!r}",
-                )
+        send_at = max(now, ScheduledPushConfig.model_validate(job.config).send_at_utc)
 
-    await NotificationCampaignJobService.transition(db, job, "sending", percent=0, stage="sending")
+    # The worker sends it, now or at its time; the request only confirms.
+    await NotificationCampaignJobService.transition(db, job, "scheduled", percent=0)
+    job.scheduled_at = send_at
+    _audit(
+        db,
+        admin=admin,
+        action="apply_notification_campaign_job",
+        resource_id=job.id,
+        details={"job_type": job.job_type, "send_at": send_at.isoformat()},
+    )
     await db.commit()
-
-    try:
-        result = await NotificationCampaignApplyService.apply(db, job)
-        await NotificationCampaignJobService.transition(db, job, "completed", percent=100, stage="completed")
-        _audit(
-            db,
-            admin=admin,
-            action="apply_notification_campaign_job",
-            resource_id=job.id,
-            details={"job_type": job.job_type, **result},
-        )
-        await db.commit()
-        await db.refresh(job)
-        return ApiResponse(data=_job_response(job))
-    except Exception as exc:
-        await db.rollback()
-        async with db.begin():
-            job = await NotificationCampaignJobService.get(db, job_id, lock=True)
-            if job:
-                await NotificationCampaignJobService.set_failed(db, job, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc))
+    await db.refresh(job)
+    if send_at <= now:
+        try:
+            deliver_campaign.delay(str(job.id))
+        except Exception:
+            logger.warning("Broker unavailable; the minute scan will send campaign %s", job.id, exc_info=True)
+    return ApiResponse(data=_job_response(job))
 
 
 @router.post(
@@ -219,13 +200,13 @@ async def cancel_job(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_resource("notifications")),
 ):
-    _require_enabled()
+    # Reads and cancel work with the feature off: it must not take away the way to stop a campaign.
     job = await NotificationCampaignJobService.get(db, job_id, lock=True)
     if job is None:
         raise HTTPException(status_code=404, detail="Notification-campaign job not found")
     _require_job_owner(job, admin)
 
-    if job.status not in ACTIVE_STATUSES or job.status == "sending":
+    if job.status != "scheduled" and job.status not in ACTIVE_STATUSES:
         raise HTTPException(
             status_code=409,
             detail=f"Cannot cancel job in status '{job.status}'.",
@@ -258,6 +239,12 @@ async def retry_job(
         raise HTTPException(
             status_code=409,
             detail=f"Can only retry 'failed' or 'cancelled' jobs (current: '{job.status}').",
+        )
+
+    if job.delivery_stats and job.updated_at < datetime.now(UTC) - RECIPIENTS_KEPT:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Too old to retry: who already received it is no longer known. Create a new campaign.",
         )
 
     await NotificationCampaignJobService.transition(db, job, "queued")

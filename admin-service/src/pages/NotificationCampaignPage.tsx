@@ -33,6 +33,7 @@ const STATUS_TONE: Record<
   validating: "info",
   sending: "warning",
   preview_ready: "warning",
+  scheduled: "info",
   completed: "success",
   failed: "danger",
   cancelled: "neutral",

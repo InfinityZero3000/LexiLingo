@@ -2,7 +2,7 @@ import copy
 
 import pytest
 
-from scripts.api_contract import Contract, allowed_breaks
+from scripts.api_contract import Contract, allowed_breaks, main
 
 DOCUMENT = {
     "paths": {
@@ -88,3 +88,11 @@ def test_changes_a_released_app_does_not_notice(change):
 def test_allowed_lines_carry_a_reason_that_is_not_part_of_the_match():
     text = "# heading\n\nGET /x: endpoint removed  # no app version calls it\n"
     assert allowed_breaks(text) == {"GET /x: endpoint removed"}
+
+
+def test_dump_reads_whichever_app_it_is_given(tmp_path, monkeypatch):
+    """CI runs the same check on ai-service, which released apps call directly."""
+    (tmp_path / "other_service.py").write_text("class App:\n    openapi = staticmethod(lambda: {'paths': {'/x': {}}})\n\napp = App()\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    assert main(["dump", str(tmp_path / "out.json"), "--app", "other_service:app"]) == 0
+    assert "/x" in (tmp_path / "out.json").read_text()

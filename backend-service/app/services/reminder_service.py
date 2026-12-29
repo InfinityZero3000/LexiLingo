@@ -3,20 +3,20 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.learner_time import learner_clock, next_local_time
 from app.core.real_users import real_user_clause
 from app.models.notification import Notification
 from app.models.reminder import ReminderDelivery, UserReminderPreference
 from app.models.user import User, UserDevice
-from app.services.email_service import EmailService
+from app.services.email_service import EmailService, SendOutcome, SendStatus
 from app.services.fsrs_scheduler_service import FSRSSchedulerService
 from app.services.push_copy import review_reminder_copy
 from app.services.push_notification_service import PushNotificationService
@@ -42,6 +42,23 @@ class ReminderProcessResult:
         }
 
 
+@dataclass
+class _Outgoing:
+    """One claimed delivery, as plain values: the session has moved on when it is sent."""
+
+    delivery_id: UUID
+    user_id: UUID
+    channel: str
+    due_count: int
+    tokens: list[str] = field(default_factory=list)
+    title: str = ""
+    body: str = ""
+    to_email: str = ""
+    display_name: str = ""
+    lang: str | None = None
+    previous_sent_at: datetime | None = None
+
+
 class ReminderService:
     """Coordinates due checks, dedupe, notifications, push, and email."""
 
@@ -56,16 +73,6 @@ class ReminderService:
         self.push_service = push_service or PushNotificationService()
         self.email_service = email_service
 
-    def _zoneinfo(self, timezone_name: str) -> ZoneInfo:
-        try:
-            return ZoneInfo(timezone_name)
-        except ZoneInfoNotFoundError:
-            return ZoneInfo(settings.REMINDER_DEFAULT_TIMEZONE)
-
-    def local_date_key(self, preference: UserReminderPreference, now_utc: datetime) -> str:
-        local_time = now_utc.astimezone(self._zoneinfo(preference.timezone))
-        return local_time.date().isoformat()
-
     def build_dedupe_key(
         self,
         *,
@@ -74,21 +81,6 @@ class ReminderService:
         local_date: str,
     ) -> str:
         return f"vocabulary_review:{user_id}:{local_date}:{channel}"
-
-    def compute_next_check_at(
-        self,
-        *,
-        reminder_time_local: str,
-        timezone_name: str,
-        now_utc: datetime,
-    ) -> datetime:
-        local_tz = self._zoneinfo(timezone_name)
-        hour, minute = [int(part) for part in reminder_time_local.split(":")]
-        local_now = now_utc.astimezone(local_tz)
-        candidate = local_now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-        if candidate <= local_now:
-            candidate = candidate + timedelta(days=1)
-        return candidate.astimezone(timezone.utc)
 
     @staticmethod
     def _is_stale(next_check_at: datetime, now_utc: datetime) -> bool:
@@ -116,125 +108,171 @@ class ReminderService:
             }
 
         now_utc = now_utc or datetime.now(timezone.utc)
-        result = await db.execute(
-            select(UserReminderPreference)
+        due = await db.execute(
+            select(UserReminderPreference.user_id)
             .where(
-                UserReminderPreference.enabled.is_(True),
-                UserReminderPreference.next_check_at <= now_utc,
+                *self._due(now_utc),
                 UserReminderPreference.user_id.in_(select(User.id).where(real_user_clause())),
             )
             .order_by(UserReminderPreference.next_check_at)
             .limit(limit or settings.REMINDER_SCAN_BATCH_SIZE)
         )
-        preferences = result.scalars().all()
+        user_ids = list(due.scalars())
+        await db.commit()
 
         totals = ReminderProcessResult()
-        for preference in preferences:
-            # Read before the savepoint: a rollback expires the instance, and
-            # touching an expired attribute in async code would try to reload.
-            user_id = preference.user_id
-            time_local = preference.reminder_time_local
-            timezone_name = preference.timezone
-
-            if self._is_stale(preference.next_check_at, now_utc):
-                totals.processed += 1
-                totals.skipped += 1
-                preference.next_check_at = self.compute_next_check_at(
-                    reminder_time_local=time_local,
-                    timezone_name=timezone_name,
-                    now_utc=now_utc,
-                )
-                continue
-
+        for user_id in user_ids:
             try:
-                async with db.begin_nested():
-                    partial = await self.process_preference(
-                        db, preference=preference, now_utc=now_utc
-                    )
+                planned = await self._claim(db, user_id=user_id, now_utc=now_utc)
             except Exception:
                 logger.exception("Reminder processing failed for user %s", user_id)
-                totals.processed += 1
-                totals.failed += 1
-                preference.next_check_at = self.compute_next_check_at(
-                    reminder_time_local=time_local,
-                    timezone_name=timezone_name,
-                    now_utc=now_utc,
-                )
+                await db.rollback()
+                await self._skip_to_next_slot(db, user_id=user_id, now_utc=now_utc)
+                planned = ["failed"]
+            if planned is None:  # another worker has it
                 continue
-
-            totals.processed += partial.processed
-            totals.sent += partial.sent
-            totals.skipped += partial.skipped
-            totals.failed += partial.failed
-            totals.dry_run += partial.dry_run
-
+            totals.processed += 1
+            for item in planned or ["skipped"]:
+                self._accumulate_status(
+                    totals, item if isinstance(item, str) else await self._send(db, item, now_utc)
+                )
         return totals.to_dict()
 
-    async def process_preference(
-        self,
-        db: AsyncSession,
-        *,
-        preference: UserReminderPreference,
-        now_utc: datetime,
-    ) -> ReminderProcessResult:
-        """Process one user's reminder preference."""
-        result = ReminderProcessResult(processed=1)
-        user = await self._get_user(db, preference.user_id)
-        if not user or not user.is_active:
-            result.skipped += 1
-            preference.next_check_at = self.compute_next_check_at(
-                reminder_time_local=preference.reminder_time_local,
-                timezone_name=preference.timezone,
-                now_utc=now_utc,
-            )
-            return result
+    @staticmethod
+    def _due(now_utc: datetime) -> tuple:
+        return UserReminderPreference.enabled.is_(True), UserReminderPreference.next_check_at <= now_utc
 
-        due_count = await self.fsrs_scheduler.count_due_vocabulary(
-            db,
-            user_id=preference.user_id,
-            now=now_utc,
+    async def _claim(
+        self, db: AsyncSession, *, user_id: UUID, now_utc: datetime
+    ) -> list[_Outgoing | str] | None:
+        """Decide what this learner gets and commit it, next slot included, before anything leaves.
+
+        A worker that dies while sending leaves a `queued` delivery: that reminder may be lost,
+        never sent twice. None means another worker holds or has handled the row."""
+        preference = await db.scalar(
+            select(UserReminderPreference)
+            .where(UserReminderPreference.user_id == user_id, *self._due(now_utc))
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
         )
-        if due_count < preference.min_due_count:
-            result.skipped += 1
-            preference.next_check_at = self.compute_next_check_at(
-                reminder_time_local=preference.reminder_time_local,
-                timezone_name=preference.timezone,
-                now_utc=now_utc,
-            )
-            return result
+        if preference is None:
+            await db.rollback()
+            return None
+        user = await self._get_user(db, user_id)
+        clock = learner_clock(user, now_utc)
+        stale = self._is_stale(preference.next_check_at, now_utc)
+        preference.next_check_at = next_local_time(preference.reminder_time_local, clock.current, now_utc)
 
-        local_date = self.local_date_key(preference, now_utc)
-        if preference.push_enabled:
-            push_status = await self._send_push(
-                db,
-                user=user,
-                preference=preference,
-                due_count=due_count,
-                local_date=local_date,
-                now_utc=now_utc,
-            )
-            self._accumulate_status(result, push_status)
+        planned: list[_Outgoing | str] = []
+        if user.is_active and not stale:
+            due_count = await self.fsrs_scheduler.count_due_vocabulary(db, user_id=user_id, now=now_utc)
+            if due_count >= preference.min_due_count:
+                for channel in self._channels(preference, now_utc):
+                    planned.append(
+                        await self._plan(
+                            db, user=user, preference=preference, channel=channel, due_count=due_count,
+                            local_date=clock.today.isoformat(), now_utc=now_utc,
+                        )
+                    )
+        await db.commit()
+        return planned
 
-        if preference.email_enabled:
-            email_status = await self._send_email(
-                db,
-                user=user,
-                preference=preference,
-                due_count=due_count,
-                local_date=local_date,
-                now_utc=now_utc,
-            )
-            self._accumulate_status(result, email_status)
+    @staticmethod
+    def _channels(preference: UserReminderPreference, now_utc: datetime) -> list[str]:
+        channels = ["push"] if preference.push_enabled else []
+        last = preference.last_email_sent_at
+        if preference.email_enabled and not (
+            last and now_utc - last < timedelta(days=preference.email_cadence_days)
+        ):
+            channels.append("email")
+        return channels
 
-        if not preference.push_enabled and not preference.email_enabled:
-            result.skipped += 1
-
-        preference.next_check_at = self.compute_next_check_at(
-            reminder_time_local=preference.reminder_time_local,
-            timezone_name=preference.timezone,
-            now_utc=now_utc,
+    async def _plan(
+        self, db: AsyncSession, *, user: User, preference: UserReminderPreference, channel: str,
+        due_count: int, local_date: str, now_utc: datetime,
+    ) -> _Outgoing | str:
+        dedupe_key = self.build_dedupe_key(user_id=user.id, channel=channel, local_date=local_date)
+        if await self._delivery_exists(db, dedupe_key=dedupe_key):
+            return "duplicate"
+        delivery = await self._create_delivery(
+            db, preference=preference, channel=channel, due_count=due_count, dedupe_key=dedupe_key, now_utc=now_utc
         )
-        return result
+        if settings.REMINDER_DRY_RUN:
+            delivery.status = "dry_run"
+            return "dry_run"
+        if channel == "email":
+            # With the claim, so a worker that dies after sending still starts the cadence.
+            previous, preference.last_email_sent_at = preference.last_email_sent_at, now_utc
+            return _Outgoing(
+                delivery.id, user.id, channel, due_count,
+                to_email=user.email, display_name=user.display_name or user.username, lang=user.native_language,
+                previous_sent_at=previous,
+            )
+        title, body = await self._push_title_body(db, user=user, due_count=due_count, now_utc=now_utc)
+        db.add(
+            Notification(
+                user_id=user.id,
+                title=title,
+                body=body,
+                type="vocabulary_review_reminder",
+                data={"route": settings.REMINDER_REVIEW_ROUTE, "due_count": due_count},
+            )
+        )
+        tokens = await self._get_fcm_tokens(db, user.id)
+        return _Outgoing(delivery.id, user.id, channel, due_count, tokens=tokens, title=title, body=body)
+
+    async def _send(self, db: AsyncSession, item: _Outgoing, now_utc: datetime) -> str:
+        """Outside any transaction; then record how it went."""
+        error = None
+        try:
+            if item.channel == "push":
+                sent = await self.push_service.send_review_reminder(
+                    tokens=item.tokens,
+                    due_count=item.due_count,
+                    title=item.title,
+                    body=item.body,
+                    data={"route": settings.REMINDER_REVIEW_ROUTE, "due_count": str(item.due_count)},
+                )
+                status = "sent" if sent else "skipped"
+                error = None if sent else "No push token or FCM unavailable"
+            else:
+                sent = await self.email_service.send_vocabulary_review_reminder_email(
+                    to_email=item.to_email,
+                    display_name=item.display_name,
+                    due_count=item.due_count,
+                    lang=item.lang,
+                )
+                unknown = isinstance(sent, SendOutcome) and sent.status is SendStatus.UNKNOWN
+                status = "sent" if sent else "unknown" if unknown else "failed"
+                error = None if sent else "SMTP unavailable or send failed"
+        except Exception as exc:
+            logger.exception("Reminder %s failed for user %s", item.channel, item.user_id)
+            status, error = "failed", type(exc).__name__
+        sent_at = now_utc if status == "sent" else None
+        await db.execute(
+            update(ReminderDelivery)
+            .where(ReminderDelivery.id == item.delivery_id)
+            .values(status=status, error=error, sent_at=sent_at)
+        )
+        # An email counts from its claim; a definite failure gives the cadence back.
+        if sent_at is not None or (item.channel == "email" and status == "failed"):
+            await db.execute(
+                update(UserReminderPreference)
+                .where(UserReminderPreference.user_id == item.user_id)
+                .values({f"last_{item.channel}_sent_at": sent_at or item.previous_sent_at})
+            )
+        await db.commit()
+        return status
+
+    async def _skip_to_next_slot(self, db: AsyncSession, *, user_id: UUID, now_utc: datetime) -> None:
+        """A learner whose reminder cannot be built must not be retried every scan."""
+        preference = await db.get(UserReminderPreference, user_id, populate_existing=True)
+        user = await self._get_user(db, user_id)
+        if preference is None or user is None:
+            return
+        zone = learner_clock(user, now_utc).current
+        preference.next_check_at = next_local_time(preference.reminder_time_local, zone, now_utc)
+        await db.commit()
 
     async def _get_user(self, db: AsyncSession, user_id: UUID) -> User | None:
         result = await db.execute(select(User).where(User.id == user_id))
@@ -270,7 +308,6 @@ class ReminderService:
             scheduled_for=now_utc,
             data={
                 "route": settings.REMINDER_REVIEW_ROUTE,
-                "timezone": preference.timezone,
                 "reminder_time_local": preference.reminder_time_local,
             },
         )
@@ -289,72 +326,6 @@ class ReminderService:
         words = await self.fsrs_scheduler.due_words(db, user_id=user.id, now=now_utc)
         return review_reminder_copy(user.native_language, due_count, words)
 
-    async def _send_push(
-        self,
-        db: AsyncSession,
-        *,
-        user: User,
-        preference: UserReminderPreference,
-        due_count: int,
-        local_date: str,
-        now_utc: datetime,
-    ) -> str:
-        dedupe_key = self.build_dedupe_key(
-            user_id=preference.user_id,
-            channel="push",
-            local_date=local_date,
-        )
-        if await self._delivery_exists(db, dedupe_key=dedupe_key):
-            return "duplicate"
-
-        delivery = await self._create_delivery(
-            db,
-            preference=preference,
-            channel="push",
-            due_count=due_count,
-            dedupe_key=dedupe_key,
-            now_utc=now_utc,
-        )
-        if settings.REMINDER_DRY_RUN:
-            delivery.status = "dry_run"
-            return "dry_run"
-
-        title, body = await self._push_title_body(
-            db, user=user, due_count=due_count, now_utc=now_utc
-        )
-        db.add(
-            Notification(
-                user_id=user.id,
-                title=title,
-                body=body,
-                type="vocabulary_review_reminder",
-                data={
-                    "route": settings.REMINDER_REVIEW_ROUTE,
-                    "due_count": due_count,
-                },
-            )
-        )
-        tokens = await self._get_fcm_tokens(db, user.id)
-        sent = await self.push_service.send_review_reminder(
-            tokens=tokens,
-            due_count=due_count,
-            title=title,
-            body=body,
-            data={
-                "route": settings.REMINDER_REVIEW_ROUTE,
-                "due_count": str(due_count),
-            },
-        )
-        if sent:
-            delivery.status = "sent"
-            delivery.sent_at = now_utc
-            preference.last_push_sent_at = now_utc
-            return "sent"
-
-        delivery.status = "skipped"
-        delivery.error = "No push token or FCM unavailable"
-        return "skipped"
-
     async def _get_fcm_tokens(self, db: AsyncSession, user_id: UUID) -> list[str]:
         result = await db.execute(
             select(UserDevice.fcm_token).where(
@@ -365,59 +336,6 @@ class ReminderService:
             )
         )
         return [token for token in result.scalars().all() if token]
-
-    async def _send_email(
-        self,
-        db: AsyncSession,
-        *,
-        user: User,
-        preference: UserReminderPreference,
-        due_count: int,
-        local_date: str,
-        now_utc: datetime,
-    ) -> str:
-        if (
-            preference.last_email_sent_at
-            and now_utc - preference.last_email_sent_at
-            < timedelta(days=preference.email_cadence_days)
-        ):
-            return "skipped"
-
-        dedupe_key = self.build_dedupe_key(
-            user_id=preference.user_id,
-            channel="email",
-            local_date=local_date,
-        )
-        if await self._delivery_exists(db, dedupe_key=dedupe_key):
-            return "duplicate"
-
-        delivery = await self._create_delivery(
-            db,
-            preference=preference,
-            channel="email",
-            due_count=due_count,
-            dedupe_key=dedupe_key,
-            now_utc=now_utc,
-        )
-        if settings.REMINDER_DRY_RUN:
-            delivery.status = "dry_run"
-            return "dry_run"
-
-        sent = await self.email_service.send_vocabulary_review_reminder_email(
-            to_email=user.email,
-            display_name=user.display_name or user.username,
-            due_count=due_count,
-            lang=user.native_language,
-        )
-        if sent:
-            delivery.status = "sent"
-            delivery.sent_at = now_utc
-            preference.last_email_sent_at = now_utc
-            return "sent"
-
-        delivery.status = "failed"
-        delivery.error = "SMTP unavailable or send failed"
-        return "failed"
 
     def _accumulate_status(self, result: ReminderProcessResult, status: str) -> None:
         if status == "sent":

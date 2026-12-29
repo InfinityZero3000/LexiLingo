@@ -123,7 +123,7 @@ class LanguageSwitcherButton extends StatelessWidget {
                                 style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   color: isSelected
-                                      ? AppColors.accentMint
+                                      ? AppColorRoles.authAccent(isDark)
                                       : Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
@@ -141,9 +141,9 @@ class LanguageSwitcherButton extends StatelessWidget {
                                     )
                                   : null,
                               trailing: isSelected
-                                  ? const Icon(
+                                  ? Icon(
                                       Icons.check_rounded,
-                                      color: AppColors.accentMint,
+                                      color: AppColorRoles.authAccent(isDark),
                                     )
                                   : null,
                               onTap: () {

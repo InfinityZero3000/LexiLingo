@@ -12,9 +12,6 @@ Architecture: Clean Architecture
 
 import asyncio
 import logging
-import sentry_sdk
-from sentry_sdk.integrations.fastapi import FastApiIntegration
-from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from app.core.cors import HttpsOnlyCORSMiddleware
@@ -26,6 +23,8 @@ from app.core.config import settings
 from app.core.cache import sweep_fallback_caches
 from app.core.database import init_db, close_db
 from app.core.redis import RedisClient
+from app.core.error_text import install_safe_log_records
+from app.core.sentry_setup import init_sentry
 from app.core.logging_config import RedactSecretsLogFilter, RequestIDLogFilter
 from app.core.middleware import (
     RateLimitMiddleware,
@@ -36,13 +35,8 @@ from app.core.middleware import (
     ForwardedProtoMiddleware,
     RequestBodyLimitMiddleware,
 )
-from app.core.exceptions import (
-    http_exception_handler,
-    validation_exception_handler,
-    unhandled_exception_handler
-)
-from fastapi.exceptions import RequestValidationError
-from fastapi import Depends, HTTPException
+from app.core.exceptions import register_exception_handlers
+from fastapi import Depends
 from app.routes import (
     health_router,
     auth_router,
@@ -54,7 +48,13 @@ from app.routes import (
     gamification_router,
 )
 from app.routes.learning import router as learning_router
+from app.routes.learning_roadmap import router as learning_roadmap_router
 from app.routes.admin_courses import router as admin_courses_router
+from app.routes.admin_course_import import router as admin_course_import_router
+from app.routes.admin_grammar import router as admin_grammar_router
+from app.routes.admin_questions import router as admin_questions_router
+from app.routes.admin_uploads import router as admin_uploads_router
+from app.routes.admin_vocabulary import router as admin_vocabulary_router
 from app.routes.admin_course_quality import router as admin_course_quality_router
 from app.routes.admin_content_evidence import router as admin_content_evidence_router
 from app.routes.admin_kg_prerequisites import router as admin_kg_prerequisites_router
@@ -90,6 +90,7 @@ from app.routes.user_management import router as user_management_router
 from app.routes.youtube import router as youtube_router
 from app.routes.news import router as news_router
 from app.routes.podcasts import router as podcasts_router
+from app.routes.game_sessions import router as game_sessions_router
 from app.routes.games import router as games_router
 from app.routes.xp import router as xp_router
 from app.routes.books import router as books_router
@@ -106,6 +107,8 @@ from app.routes.learner_card import router as learner_card_router
 from app.routes.learner_state import router as learner_state_router
 from app.routes.concepts import router as concepts_router
 from app.core.admin_audit_middleware import AdminAuditMiddleware
+from app.routes.ai_reports import router as ai_reports_router
+from app.routes.grammar import router as grammar_router
 from app.routes.mistakes import router as mistakes_router
 from app.routes.well_known import router as well_known_router
 from app.routes.product_events import router as product_events_router
@@ -114,6 +117,7 @@ from app.core.partner_auth import require_partner_api_key
 from app.clients.ai_service_client import AIServiceClient
 
 # Setup logging
+install_safe_log_records()
 logging.basicConfig(
     level=getattr(logging, settings.LOG_LEVEL),
     format='%(asctime)s - %(name)s - %(levelname)s - [%(request_id)s] - %(message)s'
@@ -128,13 +132,7 @@ logger = logging.getLogger(__name__)
 
 # Sentry — only active when DSN is configured
 if settings.SENTRY_DSN:
-    sentry_sdk.init(
-        dsn=settings.SENTRY_DSN,
-        environment=settings.APP_ENV,
-        integrations=[FastApiIntegration(), SqlalchemyIntegration()],
-        traces_sample_rate=0.2,
-        send_default_pii=False,
-    )
+    init_sentry(settings.SENTRY_DSN, settings.APP_ENV)
     logger.info("Sentry error tracking enabled")
 
 
@@ -162,6 +160,13 @@ async def lifespan(app: FastAPI):
         # Running Alembic from inside an active event loop can emit noisy coroutine warnings.
         logger.info("Skipping runtime Alembic check; migrations are managed by entrypoint")
     
+    # Initialize Redis (rate limiting, token blacklist, caching)
+    try:
+        await RedisClient.connect()
+    except Exception as e:
+        logger.warning(f"Redis unavailable — rate limiting will use in-memory fallback: {e}")
+
+    # After Redis: the error record goes through it.
     try:
         from app.core.database import engine as db_engine
         from app.services.schema_drift import check_schema_drift
@@ -169,14 +174,16 @@ async def lifespan(app: FastAPI):
         drift = await check_schema_drift(db_engine)
         for issue in drift["issues"]:
             logger.warning("Schema drift: %(kind)s %(table)s %(detail)s", issue)
+        if drift["issues"]:
+            from app.services.ops_errors import record_error
+
+            await record_error(
+                service="backend", kind="error", method="STARTUP", route="schema-drift", status=500,
+                error_type="SchemaDrift",
+                message="; ".join("{kind} {table} {detail}".format(**issue) for issue in drift["issues"]),
+            )
     except Exception as e:
         logger.warning(f"Schema drift check could not run: {e}")
-
-    # Initialize Redis (rate limiting, token blacklist, caching)
-    try:
-        await RedisClient.connect()
-    except Exception as e:
-        logger.warning(f"Redis unavailable — rate limiting will use in-memory fallback: {e}")
 
     if settings.LEARNER_STATE_ENABLED:
         from app.services.learner_state_outbox import (
@@ -341,9 +348,7 @@ app.add_middleware(PrivateNetworkAccessMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 
 # ===== EXCEPTION HANDLERS =====
-app.add_exception_handler(HTTPException, http_exception_handler)
-app.add_exception_handler(RequestValidationError, validation_exception_handler)
-app.add_exception_handler(Exception, unhandled_exception_handler)
+register_exception_handlers(app)
 
 
 app.add_middleware(ForwardedProtoMiddleware)
@@ -409,11 +414,17 @@ app.include_router(banners_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Ba
 app.include_router(internal_entitlements_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Internal Entitlements"])
 app.include_router(progress_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Progress"])
 app.include_router(learning_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Learning Sessions"])
+app.include_router(learning_roadmap_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Learning Sessions"])
 app.include_router(vocabulary_router, prefix=f"{settings.API_V1_PREFIX}/vocabulary", tags=["Vocabulary"])
 app.include_router(concepts_router, prefix=f"{settings.API_V1_PREFIX}/concepts", tags=["Concepts"])
 app.include_router(gamification_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Gamification"])
 app.include_router(challenges_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Challenges"])
 app.include_router(admin_courses_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
+app.include_router(admin_course_import_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
+app.include_router(admin_grammar_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
+app.include_router(admin_questions_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
+app.include_router(admin_uploads_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
+app.include_router(admin_vocabulary_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
 app.include_router(admin_course_quality_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_content_evidence_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_kg_prerequisites_router, prefix=f"{settings.API_V1_PREFIX}")
@@ -445,6 +456,8 @@ app.include_router(user_management_router, prefix=f"{settings.API_V1_PREFIX}", t
 app.include_router(reminders_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Reminder Preferences"])
 app.include_router(email_unsubscribe_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(notifications_router, prefix=f"{settings.API_V1_PREFIX}/notifications", tags=["Notifications"])
+app.include_router(ai_reports_router, prefix=f"{settings.API_V1_PREFIX}")
+app.include_router(grammar_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(mistakes_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Mistakes"])
 
 # Content Features
@@ -454,6 +467,7 @@ app.include_router(podcasts_router, prefix=f"{settings.API_V1_PREFIX}", tags=["P
 
 # Phase 3: English Games + XP System
 app.include_router(games_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Games"])
+app.include_router(game_sessions_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Games"])
 app.include_router(xp_router, prefix=f"{settings.API_V1_PREFIX}", tags=["XP System"])
 
 # Phase 5: Book Reading

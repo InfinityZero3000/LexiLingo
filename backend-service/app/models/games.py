@@ -162,8 +162,7 @@ class XPTransaction(Base):
     # total derived from it.
     duration_seconds: Mapped[int] = mapped_column(Integer, nullable=True)
 
-    # The learner's own day the award counted toward (DailyActivity.activity_date). NULL on
-    # rows written before it existed: read those by their UTC date.
+    # The learner's own day the award counted toward (DailyActivity.activity_date); every writer sets it.
     learner_day: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     # Level snapshot at time of award

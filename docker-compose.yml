@@ -64,6 +64,7 @@ services:
       postgres -c shared_buffers=128MB -c work_mem=4MB -c max_connections=100
       -c log_min_duration_statement=500 -c log_temp_files=1024
       -c log_parameter_max_length=0
+      -c shared_preload_libraries=pg_stat_statements
     logging: *default-logging
     deploy:
       resources:
@@ -160,6 +161,8 @@ services:
       - .env.production
       - .env.production.secrets
     environment:
+      # Goes with backend-long-worker below: without that container nobody would read the queue.
+      CELERY_LONG_QUEUE_ENABLED: "true"
       # Per container. Pool per worker is 15+5 (app/core/config.py): 2 containers x workers x 20 must
       # stay under postgres max_connections.
       UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
@@ -219,7 +222,7 @@ services:
         aliases:
           - backend-service
 
-  backend-reminder-worker:
+  backend-reminder-worker: &worker
     build:
       context: ./backend-service
       dockerfile: Dockerfile.prod
@@ -228,10 +231,11 @@ services:
     security_opt:
       - no-new-privileges:true
     # Worker and beat in one container, about 180 MB (310 MB as two). The threads pool keeps beat the only
-    # extra process; no task has a time limit, which that pool would not enforce.
-    # Only ever one replica: a second one would send every scheduled task twice.
+    # extra process; it cannot enforce time limits, so tasks that need one run in backend-long-worker.
+    # Only ever one replica: a second one would send every scheduled task twice. -Q: without it a worker
+    # that sent a task to `long` also reads `long` after its next Redis reconnect.
     mem_limit: 512m
-    command: celery -A app.core.celery_app:celery_app worker --beat --schedule=/tmp/celerybeat-schedule --pool=threads --concurrency=1 --loglevel=INFO
+    command: celery -A app.core.celery_app:celery_app worker -Q celery --beat --schedule=/tmp/celerybeat-schedule --pool=threads --concurrency=1 --loglevel=INFO
     env_file:
       - .env.production
       - .env.production.secrets
@@ -248,6 +252,10 @@ services:
       REMINDERS_ENABLED: ${REMINDERS_ENABLED:-false}
       REMINDER_DRY_RUN: ${REMINDER_DRY_RUN:-true}
       REFERENCE_CORPUS_DIR: /data/reference-corpus
+      # A task uses one or two connections; the web containers need the rest of max_connections.
+      DB_POOL_SIZE: 2
+      DB_MAX_OVERFLOW: 3
+      CELERY_LONG_QUEUE_ENABLED: "true"
     depends_on:
       postgres:
         condition: service_healthy
@@ -269,6 +277,23 @@ services:
       timeout: 20s
       retries: 3
       start_period: 120s
+
+  # Content agent, ranking agent and campaign sends (LONG_TASKS in app/core/celery_app.py): minutes each.
+  # Prefork enforces their time limits. It never runs beat.
+  backend-long-worker:
+    <<: *worker
+    container_name: lexilingo-long-worker
+    command: celery -A app.core.celery_app:celery_app worker -Q long -n long@%h --pool=prefork --concurrency=2 --max-tasks-per-child=20 --loglevel=INFO
+    # A send in progress gets time to record what it did.
+    stop_grace_period: 60s
+    volumes:
+      - ./backend-service/firebase-service-account.json:/run/secrets/firebase-service-account.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.core.celery_app:celery_app inspect ping -d long@$$HOSTNAME --timeout 5 || exit 1"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
 
   ai-service:
     build:
@@ -394,6 +419,7 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - prometheus
     logging: *default-logging

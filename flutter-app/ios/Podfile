@@ -54,13 +54,6 @@ post_install do |installer|
       if config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f < 13.0
         config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '13.0'
       end
-      # Fix Firestore 'hard_assert.h' file not found on Xcode 15/16+
-      # See: https://github.com/firebase/firebase-ios-sdk/issues/12390
-      unless (config.build_settings['HEADER_SEARCH_PATHS'] || '').include?('FirebaseFirestoreInternal')
-        config.build_settings['HEADER_SEARCH_PATHS'] = \
-          (config.build_settings['HEADER_SEARCH_PATHS'] || '$(inherited)') + \
-          ' "${PODS_ROOT}/FirebaseFirestoreInternal"'
-      end
     end
   end
 

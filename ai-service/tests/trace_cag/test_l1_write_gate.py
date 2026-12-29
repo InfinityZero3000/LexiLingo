@@ -6,7 +6,8 @@ a plain question, and every benchmark request therefore wrote no bucket at all,
 so the L1 read path had nothing to find and `l1_rate` measured 0.0 in every run.
 """
 
-from api.services.trace_cag.cache_utils import _is_pcc_stable, _patch_response
+from api.services.trace_cag.cache_certificates import _patch_response
+from api.services.trace_cag.cache_store import _is_pcc_stable
 
 BENCH_STATE = {
     "evidence_hash": "a" * 64,

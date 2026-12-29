@@ -6,6 +6,9 @@ import asyncio
 import logging
 from typing import Awaitable, Callable
 
+from fastapi import HTTPException
+
+from api.core import quota_guard
 from api.services.stt.schemas import FinalTranscriptEvent
 
 logger = logging.getLogger(__name__)
@@ -149,6 +152,10 @@ class TraceCAGDispatcher:
                 remaining = deadline - asyncio.get_running_loop().time()
                 if remaining <= 0:
                     raise asyncio.TimeoutError
+                # The worker is shared: a slow quota read must not outlive this job's deadline.
+                if not await asyncio.wait_for(self._charge(event, result_sink), timeout=remaining):
+                    continue
+                remaining = deadline - asyncio.get_running_loop().time()
 
                 async def analyze():
                     pipeline = await get_trace_cag()
@@ -199,6 +206,34 @@ class TraceCAGDispatcher:
             finally:
                 if not completion.done():
                     completion.set_result(None)
+
+    async def _charge(
+        self,
+        event: FinalTranscriptEvent,
+        result_sink: Callable[[dict, bool], Awaitable[None]] | None,
+    ) -> bool:
+        """A final reaching TRACE-CAG is a chat turn: it charges the learner's quota like a duplex turn."""
+        refusal: dict = {}
+        if event.user_id:
+            try:
+                await quota_guard.enforce_llm_quota(event.user_id, "voice.turn", text=event.text)
+                return True
+            except HTTPException as exc:
+                detail = exc.detail if isinstance(exc.detail, dict) else {}
+                refusal = {k: detail[k] for k in ("reason", "retry_after") if detail.get(k) is not None}
+        await self._deliver(
+            result_sink,
+            {
+                "type": "trace_cag.response",
+                "session_id": event.session_id,
+                "utterance_id": event.utterance_id,
+                "tutor_response": None,
+                "metadata": {},
+                "error": "quota_exceeded",
+                **refusal,
+            },
+        )
+        return False
 
     async def _deliver(
         self,

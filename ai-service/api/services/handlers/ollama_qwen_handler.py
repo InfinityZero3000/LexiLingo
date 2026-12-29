@@ -14,9 +14,8 @@ import logging
 import json
 import os
 import httpx
-from api.core.groq_key_pool import resolve_groq_model
 from api.core.config import get_settings
-from api.services.trace_cag.llm_client import _qwen_reasoning_overrides
+from api.services.trace_cag.llm_client import groq_chat
 from typing import Optional, Dict, Any, List
 from dataclasses import dataclass
 
@@ -127,12 +126,6 @@ class OllamaQwenHandler:
         logger.info("[OllamaQwenHandler] Handler unloaded")
     
     @staticmethod
-    def _estimate_groq_tokens(messages: List[Dict[str, str]], max_tokens: int) -> int:
-        """Rough token estimate: input chars/4 + output budget, capped at 3000."""
-        input_chars = sum(len(m.get("content", "")) for m in messages)
-        return min(max(input_chars // 4, 80) + max_tokens, 3000)
-
-    @staticmethod
     def _apply_no_think(messages: List[Dict[str, str]], model: str) -> List[Dict[str, str]]:
         """Prepend /no_think to the first user message for Qwen3 to disable thinking mode."""
         if "qwen3" not in model.lower():
@@ -144,6 +137,22 @@ class OllamaQwenHandler:
                 break
         return result
 
+    async def _ask_groq(
+        self,
+        messages_list: List[Dict[str, str]],
+        system_prompt: Optional[str],
+        max_tokens: int,
+        temperature: Optional[float],
+        timeout: float,
+    ) -> Optional[str]:
+        messages = [{"role": "system", "content": system_prompt}] if system_prompt else []
+        return await groq_chat(
+            [*messages, *messages_list],
+            max_tokens=max_tokens,
+            temperature=self.config.temperature if temperature is None else temperature,
+            timeout=timeout,
+        )
+
     async def _invoke_cloud(
         self,
         messages_list: List[Dict[str, str]],
@@ -151,53 +160,11 @@ class OllamaQwenHandler:
         max_tokens: int,
         temperature: Optional[float],
     ) -> Optional[str]:
-        """Attempt to call Groq or Gemini API directly, returning the response or None on failure."""
-        from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage
+        """Groq, then Gemini; None when neither answers."""
+        answer = await self._ask_groq(messages_list, system_prompt, max_tokens, temperature, timeout=15.0)
+        if answer is not None:
+            return answer
 
-        groq_model = resolve_groq_model()
-
-        # Build message list up front so we can estimate tokens accurately
-        full_messages: List[Dict[str, str]] = []
-        if system_prompt:
-            full_messages.append({"role": "system", "content": system_prompt})
-        full_messages.extend(messages_list)
-        full_messages = self._apply_no_think(full_messages, groq_model)
-
-        estimated = self._estimate_groq_tokens(full_messages, max_tokens)
-
-        # 1. Try Groq first
-        groq_key = await get_available_groq_key(estimated_tokens=estimated)
-        if groq_key:
-            try:
-                payload = {
-                    "model": groq_model,
-                    "messages": full_messages,
-                    "max_tokens": max_tokens,
-                    "temperature": temperature if temperature is not None else self.config.temperature,
-                    **_qwen_reasoning_overrides(groq_model),
-                }
-
-                async with httpx.AsyncClient() as client:
-                    response = await client.post(
-                        "https://api.groq.com/openai/v1/chat/completions",
-                        headers={
-                            "Authorization": f"Bearer {groq_key}",
-                            "Content-Type": "application/json",
-                        },
-                        json=payload,
-                        timeout=15.0,
-                    )
-                    if response.status_code == 200:
-                        data = response.json()
-                        tokens = data.get("usage", {}).get("total_tokens", estimated)
-                        await record_groq_key_usage(groq_key, tokens)
-                        return data["choices"][0]["message"]["content"]
-                    else:
-                        logger.warning(f"[OllamaQwenHandler] Groq returned status {response.status_code}: {response.text[:200]}")
-            except Exception as e:
-                logger.warning(f"[OllamaQwenHandler] Groq call failed: {e}")
-
-        # 2. Try Gemini fallback
         gemini_key = os.getenv("GEMINI_API_KEY")
         if gemini_key:
             try:
@@ -267,43 +234,10 @@ class OllamaQwenHandler:
         # If Ollama is offline, fall back to Groq directly
         if not await self.load():
             logger.info("[OllamaQwenHandler] Ollama is offline, falling back to Groq...")
-            from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage
-
-            groq_model = resolve_groq_model()
-            fallback_messages: List[Dict[str, str]] = []
-            if system_prompt:
-                fallback_messages.append({"role": "system", "content": system_prompt})
-            fallback_messages.extend(messages_list)
-            fallback_messages = self._apply_no_think(fallback_messages, groq_model)
-
-            estimated = self._estimate_groq_tokens(fallback_messages, max_tokens)
-            groq_key = await get_available_groq_key(estimated_tokens=estimated)
-            if not groq_key:
-                raise RuntimeError("Ollama is offline and no Groq API key is available in the pool")
-
-            payload = {
-                "model": groq_model,
-                "messages": fallback_messages,
-                "max_tokens": max_tokens,
-                "temperature": temperature if temperature is not None else self.config.temperature,
-                **_qwen_reasoning_overrides(groq_model),
-            }
-
-            async with httpx.AsyncClient() as client:
-                response = await client.post(
-                    "https://api.groq.com/openai/v1/chat/completions",
-                    headers={
-                        "Authorization": f"Bearer {groq_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json=payload,
-                    timeout=20.0,
-                )
-                response.raise_for_status()
-                data = response.json()
-                tokens = data.get("usage", {}).get("total_tokens", estimated)
-                await record_groq_key_usage(groq_key, tokens)
-                return data["choices"][0]["message"]["content"]
+            answer = await self._ask_groq(messages_list, system_prompt, max_tokens, temperature, timeout=20.0)
+            if answer is None:
+                raise RuntimeError("Ollama is offline and Groq gave no answer")
+            return answer
 
         # Build messages with system prompt
         if system_prompt and messages_list:

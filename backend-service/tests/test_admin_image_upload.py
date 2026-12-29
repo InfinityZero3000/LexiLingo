@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.routes import admin_courses
+from app.routes import admin_uploads
 from app.services import media_storage
 
 COURSE = "/api/v1/admin/upload/course-image"
@@ -32,7 +32,7 @@ def _make_app(tmp_path, monkeypatch, granted: set[str]):
     from app.main import app
 
     monkeypatch.setattr(media_storage, "MEDIA_DIR", tmp_path)
-    monkeypatch.setattr(admin_courses.settings, "MEDIA_PUBLIC_BASE_URL", "https://api.example.test")
+    monkeypatch.setattr(admin_uploads.settings, "MEDIA_PUBLIC_BASE_URL", "https://api.example.test")
 
     async def execute(statement, *args, **kwargs):
         params = statement.compile().params

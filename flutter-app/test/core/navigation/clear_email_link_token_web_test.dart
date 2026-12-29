@@ -1,6 +1,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:js_interop';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/navigation/clear_email_link_token.dart';
 import 'package:web/web.dart' as web;
@@ -31,6 +33,21 @@ void main() {
       expect(current.toString(), isNot(contains('secret')));
     },
   );
+
+  // A null state makes the Flutter engine throw when it swaps history modes.
+  test('keeps the history state the engine stored', () {
+    final state = {'serialCount': 2, 'state': null};
+    web.window.history.replaceState(
+      state.jsify(),
+      '',
+      '${web.window.location.origin}/?token=query-secret#/reset-password',
+    );
+
+    clearEmailLinkToken();
+
+    expect(web.window.history.state.dartify(), state);
+    expect(web.window.location.href, isNot(contains('secret')));
+  });
 
   test('cleans a verification token and leaves a usable completion URL', () {
     final origin = web.window.location.origin;

@@ -26,6 +26,49 @@ def run_notification_campaign_job(job_id: str) -> dict:
     return asyncio.run(_with_db_cleanup(_run_notification_campaign_job(uuid.UUID(job_id))))
 
 
+@celery_app.task(name="app.tasks.notification_campaign.deliver_campaign")
+def deliver_campaign(job_id: str) -> dict:
+    return asyncio.run(_with_db_cleanup(_deliver_campaign(uuid.UUID(job_id))))
+
+
+@celery_app.task(name="app.tasks.notification_campaign.dispatch_due_campaigns")
+def dispatch_due_campaigns() -> dict:
+    """Beat, every minute: confirmed campaigns that are due, and sends that stopped half way."""
+    due = asyncio.run(_with_db_cleanup(_due_campaigns()))
+    for job_id in due:
+        # The next scan asks again, so a busy worker must not find a pile of these.
+        deliver_campaign.apply_async(args=[job_id], expires=55)
+    return {"dispatched": len(due)}
+
+
+@celery_app.task(name="app.tasks.notification_campaign.prune_campaign_recipients")
+def prune_campaign_recipients() -> dict:
+    return asyncio.run(_with_db_cleanup(_prune_campaign_recipients()))
+
+
+async def _deliver_campaign(job_id: uuid.UUID) -> dict:
+    from app.services.notification_campaign.delivery import deliver
+
+    async with AsyncSessionLocal() as db:
+        result = await deliver(db, job_id)
+    logger.info("Campaign delivery: %s", result)
+    return result
+
+
+async def _due_campaigns() -> list[str]:
+    from app.services.notification_campaign.delivery import due_job_ids
+
+    async with AsyncSessionLocal() as db:
+        return [str(job_id) for job_id in await due_job_ids(db, datetime.now(UTC))]
+
+
+async def _prune_campaign_recipients() -> dict:
+    from app.services.notification_campaign.delivery import prune_recipients
+
+    async with AsyncSessionLocal() as db:
+        return {"deleted": await prune_recipients(db, datetime.now(UTC))}
+
+
 async def _with_db_cleanup(coro):
     try:
         return await coro

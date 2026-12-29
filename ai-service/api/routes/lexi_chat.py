@@ -11,8 +11,8 @@ Pipeline:
 Integrates with the existing TraceCAG system for document retrieval
 and knowledge graph expansion to make conversations contextually rich.
 
-The actual pipeline orchestration (session bootstrap, STT/TraceCAG/TTS,
-persistence) lives in api.services.lexi_chat_service — this module only
+The actual pipeline orchestration (STT/TraceCAG/TTS) lives in
+api.services.lexi_chat_service, persistence in lexi_turn_store — this module only
 parses requests, enforces auth/quota, and shapes responses.
 """
 
@@ -28,6 +28,20 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo.errors import OperationFailure
+from api.models.app_contract import (
+    answers,
+    event_stream,
+    ForgottenFact,
+    ForgottenFacts,
+    RememberedFacts,
+    RenamedSession,
+    SessionAnswer,
+    SessionMessages,
+    SessionMessagesMetadata,
+    SessionMessagesPage,
+    SuggestedReplies,
+    VisualCard,
+)
 from api.core.request_clock import pre_handler_ms
 from api.core.auth import AuthenticatedUser, assert_session_owner, enforce_user_scope, get_current_user
 from api.core.audit_emitter import emit_ai_audit_event
@@ -41,7 +55,8 @@ from api.utils.cursor import (
     to_iso_timestamp,
 )
 from api.services import lexi_chat_service as svc
-from api.services.lexi_chat_service import (
+from api.services import lexi_turn_store
+from api.services.lexi_chat_schemas import (
     LexiChatRequest,
     LexiChatResponse,
     LexiSessionListResponse,
@@ -49,8 +64,8 @@ from api.services.lexi_chat_service import (
     LexiSessionRequest,
     LexiSessionResponse,
     LexiSessionSummary,
-    concept_labels,
 )
+from api.services.lexi_turn_hints import concept_labels
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +96,7 @@ async def create_lexi_session(
     session_id = str(uuid.uuid4())
     now = datetime.now(timezone.utc).isoformat()
 
-    await svc.create_lexi_session_for_user(
+    await lexi_turn_store.create_lexi_session_for_user(
         session_id=session_id,
         user_id=request.user_id,
         story_context=None,
@@ -123,7 +138,7 @@ async def lexi_chat(
     # A replay is looked up before the quota is charged: a retried send (the
     # client's sync queue does this) must not burn a second slot of the free
     # tier's daily cap for an answer that was already produced.
-    request_hash = svc.idempotency_request_hash(request)
+    request_hash = lexi_turn_store.idempotency_request_hash(request)
     # A key only means something inside an existing session: without one a fresh
     # session id is minted, so a replay could never match.
     claim = None
@@ -131,9 +146,9 @@ async def lexi_chat(
     history: list[Dict[str, Any]] = []
     if request.session_id:
         session_id = request.session_id
-        history = await svc.prepare_existing_lexi_session(session_id, current_user, db)
+        history = await lexi_turn_store.prepare_existing_lexi_session(session_id, current_user, db)
         if idem_key:
-            claim = await svc.lexi_idempotency_store.replay_or_claim(
+            claim = await lexi_turn_store.lexi_idempotency_store.replay_or_claim(
                 user_id=request.user_id,
                 session_id=session_id,
                 idempotency_key=idem_key,
@@ -149,7 +164,7 @@ async def lexi_chat(
         )
     finally:
         if claim is not None:
-            await svc.release_claim(claim, saves)
+            await lexi_turn_store.release_claim(claim, saves)
 
 
 async def _run_lexi_chat(
@@ -168,7 +183,7 @@ async def _run_lexi_chat(
     if not request.session_id:
         session_id = str(uuid.uuid4())
         history = []
-        await svc.create_lexi_session_for_user(
+        await lexi_turn_store.create_lexi_session_for_user(
             session_id=session_id,
             user_id=request.user_id,
             story_context=request.story_context,
@@ -223,7 +238,7 @@ async def _run_lexi_chat(
     )
 
     if claim is not None:
-        await svc.remember_response(
+        await lexi_turn_store.remember_response(
             claim=claim,
             response=response.model_dump(),
             model_used=result.model_used,
@@ -232,7 +247,7 @@ async def _run_lexi_chat(
     return response
 
 
-@router.post("/stream")
+@router.post("/stream", **event_stream(LexiChatResponse))
 async def lexi_stream_chat(
     request_context: Request,
     request: LexiChatRequest,
@@ -272,7 +287,7 @@ async def lexi_stream_chat(
         )
         try:
             prechecked_history = await asyncio.wait_for(
-                svc.prepare_existing_lexi_session(session_id, current_user, db),
+                lexi_turn_store.prepare_existing_lexi_session(session_id, current_user, db),
                 timeout=session_timeout_s,
             )
         except asyncio.TimeoutError as exc:
@@ -293,9 +308,9 @@ async def lexi_stream_chat(
     # Same order as /chat: ownership, then replay, then quota.
     claim = None
     idem_key = x_idempotency_key if request.session_id else None
-    request_hash = svc.idempotency_request_hash(request)
+    request_hash = lexi_turn_store.idempotency_request_hash(request)
     if idem_key:
-        claim = await svc.lexi_idempotency_store.replay_or_claim(
+        claim = await lexi_turn_store.lexi_idempotency_store.replay_or_claim(
             user_id=request.user_id,
             session_id=session_id,
             idempotency_key=idem_key,
@@ -316,7 +331,7 @@ async def lexi_stream_chat(
         )
     except BaseException as exc:
         if claim is not None:
-            await svc.lexi_idempotency_store.finish(claim)
+            await lexi_turn_store.lexi_idempotency_store.finish(claim)
         if not isinstance(exc, asyncio.TimeoutError):
             raise
         logger.error(
@@ -346,7 +361,7 @@ async def lexi_stream_chat(
     )
 
 
-@router.get("/sessions/{session_id}/messages")
+@router.get("/sessions/{session_id}/messages", **answers(SessionMessages))
 async def get_lexi_messages(
     session_id: str,
     limit: int = Query(100, ge=1, le=200),
@@ -372,15 +387,15 @@ async def get_lexi_messages(
 
     session_doc = None
     try:
-        session_doc = await svc.ensure_session_owner(session_id, current_user, db)
-        cached_session = await svc.lexi_store.get_session(session_id)
+        session_doc = await lexi_turn_store.ensure_session_owner(session_id, current_user, db)
+        cached_session = await lexi_turn_store.lexi_store.get_session(session_id)
     except HTTPException as e:
-        cached_session = await svc.lexi_store.get_session(session_id)
+        cached_session = await lexi_turn_store.lexi_store.get_session(session_id)
         if e.status_code == 404 and cached_session:
             assert_session_owner(cached_session, current_user)
         else:
             raise
-    cached_messages = await svc.lexi_store.get_messages(session_id) if cached_session else []
+    cached_messages = await lexi_turn_store.lexi_store.get_messages(session_id) if cached_session else []
 
     expected_count = int((session_doc or {}).get("message_count") or 0)
     cache_is_complete = cached_session is not None and (
@@ -416,12 +431,12 @@ async def get_lexi_messages(
     ]
 
     # Rehydrate cache for faster next reads.
-    await svc.lexi_store.set_session(
-        session_id, svc.session_cache_payload(session_doc, default_count=len(payload))
+    await lexi_turn_store.lexi_store.set_session(
+        session_id, lexi_turn_store.session_cache_payload(session_doc, default_count=len(payload))
     )
-    await svc.lexi_store.delete_messages(session_id)
+    await lexi_turn_store.lexi_store.delete_messages(session_id)
     for item in payload:
-        await svc.lexi_store.append_message(session_id, item)
+        await lexi_turn_store.lexi_store.append_message(session_id, item)
 
     return {
         "success": True,
@@ -430,7 +445,7 @@ async def get_lexi_messages(
     }
 
 
-@router.get("/sessions/{session_id}/messages/paged")
+@router.get("/sessions/{session_id}/messages/paged", **answers(SessionMessagesPage))
 async def get_lexi_messages_paged(
     session_id: str,
     limit: int = 50,
@@ -438,7 +453,7 @@ async def get_lexi_messages_paged(
     db: AsyncIOMotorDatabase = Depends(get_database),
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    await svc.ensure_session_owner(session_id, current_user, db)
+    await lexi_turn_store.ensure_session_owner(session_id, current_user, db)
 
     if limit < 1:
         raise HTTPException(status_code=400, detail="limit must be >= 1")
@@ -492,13 +507,13 @@ async def get_lexi_messages_paged(
     }
 
 
-@router.get("/sessions/{session_id}/messages/metadata")
+@router.get("/sessions/{session_id}/messages/metadata", **answers(SessionMessagesMetadata))
 async def get_lexi_messages_metadata(
     session_id: str,
     db: AsyncIOMotorDatabase = Depends(get_database),
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    await svc.ensure_session_owner(session_id, current_user, db)
+    await lexi_turn_store.ensure_session_owner(session_id, current_user, db)
 
     base_query: Dict[str, Any] = {"session_id": session_id}
     total_count = await db["lexi_messages"].count_documents(base_query)
@@ -595,14 +610,14 @@ async def list_lexi_sessions(
     return LexiSessionListResponse(sessions=sessions)
 
 
-@router.post("/sessions/{session_id}/rename")
+@router.post("/sessions/{session_id}/rename", **answers(RenamedSession))
 async def rename_lexi_session(
     session_id: str,
     request: LexiSessionRenameRequest,
     db: AsyncIOMotorDatabase = Depends(get_database),
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    await svc.ensure_session_owner(session_id, current_user, db)
+    await lexi_turn_store.ensure_session_owner(session_id, current_user, db)
 
     title = request.title.strip()
     if not title:
@@ -616,27 +631,27 @@ async def rename_lexi_session(
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    sess = await svc.lexi_store.get_session(session_id)
+    sess = await lexi_turn_store.lexi_store.get_session(session_id)
     if sess:
         sess["title"] = title
         sess["updated_at"] = now
-        await svc.lexi_store.set_session(session_id, sess)
+        await lexi_turn_store.lexi_store.set_session(session_id, sess)
 
     return {"success": True, "session_id": session_id, "title": title}
 
 
-@router.post("/sessions/{session_id}/delete")
+@router.post("/sessions/{session_id}/delete", **answers(SessionAnswer))
 async def delete_lexi_session(
     session_id: str,
     db: AsyncIOMotorDatabase = Depends(get_database),
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    await svc.ensure_session_owner(session_id, current_user, db)
+    await lexi_turn_store.ensure_session_owner(session_id, current_user, db)
 
     await db["lexi_sessions"].delete_one({"session_id": session_id})
     await db["lexi_messages"].delete_many({"session_id": session_id})
-    await svc.lexi_store.delete_session(session_id)
-    await svc.lexi_store.delete_messages(session_id)
+    await lexi_turn_store.lexi_store.delete_session(session_id)
+    await lexi_turn_store.lexi_store.delete_messages(session_id)
     return {"success": True, "session_id": session_id}
 
 
@@ -644,7 +659,7 @@ class SuggestRepliesRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
-@router.post("/suggest-replies")
+@router.post("/suggest-replies", **answers(SuggestedReplies))
 async def suggest_lexi_replies(
     body: SuggestRepliesRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
@@ -664,7 +679,7 @@ class VisualizeRequest(BaseModel):
     level: str = Field(default="B1", max_length=32)
 
 
-@router.post("/visualize")
+@router.post("/visualize", **answers(VisualCard))
 async def visualize_lexi_message(
     body: VisualizeRequest,
     current_user: AuthenticatedUser = Depends(get_current_user),
@@ -676,7 +691,7 @@ async def visualize_lexi_message(
     return {"card": await build_visual_card(body.text, body.level, body.focus)}
 
 
-@router.get("/memory")
+@router.get("/memory", **answers(RememberedFacts))
 async def get_lexi_memory(
     db: AsyncIOMotorDatabase = Depends(get_database),
     current_user: AuthenticatedUser = Depends(get_current_user),
@@ -687,7 +702,7 @@ async def get_lexi_memory(
     return {"facts": await load_facts(db, current_user.user_id)}
 
 
-@router.delete("/memory")
+@router.delete("/memory", **answers(ForgottenFacts))
 async def forget_lexi_memory(
     db: AsyncIOMotorDatabase = Depends(get_database),
     current_user: AuthenticatedUser = Depends(get_current_user),
@@ -698,7 +713,7 @@ async def forget_lexi_memory(
     return {"success": True, "deleted": await forget_facts(db, current_user.user_id)}
 
 
-@router.delete("/memory/{key}")
+@router.delete("/memory/{key}", **answers(ForgottenFact))
 async def forget_lexi_memory_fact(
     key: str,
     db: AsyncIOMotorDatabase = Depends(get_database),

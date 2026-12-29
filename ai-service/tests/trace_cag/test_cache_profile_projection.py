@@ -11,6 +11,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import api.services.trace_cag.cache_utils as cache_mod
+from api.services.trace_cag import cache_keys
+from api.services.trace_cag import cache_store
 import api.services.trace_cag.invalidation as invalidation
 import api.services.trace_cag.nodes_v2 as nodes_mod
 from api.clients.learner_state_client import LearnerStateResult
@@ -45,7 +47,7 @@ def _env(monkeypatch):
     monkeypatch.setattr(RedisClient, "get_instance", get_instance)
     monkeypatch.setattr(RedisClient, "_benchmark_redis_disabled", lambda: False)
     monkeypatch.setattr(redis_client.LearnerProfileCache, "get_profile", AsyncMock(return_value=None))
-    for store in (cache_mod._MEM_RESPONSE_CACHE, cache_mod._MEM_GRAPH_BUCKETS, cache_mod._MEM_BUCKET_VERSIONS):
+    for store in (cache_store._MEM_RESPONSE_CACHE, cache_store._MEM_GRAPH_BUCKETS, cache_store._MEM_BUCKET_VERSIONS):
         store.clear()
     invalidation.clear_reverse_index()
 
@@ -97,15 +99,15 @@ async def _write(state, text="cached answer", concept_states=None, chat_errors=N
         state = {**state, "learner_concept_states": concept_states}
     if chat_errors is not None:
         state = {**state, "learner_chat_errors": chat_errors}
-    await cache_mod._write_cache_entry(state, text, "praise", state["diagnosis_errors"], 0.8, "", model_used="groq/x")
+    await cache_store._write_cache_entry(state, text, "praise", state["diagnosis_errors"], 0.8, "", model_used="groq/x")
 
 
 def test_epoch_and_unrelated_counters_do_not_move_the_profile_version():
-    version = cache_mod.prompt_profile_version(PROFILE)
+    version = cache_keys.prompt_profile_version(PROFILE)
     noisy = {**PROFILE, "_learner_state_epoch": 23, "sessions_completed": 9, "vocabulary_count": 400,
              "common_errors": ["article", "tense", "article", "tense", "article"]}
 
-    assert cache_mod.prompt_profile_version(noisy) == version
+    assert cache_keys.prompt_profile_version(noisy) == version
 
 
 @pytest.mark.parametrize("change", [
@@ -114,22 +116,22 @@ def test_epoch_and_unrelated_counters_do_not_move_the_profile_version():
     {"common_errors": ["tense", "tense", "article"]},
 ])
 def test_anything_the_prompt_reads_moves_the_profile_version(change):
-    assert cache_mod.prompt_profile_version({**PROFILE, **change}) != cache_mod.prompt_profile_version(PROFILE)
+    assert cache_keys.prompt_profile_version({**PROFILE, **change}) != cache_keys.prompt_profile_version(PROFILE)
 
 
 def test_profile_epoch_follows_the_prompt_profile_and_benchmark_profiles_are_unchanged():
     known = {**PROFILE, "_profile_version": "profile:v1"}
-    assert cache_mod._profile_epoch({**known, "_learner_state_epoch": 23, "sessions_completed": 9}) == cache_mod._profile_epoch(known)
-    assert cache_mod._profile_epoch({**known, "_profile_version": "profile:v2"}) != cache_mod._profile_epoch(known)
+    assert cache_keys._profile_epoch({**known, "_learner_state_epoch": 23, "sessions_completed": 9}) == cache_keys._profile_epoch(known)
+    assert cache_keys._profile_epoch({**known, "_profile_version": "profile:v2"}) != cache_keys._profile_epoch(known)
 
     legacy = {"level": "B1", "sessions_completed": 4, "vocabulary_count": 250, "common_errors": ["a", "b"], "_learner_state_epoch": 3}
     expected = int(hashlib.md5(b"B1|1|1|1|3").hexdigest()[:8], 16)
-    assert cache_mod._profile_epoch(legacy) == expected
+    assert cache_keys._profile_epoch(legacy) == expected
 
 
 def test_the_previous_session_recap_is_part_of_the_first_turn_context():
-    assert cache_mod._context_digest([]) == "" and cache_mod._context_digest([], "") == ""
-    assert cache_mod._context_digest([], "make vs do") not in ("", cache_mod._context_digest([], "pizza"))
+    assert cache_keys._context_digest([]) == "" and cache_keys._context_digest([], "") == ""
+    assert cache_keys._context_digest([], "make vs do") not in ("", cache_keys._context_digest([], "pizza"))
 
 
 @pytest.mark.asyncio
@@ -319,3 +321,27 @@ async def test_the_overlay_keeps_root_causes_when_the_kg_offers_more_than_it_rea
     await nodes_mod._load_learner_concept_overlay({"user_id": "alice"}, merged)
 
     assert ROOT in learner.batch_get.await_args.args[1]
+
+
+@pytest.mark.asyncio
+async def test_a_reused_correction_keeps_its_native_language_hint(learner):
+    first = await _turn(text="yesterday I go to school")
+    hint = "Dùng thì quá khứ đơn: go → went."
+    await _write({**_gate_state(first, text="yesterday I go to school", errors=[ERROR]), "native_hint": hint},
+                 concept_states={})
+
+    result = await cache_mod.cache_gate_node(_gate_state(await _turn(text="yesterday I go to school"), text="yesterday I go to school"))
+
+    assert result["cache_hit"] is True
+    assert result["native_hint"] == hint
+
+
+@pytest.mark.asyncio
+async def test_an_answer_cached_without_a_hint_does_not_invent_one(learner):
+    first = await _turn()
+    await _write(_gate_state(first))
+
+    result = await cache_mod.cache_gate_node(_gate_state(await _turn()))
+
+    assert result["cache_hit"] is True
+    assert "native_hint" not in result

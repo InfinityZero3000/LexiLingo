@@ -102,3 +102,37 @@ def test_contracting_steps_are_found(step: str) -> None:
 )
 def test_expanding_steps_pass(source: str) -> None:
     assert contracting_steps(source) == []
+
+
+# Built before the rule, already applied everywhere.
+_MIXED_INDEX_BASELINE = "c4e8a1b3d5f7"
+_INDEX_HELPERS = {"create_index_concurrently", "drop_index_concurrently"}
+
+
+def schema_steps_beside_a_concurrent_index(source: str) -> list[str]:
+    """`op.` calls in an upgrade() that also builds an index concurrently."""
+    upgrade = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == "upgrade")
+    calls = [n.func for n in ast.walk(upgrade) if isinstance(n, ast.Call)]
+    if not any(isinstance(f, ast.Name) and f.id in _INDEX_HELPERS for f in calls):
+        return []
+    return [
+        f"line {f.lineno}: op.{f.attr}"
+        for f in calls
+        if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id == "op"
+    ]
+
+
+def test_a_concurrent_index_has_a_revision_of_its_own() -> None:
+    """The build commits the steps before it while the revision is not stamped, so a second run fails on them."""
+    scripts = ScriptDirectory(str(ROOT / "alembic"))
+    old = {r.revision for r in scripts.iterate_revisions(_MIXED_INDEX_BASELINE, "base")}
+    problems = [
+        f"{Path(r.path).name} {step}"
+        for r in scripts.walk_revisions()
+        if r.revision not in old
+        for step in schema_steps_beside_a_concurrent_index(Path(r.path).read_text())
+    ]
+    assert not problems, problems
+    mixed = "def upgrade():\n    op.add_column('a', 'b')\n    create_index_concurrently('i', 'a', ['b'])\n"
+    assert schema_steps_beside_a_concurrent_index(mixed) == ["line 2: op.add_column"]
+    assert "transaction_per_migration=True" in (ROOT / "alembic" / "env.py").read_text()

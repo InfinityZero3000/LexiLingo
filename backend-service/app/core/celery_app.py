@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from app.core.config import settings
+from app.core.error_text import error_message, install_safe_log_records
 from app.core.logging_config import set_request_id
 
 try:  # pragma: no cover - exercised only when dependency is installed
@@ -17,6 +18,27 @@ except ImportError:  # pragma: no cover - local test env may not install Celery 
     task_prerun = None  # type: ignore[assignment]
     task_postrun = None  # type: ignore[assignment]
     task_failure = None  # type: ignore[assignment]
+
+install_safe_log_records()
+
+# Minutes of model calls or a whole audience: they get their own worker, so reminders, beat and
+# league settlement never wait behind one. Each is safe to run twice (it checks its job's status).
+LONG_QUEUE = "long"
+LONG_TASKS = (
+    "app.tasks.content_agent.run_content_agent",
+    "app.tasks.notification_campaign.deliver_campaign",
+    "app.tasks.notification_campaign.run_notification_campaign_job",
+    "app.tasks.ranking_agent.run_ranking_agent_job",
+    "app.tasks.retention.prune_old_rows",
+)
+# Below Redis' one-hour visibility timeout, after which an unacknowledged task is delivered again,
+# and below JOB_STALE_AFTER, which fails the job. Enforced by the long worker's prefork pool.
+LONG_SOFT_LIMIT_SECONDS = 50 * 60
+LONG_HARD_LIMIT_SECONDS = 55 * 60
+
+
+def long_task_routes(enabled: bool) -> dict[str, dict[str, str]]:
+    return {name: {"queue": LONG_QUEUE} for name in LONG_TASKS} if enabled else {}
 
 
 if Celery is not None:
@@ -39,6 +61,7 @@ if Celery is not None:
             "app.tasks.ranking_agent",
             "app.tasks.recovery",
             "app.tasks.reminders",
+            "app.tasks.retention",
             "app.tasks.skill_history",
             "app.tasks.streak_reminders",
             "app.tasks.vocabulary_enrichment",
@@ -50,6 +73,11 @@ if Celery is not None:
     celery_app.conf.enable_utc = True
     celery_app.conf.task_acks_late = True
     celery_app.conf.worker_prefetch_multiplier = 1
+    celery_app.conf.task_routes = long_task_routes(settings.CELERY_LONG_QUEUE_ENABLED)
+    celery_app.conf.task_annotations = {
+        name: {"soft_time_limit": LONG_SOFT_LIMIT_SECONDS, "time_limit": LONG_HARD_LIMIT_SECONDS}
+        for name in LONG_TASKS
+    }
     # Nothing reads a task's return value (routes keep only `.id`, for revoke), yet every run stored
     # a celery-task-meta key for a day: ~11k keys, 95% of prod Redis. A task that needs its result
     # must say so with @celery_app.task(ignore_result=False); results that are stored live an hour.
@@ -80,20 +108,21 @@ if Celery is not None:
         """Last-run time per task, for the admin Operations Center."""
         from app.core.celery_status import record_run
 
-        record_run(getattr(sender, "name", None), state or "SUCCESS")
+        if state != "FAILURE":  # already recorded by task_failure, with its message
+            record_run(getattr(sender, "name", None), state or "SUCCESS")
 
     @task_failure.connect
     def _record_task_failure(sender=None, exception=None, **_kwargs) -> None:
         from app.core.celery_status import record_run
-
-        record_run(getattr(sender, "name", None), "FAILURE", error=repr(exception))
-
         from app.services.ops_errors import location_from_exc, record_error_sync
+
+        message = error_message(exception)
+        record_run(getattr(sender, "name", None), "FAILURE", error=f"{type(exception).__name__}: {message}")
 
         record_error_sync(
             service="worker", kind="error", method="TASK", route=getattr(sender, "name", None) or "<unknown>",
             status=500, error_type=type(exception).__name__, location=location_from_exc(exception),
-            message=str(exception),
+            message=message,
         )
 
     celery_app.conf.beat_schedule = {
@@ -128,13 +157,25 @@ if Celery is not None:
             "task": "app.tasks.nurture.send_learning_eval_reminders",
             "schedule": crontab(minute=40),
         },
+        # Hourly from the first learner's Sunday evening (UTC+14) to the last one's Monday (UTC-12);
+        # one mail per learner and week, and the hours spread the daily mail budget.
         "send-weekly-summaries": {
             "task": "app.tasks.nurture.send_weekly_summaries",
-            "schedule": crontab(hour=11, minute=0, day_of_week=0),
+            "schedule": crontab(minute=50, day_of_week="0,1,2"),
         },
+        # Hourly: each learner is caught in their own morning, once per learner day.
         "send-word-of-day": {
             "task": "app.tasks.word_of_day.send_word_of_day",
-            "schedule": crontab(hour=8, minute=0),
+            "schedule": crontab(minute=0),
+        },
+        "dispatch-due-campaigns": {
+            "task": "app.tasks.notification_campaign.dispatch_due_campaigns",
+            "schedule": crontab(),
+            "options": {"expires": 55},
+        },
+        "prune-campaign-recipients": {
+            "task": "app.tasks.notification_campaign.prune_campaign_recipients",
+            "schedule": crontab(hour=4, minute=0),
         },
         "cleanup-expired-content-agent-uploads": {
             "task": "app.tasks.content_agent.cleanup_expired_content_agent_uploads",
@@ -174,6 +215,11 @@ if Celery is not None:
         "prune-revenuecat-webhook-events": {
             "task": "app.tasks.entitlements.prune_revenuecat_webhook_events",
             "schedule": crontab(hour=3, minute=55),
+        },
+        # Every other table that grows with use: one rule each in services/retention_service.py.
+        "prune-old-rows": {
+            "task": "app.tasks.retention.prune_old_rows",
+            "schedule": crontab(hour=4, minute=30),
         },
         "prune-wallet-transactions": {
             "task": "app.tasks.wallet_history.prune_wallet_transactions",

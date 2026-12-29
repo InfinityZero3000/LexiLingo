@@ -150,6 +150,9 @@ async def auth_client_with_profile():
     mock_user.total_xp = 0
 
     mock_profile = _make_mock_profile()
+    # The same result also answers the streak read: give it a real (empty) last day.
+    mock_profile.current_streak = 0
+    mock_profile.last_activity_date = None
 
     async def mock_get_db():
         mock_result = MagicMock()

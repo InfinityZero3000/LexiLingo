@@ -346,7 +346,13 @@ class Settings(BaseSettings):
     RANKING_AGENT_MAX_ACTIVE_JOBS_PER_ADMIN: int = 3
     RANKING_AGENT_AI_INSIGHTS_TIMEOUT_SECONDS: float = 30.0
 
+    # `false` in the env file (and a worker recreate) stops deletion: the task then only counts.
+    RETENTION_DELETE_ENABLED: bool = True
+
     # Notification Campaign Agent
+    # Sends the tasks in celery_app.LONG_TASKS to the `long` queue. Turn on only while
+    # backend-long-worker runs: nobody else reads that queue.
+    CELERY_LONG_QUEUE_ENABLED: bool = False
     NOTIFICATION_CAMPAIGN_ENABLED: bool = True
     NOTIFICATION_CAMPAIGN_MAX_ACTIVE_JOBS_PER_ADMIN: int = 3
     NOTIFICATION_CAMPAIGN_AI_TIMEOUT_SECONDS: float = 30.0
@@ -458,6 +464,8 @@ class Settings(BaseSettings):
     NURTURE_EMAILS_ENABLED: bool = False
     NURTURE_START_ROUTE: str = "/courses"
     NURTURE_STREAK_LOCAL_HOUR: int = 20
+    WORD_OF_DAY_LOCAL_HOUR: int = 8
+    NURTURE_WEEKLY_LOCAL_HOUR: int = 18
     NURTURE_MAX_PER_RUN: int = 200
     # Resend's free tier is 100 a day and shares it with verification and
     # password-reset mail, so nurture may use only part of it.

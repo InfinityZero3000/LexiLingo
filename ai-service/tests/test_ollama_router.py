@@ -35,7 +35,7 @@ def _admin_headers(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_ollama_health_real_settings_field_returns_disabled_response(monkeypatch):
-    monkeypatch.setattr("api.routes.ollama_router.settings.USE_OLLAMA", False)
+    monkeypatch.setattr("api.routes.ollama_router.settings.OLLAMA_ENABLED", False)
     app = _make_app()
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -46,11 +46,11 @@ async def test_ollama_health_real_settings_field_returns_disabled_response(monke
 
 
 @pytest.mark.asyncio
-async def test_ollama_health_use_ollama_false_returns_503():
+async def test_ollama_health_ollama_enabled_false_returns_503():
     app = _make_app()
 
     with patch("api.routes.ollama_router.settings") as mock_settings:
-        mock_settings.USE_OLLAMA = False
+        mock_settings.OLLAMA_ENABLED = False
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.get("/ollama/health")
 
@@ -59,7 +59,7 @@ async def test_ollama_health_use_ollama_false_returns_503():
 
 
 @pytest.mark.asyncio
-async def test_ollama_health_use_ollama_true_healthy_returns_200(monkeypatch):
+async def test_ollama_health_ollama_enabled_true_healthy_returns_200(monkeypatch):
     app = _make_app()
     svc = _mock_ollama_service(health=True, models=["lexilingo-qwen3-1.7b", "other-model"])
 
@@ -67,7 +67,7 @@ async def test_ollama_health_use_ollama_true_healthy_returns_200(monkeypatch):
         patch("api.routes.ollama_router.settings") as mock_settings,
         patch("api.routes.ollama_router.get_ollama_service", return_value=svc),
     ):
-        mock_settings.USE_OLLAMA = True
+        mock_settings.OLLAMA_ENABLED = True
         mock_settings.OLLAMA_BASE_URL = "http://localhost:11434"
         mock_settings.OLLAMA_MODEL = "lexilingo-qwen3-1.7b"
         headers = _admin_headers(monkeypatch)
@@ -83,7 +83,7 @@ async def test_ollama_health_use_ollama_true_healthy_returns_200(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_ollama_health_use_ollama_true_unhealthy_returns_error(monkeypatch):
+async def test_ollama_health_ollama_enabled_true_unhealthy_returns_error(monkeypatch):
     app = _make_app()
     svc = _mock_ollama_service(health=False)
 
@@ -91,7 +91,7 @@ async def test_ollama_health_use_ollama_true_unhealthy_returns_error(monkeypatch
         patch("api.routes.ollama_router.settings") as mock_settings,
         patch("api.routes.ollama_router.get_ollama_service", return_value=svc),
     ):
-        mock_settings.USE_OLLAMA = True
+        mock_settings.OLLAMA_ENABLED = True
         headers = _admin_headers(monkeypatch)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.get("/ollama/health", headers=headers)
@@ -101,11 +101,11 @@ async def test_ollama_health_use_ollama_true_unhealthy_returns_error(monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_ollama_chat_use_ollama_false_returns_503():
+async def test_ollama_chat_ollama_enabled_false_returns_503():
     app = _make_app()
 
     with patch("api.routes.ollama_router.settings") as mock_settings:
-        mock_settings.USE_OLLAMA = False
+        mock_settings.OLLAMA_ENABLED = False
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.post("/ollama/chat", json={"message": "Hello!"})
 
@@ -121,7 +121,7 @@ async def test_ollama_chat_success_returns_response_and_model(monkeypatch):
         patch("api.routes.ollama_router.settings") as mock_settings,
         patch("api.routes.ollama_router.get_ollama_service", return_value=svc),
     ):
-        mock_settings.USE_OLLAMA = True
+        mock_settings.OLLAMA_ENABLED = True
         mock_settings.OLLAMA_MODEL = "lexilingo-qwen3-1.7b"
         headers = _admin_headers(monkeypatch)
 
@@ -149,7 +149,7 @@ async def test_ollama_analyze_success_returns_task_result_model(monkeypatch):
         patch("api.routes.ollama_router.settings") as mock_settings,
         patch("api.routes.ollama_router.get_ollama_service", return_value=svc),
     ):
-        mock_settings.USE_OLLAMA = True
+        mock_settings.OLLAMA_ENABLED = True
         mock_settings.OLLAMA_MODEL = "lexilingo-qwen3-1.7b"
         headers = _admin_headers(monkeypatch)
 
@@ -178,7 +178,7 @@ async def test_ollama_models_success_returns_models_list(monkeypatch):
         patch("api.routes.ollama_router.settings") as mock_settings,
         patch("api.routes.ollama_router.get_ollama_service", return_value=svc),
     ):
-        mock_settings.USE_OLLAMA = True
+        mock_settings.OLLAMA_ENABLED = True
         mock_settings.OLLAMA_MODEL = "lexilingo-qwen3-1.7b"
         headers = _admin_headers(monkeypatch)
 

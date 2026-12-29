@@ -300,6 +300,11 @@ class AppColorRoles {
   static Color primary(bool isDark) =>
       isDark ? AppColors.primaryDarkMode : AppColors.primary;
 
+  /// Icons, links and selection on sign-in screens. Mint itself only reads on
+  /// dark ground; on light it stays a button fill.
+  static Color authAccent(bool isDark) =>
+      isDark ? AppColors.accentMint : AppColors.primary;
+
   static Color primaryDeep(bool isDark) =>
       isDark ? AppColors.primaryDarkModeDeep : AppColors.primaryDark;
 

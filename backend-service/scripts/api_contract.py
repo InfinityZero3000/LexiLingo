@@ -1,6 +1,7 @@
 """Find API changes that would break an app version already on learners' phones.
 
   python -m scripts.api_contract dump FILE         write this checkout's OpenAPI document
+                                                   (--app api.main:app from ai-service/)
   python -m scripts.api_contract compare OLD NEW   exit 1 on a breaking change not listed in ALLOWED
 
 Released apps keep calling the API for months, so a field they read must stay and a field they do not
@@ -10,6 +11,7 @@ send must not become required. A deliberate break goes into api_breaking_allowed
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import sys
 from pathlib import Path
@@ -17,7 +19,7 @@ from typing import Any
 
 ALLOWED = Path(__file__).resolve().parents[1] / "api_breaking_allowed.txt"
 METHODS = ("get", "post", "put", "patch", "delete")
-# Called by ai-service only, which deploys together with the backend.
+# Called by the other service only; both deploy together.
 PRIVATE_PREFIXES = ("/api/v1/internal/",)
 
 Schema = dict[str, Any]
@@ -172,15 +174,17 @@ def allowed_breaks(text: str) -> set[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Find breaking API changes")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("dump").add_argument("file", type=Path)
+    dump = commands.add_parser("dump")
+    dump.add_argument("file", type=Path)
+    dump.add_argument("--app", default="app.main:app", help="module:attribute of the FastAPI app")
     compare = commands.add_parser("compare")
     compare.add_argument("old", type=Path)
     compare.add_argument("new", type=Path)
     args = parser.parse_args(argv)
 
     if args.command == "dump":
-        from app.main import app
-
+        module, attribute = args.app.split(":")
+        app = getattr(importlib.import_module(module), attribute)
         args.file.write_text(json.dumps(app.openapi(), sort_keys=True))
         return 0
 

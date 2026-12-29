@@ -97,7 +97,7 @@ def test_a_model_repeated_on_one_row_is_counted_once():
 RAW = {
     "totals": [{"turns": 4, "errors": 1, "degraded": 1, "hits": 2, "topic_turns": 1, "prompt_sum": 3000,
                 "completion_sum": 600, "cached_sum": 1200, "prompt_avg": 1500.0,
-                "completion_avg": 300.0, "cached_avg": 600.0, "usage_turns": 2, "partial_turns": 1}],
+                "completion_avg": 300.0, "cached_avg": 600.0, "usage_turns": 2, "partial_turns": 1, "observed": 4}],
     "latency_all": [{"_id": None, "latency_ms": [800.0, 2400.0], "ttft_ms": [300.0, 900.0],
                      "first_chunk_ms": [None, None]}],
     "latency_by_hit": [
@@ -523,3 +523,31 @@ async def test_keys_route_returns_the_pool_report(monkeypatch):
             res = await client.get("/api/v1/ai/monitoring/llm-keys", headers={"X-Admin-Key": "right"})
 
     assert res.status_code == 200 and res.json()["mode"] == "pool"
+
+
+def test_hit_rate_counts_only_turns_that_observed_the_cache():
+    """Turns that skipped the cache (bypass, degraded, failed) are not in the denominator."""
+    raw = {**RAW, "totals": [{**RAW["totals"][0], "turns": 4, "hits": 1, "observed": 2}]}
+    assert _report(raw)["cache"]["hit_rate"] == 0.5
+
+
+def test_an_observed_turn_has_a_real_cache_hit_and_no_bypass():
+    pipeline = ai_monitoring.build_chat_pipeline(NOW - timedelta(hours=24), ai_monitoring.WINDOWS["24h"])
+    totals = pipeline[1]["$facet"]["totals"][0]["$group"]
+    observed = totals["observed"]["$sum"]["$cond"][0]["$and"]
+    assert observed == [
+        {"$in": ["$cache_hit", [True, False]]},
+        {"$in": [{"$ifNull": ["$cache_bypass", ""]}, [""]]},
+    ]
+
+
+def test_miss_latency_counts_the_same_turns_as_the_hit_rate():
+    """A turn that skipped the cache is neither a hit nor a miss in the latency split."""
+    pipeline = ai_monitoring.build_chat_pipeline(NOW - timedelta(hours=24), ai_monitoring.WINDOWS["24h"])
+    group_id = pipeline[1]["$facet"]["latency_by_hit"][0]["$group"]["_id"]
+    assert group_id == {"$cond": [ai_monitoring._OBSERVED_CACHE, {"$eq": ["$cache_hit", True]}, None]}
+    skipped = {"_id": None, "latency_ms": [9000.0, 9000.0], "ttft_ms": [None, None], "first_chunk_ms": [None, None]}
+    raw = {**RAW, "latency_by_hit": [*RAW["latency_by_hit"], skipped]}
+    report = _report(raw)
+    assert report["latency"]["miss"]["latency_ms"] == {"p50": 1500.0, "p95": 2600.0}
+    assert report["latency"]["hit"]["latency_ms"]["p95"] == 40.0

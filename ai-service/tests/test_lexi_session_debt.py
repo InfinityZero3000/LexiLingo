@@ -19,6 +19,7 @@ from api.routes import chat as chat_route
 from api.routes import lexi_chat as lexi_route
 from api.routes import topic_chat as topic_route
 from api.services import lexi_chat_service as svc
+from api.services import lexi_turn_store
 from api.services.lexi_idempotency_store import LexiIdempotencyStore
 from api.services.lexi_session_store import LexiSessionStore
 
@@ -30,7 +31,7 @@ def store(monkeypatch):
     s = create_autospec(LexiSessionStore, instance=True)
     s.get_session.return_value = None
     s.get_messages.return_value = []
-    monkeypatch.setattr(svc, "lexi_store", s)
+    monkeypatch.setattr(lexi_turn_store, "lexi_store", s)
     return s
 
 
@@ -38,7 +39,7 @@ def store(monkeypatch):
 def idem(monkeypatch):
     i = create_autospec(LexiIdempotencyStore, instance=True)
     i.replay_or_claim.return_value = svc.IdempotencyClaim("k", "h", "owner", None)
-    monkeypatch.setattr(svc, "lexi_idempotency_store", i)
+    monkeypatch.setattr(lexi_turn_store, "lexi_idempotency_store", i)
     return i
 
 
@@ -81,7 +82,7 @@ async def test_expired_cache_is_rehydrated_so_next_turn_keeps_its_context(store)
         {"id": "m1", "role": "user", "content": "hi", "timestamp": "2026-01-01T00:00:00+00:00"},
         {"id": "m2", "role": "assistant", "content": "hello", "timestamp": "2026-01-01T00:00:01+00:00"},
     ]
-    history = await svc.prepare_existing_lexi_session("s1", USER, _db(doc, list(reversed(msgs))))
+    history = await lexi_turn_store.prepare_existing_lexi_session("s1", USER, _db(doc, list(reversed(msgs))))
 
     assert [m["id"] for m in history] == ["m1", "m2"]
     cached = store.set_session.await_args.args[1]
@@ -99,7 +100,7 @@ async def test_evicted_message_list_falls_back_to_mongo_instead_of_empty_history
     msgs = [{"id": "m1", "role": "user", "content": "hi", "timestamp": "2026-01-01T00:00:00+00:00"}]
     db = _db({"session_id": "s1", "user_id": "u1", "message_count": 4}, msgs)
 
-    history = await svc.prepare_existing_lexi_session("s1", USER, db)
+    history = await lexi_turn_store.prepare_existing_lexi_session("s1", USER, db)
 
     assert [m["id"] for m in history] == ["m1"]
     # Mongo has no story_context for this legacy row; the cached one must survive.
@@ -112,7 +113,7 @@ async def test_hot_cache_still_skips_mongo(store):
     store.get_messages.return_value = [{"role": "user", "content": "x"}]
     db = _db()
 
-    assert await svc.prepare_existing_lexi_session("s1", USER, db) == [{"role": "user", "content": "x"}]
+    assert await lexi_turn_store.prepare_existing_lexi_session("s1", USER, db) == [{"role": "user", "content": "x"}]
     db.sessions.find_one.assert_not_awaited()
     store.set_session.assert_not_awaited()
 
@@ -120,7 +121,7 @@ async def test_hot_cache_still_skips_mongo(store):
 @pytest.mark.asyncio
 async def test_session_creation_persists_story_context_to_mongo(store):
     db = _db()
-    await svc.create_lexi_session_for_user("s1", "u1", "At the airport", db)
+    await lexi_turn_store.create_lexi_session_for_user("s1", "u1", "At the airport", db)
     assert db.sessions.update_one.await_args.args[1]["$set"]["story_context"] == "At the airport"
 
 
@@ -128,7 +129,7 @@ async def test_session_creation_persists_story_context_to_mongo(store):
 async def test_create_route_goes_through_the_shared_helper(store):
     db = _db()
     with patch.object(lexi_route, "enforce_user_scope", autospec=True, side_effect=lambda cu, uid: uid), \
-            patch.object(svc, "create_lexi_session_for_user", autospec=True) as helper:
+            patch.object(lexi_turn_store, "create_lexi_session_for_user", autospec=True) as helper:
         result = await lexi_route.create_lexi_session(
             request=lexi_route.LexiSessionRequest(user_id="u1"), db=db, current_user=USER
         )
@@ -187,7 +188,7 @@ async def test_over_quota_new_chat_does_not_create_a_session(store, idem):
     with patch.object(lexi_route, "enforce_user_scope", autospec=True, side_effect=lambda cu, uid: uid), \
             patch.object(lexi_route, "enforce_llm_quota", autospec=True,
                          side_effect=HTTPException(status_code=429, detail="quota")), \
-            patch.object(svc, "create_lexi_session_for_user", autospec=True) as create:
+            patch.object(lexi_turn_store, "create_lexi_session_for_user", autospec=True) as create:
         with pytest.raises(HTTPException) as exc:
             await lexi_route.lexi_chat(**kwargs)
 
@@ -196,7 +197,7 @@ async def test_over_quota_new_chat_does_not_create_a_session(store, idem):
 
 
 def test_audit_status_flags_the_canned_apology():
-    assert svc.audit_status(svc.SAFE_RESPONSE_MODEL) == "degraded"
+    assert svc.audit_status(lexi_turn_store.SAFE_RESPONSE_MODEL) == "degraded"
     assert svc.audit_status("groq/qwen") == "success"
 
 
@@ -208,7 +209,7 @@ async def _run_stream(monkeypatch, store, *, tokens, db, request_story=None, pro
     import api.services.learner_observation_spool as spool_mod
     import api.services.orchestrator as orch_mod
     import api.services.trace_cag.benchmark.ranking as ranking_mod
-    import api.services.trace_cag.cache_utils as cache_mod
+    from api.services.trace_cag import cache_store
     import api.services.trace_cag.nodes_v2 as nodes_mod
     from api.services.trace_cag.graph import TraceCAGPipeline
 
@@ -227,14 +228,14 @@ async def _run_stream(monkeypatch, store, *, tokens, db, request_story=None, pro
         for t in tokens:
             yield t
 
-    write_cache = create_autospec(cache_mod._write_cache_entry)
+    write_cache = create_autospec(cache_store._write_cache_entry)
     audit = create_autospec(audit_mod.emit_ai_audit_event)
     for mod, name, fake in [
         (orch_mod, "get_orchestrator", create_autospec(orch_mod.get_orchestrator, return_value=orchestrator)),
         (nodes_mod, "build_generation_prompt",
          create_autospec(nodes_mod.build_generation_prompt, return_value=("sys", []))),
         (nodes_mod, "stream_llm_tokens", create_autospec(nodes_mod.stream_llm_tokens, side_effect=_tokens)),
-        (cache_mod, "_write_cache_entry", write_cache),
+        (cache_store, "_write_cache_entry", write_cache),
         (ranking_mod, "_update_ranker_from_generation",
          create_autospec(ranking_mod._update_ranker_from_generation)),
         (audit_mod, "emit_ai_audit_event", audit),
@@ -349,7 +350,7 @@ async def test_chat_route_audits_the_canned_apology_as_degraded(store, idem):
     store.get_session.return_value = {"session_id": "s1", "user_id": "u1"}
     result = svc.PipelineResult(
         lexi_response=svc.SAFE_FIXED_RESPONSE, user_text="hello", message_id="m1", session_id="s1",
-        model_used=svc.SAFE_RESPONSE_MODEL,
+        model_used=lexi_turn_store.SAFE_RESPONSE_MODEL,
         metadata={"pipeline_steps": [], "latency_ms": 1, "quota": {}},
     )
     with patch.object(lexi_route, "enforce_user_scope", autospec=True, side_effect=lambda cu, uid: uid), \

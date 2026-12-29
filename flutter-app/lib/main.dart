@@ -58,7 +58,6 @@ import 'package:lexilingo_app/features/course/presentation/screens/course_detail
 import 'package:lexilingo_app/features/gamification/presentation/screens/leaderboard_screen.dart';
 import 'package:lexilingo_app/features/learning/presentation/screens/learning_session_screen.dart';
 import 'package:lexilingo_app/features/auth/presentation/widgets/auth_wrapper.dart';
-import 'package:lexilingo_app/features/chat/presentation/providers/chat_provider.dart';
 import 'package:lexilingo_app/features/chat/presentation/providers/story_provider.dart';
 import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
@@ -84,7 +83,6 @@ import 'package:lexilingo_app/features/vocabulary/presentation/screens/flashcard
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/word_of_day_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
     as vocab_di;
-import 'package:lexilingo_app/features/user/presentation/providers/user_provider.dart';
 import 'package:lexilingo_app/features/user/presentation/providers/settings_provider.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/promo_banner_provider.dart';
@@ -128,6 +126,8 @@ import 'package:lexilingo_app/features/books/presentation/screens/book_library_s
     deferred as book_library;
 import 'package:lexilingo_app/features/mistakes/presentation/pages/mistake_notebook_page.dart'
     deferred as mistakes;
+import 'package:lexilingo_app/features/grammar/presentation/pages/grammar_library_page.dart'
+    deferred as grammar;
 import 'package:lexilingo_app/features/offline/presentation/pages/offline_sync_center_page.dart'
     deferred as offline_sync;
 import 'package:lexilingo_app/features/premium/presentation/screens/paywall_screen.dart';
@@ -421,11 +421,9 @@ class _LexiLingoAppState extends State<LexiLingoApp>
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => di.sl<AuthProvider>()),
-        UserSessionSync.provider(() => di.sl<UserProvider>()),
         UserSessionSync.provider(() => di.sl<HomeProvider>()),
         ChangeNotifierProvider(create: (_) => di.sl<PromoBannerProvider>()),
         UserSessionSync.provider(() => di.sl<ProfileProvider>()),
-        UserSessionSync.provider(() => di.sl<ChatProvider>()),
         UserSessionSync.provider(() => di.sl<StoryProvider>()),
         UserSessionSync.provider(() => di.sl<CourseProvider>()),
         UserSessionSync.provider(() => di.sl<LearningProvider>()),
@@ -532,6 +530,12 @@ class _LexiLingoAppState extends State<LexiLingoApp>
               (context) => DeferredPage(
                 loadLibrary: mistakes.loadLibrary,
                 builder: (_) => mistakes.MistakeNotebookPage(),
+              ),
+            ),
+            '/grammar': LearnerRoute.builder(
+              (context) => DeferredPage(
+                loadLibrary: grammar.loadLibrary,
+                builder: (_) => grammar.GrammarLibraryPage(),
               ),
             ),
             '/profile': LearnerRoute.builder(

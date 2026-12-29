@@ -55,4 +55,22 @@ class VocabLocalDataSource {
       'partOfSpeech': word.partOfSpeech ?? '',
     });
   }
+
+  /// The row of [word] and any copy of it: the same word and part of speech.
+  Future<void> removeWord(VocabWord word) async {
+    final db = await dbHelper.database;
+    final userId = await UserScopeService.getActiveUserId();
+    await db.delete(
+      'vocabulary',
+      where:
+          "(id = ? OR (LOWER(word) = ? AND COALESCE(partOfSpeech, '') = ?)) "
+          "AND (userId = ? OR userId IS NULL)",
+      whereArgs: [
+        word.id ?? -1,
+        word.word.trim().toLowerCase(),
+        word.partOfSpeech ?? '',
+        userId ?? '',
+      ],
+    );
+  }
 }

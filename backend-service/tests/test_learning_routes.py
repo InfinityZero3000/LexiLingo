@@ -13,7 +13,7 @@ from app.models.course import Course, Unit, Lesson
 from app.models.games import XPTransaction
 from app.models.user import User
 from app.models.progress import LessonAttempt, UserProgress, Streak
-from app.routes.learning import _answers_match, _speaking_answers_match
+from app.services.answer_matching import _answers_match, _speaking_answers_match
 
 
 def test_speaking_answer_match_allows_minor_stt_difference():

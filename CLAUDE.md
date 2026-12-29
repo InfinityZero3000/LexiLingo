@@ -19,6 +19,9 @@ Language learning app (Duolingo-style). Stack:
 
 - Flutter: Clean Architecture — `data/` → `domain/` → `presentation/`. Never import presentation from domain
   (`test/guards/clean_architecture_layers_guard_test.dart`).
+- Flutter: cross-layer imports (presentation → data, core → features, feature → feature) only shrink, and every file
+  under `lib/` is reached from `main.dart` (`test/guards/import_ratchet_guard_test.dart`). Move the shared class; never
+  add a line to `import_ratchet_baseline.json`.
 - Backend: async-first — all DB calls use `await`, never sync SQLAlchemy.
 - Backend: a `services`, `crud`, `models`, `core` or `schemas` module never imports `app.routes`; shared
   constants live in `app/core` (`weeks.py`, `youtube_catalog.py`) (`tests/test_architecture_guards.py`).
@@ -117,6 +120,9 @@ Terms: `docs/LEARNER_MODEL_GLOSSARY.md`. Why each rule below exists: its §10–
   fallback). Games map through `GAME_TYPE_SKILL`. Label new content; `scripts/backfill_content_skill.py` fixes rows.
 - One overall score: `ProficiencyService.weighted_overall`. `SKILL_WEIGHTS`: four skills 20% each, vocabulary and grammar 10%.
 - Placement scores above chance (`chance_corrected_percentage`, `PLACEMENT_LEVEL_THRESHOLDS`); a repeated answer is a 422.
+- A wrong graded lesson answer goes into the mistake notebook (`lesson_mistake_entry`); writing and spoken repeats never do (`test_lesson_mistakes.py`).
+- Deleting a saved word (`remove_from_collection`) keeps its XP and stops the concept's reviews unless another saved sense remains (`test_saved_word_removal.py`).
+- `ai_answer_reports`: one row per learner and message, and admin responses never say who reported (`test_ai_reports.py`).
 - Lexi's suggested practice is a retrieval question in English (`_build_suggested_practice`); its answer is chat activity.
 
 ## Levels, promotion exam, rank, league
@@ -234,20 +240,39 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   learner → admin (`lock_users`) → `replayed_response`; one commit. New hand-out routes follow the same order.
 - Flutter refreshes built providers after a progress mutation through `ProgressRefreshCoordinator` (`docs/xp-progress-sync.md`).
 
+## Other learners' profiles, the feed and the grammar library
+
+- What one learner sees of another goes through `app/core/public_profile.py` (`public_name`, `public_username`,
+  `visible_to`): never an email, a location or a username made from the email
+  (`test_other_learners_are_named_through_public_profile`, `tests/test_public_profiles.py`).
+- `users.profile_visibility = "private"` hides an account from search, suggestions, nearby, the feed and its profile
+  page, and nobody new can follow it. The weekly league still shows the name; the setting's text says so.
+- `ActivityFeed` rows are written only by `app/services/social_feed.py`, in the caller's transaction; the app writes the
+  line from `activity_type` + `activity_data` (`activityText`), `message` is the fallback.
+- Learners read a grammar lesson only once `is_published`; every admin write passes `grammar_library.ensure_publishable`
+  (summary, 200 characters, 3 examples). Reading is no evidence. Drafts live in `backend-service/content/grammar/lessons.json`;
+  `scripts/fill_grammar_library.py` (dry-run default) adds them unpublished; `--publish --review "<who read them>"`
+  shows only text equal to that file and records the review in `audit_logs` (`tests/test_grammar_library.py`).
+
 ## Data growth
 
 - Every new table gets an entry in `TABLE_GROWTH` (`backend-service/app/core/table_growth.py`): `catalog`,
-  `bounded_per_user`, `rollup`, `pruned:<beat entry>` or `open:DATA_RETENTION#<anchor>` (`tests/test_table_growth_registry.py`).
+  `bounded_per_user`, `rollup`, `pruned:<beat entry>`, `kept:` or `open:DATA_RETENTION#<anchor>` (`tests/test_table_growth_registry.py`).
   An `open:` table needs a numbered section in `docs/operations/DATA_RETENTION.md`; a shipped prune task flips it to `pruned:`.
 - Analytics and metrics count real learners through `analytics_user_clause()` (`app/core/real_users.py`: no seed email,
   no `test` role); never filter `Role.slug == "test"` by hand (`test_architecture_guards.py`). `real_user_clause()` is
   the email half only (mail, public stats).
 - "Returned on day n" (activation funnel) = league XP (`source NOT IN NON_LEAGUE_SOURCES`) or a started lesson that
   UTC day, never `daily_activities`: achievement batches write that row for learners who did not open the app.
-- Tables with no retention yet are listed with readers and proposed windows in `docs/operations/DATA_RETENTION.md`.
+- Retention is one rule per table in `services/retention_service.py` (`test_retention.py`); it refuses a rule that
+  covers over 1,000 rows and 20% of its table; `RETENTION_DELETE_ENABLED=false` stops it. Windows: `docs/operations/DATA_RETENTION.md`.
+  An all-time number never reads a pruned table (finished `game_sessions` rows stay for `games_completed`).
   Never prune `xp_transactions` with a plain DELETE: it is the dedup guard and the balance ledger.
 - `ExerciseAttempt` is write-only, pruned after 90 days (`prune_exercise_attempts`); read history from `SkillDailyStat`
   (one UPSERT row per user, day, skill).
+- A task that can run for minutes goes into `LONG_TASKS` (`celery_app.py`): its own queue, worker and time limits; the other worker has one thread and no limits.
+- Anything that sends to learners in the background claims and commits **before** sending, and never resends an unknown outcome
+  (`notification_campaign/delivery.py`, `reminder_service._claim`; `test_notification_campaign_delivery.py`, `test_reminder_delivery.py`).
 - Celery stores no task results (`task_ignore_result=True`, `result_expires=3600`): unread `celery-task-meta-*` keys were
   95% of prod Redis. A task whose result is read needs `ignore_result=False` (`test_celery_task_registration.py`).
 - One backend process polls the learner-state outbox: the API worker holding a Postgres advisory lock (`OutboxLeader`,
@@ -331,7 +356,7 @@ change that the models do not declare is invisible to it.
 Tests: `tests/test_schema_drift.py`. Declare in the models anything a migration adds.
 A concurrent index build or drop goes through `create_index_concurrently` / `drop_index_concurrently`
 (`app/core/migration_ops.py`), never a hand-written `CONCURRENTLY`: env.py's 5 s `lock_timeout` aborts one half-built,
-so the helper raises it to 15 min (statement 60 min) for the build only; a timeout fails cleanly and the next run replaces the INVALID index.
+so the helper raises it to 15 min (statement 60 min) for the build only, in a revision that does nothing else (`test_migrations_expand_only.py`); a timeout fails cleanly and the next run replaces the INVALID index.
 
 ## Learning-effectiveness evaluation
 
@@ -443,6 +468,8 @@ Reasons and incident numbers: `docs/TRACE_CAG_PIPELINE.md` §31.
 - Warm-up triggers (`/warmup`, `/api/v1/warmup`, `/api/v1/ai/warmup`) need `verify_admin_api_key`
   (`test_warmup_routes_require_the_admin_key`); health routes give anonymous callers status only, details with `X-Admin-Key`.
   `/ai/trace-cag/analyze` takes the profile from the backend learner card; a supplied one only with `use_supplied_profile`, run with no user id, uncached.
+- Every ai-service answer the app reads declares its shape: `**answers(Model)`, or `**event_stream(Done)` for a stream
+  (`api/models/app_contract.py`), so CI sees a removed field (`tests/test_app_contract.py`).
 - Run the ai-service suite in slices: `tests/` minus big dirs, then `tests/stt`, `tests/trace_cag`, `tests/benchmark`,
   `tests/load`, `tests/content_etl`. Pin any setting a startup branch keys off (`Settings` reads `ai-service/.env`).
 

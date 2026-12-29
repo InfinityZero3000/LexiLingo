@@ -14,13 +14,17 @@ HEALTH_TIMEOUT_SEC="${HEALTH_TIMEOUT_SEC:-300}"
 ALERT_WEBHOOK_URL="${ALERT_WEBHOOK_URL:-}"
 DRY_RUN="${DRY_RUN:-false}"
 
-APP_SERVICES="backend-service backend-reminder-worker ai-service"
+BACKEND_SERVICES="backend-service backend-reminder-worker backend-long-worker"
+APP_SERVICES="${BACKEND_SERVICES} ai-service"
 CORE_CONTAINERS="lexilingo-gateway lexilingo-postgres lexilingo-mongodb lexilingo-redis lexilingo-backend-service lexilingo-reminder-worker lexilingo-ai-service"
 
 # Two backend containers answer behind the same name, so one can be replaced while the other serves.
 # The second is changed first: the first keeps its old image until the new one has proved healthy.
 BACKEND_REPLICA="backend-service-b"
 BACKEND_REPLICA_CONTAINER="lexilingo-backend-service-b"
+# Added after the first deploys, so a commit we roll back to may not define them: "service container".
+LATER_SERVICES="${BACKEND_REPLICA} ${BACKEND_REPLICA_CONTAINER}
+backend-long-worker lexilingo-long-worker"
 
 log() { printf '[auto-deploy] %s\n' "$*"; }
 
@@ -47,6 +51,12 @@ ci_verdict() {
       else "red \(.head_sha)" end'
 }
 
+# $1: the deployed commit. GitHub now and then lists only runs from days ago; the newest of those does not
+# descend from what is deployed, yet the branch, just fetched, still holds it. After a force-push it does not.
+stale_answer() {
+  git merge-base --is-ancestor "$1" "origin/${DEPLOY_BRANCH}"
+}
+
 # stdin: changed paths, one per line. stdout: compose services to move to the new images.
 services_for_changes() {
   local backend=0 ai=0 path
@@ -58,7 +68,7 @@ services_for_changes() {
     esac
   done
   local out=""
-  if [[ "${backend}" == 1 ]]; then out="backend-service backend-reminder-worker"; fi
+  if [[ "${backend}" == 1 ]]; then out="${BACKEND_SERVICES}"; fi
   if [[ "${ai}" == 1 ]]; then out="${out:+${out} }ai-service"; fi
   printf '%s\n' "${out}"
 }
@@ -161,7 +171,7 @@ preflight() {
     alert "disk:${free_gb}" "only ${free_gb}GB free on / (need ${need_gb}GB for ${services}); not deploying"
     return 1
   fi
-  down="$(docker ps -a --filter status=exited --filter status=created --filter status=dead --format '{{.Names}}' | grep '^lexilingo-' | tr '\n' ' ' || true)"
+  down="$(docker ps -a --filter status=exited --filter status=created --filter status=dead --format '{{.Names}}' | grep '^lexilingo-' | still_defined || true)"
   if [[ -n "${down}" ]]; then
     alert "down:${down}" "containers not running before deploy: ${down}; fix them first"
     return 1
@@ -191,10 +201,40 @@ wait_healthy() {
 
 # Read whole, then searched: `grep -q` in the pipe closes it at the match, compose dies of SIGPIPE and pipefail
 # calls that "no replica", now and then. On 2026-12-27 it left the second container on the old image.
-has_replica() {
+has_service() {
   local names
   names="$(compose_img "$1" config --services 2>/dev/null)" || return 1
-  grep -qx "${BACKEND_REPLICA}" <<<"${names}"
+  grep -qx "$2" <<<"${names}"
+}
+has_replica() { has_service "$1" "${BACKEND_REPLICA}"; }
+
+# $1: tags file. stdout: services the compose file defines whose container was never created here, as after
+# the deploy that introduced them. verify_stack expects them, so whatever is deployed next creates them.
+missing_services() {
+  local svc container
+  while read -r svc container; do
+    if has_service "$1" "${svc}" && ! docker inspect "${container}" >/dev/null 2>&1 </dev/null; then printf '%s ' "${svc}"; fi
+  done <<<"${LATER_SERVICES}"
+}
+
+# stdin: stopped containers. stdout: those the compose file still defines; a rollback leaves the others behind.
+still_defined() {
+  local name svc
+  while read -r name; do
+    svc="$(sed -n "s/^\([^ ]*\) ${name}\$/\1/p" <<<"${LATER_SERVICES}")"
+    if [[ -n "${svc}" ]] && ! has_service "${STATE_DIR}/image-tags.env" "${svc}"; then continue; fi
+    printf '%s ' "${name}"
+  done
+}
+
+# $1: tags file. $2: services. stdout: those the compose file defines; naming another fails the whole `up`.
+defined_services() {
+  local svc out=""
+  for svc in $2; do
+    if grep -q "^${svc} " <<<"${LATER_SERVICES}" && ! has_service "$1" "${svc}"; then continue; fi
+    out="${out:+${out} }${svc}"
+  done
+  printf '%s\n' "${out}"
 }
 
 # Runs once, before any serving container changes, so two starting containers never migrate together.
@@ -206,7 +246,11 @@ migrate_schema() {
 # --no-deps: only these services restart, the databases are never touched. --no-build: never compile here.
 # $1: tags file. $2: services.
 swap_services() {
-  local tags="$1" services="$2" svc rest=""
+  local tags="$1" services svc rest=""
+  services="$(defined_services "$1" "$2")"
+  for svc in $(missing_services "$1"); do
+    if [[ " ${services} " != *" ${svc} "* && "${svc}" != "${BACKEND_REPLICA}" ]]; then services="${services} ${svc}"; fi
+  done
   if [[ " ${services} " != *" backend-service "* ]] || ! has_replica "${tags}"; then
     # shellcheck disable=SC2086
     compose_img "${tags}" up -d --no-deps --no-build ${services}
@@ -227,8 +271,11 @@ swap_services() {
 
 # $1: tags file. stdout: the containers that must be healthy.
 expected_containers() {
+  local svc container
   printf '%s' "${CORE_CONTAINERS}"
-  if has_replica "$1"; then printf ' %s' "${BACKEND_REPLICA_CONTAINER}"; fi
+  while read -r svc container; do
+    if has_service "$1" "${svc}"; then printf ' %s' "${container}"; fi
+  done <<<"${LATER_SERVICES}"
 }
 
 # Every core container, not just the swapped ones: on 2026-11-13 a swap of three services left
@@ -280,13 +327,13 @@ prune_images() {
 # Returns 0 deployed, 1 failed verification (rolled back), 2 could not pull or back up (nothing touched),
 # 3 the migration failed (serving containers untouched; retrying the same commit would fail again).
 deploy() {
-  local sha="$1" services="$2" last="$3" migrates="$4" tags="${STATE_DIR}/image-tags.env" new="${STATE_DIR}/image-tags.env.next" first=false
+  local sha="$1" services="$2" last="$3" migrates="$4" tags="${STATE_DIR}/image-tags.env" new="${STATE_DIR}/image-tags.env.next" first=false svc container
   [[ -s "${tags}" ]] || first=true
   next_tags "${services}" "${sha}" < <(cat "${tags}" 2>/dev/null || true) > "${new}"
 
   # Pull before touching anything: a failed download leaves the running containers as they were.
-  # shellcheck disable=SC2086
-  if ! compose_img "${new}" pull ${services}; then
+  # shellcheck disable=SC2046
+  if ! compose_img "${new}" pull $(defined_services "${new}" "${services}"); then
     rm -f "${new}"
     alert "pull:${sha}" "could not pull images for ${sha} (${services}); nothing was changed"
     return 2
@@ -317,10 +364,12 @@ deploy() {
   if [[ "${first}" == true ]]; then
     compose_local up -d --no-deps --no-build ${services}
   else
-    # The commit going back may predate the second container; it must not stay behind on the bad image.
-    if ! has_replica "${tags}" && docker inspect "${BACKEND_REPLICA_CONTAINER}" >/dev/null 2>&1; then
-      docker stop "${BACKEND_REPLICA_CONTAINER}" >/dev/null || true
-    fi
+    # The commit going back may predate a container; it must not stay behind on the bad image.
+    while read -r svc container; do
+      if ! has_service "${tags}" "${svc}" && docker inspect "${container}" >/dev/null 2>&1; then
+        docker stop "${container}" >/dev/null </dev/null || true
+      fi
+    done <<<"${LATER_SERVICES}"
     swap_services "${tags}" "${services}" || true
   fi
   if verify_stack "${tags}"; then
@@ -357,6 +406,10 @@ main() {
   git fetch origin "${DEPLOY_BRANCH}" --quiet
   git cat-file -e "${sha}^{commit}" 2>/dev/null || { log "${sha} not on origin/${DEPLOY_BRANCH}"; exit 0; }
   if ! git merge-base --is-ancestor "${last}" "${sha}"; then
+    if stale_answer "${last}"; then
+      log "GitHub answered with an old list of CI runs (${sha}); waiting for the next one"
+      exit 0
+    fi
     alert "not-ff:${sha}" "${sha} does not descend from the deployed ${last} (force-push?); deploy by hand"
     exit 1
   fi

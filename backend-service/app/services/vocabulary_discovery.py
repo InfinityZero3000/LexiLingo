@@ -188,14 +188,13 @@ async def fresh_vocabulary(
 
 
 async def personalized_word_of_day(
-    db: AsyncSession, user_id: uuid.UUID, profile: dict[str, Any], *, day: date | None = None
+    db: AsyncSession, user_id: uuid.UUID, profile: dict[str, Any], *, day: date
 ) -> VocabularyItem | None:
-    """Return the same persisted selection to the app and push for a UTC day.
+    """Return the same persisted selection to the app and push for one learner day.
 
     The caller commits. A conflict from simultaneous app/push requests reuses
     the winning selection and only records one durable impression event.
     """
-    day = day or datetime.now(UTC).date()
     assignment = (
         select(VocabularyItem)
         .join(VocabularyDailyWord, VocabularyDailyWord.vocabulary_id == VocabularyItem.id)

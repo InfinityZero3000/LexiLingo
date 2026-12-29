@@ -10,6 +10,8 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 failures=0
+# Two checks expect a 401; both services leave those out of the error monitor by this name.
+AGENT="lexilingo-smoke/1"
 
 check_status() {
   local name="$1"
@@ -18,7 +20,7 @@ check_status() {
   local url="${BASE_URL}${path}"
 
   local code
-  code=$(curl -sk --max-time 20 -o /dev/null -w '%{http_code}' "$url" || echo "000")
+  code=$(curl -sk -A "$AGENT" --max-time 20 -o /dev/null -w '%{http_code}' "$url" || echo "000")
 
   if [[ ",${expected}," == *",${code},"* ]]; then
     printf "${GREEN}[PASS]${NC} %-28s %s -> %s (expected: %s)\n" "$name" "$path" "$code" "$expected"

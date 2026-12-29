@@ -58,6 +58,7 @@ void main() {
     expect(httpStatusOf(_envelope(ErrorCodes.authExpired)), 401);
     expect(httpStatusOf(_envelope(ErrorCodes.validationError)), 422);
     expect(httpStatusOf(_envelope(ErrorCodes.conflict)), 409);
+    expect(httpStatusOf(_envelope(ErrorCodes.rateLimited)), 429);
   });
 
   test('bare words count only when there is no status at all', () {

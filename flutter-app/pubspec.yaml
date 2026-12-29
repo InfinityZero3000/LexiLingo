@@ -41,7 +41,6 @@ dependencies:
   path: ^1.9.1
   google_sign_in: ^6.2.1
   flutter_local_notifications: ^19.5.0
-  google_generative_ai: ^0.4.7
   intl: ^0.20.2
   timezone: ^0.10.1
   http: ^1.6.0
@@ -71,7 +70,6 @@ dependencies:
   firebase_auth: ^5.3.4
   firebase_messaging: ^15.1.5
   firebase_crashlytics: ^4.3.0
-  cloud_firestore: ^5.5.2
   flutter_dotenv: ^6.0.0
   
   # Flashcard Animations
@@ -163,7 +161,6 @@ dev_dependencies:
 # The following section is specific to Flutter packages.
   firebase_auth_platform_interface: any
   firebase_messaging_platform_interface: any
-  cloud_firestore_platform_interface: any
 flutter:
 
   # The following line ensures that the Material Icons font is

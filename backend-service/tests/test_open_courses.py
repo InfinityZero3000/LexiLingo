@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.database import Base, get_db
 from app.models.course import Course, Lesson, Unit, exercise_shape_problems
-from app.routes import admin_courses
+from app.routes import admin_course_import
 from app.schemas.course import Exercise
 from app.services import open_courses
 
@@ -22,15 +22,15 @@ async def catalog_client(monkeypatch):
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all, tables=tables)
     api = FastAPI()
-    api.include_router(admin_courses.router)
+    api.include_router(admin_course_import.router)
 
     async def session():
         async with AsyncSession(engine) as db:
             yield db
 
     api.dependency_overrides[get_db] = session
-    api.dependency_overrides[admin_courses.require_courses] = lambda: object()
-    monkeypatch.setattr(admin_courses, "invalidate_course_caches", AsyncMock())
+    api.dependency_overrides[admin_course_import.require_courses] = lambda: object()
+    monkeypatch.setattr(admin_course_import, "invalidate_course_caches", AsyncMock())
     try:
         async with AsyncClient(
             transport=ASGITransport(app=api), base_url="http://test"

@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import ValidationError
+from api.core.error_text import error_message
 from api.services.content_etl.contracts import (
     AllowedLicenseId,
     ContentUsage,
@@ -173,7 +174,7 @@ class ETLPipeline:
                             source_version=source_version,
                             source_location=source_location,
                             error_code=_error_code(exc),
-                            message=str(exc)[:2000],
+                            message=error_message(exc)[:2000],
                             raw_excerpt_hash=_sha256_bytes(
                                 raw_excerpt.encode("utf-8")
                             ),

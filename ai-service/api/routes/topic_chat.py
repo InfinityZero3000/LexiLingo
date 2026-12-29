@@ -17,6 +17,16 @@ from typing import Any, Dict, List
 
 from fastapi.responses import StreamingResponse
 
+from api.core.error_text import error_message
+from api.models.app_contract import (
+    answers,
+    event_stream,
+    TopicCategories,
+    TopicMessages,
+    TopicMessagesMetadata,
+    TopicMessagesPage,
+    TopicSession,
+)
 from api.utils.cursor import (
     build_pagination,
     encode_cursor,
@@ -32,6 +42,7 @@ from api.core.config import settings
 from api.core.quota_guard import default_token_cost_for_endpoint, enforce_llm_quota, enforce_user_quota
 from api.services.subgraph_hot_cache import warm_subgraph
 from api.models.story_schemas import (
+    Story,
     StartTopicSessionRequest,
     StartTopicSessionResponse,
     TopicChatRequest,
@@ -165,6 +176,7 @@ async def list_stories(
 
 @router.get(
     "/categories",
+    **answers(TopicCategories),
     summary="List available story categories"
 )
 async def list_categories(
@@ -223,14 +235,15 @@ async def warm_topic_cache(
     except HTTPException:
         raise
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        import traceback; traceback.print_exc(); logger.error(f"Failed to warm cache: {e}")
+        raise HTTPException(status_code=404, detail=error_message(e))
+    except Exception:
+        logger.exception("Failed to warm cache")
         raise HTTPException(status_code=500, detail="Failed to warm cache")
 
 
 @router.get(
     "/stories/{story_id}",
+    response_model=Story,
     summary="Get story details"
 )
 async def get_story(
@@ -405,9 +418,8 @@ async def start_topic_session(
         
     except HTTPException:
         raise
-    except Exception as e:
-        import traceback
-        logger.error(f"Failed to start topic session: {e}\n{traceback.format_exc()}")
+    except Exception:
+        logger.exception("Failed to start topic session")
         raise HTTPException(
             status_code=500,
             detail="Failed to start topic session"
@@ -568,6 +580,7 @@ TOPIC_STREAM_QUOTA_TIMEOUT_SEC = _env_float("TOPIC_STREAM_QUOTA_TIMEOUT_SEC", 5.
 
 @router.post(
     "/topic-sessions/{session_id}/messages/stream",
+    **event_stream(TopicChatResponse),
     summary="Send message in topic session — streaming SSE variant",
 )
 async def send_topic_message_stream(
@@ -651,6 +664,7 @@ async def send_topic_message_stream(
 
 @router.get(
     "/topic-sessions/{session_id}",
+    **answers(TopicSession),
     summary="Get topic session details"
 )
 async def get_topic_session(
@@ -670,6 +684,7 @@ async def get_topic_session(
 
 @router.get(
     "/topic-sessions/{session_id}/messages",
+    **answers(TopicMessages),
     summary="Get messages for a topic session"
 )
 async def get_topic_messages(
@@ -695,6 +710,7 @@ async def get_topic_messages(
 
 @router.get(
     "/topic-sessions/{session_id}/messages/paged",
+    **answers(TopicMessagesPage),
     summary="Get topic messages with cursor pagination",
 )
 async def get_topic_messages_paged(
@@ -734,6 +750,7 @@ async def get_topic_messages_paged(
 
 @router.get(
     "/topic-sessions/{session_id}/messages/metadata",
+    **answers(TopicMessagesMetadata),
     summary="Get topic message metadata",
 )
 async def get_topic_messages_metadata(
