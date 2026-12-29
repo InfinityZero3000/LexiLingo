@@ -5,7 +5,7 @@ description: "Use when creating, changing or auditing an agent, skill, hook or s
 
 # Running agents and skills
 
-`CLAUDE.md` and `lexilingo-change` take precedence over this file.
+`CLAUDE.md`, `AGENTS.md` and `lexilingo-change` take precedence over this file.
 
 ## 1. Restate the goal only when it matters
 
@@ -32,11 +32,12 @@ A script that writes data or spends quota is dry-run by default.
 
 - The main session is the manager: it holds the goal, delegates, checks results and answers the user.
   Specialists do not manage other specialists.
-- Before adding an agent, read the descriptions in `.claude/agents/`. Extend one that covers most of
+- Before adding an agent, read the descriptions in `.claude/agents/` of the main
+  checkout (not tracked by Git, so a worktree does not have it). Extend one that covers most of
   the job. Add a new one only if it needs different tools, a different model or a separate context,
   and say which.
 - Two agents whose descriptions match the same request are a defect: merge them or narrow one.
-- Spawn agents only when the user asks for them. Otherwise do the work in the current session.
+- Spawn agents only when the user or a project rule (`AGENTS.md`) asks for them. Otherwise do the work in the current session.
 
 ## 4. One context per workstream
 
