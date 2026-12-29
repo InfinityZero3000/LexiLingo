@@ -35,7 +35,7 @@ if command -v docker >/dev/null; then
   install -m 644 "${REPO}/deploy/host/lxd-docker-fw.service" /etc/systemd/system/lxd-docker-fw.service
   systemctl daemon-reload && systemctl enable --now lxd-docker-fw.service
 fi
-if command -v ufw >/dev/null && ufw status | grep -q active; then
+if command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; then
   ufw allow in on lxdbr0; ufw route allow in on lxdbr0; ufw route allow out on lxdbr0
 fi
 

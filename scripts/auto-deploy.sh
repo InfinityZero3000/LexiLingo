@@ -201,9 +201,11 @@ wait_healthy() {
 
 # Read whole, then searched: `grep -q` in the pipe closes it at the match, compose dies of SIGPIPE and pipefail
 # calls that "no replica", now and then. On 2026-12-27 it left the second container on the old image.
+# A list that cannot be read answers yes: a "no" would skip the service in the swap and the checks, and make
+# a rollback stop its healthy container; after a wrong "yes" the next `up` or check fails and is reported.
 has_service() {
   local names
-  names="$(compose_img "$1" config --services 2>/dev/null)" || return 1
+  names="$(compose_img "$1" config --services 2>/dev/null)" || return 0
   grep -qx "$2" <<<"${names}"
 }
 has_replica() { has_service "$1" "${BACKEND_REPLICA}"; }
