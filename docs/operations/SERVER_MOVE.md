@@ -64,7 +64,7 @@ scripts/server-push.sh <host> [--lxd lexilingo]
 bash /root/lexilingo-restore/server-setup.sh --rehearsal
 ```
 
-`--rehearsal` không chạy hai worker (reminder và long), vì chúng gửi mail và push cho học viên thật. Nó cũng không bật timer backup hay auto-deploy. Smoke test chạy với `http://127.0.0.1`. Kiểm tra thêm: đăng nhập bằng tài khoản test qua IP mới (sửa `/etc/hosts` trên Mac), xem Ops Center.
+`--rehearsal` không chạy hai worker (reminder và long), vì chúng gửi mail và push cho học viên thật. Nó cũng không bật timer backup hay auto-deploy. Smoke test chạy với `http://127.0.0.1`. Kiểm tra thêm: đăng nhập bằng tài khoản test qua IP mới (sửa `/etc/hosts` trên Mac), xem Ops Center. Máy đứng sau proxy rìa chỉ nhận IP của Cloudflare nên gọi thẳng sẽ bị ngắt: thêm tạm IP của Mac vào khối `geo $lexi_from_cloudflare` của vhost trên máy mới, nạp lại nginx, và gỡ ra trước bước 4.
 
 ## 4. Chuyển thật
 
