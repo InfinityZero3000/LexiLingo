@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import '../widgets/learning_motion.dart';
 import 'package:lexilingo_app/features/learning/presentation/widgets/unit_milestone.dart';
@@ -13,7 +14,6 @@ import 'package:lexilingo_app/features/course/presentation/providers/course_prov
 import 'package:lexilingo_app/features/learning/domain/entities/course_roadmap.dart';
 import 'package:lexilingo_app/features/learning/presentation/painters/roadmap_path_painter.dart';
 import 'package:lexilingo_app/features/learning/presentation/providers/learning_provider.dart';
-import 'package:lexilingo_app/features/learning/presentation/screens/learning_session_screen.dart';
 import 'package:lexilingo_app/features/learning/presentation/widgets/roadmap_header_widget.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -421,10 +421,11 @@ class _ZigzagRoadmapState extends State<_ZigzagRoadmap> {
                                 : () => Navigator.push(
                                     context,
                                     MaterialPageRoute(
-                                      builder: (_) => LearningSessionScreen(
-                                        lessonId: n.lesson.lessonId,
-                                        courseId: courseId,
-                                      ),
+                                      builder: (_) =>
+                                          DeferredScreens.learningSession(
+                                            lessonId: n.lesson.lessonId,
+                                            courseId: courseId,
+                                          ),
                                     ),
                                   ),
                           ),

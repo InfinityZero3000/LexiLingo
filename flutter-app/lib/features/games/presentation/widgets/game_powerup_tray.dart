@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
@@ -14,7 +15,6 @@ import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.da
 import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_icon.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
-import 'package:lexilingo_app/features/gamification/presentation/screens/shop_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_progress_bar.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/power_up_activation.dart';
 
@@ -938,7 +938,7 @@ class _QuickBuyPowerUpSheetState extends State<_QuickBuyPowerUpSheet> {
                               Navigator.of(context).pop();
                               Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) => const ShopScreen(),
+                                  builder: (_) => DeferredScreens.shopScreen(),
                                 ),
                               );
                             },

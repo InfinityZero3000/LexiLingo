@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/navigation/deferred_library.dart';
 import 'package:lexilingo_app/core/navigation/deferred_page.dart';
 import 'package:lexilingo_app/core/navigation/deferred_prefetch.dart';
 
@@ -24,6 +25,56 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('loaded page'), findsOneWidget);
+  });
+
+  testWidgets('a library that has loaded is built in the same frame', (
+    tester,
+  ) async {
+    final library = DeferredLibrary(() async {});
+    var settled = 0;
+    Widget page() => MaterialApp(
+      home: DeferredPage(
+        key: UniqueKey(),
+        library: library,
+        placeholder: const Text('splash'),
+        onSettled: () => settled++,
+        builder: (_) => const Text('loaded page'),
+      ),
+    );
+
+    await tester.pumpWidget(page());
+    expect(find.text('splash'), findsOneWidget);
+    expect(settled, 0);
+    await tester.pumpAndSettle();
+    expect(find.text('loaded page'), findsOneWidget);
+    expect(settled, 1);
+
+    await tester.pumpWidget(page());
+    expect(find.text('loaded page'), findsOneWidget);
+    expect(settled, 2);
+  });
+
+  testWidgets('a library that cannot load also settles, with the error page', (
+    tester,
+  ) async {
+    var settled = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DeferredPage(
+          retryDelay: Duration.zero,
+          library: DeferredLibrary(() async => throw Exception('offline')),
+          placeholder: const Text('splash'),
+          onSettled: () => settled++,
+          builder: (_) => const Text('loaded page'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(settled, 1);
+    expect(find.text('splash'), findsNothing);
+    expect(find.text('common.tryAgain'), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing, reason: 'nothing to go back to');
   });
 
   testWidgets('a first failure is retried once on its own', (tester) async {

@@ -605,6 +605,10 @@ Incidents behind these rules: `docs/ARCHITECTURE.md` → *Flutter rules and the 
 - The web plays the same animation as a video in the page (`web/splash.js`), up until `markAppReady`; never draw it by script (`main.dart.js`
   blocks the page). A changed file gets a new hashed name (`render_web_video.sh`). Start-up files are preloaded through `data-rel` links in
   `index.html`, only after `main.dart.js` has arrived (`test/web/index_html_test.dart`).
+- A screen opened from several places is built through `DeferredScreens` (`core/navigation/deferred_screens.dart`), never directly: a direct
+  constructor puts it in `main.dart.js`, which blocks a phone before the first page. `version_web_chunks.py` fails the build above `MAX_MAIN_BYTES`.
+- Flutter's own texts and dates come from `appDelegates(context)`, never `context.localizationDelegates` or `initializeDateFormatting`
+  (they bring about 80 languages); after an intl upgrade run `tool/generate_date_symbols.py` (`app_localization_delegates_test.dart`).
 - The web CSP blocks inline and unlisted scripts: a plugin that injects one needs a same-origin file like
   `web/firebase_loader.js` (`test/guards/web_csp_guard_test.dart`), never `'unsafe-inline'`.
 - Size every bundled image for where it is shown (`test/guards/bundled_asset_size_test.dart`). No endless decorative `repeat()` on a long-lived page.

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lexilingo_app/core/l10n/app_localization_delegates.dart';
 import 'package:lexilingo_app/core/services/session_expired_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:provider/provider.dart';
@@ -100,7 +101,7 @@ class _AdminAppState extends State<AdminApp> {
                 debugShowCheckedModeBanner: false,
                 locale: context.locale,
                 supportedLocales: context.supportedLocales,
-                localizationsDelegates: context.localizationDelegates,
+                localizationsDelegates: appDelegates(context),
                 theme: AdminTheme.light(),
                 darkTheme: AdminTheme.dark(),
                 themeMode: mode,

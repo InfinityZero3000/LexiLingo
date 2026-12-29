@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import 'level_progress_card.dart';
 import 'package:flutter/material.dart';
@@ -5,7 +6,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/features/gamification/gamification.dart';
 import 'package:lexilingo_app/features/level/level.dart';
 import 'package:lexilingo_app/features/auth/domain/entities/user_entity.dart';
-import 'package:lexilingo_app/features/profile/presentation/pages/edit_profile_screen.dart';
 import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page/social_stats_row.dart';
 import 'package:lexilingo_app/core/widgets/glassmorphic_components.dart'
     as glass;
@@ -42,7 +42,7 @@ class ProfileHeader extends StatelessWidget {
   Future<void> _edit(BuildContext context) async {
     final changed = await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const EditProfileScreen()),
+      MaterialPageRoute(builder: (_) => DeferredScreens.editProfile()),
     );
     if (changed == true && context.mounted) onProfileEdited();
   }
@@ -167,7 +167,7 @@ class ProfileHeader extends StatelessWidget {
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const LeaderboardScreen(),
+                            builder: (_) => DeferredScreens.leaderboardScreen(),
                           ),
                         ),
                         child: RankAssetIcon(

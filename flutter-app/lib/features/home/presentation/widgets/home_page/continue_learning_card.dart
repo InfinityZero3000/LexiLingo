@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'dart:async';
 
@@ -8,7 +9,6 @@ import 'package:lexilingo_app/core/services/analytics_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
 import 'package:lexilingo_app/features/course/presentation/continue_lesson_launcher.dart';
-import 'package:lexilingo_app/features/course/presentation/screens/course_list_screen.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_ui_components.dart';
 import 'package:lexilingo_app/features/onboarding/presentation/start_learning_launcher.dart';
@@ -178,7 +178,7 @@ class _RotatingLearningCardState extends State<_RotatingLearningCard> {
 
     void openTarget() {
       if (promptCourse == null) {
-        LearnerRoute.push(context, (_) => const CourseListScreen());
+        LearnerRoute.push(context, (_) => DeferredScreens.courseList());
         return;
       }
 

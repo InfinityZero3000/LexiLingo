@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -13,7 +14,6 @@ import 'package:lexilingo_app/features/books/domain/entities/book_entities.dart'
 import 'package:lexilingo_app/features/books/presentation/screens/book_open_screen.dart';
 import 'package:lexilingo_app/features/books/presentation/widgets/book_card.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
-import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/course_level_helpers.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/discover_data.dart';
@@ -87,7 +87,10 @@ class _DiscoverSectionState extends State<DiscoverSection> {
       action: 'open',
       source: 'home_discover',
     );
-    LearnerRoute.push(context, (_) => CourseDetailScreen(courseId: course.id));
+    LearnerRoute.push(
+      context,
+      (_) => DeferredScreens.courseDetail(courseId: course.id),
+    );
   }
 
   @override

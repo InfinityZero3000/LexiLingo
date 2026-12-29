@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/navigation/deferred_library.dart';
 import 'package:lexilingo_app/core/navigation/reload_app.dart';
 import 'package:lexilingo_app/core/utils/app_logger.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -32,15 +33,26 @@ DeferredFailure classifyDeferredFailure(Object error, {required bool isWeb}) {
 class DeferredPage extends StatefulWidget {
   const DeferredPage({
     super.key,
-    required this.loadLibrary,
+    this.library,
+    this.loadLibrary,
     required this.builder,
+    this.placeholder,
+    this.onSettled,
     this.offerReload = kIsWeb,
     this.onReload = reloadApp,
     this.retryDelay = const Duration(milliseconds: 400),
-  });
+  }) : assert((library == null) != (loadLibrary == null));
 
-  final DeferredLibraryLoader loadLibrary;
+  /// One that has loaded before is built at once, without [placeholder].
+  final DeferredLibrary? library;
+  final DeferredLibraryLoader? loadLibrary;
   final WidgetBuilder builder;
+
+  /// Shown while loading, instead of a skeleton page.
+  final Widget? placeholder;
+
+  /// The page is there, or its library could not be loaded.
+  final VoidCallback? onSettled;
   final bool offerReload;
   final VoidCallback onReload;
   final Duration retryDelay;
@@ -50,7 +62,7 @@ class DeferredPage extends StatefulWidget {
 }
 
 class _DeferredPageState extends State<DeferredPage> {
-  bool _loaded = false;
+  late bool _loaded = widget.library?.isLoaded ?? false;
   bool _failed = false;
   int _failures = 0;
   DeferredFailure _kind = DeferredFailure.network;
@@ -58,15 +70,22 @@ class _DeferredPageState extends State<DeferredPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _loaded ? _reportSettled() : _load();
+  }
+
+  void _reportSettled() {
+    final onSettled = widget.onSettled;
+    if (onSettled == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onSettled());
   }
 
   Future<void> _load({bool automatic = false}) async {
     if (_failed) setState(() => _failed = false);
     try {
-      await widget.loadLibrary();
+      await (widget.library?.load ?? widget.loadLibrary!)();
       if (!mounted) return;
       setState(() => _loaded = true);
+      _reportSettled();
     } catch (error) {
       final detail = '$error';
       logWarn(
@@ -85,14 +104,19 @@ class _DeferredPageState extends State<DeferredPage> {
         _failed = true;
         _kind = classifyDeferredFailure(error, isWeb: widget.offerReload);
       });
+      _reportSettled();
     }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_loaded) return widget.builder(context);
+    final placeholder = widget.placeholder;
+    if (!_failed && placeholder != null) return placeholder;
+    // A tab of the main screen has nothing to go back to.
+    final canPop = Navigator.of(context).canPop();
     return Scaffold(
-      appBar: AppBar(leading: const AppBackButton()),
+      appBar: canPop ? AppBar(leading: const AppBackButton()) : null,
       body: SafeArea(
         child: _failed ? _buildFailure(context) : const SkeletonList(),
       ),

@@ -1,8 +1,8 @@
 import 'dart:async';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
 import 'package:lexilingo_app/features/progress/presentation/widgets/progress_refresh_gate.dart';
 
-import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/startup/auth_emulator.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -12,9 +12,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode, debugPrint;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/l10n/app_localizations.dart' show AppLocales;
+import 'package:lexilingo_app/core/l10n/app_localization_delegates.dart';
 import 'package:lexilingo_app/core/l10n/cached_translation_loader.dart';
-import 'package:sqflite/sqflite.dart';
-import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:lexilingo_app/core/widgets/keyboard_dismisser.dart';
@@ -46,24 +45,19 @@ import 'package:lexilingo_app/core/services/sync_queue_lifecycle_runner.dart';
 import 'package:lexilingo_app/core/services/encrypted_local_cache_service.dart';
 import 'package:lexilingo_app/core/services/local_cache_service.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
-import 'package:lexilingo_app/features/achievements/presentation/screens/achievements_screen.dart';
 import 'package:lexilingo_app/features/achievements/presentation/providers/achievement_provider.dart';
+import 'package:lexilingo_app/features/auth/data/datasources/token_storage.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/features/auth/presentation/user_session_sync.dart';
 import 'package:lexilingo_app/features/auth/presentation/pages/reset_password_page.dart';
 import 'package:lexilingo_app/features/auth/presentation/pages/verify_email_page.dart';
 import 'package:lexilingo_app/core/navigation/link_routes.dart';
 import 'package:lexilingo_app/core/navigation/token_routes.dart';
-import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
-import 'package:lexilingo_app/features/gamification/presentation/screens/leaderboard_screen.dart';
-import 'package:lexilingo_app/features/learning/presentation/screens/learning_session_screen.dart';
 import 'package:lexilingo_app/features/auth/presentation/widgets/auth_wrapper.dart';
 import 'package:lexilingo_app/features/chat/presentation/providers/story_provider.dart';
 import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/learning/presentation/providers/learning_provider.dart';
-import 'package:lexilingo_app/features/level/presentation/pages/placement_test_page.dart';
-import 'package:lexilingo_app/features/level/presentation/pages/level_exam_page.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/level_exam_provider.dart';
 import 'package:lexilingo_app/features/learning_eval/presentation/pages/learning_eval_page.dart'
     deferred as learning_eval;
@@ -72,15 +66,11 @@ import 'package:lexilingo_app/features/level/presentation/providers/level_provid
 import 'package:lexilingo_app/features/level/presentation/providers/placement_test_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/notifications/presentation/providers/notification_provider.dart';
-import 'package:lexilingo_app/features/profile/presentation/pages/edit_profile_screen.dart';
-import 'package:lexilingo_app/features/user/presentation/pages/settings_page.dart';
 import 'package:lexilingo_app/features/profile/presentation/providers/profile_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/progress_provider.dart';
 import 'package:lexilingo_app/features/social/presentation/providers/social_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/flashcard_provider.dart';
-import 'package:lexilingo_app/features/vocabulary/presentation/screens/flashcard_review_screen.dart';
-import 'package:lexilingo_app/features/vocabulary/presentation/screens/word_of_day_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
     as vocab_di;
 import 'package:lexilingo_app/features/user/presentation/providers/settings_provider.dart';
@@ -94,7 +84,6 @@ import 'package:lexilingo_app/features/voice/presentation/providers/speech_recog
 import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/content_activity_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/daily_challenges_provider.dart';
-import 'package:lexilingo_app/features/social/presentation/screens/social_screen.dart';
 import 'package:lexilingo_app/features/youtube/presentation/providers/youtube_provider.dart';
 import 'package:lexilingo_app/features/youtube/presentation/screens/youtube_explore_screen.dart'
     deferred as yt_explore;
@@ -130,11 +119,8 @@ import 'package:lexilingo_app/features/grammar/presentation/pages/grammar_librar
     deferred as grammar;
 import 'package:lexilingo_app/features/offline/presentation/pages/offline_sync_center_page.dart'
     deferred as offline_sync;
-import 'package:lexilingo_app/features/premium/presentation/screens/paywall_screen.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_chat_provider.dart';
 import 'package:lexilingo_app/features/recommendations/presentation/providers/recommendations_provider.dart';
-import 'package:lexilingo_app/features/lexi_chat/presentation/pages/lexi_chat_page.dart';
-import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
 import 'package:lexilingo_app/core/services/image_cache_limits.dart';
 
 String? _lastFlutterError;
@@ -186,6 +172,18 @@ Future<void> _initFirebase() async {
   }
 }
 
+/// A returning learner goes to the main screen: fetch its code while Firebase
+/// and the session check are still running.
+Future<void> _loadMainScreenEarly() async {
+  try {
+    if (await TokenStorage().hasTokens()) {
+      await DeferredScreens.mainLibrary.load();
+    }
+  } catch (_) {
+    // The page loads it again, and says so when it cannot.
+  }
+}
+
 void main() {
   // One zone for the whole start-up: the engine's callbacks belong to the zone
   // of the first runApp, and uncaught async errors must reach Crashlytics.
@@ -211,19 +209,16 @@ Future<void> _bootstrap() async {
   // been playing it since before this code arrived.
   if (!kIsWeb) runApp(const StartupSplash());
 
+  loadAppDateSymbols();
+  if (kIsWeb) unawaited(_loadMainScreenEarly());
   await Future.wait([
     EasyLocalization.ensureInitialized(),
-    initializeDateFormatting(),
+    if (!kIsWeb) DeferredScreens.loadAll(),
     _loadPublicConfig(),
     _initFirebase(),
   ]);
 
   if (kIsWeb) applyWebImageCacheLimits(PaintingBinding.instance.imageCache);
-
-  if (kIsWeb) {
-    // Avoid sqflite web worker boot failures when sqflite_sw.js is not deployed.
-    databaseFactory = databaseFactoryFfiWebNoWebWorker;
-  }
 
   debugPrint('Backend API base URL: ${ApiConfig.baseUrl}');
   debugPrint('AI service base URL: ${ApiConfig.aiServiceUrl}');
@@ -517,7 +512,7 @@ class _LexiLingoAppState extends State<LexiLingoApp>
               ),
             ),
             '/courses': LearnerRoute.builder(
-              (context) => const MainScreen(initialIndex: 1),
+              (context) => DeferredScreens.mainScreen(initialIndex: 1),
             ),
             '/today-plan': LearnerRoute.builder(
               (context) => DeferredPage(
@@ -526,7 +521,7 @@ class _LexiLingoAppState extends State<LexiLingoApp>
               ),
             ),
             '/practice-lab': LearnerRoute.builder(
-              (context) => const MainScreen(initialIndex: 3),
+              (context) => DeferredScreens.mainScreen(initialIndex: 3),
             ),
             '/mistake-notebook': LearnerRoute.builder(
               (context) => DeferredPage(
@@ -541,24 +536,26 @@ class _LexiLingoAppState extends State<LexiLingoApp>
               ),
             ),
             '/profile': LearnerRoute.builder(
-              (context) => const MainScreen(initialIndex: 4),
+              (context) => DeferredScreens.mainScreen(initialIndex: 4),
             ),
             '/profile/edit': LearnerRoute.builder(
-              (context) => const EditProfileScreen(),
+              (context) => DeferredScreens.editProfile(),
             ),
             // Reminder emails link here (`settings_link`, AASA `/settings`).
             '/settings': LearnerRoute.builder(
-              (context) => const SettingsPage(),
+              (context) => DeferredScreens.settingsPage(),
             ),
             '/leaderboard': LearnerRoute.builder(
-              (context) => const LeaderboardScreen(),
+              (context) => DeferredScreens.leaderboardScreen(),
             ),
             '/achievements': LearnerRoute.builder(
-              (context) => const AchievementsScreen(),
+              (context) => DeferredScreens.achievementsScreen(),
             ),
-            '/social': LearnerRoute.builder((context) => const SocialScreen()),
+            '/social': LearnerRoute.builder(
+              (context) => DeferredScreens.socialScreen(),
+            ),
             '/premium': LearnerRoute.builder(
-              (context) => const PaywallScreen(),
+              (context) => DeferredScreens.paywallScreen(),
             ),
             '/offline-sync': LearnerRoute.builder(
               (context) => DeferredPage(
@@ -569,13 +566,13 @@ class _LexiLingoAppState extends State<LexiLingoApp>
             '/placement-test': LearnerRoute.builder(
               (context) => ChangeNotifierProvider(
                 create: (_) => di.sl<PlacementTestProvider>(),
-                child: const PlacementTestPage(),
+                child: DeferredScreens.placementTest(),
               ),
             ),
             '/level-exam': LearnerRoute.builder(
               (context) => ChangeNotifierProvider(
                 create: (_) => di.sl<LevelExamProvider>(),
-                child: const LevelExamPage(),
+                child: DeferredScreens.levelExam(),
               ),
             ),
             '/learning-eval': LearnerRoute.builder(
@@ -590,11 +587,11 @@ class _LexiLingoAppState extends State<LexiLingoApp>
             '/vocabulary/review': LearnerRoute.builder(
               (context) => ChangeNotifierProvider(
                 create: (_) => vocab_di.getIt<FlashcardProvider>(),
-                child: const FlashcardReviewScreen(),
+                child: DeferredScreens.flashcardReview(),
               ),
             ),
             '/vocabulary/word-of-day': LearnerRoute.builder(
-              (context) => const WordOfDayScreen(),
+              (context) => DeferredScreens.wordOfDay(),
             ),
             // Phase 4: Podcast
             '/podcast': LearnerRoute.builder(
@@ -634,7 +631,9 @@ class _LexiLingoAppState extends State<LexiLingoApp>
               ),
             ),
             // Phase 6: Lexi Chat
-            '/lexi': LearnerRoute.builder((context) => const LexiChatPage()),
+            '/lexi': LearnerRoute.builder(
+              (context) => DeferredScreens.lexiChat(),
+            ),
             '/reset-password': (context) {
               final args = ModalRoute.of(context)?.settings.arguments;
               String? token;
@@ -691,7 +690,7 @@ class _LexiLingoAppState extends State<LexiLingoApp>
             // Localization — easy_localization handles locale state
             locale: context.locale,
             supportedLocales: context.supportedLocales,
-            localizationsDelegates: context.localizationDelegates,
+            localizationsDelegates: appDelegates(context),
             home: const AuthWrapper(),
             initialRoute: kIsWeb ? emailLinkInitialRoute(Uri.base) : null,
             routes: routes,
@@ -713,11 +712,14 @@ Route<dynamic>? _contentLinkRoute(RouteSettings settings) {
     settings: settings,
     builder: LearnerRoute.builder(
       (context) => switch (link) {
-        CourseLink(:final courseId) => CourseDetailScreen(courseId: courseId),
-        LessonLink(:final lessonId, :final courseId) => LearningSessionScreen(
-          lessonId: lessonId,
+        CourseLink(:final courseId) => DeferredScreens.courseDetail(
           courseId: courseId,
         ),
+        LessonLink(:final lessonId, :final courseId) =>
+          DeferredScreens.learningSession(
+            lessonId: lessonId,
+            courseId: courseId,
+          ),
       },
     ),
   );

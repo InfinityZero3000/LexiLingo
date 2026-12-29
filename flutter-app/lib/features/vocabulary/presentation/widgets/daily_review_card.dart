@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +7,6 @@ import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/flashcard_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/quiz_provider.dart';
-import 'package:lexilingo_app/features/vocabulary/presentation/screens/flashcard_review_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/quiz_review_screen.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
@@ -63,7 +63,7 @@ class _DailyReviewCardState extends State<DailyReviewCard> {
       MaterialPageRoute(
         builder: (_) => ChangeNotifierProvider(
           create: (_) => vocab_di.getIt<FlashcardProvider>(),
-          child: const FlashcardReviewScreen(),
+          child: DeferredScreens.flashcardReview(),
         ),
       ),
     );

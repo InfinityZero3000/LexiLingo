@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:lexilingo_app/features/gamification/gamification.dart';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/features/progress/presentation/screens/my_progress_screen.dart';
-import 'package:lexilingo_app/features/social/social.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
@@ -25,7 +24,7 @@ class QuickActionsRow extends StatelessWidget {
         foreground: foreground,
         onTap: () => Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => const ShopScreen()),
+          MaterialPageRoute(builder: (_) => DeferredScreens.shopScreen()),
         ),
       ),
       _QuickActionButton(
@@ -35,7 +34,9 @@ class QuickActionsRow extends StatelessWidget {
         foreground: foreground,
         onTap: () => Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
+          MaterialPageRoute(
+            builder: (_) => DeferredScreens.leaderboardScreen(),
+          ),
         ),
       ),
       _QuickActionButton(
@@ -45,7 +46,7 @@ class QuickActionsRow extends StatelessWidget {
         foreground: foreground,
         onTap: () => Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => const SocialScreen()),
+          MaterialPageRoute(builder: (_) => DeferredScreens.socialScreen()),
         ),
       ),
       _QuickActionButton(

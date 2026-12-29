@@ -1,7 +1,7 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/services/premium_status.dart';
-import 'package:lexilingo_app/features/premium/presentation/screens/paywall_screen.dart';
 
 /// Wraps any widget that requires a premium subscription.
 /// Shows [child] for premium users, [lockedChild] (or a default lock UI)
@@ -60,9 +60,9 @@ class _PremiumGateState extends State<PremiumGate> {
   Widget _buildLockedContent() {
     return GestureDetector(
       onTap: () async {
-        final unlocked = await Navigator.of(
-          context,
-        ).push<bool>(MaterialPageRoute(builder: (_) => const PaywallScreen()));
+        final unlocked = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(builder: (_) => DeferredScreens.paywallScreen()),
+        );
         if (unlocked == true) _check();
       },
       child:

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/mastery_mark.dart';
 import 'package:lexilingo_app/core/widgets/list_sheet.dart';
@@ -23,7 +24,6 @@ import 'package:lexilingo_app/features/vocabulary/presentation/widgets/all_words
 import 'package:lexilingo_app/features/vocabulary/data/datasources/vocabulary_remote_datasource.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/flashcard_provider.dart';
-import 'package:lexilingo_app/features/vocabulary/presentation/screens/flashcard_review_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/quiz_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/quiz_review_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'

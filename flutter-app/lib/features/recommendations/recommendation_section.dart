@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
@@ -11,8 +12,6 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
 import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
-import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
-import 'package:lexilingo_app/features/learning/presentation/screens/learning_session_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary_repository.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/vocab_word_detail_sheet.dart';
@@ -292,12 +291,12 @@ class _SuggestionState extends State<_Suggestion> {
       case 'course':
         LearnerRoute.push(
           context,
-          (_) => CourseDetailScreen(courseId: item.id),
+          (_) => DeferredScreens.courseDetail(courseId: item.id),
         );
       case 'lesson':
         await LearnerRoute.push(
           context,
-          (_) => LearningSessionScreen(
+          (_) => DeferredScreens.learningSession(
             lessonId: item.id,
             courseId: item.courseId!,
           ),

@@ -6,8 +6,21 @@ import re
 import shutil
 from pathlib import Path
 
+from bundle_web_chunks import bundle, parts_of
+
 PART = re.compile(r"main\.dart\.js_\d+\.part\.js")
 PINNED = re.compile(r"main\.dart\.js_\d+\.([a-f0-9]{32})\.part\.js")
+
+# The browser runs this file before the first page: about a second per 2 MB on a
+# phone. Over the limit? Something the first page does not need is no longer
+# `deferred` (see lib/core/navigation/deferred_screens.dart).
+MAX_MAIN_BYTES = 5_300_000
+
+
+def check_main_size(root):
+    size = (root / "main.dart.js").stat().st_size
+    if size > MAX_MAIN_BYTES:
+        raise SystemExit(f"main.dart.js is {size:,} bytes, limit {MAX_MAIN_BYTES:,}")
 
 
 def digest(path):
@@ -43,8 +56,8 @@ def version(root, archive=None, previous=None):
         if not match:
             raise ValueError("Unknown Flutter service worker format")
         manifest = json.loads(match[1])
-        for name in parts:
-            manifest.pop(name, None)
+        for name in [n for n in manifest if PART.fullmatch(n)]:
+            del manifest[name]
         # Safari plays a video only from range responses, which this worker cannot give.
         for name in [n for n in manifest if n.endswith(".mp4")]:
             del manifest[name]
@@ -68,10 +81,24 @@ def version(root, archive=None, previous=None):
     return len(parts)
 
 
+def preload_main_screen(root):
+    """A signed-in learner's first page: `web/splash.js` fetches it while main.dart.js compiles."""
+    page = root / "index.html"
+    names = parts_of(root, "main_screen")
+    if not names:
+        raise SystemExit("The main screen is not a deferred library any more")
+    links = "".join(f'  <link data-rel="preload" data-learner as="script" href="{name}">\n' for name in names)
+    page.write_text(page.read_text().replace("</head>", links + "</head>", 1))
+    return len(names)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--previous", type=Path)
     args = parser.parse_args()
+    check_main_size(args.root)
+    print("Bundled chunks:", bundle(args.root))
     print("Versioned chunks:", version(args.root, args.archive, args.previous))
+    print("Preloaded for learners:", preload_main_screen(args.root))

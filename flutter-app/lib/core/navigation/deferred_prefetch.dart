@@ -2,6 +2,7 @@
 // Only loadLibrary() is used, which the analyzer does not count as a use.
 import 'dart:async';
 import 'package:flutter/scheduler.dart';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 
 import 'package:lexilingo_app/features/games/presentation/screens/games_hub_screen.dart'
     deferred as games_hub;
@@ -15,8 +16,6 @@ import 'package:lexilingo_app/features/podcast/presentation/screens/podcast_deta
     deferred as pod_detail;
 import 'package:lexilingo_app/features/podcast/presentation/screens/podcast_explore_screen.dart'
     deferred as pod_explore;
-import 'package:lexilingo_app/features/vocabulary/presentation/screens/word_of_day_screen.dart'
-    deferred as word_of_day;
 import 'package:lexilingo_app/features/youtube/presentation/screens/youtube_explore_screen.dart'
     deferred as yt_explore;
 
@@ -63,8 +62,8 @@ void prefetchDeferredFeatures({
 }
 
 final List<Future<void> Function()> _defaultLoaders = [
+  for (final library in DeferredScreens.afterMain) library.load,
   today_plan.loadLibrary,
-  word_of_day.loadLibrary,
   games_hub.loadLibrary,
   news_list.loadLibrary,
   pod_explore.loadLibrary,
