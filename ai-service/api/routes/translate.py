@@ -64,7 +64,7 @@ def _parse_llm_json(raw: str) -> dict:
 async def _translate_via_groq(word: str, lang: str, context: str) -> Optional[dict]:
     """Try Groq qwen3.8-27b for contextual translation. Returns None if unavailable."""
     from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage
-    from api.services.trace_cag.llm_client import _throttled_post_json
+    from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_used
 
     groq_key = await get_available_groq_key(estimated_tokens=130)
     if not groq_key:
@@ -106,7 +106,7 @@ async def _translate_via_groq(word: str, lang: str, context: str) -> Optional[di
 
         data = resp.json()
         tokens_used = data.get("usage", {}).get("total_tokens", 130)
-        await record_groq_key_usage(groq_key, tokens_used)
+        await record_groq_key_usage(groq_key_used(resp, groq_key), tokens_used)
 
         content = data["choices"][0]["message"]["content"]
         parsed = _parse_llm_json(content)
