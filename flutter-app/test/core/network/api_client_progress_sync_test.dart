@@ -174,6 +174,16 @@ void main() {
       expect(coordinator.revision, initial + 1);
       await api.post('/games/sessions/s1/complete');
       expect(coordinator.revision, initial + 2);
+      for (final path in [
+        '/content-quiz/complete',
+        '/gamification/level-rewards/5/claim',
+        '/referral/claim/ABC',
+        '/users/me/start-learning',
+      ]) {
+        final before = coordinator.revision;
+        await api.post(path);
+        expect(coordinator.revision, before + 1, reason: path);
+      }
     },
   );
 
