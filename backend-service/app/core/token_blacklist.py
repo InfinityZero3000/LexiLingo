@@ -5,6 +5,7 @@ Redis-backed token blacklist for secure logout functionality.
 Blacklisted tokens are automatically expired based on their remaining TTL.
 """
 
+import hashlib
 import logging
 from datetime import datetime, timezone
 from typing import Optional
@@ -62,12 +63,10 @@ class TokenBlacklist:
             else:
                 ttl_seconds = settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
             
-            # Use token hash as key (first 16 chars) for efficiency
-            token_key = cls._get_key(token)
-            
             # Store with metadata
             value = user_id or "unknown"
-            await redis_client.setex(token_key, ttl_seconds, value)
+            for token_key in cls._keys(token):
+                await redis_client.setex(token_key, ttl_seconds, value)
             
             logger.info(f"Token blacklisted for user {user_id} (TTL: {ttl_seconds}s)")
             return True
@@ -95,8 +94,7 @@ class TokenBlacklist:
             return False
         
         try:
-            token_key = cls._get_key(token)
-            exists = await redis_client.exists(token_key)
+            exists = await redis_client.exists(*cls._keys(token))
             return bool(exists)
             
         except Exception as e:
@@ -121,20 +119,19 @@ class TokenBlacklist:
             return False
         
         try:
-            token_key = cls._get_key(token)
-            await redis_client.delete(token_key)
+            await redis_client.delete(*cls._keys(token))
             return True
         except Exception as e:
             logger.error(f"Failed to remove from blacklist: {e}")
             return False
     
     @classmethod
-    def _get_key(cls, token: str) -> str:
-        """Generate Redis key from token (uses hash prefix for efficiency)."""
-        # Use last 32 chars of token as unique identifier
-        # This avoids storing the full token and is collision-resistant
-        token_suffix = token[-32:] if len(token) > 32 else token
-        return f"{cls.PREFIX}{token_suffix}"
+    def _keys(cls, token: str) -> tuple[str, str]:
+        """The key of the signed part, then the one written before it (kept while both releases may run)."""
+        # The signature's last character can be spelled more than one way, so it identifies nothing.
+        # Must match ai-service api/core/auth_revocation.py::blacklist_keys.
+        signed = token.rpartition(".")[0] or token
+        return f"{cls.PREFIX}{hashlib.sha256(signed.encode()).hexdigest()}", f"{cls.PREFIX}{token[-32:]}"
 
 
 class SessionCut:

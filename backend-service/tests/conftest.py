@@ -74,6 +74,16 @@ def clean_login_lockout():
     yield
 
 
+@pytest.fixture(autouse=True)
+def clean_mail_cooldowns():
+    """Auth mail is spaced per recipient, in process memory without Redis; tests share addresses."""
+    from app.routes import auth
+
+    auth._verification_resend_cooldowns.clear()
+    auth._verification_resend_history.clear()
+    yield
+
+
 # Test database URL (use separate test database, configurable via environment)
 TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL",

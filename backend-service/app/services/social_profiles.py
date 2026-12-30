@@ -1,8 +1,10 @@
 """How a learner looks to another learner: the card in every list, and the profile page."""
 
-from uuid import UUID
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.learner_time import learner_clock
@@ -10,6 +12,7 @@ from app.core.public_profile import PUBLIC, public_name, public_username, visibl
 from app.core.refusal import refusal
 from app.crud.gamification import SocialCRUD
 from app.models.gamification import Achievement, UserAchievement
+from app.models.notification import Notification
 from app.models.progress import Streak
 from app.models.user import User
 from app.schemas.gamification import PublicBadge, PublicProfileResponse, UserSocialProfile
@@ -84,3 +87,28 @@ async def public_profile(db: AsyncSession, viewer_id: UUID, user_id: UUID) -> Pu
         badges=[PublicBadge.model_validate(badge) for badge in badges],
         badge_count=await db.scalar(select(func.count()).select_from(unlocked.subquery())) or 0,
     )
+
+
+async def notify_new_follower(db: AsyncSession, follower: User, target_id: UUID) -> None:
+    """One inbox row per follower and target: following again does not announce it again."""
+    name = public_name(follower)
+    insert = (postgresql if db.get_bind().dialect.name == "postgresql" else sqlite).insert
+    await db.execute(
+        insert(Notification)
+        .values(
+            id=uuid4(),
+            user_id=target_id,
+            type="social",
+            title="New Follower",
+            body=f"{name} started following you",
+            data={"follower_id": str(follower.id), "follower_username": name},
+            dedupe_key=f"follow:{follower.id}",
+            is_read=False,
+            created_at=datetime.now(timezone.utc),
+        )
+        .on_conflict_do_nothing(
+            index_elements=["user_id", "type", "dedupe_key"],
+            index_where=Notification.dedupe_key.isnot(None),
+        )
+    )
+    await db.commit()

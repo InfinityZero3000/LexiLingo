@@ -13,7 +13,6 @@ from app.core.database import get_db
 from app.core.dependencies import require_resource
 from app.core.real_users import analytics_user_clause
 from app.models.course import Course, Lesson
-from app.models.games import XPTransaction
 from app.models.progress import (
     DailyActivity,
     LessonAttempt,
@@ -22,8 +21,8 @@ from app.models.progress import (
     UserProgress,
 )
 from app.models.user import User
+from app.services.learner_activity import active_between
 from app.services.learning_outcomes import learning_outcomes_report
-from app.services.xp_service import NON_LEAGUE_SOURCES
 from app.models.vocabulary import UserVocabulary, VocabularyItem
 
 router = APIRouter(prefix="/admin/analytics", tags=["Analytics"])
@@ -348,28 +347,6 @@ def _ratio(num: int, den: int) -> float | None:
     return round(num / den * 100, 1) if den else None
 
 
-def _active_on(day):
-    """The learner did something on this UTC day: earned league XP or started a lesson, even a failed one.
-
-    daily_activities is not used: achievement XP and the weekly settlement write it for
-    people who never opened the app.
-    """
-    nxt = day + 1
-    return or_(
-        exists().where(
-            XPTransaction.user_id == User.id,
-            XPTransaction.created_at >= day,
-            XPTransaction.created_at < nxt,
-            XPTransaction.source.not_in(NON_LEAGUE_SOURCES),
-        ),
-        exists().where(
-            LessonAttempt.user_id == User.id,
-            LessonAttempt.started_at >= day,
-            LessonAttempt.started_at < nxt,
-        ),
-    )
-
-
 @router.get("/dashboard/activation-funnel")
 async def get_activation_funnel(
     days: int = Query(90, ge=7, le=365),
@@ -417,7 +394,7 @@ async def get_activation_funnel(
     ]
     for n in RETENTION_HORIZONS:
         eligible = signup_day + n < today
-        retained = _active_on(signup_day + n)
+        retained = active_between(signup_day + n, signup_day + n + 1)
         cohort_cols.append(func.count().filter(eligible).label(f"d{n}_eligible"))
         cohort_cols.append(func.count().filter(and_(eligible, retained)).label(f"d{n}_retained"))
     rows = (

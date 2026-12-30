@@ -13,6 +13,7 @@ from app.core.real_users import real_user_clause
 from app.models.gamification import LeaderboardEntry
 from app.models.progress import Streak
 from app.models.user import User, UserDevice
+from app.services.learner_activity import active_between
 from app.services.push_devices import push_allowed_clause
 
 logger = logging.getLogger(__name__)
@@ -53,9 +54,8 @@ async def segment_users(
 
     if inactive_days is not None:
         cutoff = datetime.now(UTC) - timedelta(days=inactive_days)
-        conditions.append(
-            (User.last_login < cutoff) | User.last_login.is_(None)
-        )
+        # An account younger than the window has not been away for that long.
+        conditions.extend([User.created_at < cutoff, ~active_between(cutoff)])
 
     if has_fcm_required:
         conditions.append(push_allowed_clause())
