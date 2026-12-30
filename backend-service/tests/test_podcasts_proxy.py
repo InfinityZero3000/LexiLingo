@@ -36,7 +36,7 @@ class TestPodcastProxyImage:
 
         target_url = "https://example.com/artwork.png"
         with patch(
-            "app.routes.podcasts._stream_public_url",
+            "app.routes.podcasts._safe_stream_get",
             AsyncMock(return_value=mock_response),
         ):
             response = await no_db_client.get(f"{BASE}/proxy/image?url={target_url}")
@@ -55,7 +55,7 @@ class TestPodcastProxyImage:
 
         target_url = "https://example.com/artwork.html"
         with patch(
-            "app.routes.podcasts._stream_public_url",
+            "app.routes.podcasts._safe_stream_get",
             AsyncMock(return_value=mock_response),
         ):
             response = await no_db_client.get(f"{BASE}/proxy/image?url={target_url}")
@@ -71,7 +71,7 @@ class TestPodcastProxyImage:
 
         target_url = "https://example.com/artwork.png"
         with patch(
-            "app.routes.podcasts._stream_public_url",
+            "app.routes.podcasts._safe_stream_get",
             AsyncMock(return_value=mock_response),
         ):
             response = await no_db_client.get(f"{BASE}/proxy/image?url={target_url}")
@@ -296,7 +296,7 @@ async def test_a_hostile_feed_does_not_stall_the_event_loop(monkeypatch):
 
     import httpx
 
-    from app.routes import podcasts
+    from app.services import podcast_feed
 
     feed = (
         '<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><description>'
@@ -307,8 +307,8 @@ async def test_a_hostile_feed_does_not_stall_the_event_loop(monkeypatch):
     async def _get(client, url, **kwargs):
         return httpx.Response(200, content=feed, request=httpx.Request("GET", url))
 
-    monkeypatch.setattr(podcasts, "_safe_get", _get)
-    task = asyncio.create_task(podcasts._fetch_rss_episodes("https://feed.test/rss", 5))
+    monkeypatch.setattr(podcast_feed, "_safe_get", _get)
+    task = asyncio.create_task(podcast_feed.fetch_rss_episodes("https://feed.test/rss", 5))
     worst, last = 0.0, time.perf_counter()
     while not task.done():
         await asyncio.sleep(0.01)

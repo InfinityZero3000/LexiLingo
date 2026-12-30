@@ -50,35 +50,35 @@ class TestParseDuration:
     """Tests for podcast duration string parser."""
 
     def test_hh_mm_ss_format(self):
-        from app.routes.podcasts import _parse_duration
+        from app.services.podcast_feed import _parse_duration
         assert _parse_duration("1:30:00") == 5400   # 1h 30m
 
     def test_mm_ss_format(self):
-        from app.routes.podcasts import _parse_duration
+        from app.services.podcast_feed import _parse_duration
         assert _parse_duration("5:45") == 345   # 5m 45s
 
     def test_bare_seconds(self):
-        from app.routes.podcasts import _parse_duration
+        from app.services.podcast_feed import _parse_duration
         assert _parse_duration("120") == 120
 
     def test_empty_string_returns_zero(self):
-        from app.routes.podcasts import _parse_duration
+        from app.services.podcast_feed import _parse_duration
         assert _parse_duration("") == 0
 
     def test_none_like_returns_zero(self):
-        from app.routes.podcasts import _parse_duration
+        from app.services.podcast_feed import _parse_duration
         assert _parse_duration(None) == 0
 
     def test_invalid_string_returns_zero(self):
-        from app.routes.podcasts import _parse_duration
+        from app.services.podcast_feed import _parse_duration
         assert _parse_duration("not-a-duration") == 0
 
     def test_zero_duration(self):
-        from app.routes.podcasts import _parse_duration
+        from app.services.podcast_feed import _parse_duration
         assert _parse_duration("0:00") == 0
 
     def test_hh_mm_ss_large(self):
-        from app.routes.podcasts import _parse_duration
+        from app.services.podcast_feed import _parse_duration
         assert _parse_duration("2:00:00") == 7200
 
 
@@ -677,7 +677,7 @@ class TestTranscriptEndpoint:
         try:
             with patch("app.routes.podcasts.APICacheService") as MockCache, \
                  patch(
-                     "app.routes.podcasts._stream_public_url",
+                     "app.routes.podcasts._safe_stream_get",
                      AsyncMock(return_value=mock_response),
                  ), \
                  patch("app.routes.podcasts.AIServiceClient.transcribe_audio", mock_transcribe):
