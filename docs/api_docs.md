@@ -250,9 +250,6 @@ well-known không có tiền tố này.
 | `POST` | `/api/v1/auth/forgot-password` |
 | `POST` | `/api/v1/auth/reset-password` |
 | `POST` | `/api/v1/auth/verify-email` |
-| `POST` | `/api/v1/auth/admin/login` |
-| `POST` | `/api/v1/auth/admin/request-otp` |
-| `POST` | `/api/v1/auth/admin/verify-otp` |
 
 ### Users, Devices, Reminders và Referral
 

@@ -38,9 +38,6 @@ def _build_strict_limits(is_dev: bool) -> Dict[str, int]:
             "/api/v1/auth/resend-verification": 50,
             "/api/v1/auth/resend-verification/me": 50,
             "/api/v1/auth/change-unverified-email": 50,
-            "/api/v1/auth/admin/login": 100,
-            "/api/v1/auth/admin/request-otp": 50,
-            "/api/v1/auth/admin/verify-otp": 100,
             "/api/v1/auth/apple": 100,
             "/api/v1/proficiency/record-exercises": 120,
             "/api/v1/news/full-content": 300,
@@ -56,9 +53,6 @@ def _build_strict_limits(is_dev: bool) -> Dict[str, int]:
         "/api/v1/auth/resend-verification": 3,  # 3 req/min — email bombing
         "/api/v1/auth/resend-verification/me": 3,
         "/api/v1/auth/change-unverified-email": 3,
-        "/api/v1/auth/admin/login": 5,
-        "/api/v1/auth/admin/request-otp": 3,
-        "/api/v1/auth/admin/verify-otp": 5,
         # Sign in with Apple; an unknown key id may refetch Apple's keys.
         "/api/v1/auth/apple": 20,
         # Client-graded quiz results. A news quiz posts one batch and a book
@@ -97,9 +91,6 @@ _SENSITIVE_ROUTES_EXACT = {
     ("POST", "/api/v1/auth/resend-verification"),
     ("POST", "/api/v1/auth/resend-verification/me"),
     ("POST", "/api/v1/auth/change-unverified-email"),
-    ("POST", "/api/v1/auth/admin/login"),
-    ("POST", "/api/v1/auth/admin/request-otp"),
-    ("POST", "/api/v1/auth/admin/verify-otp"),
     ("POST", "/api/v1/xp/award"),
     ("POST", "/api/v1/challenges/daily/bonus/claim"),
 }

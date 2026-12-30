@@ -21,9 +21,7 @@ Usage:
   pytest tests/test_proficiency_functional.py -v
 """
 
-import pytest
 import sys
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Dict
 
@@ -35,10 +33,7 @@ from app.schemas.proficiency import (
     SkillType,
     ProficiencyLevel,
     ExerciseResult,
-    ProficiencyProfile,
-    SkillAssessment,
     LEVEL_THRESHOLDS,
-    LevelThreshold,
 )
 from app.services.proficiency_service import (
     ProficiencyService,
@@ -449,50 +444,6 @@ class TestLevelRequirementsCheck:
 
 
 # ═══════════════════════════════════════════════════════════════════════
-# 4. XP Calculation
-# ═══════════════════════════════════════════════════════════════════════
-
-class TestXPCalculation:
-    """Test XP earned from exercises (gamification, separate from proficiency)."""
-
-    def test_correct_exercise_earns_more_xp(self):
-        correct = [_make_exercise(is_correct=True)]
-        incorrect = [_make_exercise(is_correct=False)]
-
-        xp_correct = ProficiencyService._calculate_xp_from_exercises(correct)
-        xp_incorrect = ProficiencyService._calculate_xp_from_exercises(incorrect)
-
-        assert xp_correct > xp_incorrect
-
-    def test_higher_difficulty_earns_more_xp(self):
-        easy = [_make_exercise(level=ProficiencyLevel.A1, is_correct=True)]
-        hard = [_make_exercise(level=ProficiencyLevel.C2, is_correct=True)]
-
-        xp_easy = ProficiencyService._calculate_xp_from_exercises(easy)
-        xp_hard = ProficiencyService._calculate_xp_from_exercises(hard)
-
-        assert xp_hard > xp_easy, f"C2 XP ({xp_hard}) should be > A1 XP ({xp_easy})"
-
-    def test_multiple_exercises_sum_xp(self):
-        one = [_make_exercise(is_correct=True)]
-        three = [_make_exercise(is_correct=True) for _ in range(3)]
-
-        xp_one = ProficiencyService._calculate_xp_from_exercises(one)
-        xp_three = ProficiencyService._calculate_xp_from_exercises(three)
-
-        assert xp_three == xp_one * 3
-
-    def test_empty_exercises_zero_xp(self):
-        xp = ProficiencyService._calculate_xp_from_exercises([])
-        assert xp == 0
-
-    def test_xp_values_are_integers(self):
-        exercises = _make_batch(SkillType.GRAMMAR, 10)
-        xp = ProficiencyService._calculate_xp_from_exercises(exercises)
-        assert isinstance(xp, int)
-
-
-# ═══════════════════════════════════════════════════════════════════════
 # 5. Level Navigation
 # ═══════════════════════════════════════════════════════════════════════
 
@@ -525,53 +476,6 @@ class TestLevelNavigation:
     def test_level_index(self):
         assert ProficiencyService.get_level_index(ProficiencyLevel.A1) == 0
         assert ProficiencyService.get_level_index(ProficiencyLevel.C2) == 5
-
-
-# ═══════════════════════════════════════════════════════════════════════
-# 6. Assessment Suggestion Logic
-# ═══════════════════════════════════════════════════════════════════════
-
-class TestAssessmentSuggestion:
-    """Test formal assessment suggestion rules."""
-
-    def _profile(
-        self,
-        *,
-        last_full_assessment: datetime | None,
-        assessment_count: int = 50,
-        score: float = 70,
-    ) -> ProficiencyProfile:
-        return ProficiencyProfile(
-            user_id="user-1",
-            overall_level=ProficiencyLevel.A1,
-            skills={
-                skill: SkillAssessment(
-                    skill=skill,
-                    score=score,
-                    level=ProficiencyLevel.A1,
-                    confidence=1.0,
-                    total_exercises=assessment_count,
-                    correct_exercises=int(assessment_count * 0.8),
-                )
-                for skill in SkillType
-            },
-            assessment_count=assessment_count,
-            last_full_assessment=last_full_assessment,
-        )
-
-    def test_accepts_timezone_aware_last_assessment(self):
-        profile = self._profile(
-            last_full_assessment=datetime.now(UTC) - timedelta(days=8),
-        )
-
-        assert ProficiencyService.should_suggest_assessment(profile) is True
-
-    def test_recent_timezone_aware_assessment_suppresses_suggestion(self):
-        profile = self._profile(
-            last_full_assessment=datetime.now(UTC) - timedelta(days=2),
-        )
-
-        assert ProficiencyService.should_suggest_assessment(profile) is False
 
 
 # ═══════════════════════════════════════════════════════════════════════

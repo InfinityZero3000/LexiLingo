@@ -12,17 +12,13 @@ Key Features:
 5. Trend analysis (improving or declining)
 """
 
-from datetime import UTC, datetime
-
 from app.core.cefr import CEFR_LEVELS
 from app.schemas.proficiency import (
     LEVEL_THRESHOLDS,
     ExerciseResult,
     GradedBatch,
     LevelCheckResponse,
-    ProficiencyAssessmentResult,
     ProficiencyLevel,
-    ProficiencyProfile,
     SkillType,
 )
 
@@ -210,56 +206,6 @@ class ProficiencyService:
         if idx <= 0:
             return None
         return LEVEL_ORDER[idx - 1]
-
-    @staticmethod
-    def evaluate_exam_gated_promotion(
-        current_level: ProficiencyLevel,
-        exam_level: ProficiencyLevel,
-        passed: bool,
-        score: float,
-        passing_score: float = 70.0,
-    ) -> dict[str, object]:
-        """
-        Evaluate whether a user is eligible for CEFR promotion via exam gate.
-
-        Skeleton rule set:
-        1) User must pass the exam and meet passing_score.
-        2) Exam level must be current level or higher.
-        3) Promotion is at most one CEFR tier (to next tier).
-        """
-        if current_level == ProficiencyLevel.C2:
-            return {
-                "eligible": False,
-                "promoted": False,
-                "promoted_to": None,
-                "reason": "Already at maximum CEFR tier (C2).",
-            }
-
-        if not passed or score < passing_score:
-            return {
-                "eligible": False,
-                "promoted": False,
-                "promoted_to": None,
-                "reason": "Exam not passed at required threshold.",
-            }
-
-        current_idx = ProficiencyService.get_level_index(current_level)
-        exam_idx = ProficiencyService.get_level_index(exam_level)
-        if exam_idx < current_idx:
-            return {
-                "eligible": False,
-                "promoted": False,
-                "promoted_to": None,
-                "reason": "Exam tier is below current CEFR level.",
-            }
-
-        promoted_to = ProficiencyService.get_next_level(current_level)
-        return {
-            "eligible": True,
-            "promoted": promoted_to is not None,
-            "promoted_to": promoted_to,
-            "reason": "Eligible via exam-gated progression.",
-        }
 
     @staticmethod
     def calculate_skill_score(
@@ -667,164 +613,3 @@ class ProficiencyService:
             overall_progress=round(total_progress, 1),
             blockers=blockers,
         )
-
-    @staticmethod
-    def process_exercise_results(
-        profile: ProficiencyProfile,
-        results: list[ExerciseResult],
-    ) -> ProficiencyAssessmentResult:
-        """
-        UNUSED. Nothing calls this, in app or tests; the live path is
-        `record_exercise_results_for_user` in services/exercise_evidence.py, which
-        persists rows instead of returning a computed result. Kept only because
-        it is pure and writes nothing — delete it rather than wiring it up.
-
-        Process exercise results and update proficiency profile.
-
-        This is called after a user completes exercises to update their
-        skill scores and potentially their level.
-        """
-        previous_level = profile.overall_level
-
-        # Group results by skill
-        skill_results: dict[SkillType, list[ExerciseResult]] = {}
-        for result in results:
-            if result.skill not in skill_results:
-                skill_results[result.skill] = []
-            skill_results[result.skill].append(result)
-
-        # Update each skill score
-        skill_updates = {}
-        new_skill_scores = {}
-
-        for skill_type in SkillType:
-            current_assessment = profile.skills.get(skill_type)
-            current_score = (
-                current_assessment.score
-                if current_assessment and current_assessment.score is not None
-                else 0.0
-            )
-
-            new_score, confidence = ProficiencyService.calculate_skill_score(
-                exercises=results,
-                skill=skill_type,
-                current_score=current_score,
-            )
-
-            skill_updates[skill_type] = {
-                "previous_score": current_score,
-                "new_score": new_score,
-                "change": round(new_score - current_score, 2),
-                "confidence": confidence,
-            }
-            new_skill_scores[skill_type] = new_score
-
-        # Calculate overall level
-        # Note: In production, these should come from database
-        exercises_completed = profile.assessment_count + len(results)
-        lessons_completed = 0  # Would be fetched from DB
-        accuracy = sum(1 for r in results if r.is_correct) / max(1, len(results))
-
-        new_level, progress = ProficiencyService.calculate_overall_level(
-            skill_scores=new_skill_scores,
-            exercises_completed=exercises_completed,
-            lessons_completed=lessons_completed,
-            accuracy=accuracy,
-            current_level=previous_level,
-        )
-
-        # Calculate XP (separate from proficiency)
-        xp_earned = ProficiencyService._calculate_xp_from_exercises(results)
-
-        # Find weakest skills
-        sorted_skills = sorted(new_skill_scores.items(), key=lambda x: x[1])
-        weakest_skills = [s[0] for s in sorted_skills[:2]]
-
-        # Get next level requirements
-        next_level = ProficiencyService.get_next_level(new_level)
-
-        return ProficiencyAssessmentResult(
-            previous_level=previous_level,
-            current_level=new_level,
-            level_changed=new_level != previous_level,
-            skill_updates=skill_updates,
-            next_level=next_level,
-            progress_to_next_level=progress,
-            weakest_skills=weakest_skills,
-            recommended_focus=f"Focus on improving your {weakest_skills[0].value} skills"
-            if weakest_skills
-            else None,
-            xp_earned=xp_earned,
-            total_xp=profile.total_xp + xp_earned,
-        )
-
-    @staticmethod
-    def _calculate_xp_from_exercises(results: list[ExerciseResult]) -> int:
-        """
-        UNUSED by production code — its only caller was the `award_xp` branch of
-        `record_exercise_results_for_user`, which was removed because it raised
-        `User.total_xp` with no XPTransaction, DailyActivity or LeaderboardEntry
-        to account for it. Reachable now only from tests and from the unused
-        `process_exercise_results`. Awarding XP from here again means routing it
-        through `award_xp_transaction`, not calling this directly.
-
-        Calculate XP earned from exercises.
-
-        XP is for gamification/rewards and is separate from proficiency.
-        This keeps the dopamine hit of earning XP while ensuring level
-        progression is based on actual skill.
-        """
-        total_xp = 0
-
-        for result in results:
-            base_xp = 10  # Base XP per exercise
-
-            # Bonus for correct answers
-            if result.is_correct:
-                base_xp += 5
-
-            # Bonus for higher difficulty
-            difficulty_mult = LEVEL_DIFFICULTY_MULTIPLIER.get(result.difficulty_level, 1.0)
-
-            xp = int(base_xp * difficulty_mult)
-            total_xp += xp
-
-        return total_xp
-
-    @staticmethod
-    def should_suggest_assessment(profile: ProficiencyProfile) -> bool:
-        """
-        Determine if the user should take a formal level assessment.
-
-        This is suggested when:
-        1. Skills suggest they might qualify for next level
-        2. Haven't had a formal assessment recently
-        3. Significant improvement in scores
-        """
-        # Check if skills are near next level threshold
-        next_level = ProficiencyService.get_next_level(profile.overall_level)
-
-        if not next_level:
-            return False
-
-        # Check if last assessment was over a week ago
-        if profile.last_full_assessment:
-            last_assessment = profile.last_full_assessment
-            if last_assessment.tzinfo is None or last_assessment.utcoffset() is None:
-                last_assessment = last_assessment.replace(tzinfo=UTC)
-            days_since = (datetime.now(UTC) - last_assessment).days
-            if days_since < 7:
-                return False
-
-        # Check if exercise count is significant
-        if profile.assessment_count < 50:
-            return False
-
-        # Check if average skill score is close to next level
-        avg_score = sum(s.score for s in profile.skills.values()) / max(1, len(profile.skills))
-        threshold = LEVEL_THRESHOLDS.get(next_level)
-
-        if threshold and avg_score >= threshold.min_overall_score * 0.85:
-            return True
-
-        return False

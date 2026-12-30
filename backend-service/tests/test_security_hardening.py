@@ -73,20 +73,20 @@ async def test_email_verification_token_flow():
     assert decode_verification_token(token, "password_reset") is None
 
 
-def test_email_html_escaping():
+async def test_email_html_escaping(monkeypatch):
     """
     Verify that user inputs like display_name are HTML-escaped in email messages
     to prevent HTML injection.
     """
     malicious_display_name = "<script>alert(1)</script> & Hello"
-    otp = "123456"
-    
-    msg = EmailService._build_otp_message(
-        to_email="test@example.com",
-        otp=otp,
-        display_name=malicious_display_name
+    sent = []
+    monkeypatch.setattr(EmailService, "precheck", lambda _to: None)
+    monkeypatch.setattr(EmailService, "_send_message_blocking", sent.append)
+    await EmailService.send_password_reset_email(
+        to_email="test@example.com", reset_token="t", display_name=malicious_display_name
     )
-    
+    [msg] = sent
+
     # Extract alternative HTML parts
     html_part = None
     for part in msg.walk():

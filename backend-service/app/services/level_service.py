@@ -217,17 +217,6 @@ class LevelService:
         )
     
     @staticmethod
-    def check_level_up(old_xp: int, new_xp: int) -> Tuple[bool, Optional[str]]:
-        """Check if user's CEFR tier changed."""
-        old_status = LevelService.calculate_level_status(old_xp)
-        new_status = LevelService.calculate_level_status(new_xp)
-        
-        if old_status.current_tier.code != new_status.current_tier.code:
-            return True, old_status.current_tier.code
-        
-        return False, None
-    
-    @staticmethod
     def get_xp_for_tier(tier_code: str) -> Optional[int]:
         """Get minimum XP required for a specific tier."""
         tier = LevelService.get_tier_by_code(tier_code)

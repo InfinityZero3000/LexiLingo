@@ -412,14 +412,6 @@ async def test_users_me_reports_admin_rights(async_client, super_admin_user, adm
     assert (plain["is_admin"], plain["is_super_admin"]) == (True, False)
 
 
-async def test_otp_admin_sign_in_is_audited(async_client, db_session, super_admin_user, monkeypatch):
-    monkeypatch.setattr(settings, "ADMIN_CODE_LOGIN_ENABLED", True)
-    r = await async_client.post(f"{API}/auth/admin/verify-otp", json={"email": super_admin_user.email, "otp": "000000"})
-    assert r.status_code == 400
-    rows = (await db_session.execute(select(AuditLog.action).where(AuditLog.resource_type == "auth"))).scalars().all()
-    assert "login_failed" in rows
-
-
 async def test_the_database_refuses_a_second_account_differing_only_by_case(db_session):
     await _make(db_session, email="unique@example.com")
     with pytest.raises(IntegrityError):
@@ -526,7 +518,7 @@ async def test_disabling_publishes_a_cut_that_outlives_reactivation(monkeypatch)
 
 
 @pytest.mark.parametrize("path", ["login", "request-otp", "verify-otp"])
-async def test_password_and_code_admin_sign_in_are_off_by_default(async_client, super_admin_user, path):
+async def test_password_and_code_admin_sign_in_do_not_exist(async_client, super_admin_user, path):
     r = await async_client.post(
         f"{API}/auth/admin/{path}", json={"email": super_admin_user.email, "password": "x", "otp": "000000"}
     )
