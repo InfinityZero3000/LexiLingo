@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -62,10 +62,12 @@ class RankingAgentApplyService:
 
 
 async def _apply_xp_event(db: AsyncSession, artifact: dict, config: dict) -> dict:
-    expires_at = datetime.fromisoformat(artifact["expires_at"])
     target = artifact.get("target", "all")
     duration_hours = int(config.get("duration_hours", 24))
     event_name = artifact.get("event_name", "XP Event")
+    # The event runs from now: an admin may apply a preview long after computing it.
+    now = datetime.now(UTC)
+    expires_at = now + timedelta(hours=duration_hours)
 
     # Each event gets its own item with its own multiplier. It is never sold: an
     # available 0-gem item made the shop give the boost away, and reusing any
@@ -93,7 +95,6 @@ async def _apply_xp_event(db: AsyncSession, artifact: dict, config: dict) -> dic
     user_ids = result.scalars().all()
 
     granted = 0
-    now = datetime.now(UTC)
     for uid in user_ids:
         existing = await db.scalar(
             select(UserInventory).where(
@@ -110,7 +111,7 @@ async def _apply_xp_event(db: AsyncSession, artifact: dict, config: dict) -> dic
             UserInventory(
                 user_id=uid,
                 shop_item_id=shop_item.id,
-                quantity=1,
+                quantity=0,  # already running, nothing left to activate
                 is_active=True,
                 activated_at=now,
                 expires_at=expires_at,

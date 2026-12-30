@@ -121,6 +121,8 @@ async def _credit_chat_streak(db: AsyncSession, user_ids: set) -> None:
 
     from app.core.learner_time import load_learner_clock
     from app.models.progress import Streak
+    from app.models.user import User
+    from app.services.xp_service import lock_reward_user
 
     for user_id in user_ids:
         try:
@@ -129,6 +131,11 @@ async def _credit_chat_streak(db: AsyncSession, user_ids: set) -> None:
             if isinstance(last, date) and clock.as_day(last) == clock.today:
                 continue
             if await chat_turns_today(db, user_id, clock) >= CHAT_TURNS_FOR_STREAK:
+                user = await db.get(User, user_id)
+                if user is None:
+                    continue
+                # The user row before the streak row, like every XP award.
+                await lock_reward_user(db, user)
                 await update_user_streak(db, user_id, clock)
                 await db.commit()
         except Exception:

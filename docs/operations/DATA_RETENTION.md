@@ -240,7 +240,8 @@ and at completion. Sessions that are started and never finished stay with their 
 `session_data` (set to NULL) after 30 d; the row stays.
 
 **Not deleted:** `games_completed` counts finished games, including those that paid no XP. Only paid games have a
-ledger row, so reading the ledger instead lowered 14 learners' counts (2026-12-28).
+ledger row, so reading the ledger instead lowered 14 learners' counts (2026-12-28). A round completed with no
+answer and no XP keeps `xp_awarded` false and is not counted.
 
 **Risk:** low.
 
