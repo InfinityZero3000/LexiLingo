@@ -167,7 +167,7 @@ def test_learner_totals_have_one_writer_each() -> None:
     assert not stale, "These allowed writes are gone; remove them from ALLOWED_WRITES:\n" + "\n".join(stale)
 
 
-LOWER_LAYERS = ("services", "crud", "models", "core", "schemas")
+LOWER_LAYERS = ("services", "crud", "models", "core", "schemas", "tasks")
 
 
 def _imports_a_route(source: str) -> bool:
@@ -193,7 +193,7 @@ def test_lower_layers_never_import_routes() -> None:
         if _imports_a_route(path.read_text(encoding="utf-8"))
     )
     assert not offenders, (
-        "Services, crud, models, core and schemas may not import a route module; "
+        "Services, crud, models, core, schemas and tasks may not import a route module; "
         "move the shared code to app/core or a service:\n" + "\n".join(offenders)
     )
 

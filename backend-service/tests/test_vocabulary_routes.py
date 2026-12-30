@@ -1038,6 +1038,7 @@ class TestGetWordOfDay:
     @pytest.mark.asyncio
     async def test_cached_revision_supplies_size_for_daily_lookup(self):
         from app.routes import vocabulary
+        from app.services import word_of_day
 
         snapshot = MagicMock()
         snapshot.one.return_value = (5, 123)
@@ -1050,12 +1051,12 @@ class TestGetWordOfDay:
         async def put(key, value, ttl):
             cache[key] = value
 
-        with patch.object(vocabulary, "get_cached", AsyncMock(side_effect=cache.get)), \
-             patch.object(vocabulary, "set_cached", put):
+        with patch.object(word_of_day, "get_cached", AsyncMock(side_effect=cache.get)), \
+             patch.object(word_of_day, "set_cached", put):
             assert await vocabulary._revision(db) == "5-123"
-            first = await vocabulary.get_word_of_day(db)
+            first = await word_of_day.word_of_the_day(db)
             assert first.word == "hello"
-            assert await vocabulary.get_word_of_day(db) == first
+            assert await word_of_day.word_of_the_day(db) == first
             assert db.execute.await_count == 2
 
     @pytest.mark.asyncio

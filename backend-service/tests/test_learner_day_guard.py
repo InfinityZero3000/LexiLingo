@@ -31,7 +31,7 @@ ALLOWED: dict[str, str] = {
     "routes/admin_vocabulary.py::list_vocabulary": ADMIN_FILTER,
     "routes/admin_gem_ledger.py::list_gem_grants": ADMIN_FILTER,
     "routes/user_management.py::list_users": ADMIN_FILTER,
-    "routes/vocabulary.py::get_word_of_day": OPS + " (public, one word per UTC day)",
+    "services/word_of_day.py::word_of_the_day": OPS + " (public, one word per UTC day)",
     "services/nurture_service.py::_sent_today": OPS + " (send budget per UTC day)",
     "services/quota_manager.py::_utc_today": CAP + " (external API quota resets at UTC midnight)",
     "services/quota_manager.py::_redis_key": CAP + " (external API quota resets at UTC midnight)",

@@ -99,7 +99,7 @@ async def test_word_of_the_day_skips_opt_outs_and_seed_accounts(db_session, monk
     await _user(db_session, "on")
     await _user(db_session, "off", push=False)
     await _user(db_session, "seed", email="seed@lexilingo.test")
-    monkeypatch.setattr("app.routes.vocabulary.get_word_of_day", AsyncMock(return_value=word))
+    monkeypatch.setattr("app.services.word_of_day.word_of_the_day", AsyncMock(return_value=word))
     send = AsyncMock(return_value=True)
     monkeypatch.setattr(PushNotificationService, "send_word_of_day", send)
 

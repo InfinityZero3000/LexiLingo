@@ -16,7 +16,7 @@ import asyncio
 import logging
 import math
 import uuid
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable, List, Optional
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -34,8 +34,6 @@ from app.models.user import User
 from app.models.vocabulary import VocabularyDeckItem, VocabularyItem, VocabularyStatus
 from app.crud.vocabulary import (
     USER_SAVED_PLACEHOLDER,
-    _public_condition,
-    _reviewable_conditions,
     vocabulary_crud,
 )
 from app.services.streak_service import update_user_streak
@@ -46,6 +44,7 @@ from app.services.xp_service import (
     record_xp_reward,
 )
 from app.services.vocabulary_translation import schedule_enrichment
+from app.services.word_of_day import catalog_snapshot, word_of_the_day
 from app.schemas.common import MessageResponse
 from app.schemas.vocabulary import (
     VocabularyItemResponse,
@@ -145,31 +144,8 @@ async def _record_review_proficiency(
 
 # ===== Word of the Day =====
 
-async def _catalog_snapshot(db: AsyncSession) -> tuple[int, str]:
-    """Keep the size and revision together so a cold daily lookup needs only two queries."""
-    key = "vocab_revision:v3"
-    cached = await get_cached(key)
-    if cached is not None:
-        return cached["count"], cached["revision"]
-
-    # The count is of words that may be shown (word of the day picks by it); the stamp
-    # sums every updated_at so commits out of timestamp order are visible.
-    result = await db.execute(
-        select(
-            func.count(VocabularyItem.id).filter(
-                *_reviewable_conditions(), _public_condition()
-            ),
-            func.sum(func.extract("epoch", VocabularyItem.updated_at)),
-        )
-    )
-    count, stamp = result.one()
-    token = f"{count}-{stamp or 0}"
-    await set_cached(key, {"count": count, "revision": token}, ttl=3)
-    return count, token
-
-
 async def _revision(db: AsyncSession) -> str:
-    _, revision = await _catalog_snapshot(db)
+    _, revision = await catalog_snapshot(db)
     return revision
 
 
@@ -188,32 +164,10 @@ async def get_word_of_day(
     Selection: date.toordinal() % reviewable_count, giving a stable word per calendar day.
     Cache each daily selection per catalog revision for up to 24 hours.
     """
-    # One word per UTC day for everyone (public, cached); not a learner day.
-    today = datetime.now(UTC).date()
-    total, revision = await _catalog_snapshot(db)
-    cache_key = build_cache_key("word_of_day:v2", revision=revision, date=str(today))
-    cached = await get_cached(cache_key)
-    if cached:
-        return VocabularyItemResponse.model_validate(cached)
-
-    if total == 0:
+    word = await word_of_the_day(db)
+    if word is None:
         raise HTTPException(status_code=404, detail="No vocabulary items found")
-
-    offset = today.toordinal() % total
-    item_result = await db.execute(
-        select(VocabularyItem)
-        .where(*_reviewable_conditions(), _public_condition())
-        .order_by(VocabularyItem.created_at, VocabularyItem.id)
-        .offset(offset)
-        .limit(1)
-    )
-    item = item_result.scalar_one_or_none()
-    if item is None:
-        raise HTTPException(status_code=404, detail="Word of the day not available")
-
-    response = VocabularyItemResponse.model_validate(item)
-    await set_cached(cache_key, response.model_dump(mode="json"), ttl=86400)
-    return response
+    return word
 
 
 @router.get("/study", response_model=List[VocabularyItemResponse])

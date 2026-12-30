@@ -132,15 +132,15 @@ async def prefetch_podcasts(db: AsyncSession) -> dict:
 
 async def _fetch_news_category(category: str) -> list[dict]:
     """Fetch news articles from NewsAPI.org (or fallback) for a given category."""
-    from app.routes.news import _fetch_news
-    res = await _fetch_news(category=category, page=1, page_size=10)
+    from app.services.news_feed import fetch_news
+    res = await fetch_news(category=category, page=1, page_size=10)
     return res.get("articles", [])
 
 
 async def _fetch_rss_feed(feed_url: str) -> list[dict]:
     """Parse RSS feed and extract episode list."""
-    from app.routes.podcasts import _fetch_rss_episodes
-    res = await _fetch_rss_episodes(feed_url=feed_url, limit=20)
+    from app.services.podcast_feed import fetch_rss_episodes
+    res = await fetch_rss_episodes(feed_url=feed_url, limit=20)
     return res.get("episodes", [])
 
 
@@ -183,12 +183,12 @@ async def send_word_of_day_notification(db: AsyncSession, now: datetime | None =
     from app.models.reminder import ReminderDelivery
     from app.models.user import User, UserDevice
     from app.models.vocabulary import VocabularyDailyWord
-    from app.routes.vocabulary import get_word_of_day
     from app.services.push_copy import push_language
     from app.services.push_devices import push_allowed_clause
     from app.services.push_notification_service import PushNotificationService
     from app.services.recommendation_service import discovery_profile
     from app.services.vocabulary_discovery import personalized_word_of_day
+    from app.services.word_of_day import word_of_the_day
 
     sent = skipped = 0
     now = now or datetime.now(UTC)
@@ -249,12 +249,7 @@ async def send_word_of_day_notification(db: AsyncSession, now: datetime | None =
             else:
                 if not legacy_loaded:
                     legacy_loaded = True
-                    from fastapi import HTTPException
-                    try:
-                        legacy = await get_word_of_day(db)
-                    except HTTPException as exc:
-                        if exc.status_code != 404:
-                            raise
+                    legacy = await word_of_the_day(db)
                 item = legacy
             if item is None:
                 skipped += len(tokens)

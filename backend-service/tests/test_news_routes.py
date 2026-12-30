@@ -44,27 +44,27 @@ class TestEstimateCefrLevel:
     """Tests for CEFR level estimation from article text."""
 
     def test_empty_content_defaults_to_b1(self):
-        from app.routes.news import _estimate_cefr
+        from app.services.news_feed import estimate_cefr
 
         article = {"content": "", "description": ""}
-        assert _estimate_cefr(article) == "B1"
+        assert estimate_cefr(article) == "B1"
 
     def test_none_content_defaults_to_b1(self):
-        from app.routes.news import _estimate_cefr
+        from app.services.news_feed import estimate_cefr
 
         article = {"content": None, "description": None}
-        assert _estimate_cefr(article) == "B1"
+        assert estimate_cefr(article) == "B1"
 
     def test_very_simple_short_text_returns_a1(self):
-        from app.routes.news import _estimate_cefr
+        from app.services.news_feed import estimate_cefr
 
         # Short words, few words → A1
         article = {"content": "I go to the big red cat and see a dog on the mat"}
-        level = _estimate_cefr(article)
+        level = estimate_cefr(article)
         assert level in ("A1", "A2")  # Low complexity
 
     def test_complex_long_text_returns_higher_level(self):
-        from app.routes.news import _estimate_cefr
+        from app.services.news_feed import estimate_cefr
 
         # Long technical words, long text → C1/C2
         complex_text = " ".join([
@@ -73,30 +73,30 @@ class TestEstimateCefrLevel:
             " frameworks underlying contemporary engineering methodologies."
         ] * 20)
         article = {"content": complex_text}
-        level = _estimate_cefr(article)
+        level = estimate_cefr(article)
         assert level in ("C1", "C2")
 
     def test_falls_back_to_description_when_no_content(self):
-        from app.routes.news import _estimate_cefr
+        from app.services.news_feed import estimate_cefr
 
         article = {"content": None, "description": "I go to school every morning"}
-        level = _estimate_cefr(article)
+        level = estimate_cefr(article)
         assert level in ("A1", "A2", "B1")
 
     def test_returns_valid_cefr_level(self):
-        from app.routes.news import _estimate_cefr
+        from app.services.news_feed import estimate_cefr
 
         valid_levels = {"A1", "A2", "B1", "B2", "C1", "C2"}
         article = {"content": "The quick brown fox jumps over the lazy dog every single morning"}
-        assert _estimate_cefr(article) in valid_levels
+        assert estimate_cefr(article) in valid_levels
 
     def test_complexity_boundary_b1_to_b2(self):
         """complexity_score of 35-49 → B2."""
-        from app.routes.news import _estimate_cefr
+        from app.services.news_feed import estimate_cefr
 
         # avg_word_length ~5, word_count ~500 → score = (5-3)*10 + (500/50) = 30
         article = {"content": " ".join(["learn study think class speak"] * 100)}
-        level = _estimate_cefr(article)
+        level = estimate_cefr(article)
         assert level in ("B1", "B2")
 
 
@@ -108,40 +108,40 @@ class TestEstimateReadingTime:
     """Tests for reading time estimation."""
 
     def test_minimum_1_minute(self):
-        from app.routes.news import _estimate_reading_time
+        from app.services.news_feed import estimate_reading_time
 
         article = {"content": "Short text"}
-        assert _estimate_reading_time(article) == 1
+        assert estimate_reading_time(article) == 1
 
     def test_empty_content_returns_1(self):
-        from app.routes.news import _estimate_reading_time
+        from app.services.news_feed import estimate_reading_time
 
         article = {"content": "", "description": ""}
-        assert _estimate_reading_time(article) == 1
+        assert estimate_reading_time(article) == 1
 
     def test_150_words_returns_1_minute(self):
-        from app.routes.news import _estimate_reading_time
+        from app.services.news_feed import estimate_reading_time
 
         article = {"content": " ".join(["word"] * 150)}
-        assert _estimate_reading_time(article) == 1
+        assert estimate_reading_time(article) == 1
 
     def test_300_words_returns_2_minutes(self):
-        from app.routes.news import _estimate_reading_time
+        from app.services.news_feed import estimate_reading_time
 
         article = {"content": " ".join(["word"] * 300)}
-        assert _estimate_reading_time(article) == 2
+        assert estimate_reading_time(article) == 2
 
     def test_600_words_returns_4_minutes(self):
-        from app.routes.news import _estimate_reading_time
+        from app.services.news_feed import estimate_reading_time
 
         article = {"content": " ".join(["word"] * 600)}
-        assert _estimate_reading_time(article) == 4
+        assert estimate_reading_time(article) == 4
 
     def test_uses_description_fallback(self):
-        from app.routes.news import _estimate_reading_time
+        from app.services.news_feed import estimate_reading_time
 
         article = {"content": None, "description": " ".join(["word"] * 300)}
-        assert _estimate_reading_time(article) == 2
+        assert estimate_reading_time(article) == 2
 
 
 # ============================================================================
@@ -152,30 +152,30 @@ class TestExtractHighlightWords:
     """Tests for vocabulary extraction logic."""
 
     def test_empty_content_returns_empty(self):
-        from app.routes.news import _extract_highlight_words
+        from app.services.news_feed import extract_highlight_words
 
-        assert _extract_highlight_words({"content": ""}) == []
-        assert _extract_highlight_words({"content": None, "description": None}) == []
+        assert extract_highlight_words({"content": ""}) == []
+        assert extract_highlight_words({"content": None, "description": None}) == []
 
     def test_extracts_long_uncommon_words(self):
-        from app.routes.news import _extract_highlight_words
+        from app.services.news_feed import extract_highlight_words
 
         article = {"content": "The algorithm demonstrated unprecedented capabilities"}
-        words = _extract_highlight_words(article)
+        words = extract_highlight_words(article)
         # "algorithm", "demonstrated", "unprecedented", "capabilities" are all > 7 chars
         assert len(words) > 0
 
     def test_excludes_common_long_words(self):
-        from app.routes.news import _extract_highlight_words
+        from app.services.news_feed import extract_highlight_words
 
         # These are in COMMON_LONG_WORDS
         article = {"content": "something everything everyone together important national"}
-        words = _extract_highlight_words(article)
+        words = extract_highlight_words(article)
         assert "something" not in words
         assert "everyone" not in words
 
     def test_max_10_highlighted_words(self):
-        from app.routes.news import _extract_highlight_words
+        from app.services.news_feed import extract_highlight_words
 
         # Many unique uncommon long words
         long_words = [
@@ -184,28 +184,28 @@ class TestExtractHighlightWords:
             "comprehensive", "sophisticated", "unprecedented", "methodology",
         ]
         article = {"content": " ".join(long_words)}
-        words = _extract_highlight_words(article)
+        words = extract_highlight_words(article)
         assert len(words) <= 10
 
     def test_result_is_sorted(self):
-        from app.routes.news import _extract_highlight_words
+        from app.services.news_feed import extract_highlight_words
 
         article = {"content": "spectacular algorithm configuration"}
-        words = _extract_highlight_words(article)
+        words = extract_highlight_words(article)
         assert words == sorted(words)
 
     def test_short_words_excluded(self):
-        from app.routes.news import _extract_highlight_words
+        from app.services.news_feed import extract_highlight_words
 
         article = {"content": "cat dog run fly jump swim"}
-        words = _extract_highlight_words(article)
+        words = extract_highlight_words(article)
         assert words == []
 
     def test_words_are_lowercase(self):
-        from app.routes.news import _extract_highlight_words
+        from app.services.news_feed import extract_highlight_words
 
         article = {"content": "Algorithm Implementation Configuration"}
-        words = _extract_highlight_words(article)
+        words = extract_highlight_words(article)
         for w in words:
             assert w == w.lower()
 
@@ -253,7 +253,7 @@ class TestNewsUrlSafety:
 
     @pytest.mark.asyncio
     async def test_stream_rejects_redirect_to_private_url(self, monkeypatch):
-        from app.routes.news import _stream_public_url
+        from app.core.safe_http import safe_stream_get
 
         def fake_getaddrinfo(host, *args, **kwargs):
             address = "127.0.0.1" if host == "127.0.0.1" else "93.184.216.34"
@@ -273,7 +273,7 @@ class TestNewsUrlSafety:
         monkeypatch.setattr("socket.getaddrinfo", fake_getaddrinfo)
 
         with pytest.raises(HTTPException):
-            await _stream_public_url(
+            await safe_stream_get(
                 RedirectClient(),
                 "https://safe.example/audio.mp3",
             )
@@ -685,7 +685,7 @@ class TestFetchFromNewsApi:
 
     @pytest.mark.asyncio
     async def test_filters_removed_articles(self):
-        from app.routes.news import _fetch_from_newsapi
+        from app.services.news_feed import _fetch_from_newsapi
 
         mock_api_response = {
             "status": "ok",
@@ -714,7 +714,7 @@ class TestFetchFromNewsApi:
             ],
         }
 
-        with patch("app.routes.news.settings") as mock_settings, \
+        with patch("app.services.news_feed.settings") as mock_settings, \
              patch("httpx.AsyncClient") as MockClient:
             mock_settings.NEWSAPI_KEY = "fake_key"
 
@@ -733,7 +733,7 @@ class TestFetchFromNewsApi:
 
     @pytest.mark.asyncio
     async def test_article_has_normalized_fields(self):
-        from app.routes.news import _fetch_from_newsapi
+        from app.services.news_feed import _fetch_from_newsapi
 
         mock_api_response = {
             "status": "ok",
@@ -752,7 +752,7 @@ class TestFetchFromNewsApi:
             ],
         }
 
-        with patch("app.routes.news.settings") as mock_settings, \
+        with patch("app.services.news_feed.settings") as mock_settings, \
              patch("httpx.AsyncClient") as MockClient:
             mock_settings.NEWSAPI_KEY = "fake_key"
 
@@ -777,9 +777,9 @@ class TestFetchFromNewsApi:
 
     @pytest.mark.asyncio
     async def test_raises_on_api_error_status(self):
-        from app.routes.news import _fetch_from_newsapi
+        from app.services.news_feed import _fetch_from_newsapi
 
-        with patch("app.routes.news.settings") as mock_settings, \
+        with patch("app.services.news_feed.settings") as mock_settings, \
              patch("httpx.AsyncClient") as MockClient:
             mock_settings.NEWSAPI_KEY = "fake_key"
 
@@ -799,9 +799,9 @@ class TestFetchFromNewsApi:
 
     @pytest.mark.asyncio
     async def test_uses_everything_endpoint_for_query(self):
-        from app.routes.news import _fetch_from_newsapi
+        from app.services.news_feed import _fetch_from_newsapi
 
-        with patch("app.routes.news.settings") as mock_settings, \
+        with patch("app.services.news_feed.settings") as mock_settings, \
              patch("httpx.AsyncClient") as MockClient:
             mock_settings.NEWSAPI_KEY = "fake_key"
 
@@ -833,34 +833,34 @@ class TestFetchNewsFallback:
 
     @pytest.mark.asyncio
     async def test_503_when_no_keys_configured(self):
-        from app.routes.news import _fetch_news
+        from app.services.news_feed import fetch_news
 
-        with patch("app.routes.news.settings") as mock_settings:
+        with patch("app.services.news_feed.settings") as mock_settings:
             mock_settings.NEWSAPI_KEY = None
             mock_settings.NEWSDATA_KEY = None
 
             with pytest.raises(Exception):  # HTTPException 503
-                await _fetch_news("general")
+                await fetch_news("general")
 
     @pytest.mark.asyncio
     async def test_falls_back_to_newsdata_when_newsapi_fails(self):
-        from app.routes.news import _fetch_news
+        from app.services.news_feed import fetch_news
 
         newsdata_response = {
             "articles": [{"id": "fallback_1", "title": "Fallback Article"}],
             "total_results": 1,
         }
 
-        with patch("app.routes.news.settings") as mock_settings, \
-             patch("app.routes.news._fetch_from_newsapi") as mock_newsapi, \
-             patch("app.routes.news._fetch_from_newsdata") as mock_newsdata:
+        with patch("app.services.news_feed.settings") as mock_settings, \
+             patch("app.services.news_feed._fetch_from_newsapi") as mock_newsapi, \
+             patch("app.services.news_feed._fetch_from_newsdata") as mock_newsdata:
             mock_settings.NEWSAPI_KEY = "key1"
             mock_settings.NEWSDATA_KEY = "key2"
 
             mock_newsapi.side_effect = Exception("NewsAPI.org is down")
             mock_newsdata.return_value = newsdata_response
 
-            result = await _fetch_news("general")
+            result = await fetch_news("general")
 
         assert result["articles"][0]["id"] == "fallback_1"
         mock_newsapi.assert_called_once()
