@@ -63,9 +63,22 @@ def _audit(
     )
 
 
-def _enqueue(job) -> None:
-    result = run_notification_campaign_job.delay(str(job.id))
-    job.celery_task_id = result.id
+async def _enqueue_committed(db: AsyncSession, job) -> None:
+    """Hand a committed job to the worker; one the broker refuses is failed, so it can be retried."""
+    try:
+        task_id = run_notification_campaign_job.delay(str(job.id)).id
+    except Exception:
+        logger.exception("Could not enqueue notification-campaign job %s", job.id)
+        # Locked and read again: the broker may have taken the message before the call broke.
+        job = await NotificationCampaignJobService.get(db, job.id, lock=True)
+        if job is not None and job.status == "queued":
+            await NotificationCampaignJobService.set_failed(db, job, "Could not enqueue notification-campaign job")
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Notification-campaign worker unavailable"
+        )
+    job.celery_task_id = task_id
+    await db.commit()
 
 
 def _require_job_owner(job, admin: User) -> None:
@@ -101,9 +114,9 @@ async def create_job(
         job_type=payload.job_type,
         config=config,
     )
-    _enqueue(job)
     _audit(db, admin=admin, action="create_notification_campaign_job", resource_id=job.id, details={"job_type": payload.job_type})
     await db.commit()
+    await _enqueue_committed(db, job)
     await db.refresh(job)
     return ApiResponse(data=_job_response(job))
 
@@ -249,8 +262,8 @@ async def retry_job(
 
     await NotificationCampaignJobService.transition(db, job, "queued")
     job.error_message = None
-    _enqueue(job)
     _audit(db, admin=admin, action="retry_notification_campaign_job", resource_id=job.id, details={})
     await db.commit()
+    await _enqueue_committed(db, job)
     await db.refresh(job)
     return ApiResponse(data=_job_response(job))

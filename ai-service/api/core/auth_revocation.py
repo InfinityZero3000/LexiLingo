@@ -6,6 +6,7 @@ keeps its own short-timeout client instead of the retrying RedisClient.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import time
@@ -27,9 +28,11 @@ _client: Optional[redis.Redis] = None
 _last_failure_log = 0.0
 
 
-def blacklist_key(token: str) -> str:
-    # Must match backend-service app/core/token_blacklist.py::_get_key.
-    return f"{BLACKLIST_PREFIX}{token[-32:] if len(token) > 32 else token}"
+def blacklist_keys(token: str) -> tuple[str, str]:
+    """The key of the signed part, then the one written before it (kept while both releases may run)."""
+    # Must match backend-service app/core/token_blacklist.py::_keys.
+    signed = token.rpartition(".")[0] or token
+    return f"{BLACKLIST_PREFIX}{hashlib.sha256(signed.encode()).hexdigest()}", f"{BLACKLIST_PREFIX}{token[-32:]}"
 
 
 def inactive_key(user_id: str) -> str:
@@ -104,7 +107,7 @@ async def revocation_reason(token: str, user_id: str, issued_at: Optional[int] =
         return None
     try:
         pipe = _get_client().pipeline(transaction=False)
-        pipe.exists(blacklist_key(token))
+        pipe.exists(*blacklist_keys(token))
         pipe.exists(inactive_key(user_id))
         pipe.get(sessions_cut_key(user_id))
         revoked, inactive, cut = await pipe.execute()

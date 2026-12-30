@@ -1013,6 +1013,14 @@ async def forgot_password(
     """
     from app.core.security import create_verification_token
 
+    # Before the lookup and for every address alike, so the answer says nothing about the account.
+    if not await _claim_verification_resend_cooldown(f"password-reset:{request.email}"):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many password reset requests. Please try again later.",
+            headers={"Retry-After": str(_VERIFICATION_RESEND_COOLDOWN_SECONDS)},
+        )
+
     user = await find_user_by_email(db, request.email)
     
     # Product explicitly reports unknown accounts. Auth rate limiting still applies.

@@ -76,6 +76,23 @@ async def test_smtp_failure_does_not_claim_email_was_sent(async_client, test_use
     mail.assert_awaited_once()
 
 
+async def test_reset_mail_is_spaced_per_recipient_whoever_that_is(async_client, test_user, mail):
+    async def ask(email):
+        return await async_client.post(f"{BASE}/forgot-password", json={"email": email})
+
+    assert (await ask(test_user.email)).status_code == 200
+    again = await ask(test_user.email.upper())
+    assert again.status_code == 429
+    assert again.headers["retry-after"] == "60"
+    mail.assert_awaited_once()
+
+    # An address without an account is spaced the same way, with the same words.
+    assert (await ask("absent@example.com")).status_code == 404
+    absent = await ask("absent@example.com")
+    assert absent.status_code == 429
+    assert absent.json()["error"]["message"] == again.json()["error"]["message"]
+
+
 async def test_browser_verification_changes_account_without_creating_session(
     async_client, db_session, test_user, mail
 ):

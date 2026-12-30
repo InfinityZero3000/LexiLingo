@@ -1,5 +1,6 @@
 """Revocation signals from backend-service: blacklisted tokens, inactive users, input caps."""
 
+import hashlib
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -53,8 +54,8 @@ async def test_clean_token_is_accepted():
     with patch.object(auth_revocation, "_get_client", autospec=True, return_value=client):
         user = await get_current_user(credentials=_creds(_token()))
     assert user.user_id == "user-123"
-    keys = [c.args[0] for c in pipe.exists.call_args_list]
-    assert keys == [auth_revocation.blacklist_key(_token()), "user:inactive:user-123"]
+    keys = [c.args for c in pipe.exists.call_args_list]
+    assert keys == [auth_revocation.blacklist_keys(_token()), ("user:inactive:user-123",)]
 
 
 @pytest.mark.asyncio
@@ -116,10 +117,18 @@ async def test_kill_switch_skips_redis(monkeypatch):
     get_client.assert_not_called()
 
 
-def test_blacklist_key_matches_backend_format():
-    token = "a" * 10 + "b" * 32
-    assert auth_revocation.blacklist_key(token) == "blacklist:token:" + "b" * 32
-    assert auth_revocation.blacklist_key("short") == "blacklist:token:short"
+def test_blacklist_keys_match_backend_format():
+    # The same format is asserted in backend-service tests/test_token_blacklist.py.
+    assert auth_revocation.blacklist_keys("header.payload." + "s" * 43) == (
+        "blacklist:token:" + hashlib.sha256(b"header.payload").hexdigest(),
+        "blacklist:token:" + "s" * 32,
+    )
+
+
+def test_the_spelling_of_the_signature_does_not_change_the_key():
+    token = _token()
+    assert auth_revocation.blacklist_keys(token)[0] == auth_revocation.blacklist_keys(token[:-1] + "_")[0]
+    assert auth_revocation.blacklist_keys(token)[0] != auth_revocation.blacklist_keys(_token("user-456"))[0]
 
 
 @pytest.mark.parametrize(

@@ -167,7 +167,7 @@ class ReminderService:
         if user.is_active and not stale:
             due_count = await self.fsrs_scheduler.count_due_vocabulary(db, user_id=user_id, now=now_utc)
             if due_count >= preference.min_due_count:
-                for channel in self._channels(preference, now_utc):
+                for channel in self._channels(user, preference, now_utc):
                     planned.append(
                         await self._plan(
                             db, user=user, preference=preference, channel=channel, due_count=due_count,
@@ -178,10 +178,11 @@ class ReminderService:
         return planned
 
     @staticmethod
-    def _channels(preference: UserReminderPreference, now_utc: datetime) -> list[str]:
+    def _channels(user: User, preference: UserReminderPreference, now_utc: datetime) -> list[str]:
         channels = ["push"] if preference.push_enabled else []
         last = preference.last_email_sent_at
-        if preference.email_enabled and not (
+        # An address nobody confirmed may belong to someone else.
+        if preference.email_enabled and user.is_verified and not (
             last and now_utc - last < timedelta(days=preference.email_cadence_days)
         ):
             channels.append("email")

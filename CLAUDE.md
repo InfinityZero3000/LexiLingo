@@ -270,6 +270,7 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   the email half only (mail, public stats).
 - "Returned on day n" (activation funnel) = league XP (`source NOT IN NON_LEAGUE_SOURCES`) or a started lesson that
   UTC day, never `daily_activities`: achievement batches write that row for learners who did not open the app.
+  One definition: `active_between` (`services/learner_activity.py`); campaigns' `inactive_days` reads it, never `last_login`.
 - Retention is one rule per table in `services/retention_service.py` (`test_retention.py`); it refuses a rule that
   covers over 1,000 rows and 20% of its table; `RETENTION_DELETE_ENABLED=false` stops it. Windows: `docs/operations/DATA_RETENTION.md`.
   An all-time number never reads a pruned table (finished `game_sessions` rows stay for `games_completed`).

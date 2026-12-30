@@ -79,6 +79,17 @@ async def test_both_channels_send_and_the_next_slot_is_in_the_learners_zone(db_s
     assert await _next(db_session, user) == datetime(2026, 12, 2, 2, 0, tzinfo=UTC)
 
 
+async def test_an_unconfirmed_address_gets_no_reminder_mail(db_session):
+    user = await _learner(db_session, email=True)
+    user.is_verified = False
+    await db_session.commit()
+    service = _service()
+    await service.scan_due_preferences(db_session, now_utc=NOW)
+    service.email_service.send_vocabulary_review_reminder_email.assert_not_awaited()
+    service.push_service.send_review_reminder.assert_awaited_once()
+    assert await _next(db_session, user) > NOW
+
+
 async def test_a_worker_killed_while_sending_does_not_send_again(sessions, db_session):
     user = await _learner(db_session)
     async with sessions() as db:
