@@ -305,6 +305,15 @@ def test_matching_miss_after_a_lost_rescue_is_explicitly_unprotected():
     assert replay["correct"] and replay["replayed"]
 
 
+def test_a_resent_last_miss_still_says_it_was_not_rescued():
+    data = _data()
+    for _ in range(play.MAX_RETRY_MISSES):
+        data, lost = play.attempt("matching", data, "w", "dog")
+    assert lost["resolved"] and lost["rescued"] is False
+    _, replay = play.attempt("matching", data, "w", "dog")
+    assert replay == {**lost, "replayed": True}
+
+
 def test_only_items_the_learner_answered_are_evidence():
     data = _data()
     data["expected_items"] = [

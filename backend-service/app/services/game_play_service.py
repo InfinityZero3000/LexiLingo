@@ -70,6 +70,9 @@ def attempt(
     data = dict(data)
     item = _item(data, item_id)
     if (done := _resolved(data, item)) is not None:
+        if game_type == "matching" and not done["correct"]:
+            # Without the flag the app takes a resent last miss for a rescue of its own.
+            done.setdefault("rescued", False)
         return data, done
     # A transport retry of a miss must not cost a second life, count a second
     # miss or finish the word. A deliberate resubmission has a new attempt ID.
