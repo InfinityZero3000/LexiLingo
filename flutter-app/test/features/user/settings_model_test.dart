@@ -15,7 +15,6 @@ void main() {
       expect(model.emailReminderEnabled, isFalse);
       expect(model.emailCadenceDays, 7);
       expect(model.reminderMinDueCount, 1);
-      expect(model.reminderTimezone, 'Asia/Ho_Chi_Minh');
     });
 
     test('parses backend snake case reminder payload', () {

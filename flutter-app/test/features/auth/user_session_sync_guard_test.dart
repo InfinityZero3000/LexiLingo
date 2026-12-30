@@ -9,8 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 const _notReset = <String, String>{
   'AuthProvider':
       'is the session itself; signing out is what triggers the reset',
-  'SettingsProvider':
-      'theme and language are device choices; per-user settings are reloaded by loadSettings on sign-in',
   'TtsSettingsProvider': 'device-level speech speed and voice',
   'PromoBannerProvider':
       'public banners; the dismissed ids are per device, not per learner',
@@ -98,6 +96,7 @@ void main() {
     expect(start, greaterThan(-1));
     final body = sync.substring(start, end);
 
+    expect(body, contains('_forgetReminders()'));
     for (final type in holdLearnerData) {
       expect(body, contains('sl<$type>()'), reason: '$type is not reset');
     }

@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/services/notification_service.dart';
+import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _channel = MethodChannel('dexterous.com/flutter/local_notifications');
@@ -207,9 +208,9 @@ void main() {
     expect(scheduled(), isEmpty);
 
     SharedPreferences.setMockInitialValues({
-      NotificationService.checkinEnabledKey: true,
-      NotificationService.checkinHourKey: 23,
-      NotificationService.checkinMinuteKey: 59,
+      'u:anonymous:${NotificationService.checkinEnabledKey}': true,
+      'u:anonymous:${NotificationService.checkinHourKey}': 23,
+      'u:anonymous:${NotificationService.checkinMinuteKey}': 59,
     });
     await service.refreshCheckinReminders(
       currentStreak: 2, longestStreak: 2, doneToday: true);
@@ -217,5 +218,48 @@ void main() {
     expect(ids, isNot(contains(0)));
     final cancelled = calls.where((c) => c.method == 'cancel');
     expect(cancelled.map((c) => (c.arguments as Map)['id']), isNot(contains(0)));
+  });
+
+  test('signing out cancels every reminder and stops one being scheduled',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'active_user_id': 'a',
+      'u:a:${NotificationService.checkinEnabledKey}': true,
+    });
+    final service = NotificationService();
+    await service.init();
+    calls.clear();
+    final late = service.refreshCheckinReminders(
+      currentStreak: 2, longestStreak: 2, doneToday: false);
+    await service.forgetLearnerReminders();
+    await late;
+
+    expect(scheduled(), isEmpty);
+    final cancelled = calls
+        .where((c) => c.method == 'cancel')
+        .map((c) => (c.arguments as Map)['id']);
+    expect(cancelled, containsAll([0, 100, 106]));
+  });
+
+  test('the check-in choice belongs to one learner', () async {
+    SharedPreferences.setMockInitialValues({'active_user_id': 'a'});
+    final service = NotificationService();
+    await service.saveCheckinChoice(
+      enabled: true, time: const TimeOfDay(hour: 7, minute: 30));
+    expect((await service.checkinChoice()).time.hour, 7);
+
+    await UserScopeService.setActiveUserId('b');
+    expect((await service.checkinChoice()).enabled, isFalse);
+  });
+
+  test('a choice saved before keys were per learner is kept', () async {
+    SharedPreferences.setMockInitialValues({
+      NotificationService.checkinEnabledKey: true,
+      NotificationService.checkinHourKey: 20,
+    });
+    await UserScopeService.setActiveUserId('a');
+    final choice = await NotificationService().checkinChoice();
+    expect(choice.enabled, isTrue);
+    expect(choice.time.hour, 20);
   });
 }

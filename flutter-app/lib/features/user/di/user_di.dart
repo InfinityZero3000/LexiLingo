@@ -53,7 +53,6 @@ void registerUserModule({required bool skipDatabase}) {
       themePreferenceStore: sl<ThemePreferenceStore>(),
       apiClient: sl<ApiClient>(),
       hasServerPush: () => FirebaseMessagingService.instance.token != null,
-      deviceTimezone: _readDeviceTimezone,
     ),
   );
 

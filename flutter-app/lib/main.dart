@@ -442,7 +442,7 @@ class _LexiLingoAppState extends State<LexiLingoApp>
         UserSessionSync.provider(() => di.sl<NotificationProvider>()),
         UserSessionSync.provider(() => di.sl<LevelProvider>()),
         UserSessionSync.provider(() => di.sl<ProficiencyProvider>()),
-        ChangeNotifierProvider(create: (_) => di.sl<SettingsProvider>()),
+        UserSessionSync.provider(() => di.sl<SettingsProvider>()),
         UserSessionSync.provider(() => di.sl<GamificationProvider>()),
         UserSessionSync.provider(() => di.sl<SocialProvider>()),
         // Phase 1: YouTube Video Integration

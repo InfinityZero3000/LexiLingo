@@ -11,7 +11,6 @@ class Settings {
   final bool emailReminderEnabled;
   final int emailCadenceDays;
   final int reminderMinDueCount;
-  final String reminderTimezone;
   final bool nurtureEmailsEnabled;
 
   const Settings({
@@ -27,7 +26,6 @@ class Settings {
     this.emailReminderEnabled = false,
     this.emailCadenceDays = 7,
     this.reminderMinDueCount = 1,
-    this.reminderTimezone = "Asia/Ho_Chi_Minh",
     this.nurtureEmailsEnabled = true,
   });
 
@@ -44,7 +42,6 @@ class Settings {
     bool? emailReminderEnabled,
     int? emailCadenceDays,
     int? reminderMinDueCount,
-    String? reminderTimezone,
     bool? nurtureEmailsEnabled,
   }) {
     return Settings(
@@ -60,7 +57,6 @@ class Settings {
       emailReminderEnabled: emailReminderEnabled ?? this.emailReminderEnabled,
       emailCadenceDays: emailCadenceDays ?? this.emailCadenceDays,
       reminderMinDueCount: reminderMinDueCount ?? this.reminderMinDueCount,
-      reminderTimezone: reminderTimezone ?? this.reminderTimezone,
       nurtureEmailsEnabled: nurtureEmailsEnabled ?? this.nurtureEmailsEnabled,
     );
   }

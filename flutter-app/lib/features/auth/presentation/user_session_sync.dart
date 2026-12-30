@@ -11,6 +11,7 @@ import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/services/account_data_cleaner.dart';
 import 'package:lexilingo_app/core/services/known_words_service.dart';
 import 'package:lexilingo_app/core/services/local_cache_service.dart';
+import 'package:lexilingo_app/core/services/notification_service.dart';
 import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/features/admin/features/users/data/users_repository.dart';
@@ -36,6 +37,7 @@ import 'package:lexilingo_app/features/progress/presentation/providers/daily_cha
 import 'package:lexilingo_app/features/progress/presentation/providers/progress_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
 import 'package:lexilingo_app/features/social/presentation/providers/social_provider.dart';
+import 'package:lexilingo_app/features/user/presentation/providers/settings_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/flashcard_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 import 'package:lexilingo_app/features/voice/presentation/providers/speech_recognition_provider.dart';
@@ -156,11 +158,21 @@ abstract final class UserSessionSync {
     await AccountDataCleaner.clear();
   }
 
+  /// The session ended while the app was closed, or in a version that left the
+  /// learner's reminders on the phone.
+  static void openedSignedOut() => _forgetReminders();
+
+  static void _forgetReminders() {
+    if (!sl.isRegistered<NotificationService>()) return;
+    unawaited(sl<NotificationService>().forgetLearnerReminders());
+  }
+
   static void afterSignOut(BuildContext context) {
     // Synchronous and first: nothing may await before the learner's cached
     // XP and proficiency are gone from memory.
     LocalCacheService.instance.clearUserMemory();
     _resetServices();
+    _reset<SettingsProvider>(context, (p) => p.reset());
     _reset<HomeProvider>(context, (p) => p.clear());
     _reset<ProfileProvider>(context, (p) => p.clear());
     _reset<StoryProvider>(context, (p) => p.reset());
@@ -195,6 +207,7 @@ abstract final class UserSessionSync {
       sl<ProgressRefreshCoordinator>().setSession(null);
     }
     if (sl.isRegistered<KnownWordsService>()) sl<KnownWordsService>().reset();
+    _forgetReminders();
     if (sl.isRegistered<LearnerTimezoneSync>()) {
       sl<LearnerTimezoneSync>().reset();
     }

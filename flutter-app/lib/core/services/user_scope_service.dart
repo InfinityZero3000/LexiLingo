@@ -29,6 +29,9 @@ class UserScopeService {
     'podcast_follows',
     'podcast_listening_history',
     'book_saved_ids',
+    'checkin_reminder_enabled',
+    'checkin_reminder_hour',
+    'checkin_reminder_minute',
   };
 
   static const _legacyDevicePrefixes = [
@@ -77,6 +80,8 @@ class UserScopeService {
       if (current == null) {
         if (legacy is String) await prefs.setString(scoped, legacy);
         if (legacy is List) await prefs.setStringList(scoped, legacy.cast());
+        if (legacy is bool) await prefs.setBool(scoped, legacy);
+        if (legacy is int) await prefs.setInt(scoped, legacy);
       } else if (legacy is List && current is List) {
         await prefs.setStringList(
           scoped,

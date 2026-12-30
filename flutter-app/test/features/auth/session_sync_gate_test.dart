@@ -44,6 +44,9 @@ class _Recorded extends SessionActions {
   final List<String> log;
 
   @override
+  void openedSignedOut() => log.add('openedSignedOut');
+
+  @override
   Future<void> signedOut(BuildContext context) async => log.add('signedOut');
 
   @override
@@ -84,6 +87,21 @@ void main() {
     auth = _Auth();
     log = [];
   });
+
+  testWidgets(
+    'opening the app signed out is told once, a restored session never',
+    (tester) async {
+      await pump(tester);
+      auth.refresh();
+      expect(log, ['openedSignedOut']);
+
+      await tester.pumpWidget(const SizedBox());
+      log.clear();
+      auth.signIn('a');
+      await pump(tester);
+      expect(log, isNot(contains('openedSignedOut')));
+    },
+  );
 
   testWidgets('signing out resets at once, in the notification itself', (
     tester,
@@ -126,6 +144,7 @@ void main() {
 
   testWidgets('a first sign-in is not a switch', (tester) async {
     await pump(tester);
+    log.clear();
 
     auth.signIn('a');
     await tester.pump();
@@ -165,6 +184,7 @@ void main() {
 
   testWidgets('disposing removes the listener', (tester) async {
     await pump(tester);
+    log.clear();
     expect(auth.attached, isTrue);
 
     await tester.pumpWidget(const SizedBox());
