@@ -149,7 +149,6 @@ void main() {
       ),
       apiClient: ApiClient(enableLogging: false),
       hasServerPush: () => false,
-      deviceTimezone: () async => null,
     );
     await tester.binding.setSurfaceSize(const Size(430, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));

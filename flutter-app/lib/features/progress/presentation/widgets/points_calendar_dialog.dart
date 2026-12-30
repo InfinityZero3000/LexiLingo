@@ -1,7 +1,6 @@
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexilingo_app/core/services/notification_service.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -83,14 +82,11 @@ class _PointsCalendarContentState extends State<_PointsCalendarContent> {
   }
 
   Future<void> _loadReminderPrefs() async {
-    final prefs = await SharedPreferences.getInstance();
+    final choice = await sl<NotificationService>().checkinChoice();
     if (!mounted) return;
     setState(() {
-      _reminderEnabled =
-          prefs.getBool(NotificationService.checkinEnabledKey) ?? false;
-      final hour = prefs.getInt(NotificationService.checkinHourKey) ?? 12;
-      final minute = prefs.getInt(NotificationService.checkinMinuteKey) ?? 0;
-      _reminderTime = TimeOfDay(hour: hour, minute: minute);
+      _reminderEnabled = choice.enabled;
+      _reminderTime = choice.time;
     });
   }
 
@@ -103,18 +99,9 @@ class _PointsCalendarContentState extends State<_PointsCalendarContent> {
         AppNotifier.error('notifications.checkin.permissionDenied'.tr());
       }
 
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(
-        NotificationService.checkinEnabledKey,
-        _reminderEnabled,
-      );
-      await prefs.setInt(
-        NotificationService.checkinHourKey,
-        _reminderTime.hour,
-      );
-      await prefs.setInt(
-        NotificationService.checkinMinuteKey,
-        _reminderTime.minute,
+      await notificationService.saveCheckinChoice(
+        enabled: _reminderEnabled,
+        time: _reminderTime,
       );
 
       if (_reminderEnabled) {

@@ -6,10 +6,11 @@ import 'package:lexilingo_app/core/services/locale_service.dart';
 import 'package:lexilingo_app/core/services/notification_service.dart';
 import 'package:lexilingo_app/core/services/sound_service.dart';
 import 'package:lexilingo_app/core/services/theme_preference_store.dart';
+import 'package:lexilingo_app/core/state/reset_epoch.dart';
 import 'package:lexilingo_app/features/user/domain/entities/settings.dart';
 import 'package:lexilingo_app/features/user/domain/repositories/settings_repository.dart';
 
-class SettingsProvider extends ChangeNotifier {
+class SettingsProvider extends ChangeNotifier with ResetEpoch {
   final SettingsRepository _repository;
   final NotificationService _notificationService;
   final ThemePreferenceStore _themePreferenceStore;
@@ -17,7 +18,6 @@ class SettingsProvider extends ChangeNotifier {
   // Pushes from the server already carry the due count, so the local daily
   // reminder is only a fallback for devices that cannot receive them.
   final bool Function()? _hasServerPush;
-  final Future<String?> Function()? _deviceTimezone;
 
   Settings? _settings;
   String? _activeUserId;
@@ -34,13 +34,11 @@ class SettingsProvider extends ChangeNotifier {
     required ThemePreferenceStore themePreferenceStore,
     required ApiClient apiClient,
     bool Function()? hasServerPush,
-    Future<String?> Function()? deviceTimezone,
   }) : _repository = repository,
        _notificationService = notificationService,
        _themePreferenceStore = themePreferenceStore,
        _apiClient = apiClient,
-       _hasServerPush = hasServerPush,
-       _deviceTimezone = deviceTimezone {
+       _hasServerPush = hasServerPush {
     _theme = _themePreferenceStore.readTheme();
     LocaleService.languageSwitches.addListener(_resyncReminder);
     NotificationService.permissionGrants.addListener(_resyncReminder);
@@ -59,6 +57,18 @@ class SettingsProvider extends ChangeNotifier {
     LocaleService.languageSwitches.removeListener(_resyncReminder);
     NotificationService.permissionGrants.removeListener(_resyncReminder);
     super.dispose();
+  }
+
+  /// Sign-out or account switch. The theme stays: it belongs to the device.
+  /// The next learner's settings arrive with their own [loadSettings].
+  void reset() {
+    bumpResetEpoch();
+    _settings = null;
+    _activeUserId = null;
+    _confirmedLanguage = null;
+    _isLoading = false;
+    _error = null;
+    notifyListeners();
   }
 
   Future<Map<String, dynamic>> getReferralCode() {
@@ -81,8 +91,6 @@ class SettingsProvider extends ChangeNotifier {
   int get emailCadenceDays => _settings?.emailCadenceDays ?? 7;
   bool get nurtureEmailsEnabled => _settings?.nurtureEmailsEnabled ?? true;
   int get reminderMinDueCount => _settings?.reminderMinDueCount ?? 1;
-  String get reminderTimezone =>
-      _settings?.reminderTimezone ?? 'Asia/Ho_Chi_Minh';
 
   /// Available languages for settings selection.
   /// Must match supported locales in EasyLocalization (assets/i18n/*.json)
@@ -136,6 +144,7 @@ class SettingsProvider extends ChangeNotifier {
     if (_activeUserId == userId && _settings != null && !_isLoading) return;
     if (_activeUserId == userId && _isLoading) return;
 
+    final epoch = resetEpoch;
     _activeUserId = userId;
     _isLoading = true;
     _error = null;
@@ -156,6 +165,7 @@ class SettingsProvider extends ChangeNotifier {
     var shouldPersistMigratedTheme = false;
     try {
       final result = await _repository.getSettings(userId);
+      if (isStale(epoch)) return;
       result.fold(
         (failure) {
           _error = userErrorText(failure);
@@ -194,6 +204,7 @@ class SettingsProvider extends ChangeNotifier {
         }
       }
     } catch (e) {
+      if (isStale(epoch)) return;
       _error = userErrorText(e);
       // Keep settings usable even if cached payload is malformed.
       _settings = Settings(
@@ -203,24 +214,25 @@ class SettingsProvider extends ChangeNotifier {
         theme: _theme,
       );
       _confirmedLanguage = savedLocale;
-    } finally {
-      _isLoading = false;
-      SoundService.instance.setEnabled(_settings?.soundEnabled ?? true);
-      notifyListeners();
-      final effectiveLanguage = _settings?.language;
-      if (effectiveLanguage != null && context?.mounted == true) {
-        try {
-          await LocaleService.updateAppLocale(context!, effectiveLanguage);
-        } catch (e) {
-          _error = userErrorText(e);
-          notifyListeners();
-        }
+    }
+    if (isStale(epoch)) return;
+    _isLoading = false;
+    SoundService.instance.setEnabled(_settings?.soundEnabled ?? true);
+    notifyListeners();
+    final effectiveLanguage = _settings?.language;
+    if (effectiveLanguage != null && context?.mounted == true) {
+      try {
+        await LocaleService.updateAppLocale(context!, effectiveLanguage);
+      } catch (e) {
+        if (isStale(epoch)) return;
+        _error = userErrorText(e);
+        notifyListeners();
       }
-      // Sync reminder asynchronously — must not block isLoading flag.
-      if (_settings != null && _error == null) {
-        _syncReminderWithSettings(_settings!).catchError((_) {});
-        _syncDeviceTimezone().catchError((_) {});
-      }
+    }
+    // Sync reminder asynchronously — must not block isLoading flag.
+    final loaded = _settings;
+    if (loaded != null && _error == null && !isStale(epoch)) {
+      _syncReminderWithSettings(loaded).catchError((_) {});
     }
   }
 
@@ -228,6 +240,7 @@ class SettingsProvider extends ChangeNotifier {
   /// This updates both the database and the app locale via EasyLocalization
   Future<void> updateLanguage(String languageCode, BuildContext context) async {
     if (_settings == null || !context.mounted) return;
+    final epoch = resetEpoch;
 
     final oldLanguage = LocaleService.normalizeLanguageCode(
       _settings!.language,
@@ -250,11 +263,12 @@ class SettingsProvider extends ChangeNotifier {
         final result = await _persistUserSettings(
           _settings!.copyWith(language: newLanguage),
         );
-        if (result == null) _confirmedLanguage = newLanguage;
+        if (result == null && !isStale(epoch)) _confirmedLanguage = newLanguage;
         return result;
       });
       _settingsPersistenceQueue = persistence.then<void>((_) {});
       final persistenceError = await persistence;
+      if (isStale(epoch)) return;
       if (persistenceError == null) {
         _error = null;
         debugPrint('Language updated to: $newLanguage');
@@ -269,6 +283,7 @@ class SettingsProvider extends ChangeNotifier {
         await LocaleService.updateAppLocale(context, rollbackLanguage);
       }
     } catch (e) {
+      if (isStale(epoch)) return;
       final rollbackLanguage = _rollbackLanguageState(
         newLanguage,
         oldLanguage,
@@ -297,12 +312,14 @@ class SettingsProvider extends ChangeNotifier {
   Future<void> updateDailyGoal(int xp) async {
     if (_settings == null) return;
 
+    final epoch = resetEpoch;
     final oldGoal = _settings!.dailyGoalXP;
     _settings = _settings!.copyWith(dailyGoalXP: xp);
     notifyListeners();
 
     try {
       final result = await _repository.updateDailyGoalXP(_settings!.userId, xp);
+      if (isStale(epoch)) return;
       result.fold(
         (failure) {
           _settings = _settings!.copyWith(dailyGoalXP: oldGoal);
@@ -314,6 +331,7 @@ class SettingsProvider extends ChangeNotifier {
         },
       );
     } catch (e) {
+      if (isStale(epoch)) return;
       _settings = _settings!.copyWith(dailyGoalXP: oldGoal);
       _error = userErrorText(e);
       notifyListeners();
@@ -322,6 +340,7 @@ class SettingsProvider extends ChangeNotifier {
 
   /// Update theme preference
   Future<void> updateTheme(String theme) async {
+    final epoch = resetEpoch;
     final normalizedTheme = ThemePreferenceStore.normalizeTheme(theme);
     _theme = normalizedTheme;
     if (_settings == null && _activeUserId != null) {
@@ -361,7 +380,9 @@ class SettingsProvider extends ChangeNotifier {
       }
     }
 
-    if (persistenceError != null && _theme == normalizedTheme) {
+    if (persistenceError != null &&
+        _theme == normalizedTheme &&
+        !isStale(epoch)) {
       _error = persistenceError;
       notifyListeners();
     }
@@ -391,6 +412,7 @@ class SettingsProvider extends ChangeNotifier {
   Future<void> updateNotificationSettings({bool? enabled, String? time}) async {
     if (_settings == null) return;
 
+    final epoch = resetEpoch;
     final oldEnabled = _settings!.notificationEnabled;
     final oldTime = _settings!.notificationTime;
 
@@ -402,6 +424,7 @@ class SettingsProvider extends ChangeNotifier {
 
     try {
       final result = await _repository.updateSettings(_settings!);
+      if (isStale(epoch)) return;
       result.fold(
         (failure) {
           _settings = _settings!.copyWith(
@@ -417,6 +440,7 @@ class SettingsProvider extends ChangeNotifier {
         },
       );
     } catch (e) {
+      if (isStale(epoch)) return;
       _settings = _settings!.copyWith(
         notificationEnabled: oldEnabled,
         notificationTime: oldTime,
@@ -433,10 +457,12 @@ class SettingsProvider extends ChangeNotifier {
       return true;
     }
 
+    final epoch = resetEpoch;
     _settings = previous.copyWith(nurtureEmailsEnabled: enabled);
     notifyListeners();
     try {
       final result = await _repository.updateSettings(_settings!);
+      if (isStale(epoch)) return true;
       return result.fold(
         (failure) {
           _settings = previous;
@@ -450,6 +476,7 @@ class SettingsProvider extends ChangeNotifier {
         },
       );
     } catch (e) {
+      if (isStale(epoch)) return true;
       _settings = previous;
       _error = userErrorText(e);
       notifyListeners();
@@ -466,6 +493,7 @@ class SettingsProvider extends ChangeNotifier {
   }) async {
     if (_settings == null) return;
 
+    final epoch = resetEpoch;
     final oldSettings = _settings!;
     _settings = _settings!.copyWith(
       pushReminderEnabled: pushEnabled ?? oldSettings.pushReminderEnabled,
@@ -477,6 +505,7 @@ class SettingsProvider extends ChangeNotifier {
 
     try {
       final result = await _repository.updateSettings(_settings!);
+      if (isStale(epoch)) return;
       result.fold(
         (failure) {
           _settings = oldSettings;
@@ -489,6 +518,7 @@ class SettingsProvider extends ChangeNotifier {
         },
       );
     } catch (e) {
+      if (isStale(epoch)) return;
       _settings = oldSettings;
       _error = userErrorText(e);
       notifyListeners();
@@ -499,7 +529,9 @@ class SettingsProvider extends ChangeNotifier {
     Settings settings, {
     bool askPermission = false,
   }) async {
+    final epoch = resetEpoch;
     await _notificationService.ensureInitialized();
+    if (isStale(epoch)) return;
 
     if (_hasServerPush?.call() ?? false) {
       await _notificationService.cancelDailyReminder();
@@ -518,6 +550,7 @@ class SettingsProvider extends ChangeNotifier {
       return;
     }
 
+    if (isStale(epoch)) return;
     final parts = settings.notificationTime.split(':');
     final hour = int.tryParse(parts.first);
     final minute = parts.length > 1 ? int.tryParse(parts[1]) : null;
@@ -532,40 +565,20 @@ class SettingsProvider extends ChangeNotifier {
     );
   }
 
-  /// Reminders fire at the learner's local time, so keep the stored zone in
-  /// step with the device's (the settings screen has no zone picker).
-  Future<void> _syncDeviceTimezone() async {
-    final current = _settings;
-    final zone = await _deviceTimezone?.call();
-    if (current == null ||
-        zone == null ||
-        zone.isEmpty ||
-        zone == current.reminderTimezone) {
-      return;
-    }
-
-    _settings = current.copyWith(reminderTimezone: zone);
-    final result = await _repository.updateSettings(_settings!);
-    result.fold((_) {
-      _settings = _settings?.copyWith(
-        reminderTimezone: current.reminderTimezone,
-      );
-    }, (_) {});
-    notifyListeners();
-  }
-
   /// Update sound setting
   Future<void> updateSoundEnabled(bool enabled) async {
     if (_settings == null) return;
 
     SoundService.instance.setEnabled(enabled);
 
+    final epoch = resetEpoch;
     final oldEnabled = _settings!.soundEnabled;
     _settings = _settings!.copyWith(soundEnabled: enabled);
     notifyListeners();
 
     try {
       final result = await _repository.updateSettings(_settings!);
+      if (isStale(epoch)) return;
       result.fold(
         (failure) {
           _settings = _settings!.copyWith(soundEnabled: oldEnabled);
@@ -578,6 +591,7 @@ class SettingsProvider extends ChangeNotifier {
         },
       );
     } catch (e) {
+      if (isStale(epoch)) return;
       _settings = _settings!.copyWith(soundEnabled: oldEnabled);
       SoundService.instance.setEnabled(oldEnabled);
       _error = userErrorText(e);

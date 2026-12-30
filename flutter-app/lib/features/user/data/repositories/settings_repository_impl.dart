@@ -38,7 +38,6 @@ class SettingsRepositoryImpl implements SettingsRepository {
               emailReminderEnabled: remote.emailReminderEnabled,
               emailCadenceDays: remote.emailCadenceDays,
               reminderMinDueCount: remote.reminderMinDueCount,
-              reminderTimezone: remote.reminderTimezone,
               nurtureEmailsEnabled: remote.nurtureEmailsEnabled,
             ),
           );
@@ -120,6 +119,5 @@ class SettingsRepositoryImpl implements SettingsRepository {
       a.emailReminderEnabled != b.emailReminderEnabled ||
       a.emailCadenceDays != b.emailCadenceDays ||
       a.reminderMinDueCount != b.reminderMinDueCount ||
-      a.reminderTimezone != b.reminderTimezone ||
       a.nurtureEmailsEnabled != b.nurtureEmailsEnabled;
 }

@@ -42,7 +42,6 @@ Future<(SettingsProvider, _Repo)> _provider() async {
     ),
     apiClient: ApiClient(enableLogging: false),
     hasServerPush: () => false,
-    deviceTimezone: () async => null,
   );
   await provider.loadSettings('u1');
   return (provider, repo);

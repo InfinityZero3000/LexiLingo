@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,12 +47,13 @@ class _Repo implements SettingsRepository {
   _Repo(this.settings);
 
   Settings settings;
+  Completer<Either<Failure, Settings>>? pending;
   Either<Failure, void> updateResult = const Right(null);
   final List<Settings> updates = [];
 
   @override
   Future<Either<Failure, Settings>> getSettings(String userId) async =>
-      Right(settings);
+      await pending?.future ?? Right(settings);
 
   @override
   Future<Either<Failure, void>> updateSettings(Settings next) async {
@@ -64,7 +67,6 @@ class _Repo implements SettingsRepository {
 
 Future<(SettingsProvider, _Repo, _RecordingNotifications)> _build({
   bool serverPush = false,
-  String? deviceZone,
   Settings settings = const Settings(id: 1, userId: 'u1'),
 }) async {
   SharedPreferences.setMockInitialValues({});
@@ -78,7 +80,6 @@ Future<(SettingsProvider, _Repo, _RecordingNotifications)> _build({
     ),
     apiClient: ApiClient(enableLogging: false),
     hasServerPush: () => serverPush,
-    deviceTimezone: () async => deviceZone,
   );
   return (provider, repo, notifications);
 }
@@ -136,19 +137,6 @@ void main() {
     },
   );
 
-  test(
-    'a device in another time zone is written back to the reminder settings',
-    () async {
-      final (provider, repo, _) = await _build(deviceZone: 'Europe/Paris');
-
-      await provider.loadSettings('u1');
-      await _settle();
-
-      expect(repo.updates.single.reminderTimezone, 'Europe/Paris');
-      expect(provider.settings?.reminderTimezone, 'Europe/Paris');
-    },
-  );
-
   test('allowing notifications schedules the reminder again', () async {
     final (provider, _, notifications) = await _build();
     await provider.loadSettings('u1');
@@ -164,23 +152,34 @@ void main() {
     expect(notifications.scheduled, before + 1);
   });
 
-  test('a matching or unknown device zone writes nothing', () async {
-    final (provider, repo, _) = await _build(deviceZone: 'Asia/Ho_Chi_Minh');
+  test('settings that arrive after a sign-out are dropped', () async {
+    final (provider, repo, notifications) = await _build();
+    final answer = Completer<Either<Failure, Settings>>();
+    repo.pending = answer;
+    final load = provider.loadSettings('u1');
 
-    await provider.loadSettings('u1');
+    provider.reset();
+    answer.complete(Right(repo.settings));
+    await load;
     await _settle();
 
-    expect(repo.updates, isEmpty);
+    expect(provider.settings, isNull);
+    expect(provider.isLoading, isFalse);
+    expect(notifications.scheduled, 0);
   });
 
-  test('a failed zone sync leaves the stored zone as it was', () async {
-    final (provider, repo, _) = await _build(deviceZone: 'Europe/Paris');
-    repo.updateResult = Left(ServerFailure('offline'));
-
+  test('a save that ends after a sign-out touches nothing', () async {
+    final (provider, repo, _) = await _build();
     await provider.loadSettings('u1');
     await _settle();
+    repo.updateResult = const Left(ServerFailure('offline'));
 
-    expect(provider.settings?.reminderTimezone, 'Asia/Ho_Chi_Minh');
+    final save = provider.updateReminderChannels(emailEnabled: true);
+    provider.reset();
+    await save;
+
+    expect(provider.settings, isNull);
+    expect(provider.error, isNull);
   });
 
   test('a rejected reminder save rolls the toggle back', () async {

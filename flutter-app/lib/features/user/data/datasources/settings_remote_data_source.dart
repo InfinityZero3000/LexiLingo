@@ -20,7 +20,6 @@ class SettingsRemoteDataSource {
         'push_enabled': settings.pushReminderEnabled,
         'email_enabled': settings.emailReminderEnabled,
         'reminder_time_local': settings.notificationTime,
-        'timezone': settings.reminderTimezone,
         'min_due_count': settings.reminderMinDueCount,
         'email_cadence_days': settings.emailCadenceDays,
         'nurture_emails_enabled': settings.nurtureEmailsEnabled,

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:lexilingo_app/core/services/app_navigation_service.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 
 class NotificationService {
@@ -34,6 +35,8 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
       FlutterLocalNotificationsPlugin();
   Future<void>? _initialization;
+  Future<void> _forgetting = Future<void>.value();
+  int _learnerEpoch = 0;
 
   /// Ticks when the learner allows notifications. iOS refuses a reminder that is
   /// scheduled before that, so it has to be scheduled again.
@@ -189,7 +192,10 @@ class NotificationService {
   /// when it was scheduled would be stale by the next morning.
   Future<void> scheduleDailyReminder(TimeOfDay time) async {
     if (kIsWeb) return;
+    final epoch = _learnerEpoch;
+    await _forgetting;
     await ensureInitialized();
+    if (epoch != _learnerEpoch) return;
     final title = 'notifications.reviewTitle'.tr();
     final body = 'notifications.reviewBodyStreak'.tr();
     await flutterLocalNotificationsPlugin.zonedSchedule(
@@ -215,6 +221,22 @@ class NotificationService {
     );
   }
 
+  /// Sign-out, account switch or deletion: nothing scheduled for this learner
+  /// may fire for the next one. Schedules asked for meanwhile wait for it.
+  Future<void> forgetLearnerReminders() {
+    _learnerEpoch++;
+    return _forgetting = _cancelAllReminders();
+  }
+
+  Future<void> _cancelAllReminders() async {
+    try {
+      await cancelDailyReminder();
+      await cancelCheckinReminders();
+    } catch (e) {
+      debugPrint('Could not cancel reminders: $e');
+    }
+  }
+
   Future<void> cancelDailyReminder() async {
     if (kIsWeb) return;
     await ensureInitialized();
@@ -231,6 +253,8 @@ class NotificationService {
     DateTime? now,
   }) async {
     if (kIsWeb) return;
+    final epoch = _learnerEpoch;
+    await _forgetting;
     await cancelCheckinReminders();
     final clock = now ?? DateTime.now();
     var day = DateTime(clock.year, clock.month, clock.day, time.hour, time.minute);
@@ -243,6 +267,7 @@ class NotificationService {
     final quotedStreak = missedToday ? 0 : currentStreak;
 
     for (var i = 0; i < checkinDays; i++) {
+      if (epoch != _learnerEpoch) return;
       final at = DateTime(day.year, day.month, day.day + i, time.hour, time.minute);
       // Only the first slot may quote the streak: later ones fire after days
       // we know nothing about, and a wrong count is worse than none.
@@ -293,19 +318,46 @@ class NotificationService {
     }
   }
 
+  /// This learner's check-in choice; off at noon until they make one.
+  Future<({bool enabled, TimeOfDay time})> checkinChoice() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (
+      enabled:
+          prefs.getBool(await UserScopeService.scopedKey(checkinEnabledKey)) ??
+          false,
+      time: TimeOfDay(
+        hour:
+            prefs.getInt(await UserScopeService.scopedKey(checkinHourKey)) ??
+            12,
+        minute:
+            prefs.getInt(await UserScopeService.scopedKey(checkinMinuteKey)) ??
+            0,
+      ),
+    );
+  }
+
+  Future<void> saveCheckinChoice({
+    required bool enabled,
+    required TimeOfDay time,
+  }) async {
+    final scope = await UserScopeService.getScopeOrDefault();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('u:$scope:$checkinEnabledKey', enabled);
+    await prefs.setInt('u:$scope:$checkinHourKey', time.hour);
+    await prefs.setInt('u:$scope:$checkinMinuteKey', time.minute);
+  }
+
   /// Re-fills the check-in slots from saved prefs; no-op while switched off.
   Future<void> refreshCheckinReminders({
     required int currentStreak,
     required int longestStreak,
     required bool doneToday,
   }) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!(prefs.getBool(checkinEnabledKey) ?? false)) return;
+    final epoch = _learnerEpoch;
+    final choice = await checkinChoice();
+    if (!choice.enabled || epoch != _learnerEpoch) return;
     await scheduleCheckinReminders(
-      TimeOfDay(
-        hour: prefs.getInt(checkinHourKey) ?? 12,
-        minute: prefs.getInt(checkinMinuteKey) ?? 0,
-      ),
+      choice.time,
       currentStreak: currentStreak,
       longestStreak: longestStreak,
       doneToday: doneToday,

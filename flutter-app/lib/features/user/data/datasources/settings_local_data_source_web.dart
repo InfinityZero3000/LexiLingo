@@ -57,7 +57,6 @@ class SettingsLocalDataSourceWeb implements SettingsLocalDataSource {
       emailReminderEnabled: settings.emailReminderEnabled,
       emailCadenceDays: settings.emailCadenceDays,
       reminderMinDueCount: settings.reminderMinDueCount,
-      reminderTimezone: settings.reminderTimezone,
       nurtureEmailsEnabled: settings.nurtureEmailsEnabled,
     );
 
@@ -83,7 +82,6 @@ class SettingsLocalDataSourceWeb implements SettingsLocalDataSource {
       emailReminderEnabled: settings.emailReminderEnabled,
       emailCadenceDays: settings.emailCadenceDays,
       reminderMinDueCount: settings.reminderMinDueCount,
-      reminderTimezone: settings.reminderTimezone,
       nurtureEmailsEnabled: settings.nurtureEmailsEnabled,
     );
 

@@ -14,7 +14,6 @@ class SettingsModel extends Settings {
     super.emailReminderEnabled,
     super.emailCadenceDays,
     super.reminderMinDueCount,
-    super.reminderTimezone,
     super.nurtureEmailsEnabled,
   });
 
@@ -50,10 +49,6 @@ class SettingsModel extends Settings {
           json['reminderMinDueCount'] as int? ??
           json['min_due_count'] as int? ??
           1,
-      reminderTimezone:
-          json['reminderTimezone'] as String? ??
-          json['timezone'] as String? ??
-          "Asia/Ho_Chi_Minh",
       nurtureEmailsEnabled: _parseBool(
         json['nurtureEmailsEnabled'] ?? json['nurture_emails_enabled'],
         defaultValue: true,
@@ -83,7 +78,6 @@ class SettingsModel extends Settings {
       'emailReminderEnabled': emailReminderEnabled ? 1 : 0,
       'emailCadenceDays': emailCadenceDays,
       'reminderMinDueCount': reminderMinDueCount,
-      'reminderTimezone': reminderTimezone,
       'nurtureEmailsEnabled': nurtureEmailsEnabled ? 1 : 0,
     };
   }
@@ -102,7 +96,6 @@ class SettingsModel extends Settings {
       emailReminderEnabled: settings.emailReminderEnabled,
       emailCadenceDays: settings.emailCadenceDays,
       reminderMinDueCount: settings.reminderMinDueCount,
-      reminderTimezone: settings.reminderTimezone,
       nurtureEmailsEnabled: settings.nurtureEmailsEnabled,
     );
   }
