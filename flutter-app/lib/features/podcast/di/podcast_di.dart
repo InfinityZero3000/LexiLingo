@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
+import 'package:lexilingo_app/core/utils/app_logger.dart';
 import 'package:lexilingo_app/features/podcast/data/repositories/podcast_repository.dart';
 import 'package:lexilingo_app/features/podcast/data/services/listening_history_recorder.dart';
 import 'package:lexilingo_app/features/podcast/presentation/providers/podcast_provider.dart';
@@ -40,6 +41,8 @@ Future<void> registerPodcastModule() async {
   }
 }
 
+// No timeout: nothing waits for this, and a handler that is ready late must
+// still be registered, or podcasts stay dead until the app restarts.
 Future<void> _registerPodcastAudioHandler() async {
   try {
     final audioHandler = await AudioService.init<PodcastAudioHandler>(
@@ -54,16 +57,15 @@ Future<void> _registerPodcastAudioHandler() async {
         fastForwardInterval: PodcastAudioHandler.skipInterval,
         rewindInterval: PodcastAudioHandler.skipInterval,
       ),
-    ).timeout(const Duration(seconds: 8));
+    );
 
     if (!sl.isRegistered<PodcastAudioHandler>()) {
       sl.registerSingleton<PodcastAudioHandler>(audioHandler);
     }
   } on MissingPluginException {
     // Native audio plugins unavailable (e.g. unit test environment) — skip.
-  } on TimeoutException {
-    // Prevent startup deadlock if native audio service is slow/unavailable.
-  } catch (_) {
+  } catch (e) {
     // Keep podcast audio optional during app bootstrap.
+    logWarn('Podcast', 'Audio service did not start: $e');
   }
 }
