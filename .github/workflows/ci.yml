@@ -887,12 +887,13 @@ jobs:
   images:
     name: Build & Push Images
     needs: [backend, backend-migrations, ai, mcp, admin, flutter, deploy-scripts]
-    # Without a status function GitHub skips this job as soon as any job further up was skipped, such as the
-    # Android build behind `flutter`: CI stayed green with no image to deploy. So each result is read instead.
+    # Each job by name. Without a status function, and also in `needs.*.result`, GitHub counts the jobs further
+    # up: the Android build that `dev` skips behind `flutter` then skips this one, with CI green and no image.
     if: >-
       !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev'
-      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-      && !contains(needs.*.result, 'skipped')
+      && needs.backend.result == 'success' && needs.backend-migrations.result == 'success'
+      && needs.ai.result == 'success' && needs.mcp.result == 'success' && needs.admin.result == 'success'
+      && needs.flutter.result == 'success' && needs.deploy-scripts.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
