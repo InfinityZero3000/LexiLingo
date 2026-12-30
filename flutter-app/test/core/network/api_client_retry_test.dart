@@ -30,7 +30,7 @@ void main() {
   test('a repeatable write is retried only once', () async {
     final calls = <String>[];
     await expectLater(
-      _client([502, 502, 502], calls).post('/xp/award'),
+      _client([502, 502, 502], calls).post('/mistakes'),
       throwsException,
     );
     expect(calls.length, 2);
@@ -38,6 +38,7 @@ void main() {
 
   // A lost response would otherwise charge, add a row or refuse a success.
   for (final path in [
+    '/xp/award',
     '/gamification/shop/purchase',
     '/gamification/inventory/use',
     '/chat/messages',

@@ -27,7 +27,9 @@ import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_cha
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class AuthWrapper extends StatefulWidget {
-  const AuthWrapper({super.key});
+  const AuthWrapper({super.key, @visibleForTesting this.mainScreen});
+
+  final Widget? mainScreen;
 
   @override
   State<AuthWrapper> createState() => _AuthWrapperState();
@@ -35,13 +37,18 @@ class AuthWrapper extends StatefulWidget {
 
 class _AuthWrapperState extends State<AuthWrapper> {
   // One instance, so a change in AuthProvider does not rebuild the whole screen.
-  final Widget _mainScreen = LearnerTheme(
-    child: DeferredScreens.mainScreen(onSettled: StartupSplash.markAppReady),
-  );
+  late final Widget _mainScreen =
+      widget.mainScreen ??
+      LearnerTheme(
+        child: DeferredScreens.mainScreen(
+          onSettled: StartupSplash.markAppReady,
+        ),
+      );
   bool _showOnboarding = false;
   bool _showPreAuthWelcome = false;
   bool _showPreAuthQuestions = false;
   bool _isResolvingFlow = false;
+  bool _awaitingProfile = false;
   bool _isResolvingPreAuthFlow = false;
   bool _isShowingRegister = false;
   bool _preAuthFlowResolved = false;
@@ -174,9 +181,21 @@ class _AuthWrapperState extends State<AuthWrapper> {
       return;
     }
 
+    // The profile did not load at sign-in, so whether onboarding is done and
+    // at which level is unknown: the main screen stays open until it does.
+    if (currentUser!.isProvisional) {
+      _awaitingProfile = true;
+      authProvider.ensureRealProfile();
+      return;
+    }
+    if (_awaitingProfile) {
+      _awaitingProfile = false;
+      context.read<LexiChatProvider>().setLearnerLevel(currentUser.cefrLevel);
+    }
+
     // Nothing to look up or send. Going through the waiting screen would
     // unmount the main screen and run its first loads a second time.
-    if (currentUser!.isOnboardingCompleted) {
+    if (currentUser.isOnboardingCompleted) {
       setState(() {
         _showOnboarding = false;
         _flowResolvedForUserId = userId;
@@ -309,6 +328,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
       ),
       onSignedOut: () {
         _showOnboarding = false;
+        _awaitingProfile = false;
         _flowResolvedForUserId = null;
         _entitlementSyncedForUserId = null;
         _preAuthFlowResolved = false;
@@ -334,9 +354,9 @@ class _AuthWrapperState extends State<AuthWrapper> {
         }
         // Lexi falls back to what the app sends when the learner card is
         // slow; it used to send a fixed B1 for everyone.
-        final level = auth.currentUser?.cefrLevel;
-        if (level != null) {
-          context.read<LexiChatProvider>().setLearnerLevel(level);
+        final user = auth.currentUser;
+        if (user != null && !user.isProvisional) {
+          context.read<LexiChatProvider>().setLearnerLevel(user.cefrLevel);
         }
       },
       onSessionStarted: () {

@@ -219,11 +219,11 @@ async def test_one_failing_turn_does_not_take_the_batch_or_the_streak_down(
     real = exercise_evidence.record_exercise_results_for_user
     calls = {"n": 0}
 
-    async def second_turn_fails(db, user, results):
+    async def second_turn_fails(db, user, results, *, day=None):
         calls["n"] += 1
         if calls["n"] == 2:
             await db.execute(text("SELECT 1 / 0"))
-        return await real(db, user, results)
+        return await real(db, user, results, day=day)
 
     monkeypatch.setattr(exercise_evidence, "record_exercise_results_for_user", second_turn_fails)
 

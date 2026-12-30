@@ -176,6 +176,7 @@ async def test_guard_serves_stale_without_billing_and_never_extends_legacy_age(
         cache_key=entry.cache_key,
         api_name="youtube",
         fetch_fn=fetch,
+        cost=1,
         before_fetch=guard,
         db_ttl=60,
         max_stale_age=28 * 86400,

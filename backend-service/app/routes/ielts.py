@@ -227,6 +227,16 @@ async def _load_attempt(db: AsyncSession, attempt_id: UUID, user: User) -> Ielts
     return attempt
 
 
+async def _lock_attempt(db: AsyncSession, attempt_id: UUID, user: User) -> IeltsAttempt:
+    """The learner's attempt, re-read under the user lock then its own: saves and submits take turns."""
+    await _load_attempt(db, attempt_id, user)
+    await lock_users(db, user.id)
+    attempt = await lock_row(db, IeltsAttempt, attempt_id)
+    if attempt is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
+    return attempt
+
+
 @router.patch("/attempts/{attempt_id}/answers", response_model=ApiResponse[dict])
 async def save_answers(
     attempt_id: UUID,
@@ -236,7 +246,7 @@ async def save_answers(
 ):
     """Merge in-progress answers. Called as the learner works, so it merges
     rather than replaces — a Reading autosave must not wipe Listening."""
-    attempt = await _load_attempt(db, attempt_id, current_user)
+    attempt = await _lock_attempt(db, attempt_id, current_user)
     if attempt.status != "in_progress":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Attempt already submitted")
 
@@ -263,13 +273,9 @@ async def submit_attempt(
     call each and are graded in the background; the attempt stays `submitted`
     until they land.
     """
-    await _load_attempt(db, attempt_id, current_user)
-    # A second submit waits here, then sees "submitted" and queues no second grading.
-    await lock_users(db, current_user.id)
-    attempt = await lock_row(db, IeltsAttempt, attempt_id)
-    if attempt is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
-    if attempt.status == "submitted":
+    # A second submit waits here, then sees "submitted" or "graded" and queues no second grading.
+    attempt = await _lock_attempt(db, attempt_id, current_user)
+    if attempt.status != "in_progress":
         # A retry of a submit whose reply was lost. Answers are not merged
         # again: the result page has shown the key by now.
         pending = await db.scalar(
@@ -288,9 +294,6 @@ async def submit_attempt(
                 "raw_scores": attempt.raw_scores or {},
             },
         )
-    if attempt.status != "in_progress":
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Attempt already graded")
-
     test = await db.get(IeltsTest, attempt.test_id)
     if test is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Test not found")

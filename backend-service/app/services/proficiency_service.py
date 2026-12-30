@@ -81,8 +81,11 @@ UNMEASURED_SKILLS = frozenset({SkillType.SPEAKING, SkillType.WRITING})
 # scores are claims, not server-graded answers: activity, never skill evidence.
 # News and book quizzes are graded on the server but come from templates, not
 # calibrated items, so they are activity too until a calibrated generator exists.
+# A lesson answer that is correct only after a hint is activity for the same reason.
+HINTED_LESSON_ANSWER = "lesson_hinted"
 UNVERIFIED_EXERCISE_TYPES = frozenset(
     {
+        HINTED_LESSON_ANSWER,
         "vocab_review",
         "conversation_turn",
         "pronunciation",

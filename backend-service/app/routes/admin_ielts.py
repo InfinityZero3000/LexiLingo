@@ -16,14 +16,17 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import content_deletion
+from app.core.content_hash import digest
 from app.core.database import get_db
+from app.core.db_locks import lock_row
 from app.core.dependencies import require_resource
 from app.core.content_licenses import find_passage_entry, passage_license_problem
+from app.core.refusal import refusal
 from app.models.ielts import IeltsAttempt, IeltsTest
 from app.models.user import User
 from app.schemas.response import ApiResponse
@@ -52,6 +55,11 @@ class IeltsTestPayload(BaseModel):
     is_published: Optional[bool] = None
 
 
+class IeltsTestUpdate(IeltsTestPayload):
+    # `content_hash` of the paper the editor opened; without it nothing is compared.
+    expected_content_hash: Optional[str] = Field(default=None, max_length=64)
+
+
 class IeltsTestDetail(BaseModel):
     id: str
     title: str
@@ -67,6 +75,18 @@ class IeltsTestDetail(BaseModel):
     attempt_count: int = 0
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
+    content_hash: str
+
+
+# What the editor saves as a whole, so what a stale save would overwrite.
+# Publishing is a separate switch and does not make an open editor stale.
+_HASHED_FIELDS = (
+    "title", "description", "test_type", "skill_scope", "target_band", "slug", "content", "provenance",
+)
+
+
+def paper_hash(test: IeltsTest) -> str:
+    return digest({field: getattr(test, field) for field in _HASHED_FIELDS})
 
 
 _FULL_SECTION_QUESTIONS = 40
@@ -161,6 +181,25 @@ def provenance_problems(content: dict | None, provenance: dict | None) -> list[s
     return problems
 
 
+_GATED_FIELDS = frozenset({"content", "skill_scope", "provenance"})
+
+
+def _ensure_publishable(content: dict | None, skill_scope: str, provenance: dict | None) -> None:
+    licence_problems = provenance_problems(content, provenance)
+    if licence_problems:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Test cannot be published: " + "; ".join(licence_problems),
+        )
+    problems = validate_test_content(content, skill_scope)
+    if problems:
+        raise refusal(
+            status.HTTP_400_BAD_REQUEST,
+            "Test cannot be published: " + "; ".join(problems),
+            {"reason": "ielts_test_not_publishable", "problems": problems},
+        )
+
+
 def _detail(test: IeltsTest, attempt_count: int = 0) -> IeltsTestDetail:
     return IeltsTestDetail(
         id=str(test.id),
@@ -177,6 +216,7 @@ def _detail(test: IeltsTest, attempt_count: int = 0) -> IeltsTestDetail:
         attempt_count=attempt_count,
         created_at=test.created_at.isoformat() if test.created_at else None,
         updated_at=test.updated_at.isoformat() if test.updated_at else None,
+        content_hash=paper_hash(test),
     )
 
 
@@ -241,39 +281,37 @@ async def admin_create_test(
 @router.put("/tests/{test_id}", response_model=ApiResponse[IeltsTestDetail])
 async def admin_update_test(
     test_id: UUID,
-    payload: IeltsTestPayload,
+    payload: IeltsTestUpdate,
     db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("ielts")),
 ):
-    test = await db.get(IeltsTest, test_id)
+    test = await lock_row(db, IeltsTest, test_id, key_share=True)
     if not test:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Test not found")
+    if payload.expected_content_hash and payload.expected_content_hash != paper_hash(test):
+        raise refusal(
+            status.HTTP_409_CONFLICT,
+            "This paper was changed by someone else since you opened it. Reload it before saving.",
+            {"reason": "ielts_test_changed"},
+        )
 
-    for field in ("title", "description", "test_type", "skill_scope", "target_band", "slug"):
-        value = getattr(payload, field)
-        if value is not None:
-            setattr(test, field, value)
-    if payload.content is not None:
-        test.content = payload.content
-    if payload.provenance is not None:
-        test.provenance = payload.provenance
-
-    # Publishing is the gate — an unpublished paper may be half-written.
-    if payload.is_published is not None:
-        if payload.is_published and not test.is_published:
-            licence_problems = provenance_problems(test.content, test.provenance)
-            if licence_problems:
-                raise HTTPException(
-                    status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    "Test cannot be published: " + "; ".join(licence_problems),
-                )
-            problems = validate_test_content(test.content, test.skill_scope)
-            if problems:
-                raise HTTPException(
-                    status.HTTP_400_BAD_REQUEST,
-                    {"message": "Test cannot be published", "problems": problems},
-                )
-        test.is_published = payload.is_published
+    sent = {field: getattr(payload, field) for field in _HASHED_FIELDS}
+    changes = {
+        field: value for field, value in sent.items()
+        if value is not None and value != getattr(test, field)
+    }
+    publish = test.is_published if payload.is_published is None else payload.is_published
+    # A published paper is always sittable and licensed: checked when it goes live and
+    # whenever what the checks read changes. A draft may be half-written.
+    if publish and (not test.is_published or changes.keys() & _GATED_FIELDS):
+        _ensure_publishable(
+            changes.get("content", test.content),
+            changes.get("skill_scope", test.skill_scope),
+            changes.get("provenance", test.provenance),
+        )
+    for field, value in changes.items():
+        setattr(test, field, value)
+    test.is_published = publish
 
     await db.commit()
     await db.refresh(test)

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
-import 'package:lexilingo_app/features/games/data/repositories/games_repository.dart';
+import 'package:lexilingo_app/core/services/content_time_ledger.dart';
 
 /// Reports time spent on a piece of content, in whole chunks.
 ///
@@ -11,9 +11,9 @@ import 'package:lexilingo_app/features/games/data/repositories/games_repository.
 ///
 /// **Chunking, because the award is idempotent.** `/xp/award` dedups on
 /// `source_id`, so one award per article could never carry a growing total — the
-/// second call for the same id is refused. Each chunk gets its own id, which
-/// both survives the screen being closed part-way and stops a long session
-/// being counted twice if it is reopened.
+/// second call for the same id is refused. Each chunk gets its own id;
+/// [ContentTimeLedger] picks the next free one, across visits, and keeps a
+/// chunk the server could not take yet.
 ///
 /// **Idle detection, because an open screen is not reading.** A tick only counts
 /// when the app is in the foreground and something happened recently; the caller
@@ -23,12 +23,12 @@ class ContentTimeTracker with WidgetsBindingObserver {
     required this.source,
     required this.sourceIdPrefix,
     required this.sourceDetail,
-    this.chunk = const Duration(minutes: 5),
-    this.xpPerChunk = 5,
     this.idleAfter = const Duration(minutes: 2),
     this.countsWhileHidden = false,
-    GamesRepository? awarder,
-  }) : _awarder = awarder;
+    ContentTimeLedger? ledger,
+  }) : _ledger = ledger ?? _registeredLedger() {
+    _epoch = _ledger?.resetEpoch ?? 0;
+  }
 
   /// `news` | `book` | `youtube` | `podcast`. The backend prices the chunk
   /// itself and pays content no faster than real time (`content_xp_policy`).
@@ -41,8 +41,7 @@ class ContentTimeTracker with WidgetsBindingObserver {
   /// for quizzes without reading time ticking it.
   final String sourceDetail;
 
-  final Duration chunk;
-  final int xpPerChunk;
+  static const chunk = Duration(minutes: 5);
 
   /// How long after the last [markActive] a tick still counts.
   ///
@@ -56,11 +55,14 @@ class ContentTimeTracker with WidgetsBindingObserver {
   /// Only [add] honours it: the ticker is for reading.
   final bool countsWhileHidden;
 
-  final GamesRepository? _awarder;
+  final ContentTimeLedger? _ledger;
+
+  /// The session this tracker counts for; after a sign-out it credits nobody.
+  late final int _epoch;
 
   Timer? _ticker;
   Duration _elapsed = Duration.zero;
-  int _awardedChunks = 0;
+  int _reportedChunks = 0;
   DateTime? _lastActiveAt;
   bool _foreground = true;
   bool _observing = false;
@@ -69,11 +71,8 @@ class ContentTimeTracker with WidgetsBindingObserver {
 
   Duration get elapsed => _elapsed;
 
-  GamesRepository? get _repository {
-    if (_awarder != null) return _awarder;
-    if (!sl.isRegistered<GamesRepository>()) return null;
-    return sl<GamesRepository>();
-  }
+  static ContentTimeLedger? _registeredLedger() =>
+      sl.isRegistered<ContentTimeLedger>() ? sl<ContentTimeLedger>() : null;
 
   /// Begin counting. Safe to call once from `initState`.
   void start() {
@@ -101,6 +100,8 @@ class ContentTimeTracker with WidgetsBindingObserver {
     if (_observing) return;
     WidgetsBinding.instance.addObserver(this);
     _observing = true;
+    final ledger = _ledger;
+    if (ledger != null) unawaited(ledger.resume());
   }
 
   /// Something happened — a scroll, a page turn, a tap. Keeps ticks counting.
@@ -150,29 +151,16 @@ class ContentTimeTracker with WidgetsBindingObserver {
 
   void _reportCompletedChunks() {
     final completed = _elapsed.inMilliseconds ~/ chunk.inMilliseconds;
-    for (var index = _awardedChunks; index < completed; index++) {
-      unawaited(_award(index));
-    }
-    _awardedChunks = completed;
-  }
-
-  /// Fire-and-forget: the learner has already spent the time by now, and a
-  /// failed award must never interrupt reading or playback.
-  Future<void> _award(int chunkIndex) async {
-    final repository = _repository;
-    if (repository == null) return;
-    try {
-      await repository.awardXP(
-        source: source,
-        baseXp: xpPerChunk,
-        sourceId: '$sourceIdPrefix:$chunkIndex',
-        sourceDetail: sourceDetail,
-        durationSeconds: chunk.inSeconds,
-      );
-    } catch (e) {
-      // An already-credited chunk answers 409 — the dedup doing its job.
-      debugPrint(
-        'ContentTimeTracker($source): chunk $chunkIndex not awarded: $e',
+    final ledger = _ledger;
+    for (; _reportedChunks < completed; _reportedChunks++) {
+      if (ledger == null || ledger.isStale(_epoch)) continue;
+      // Fire-and-forget: a failed award never interrupts reading or playback.
+      unawaited(
+        ledger.completed(
+          source: source,
+          prefix: sourceIdPrefix,
+          detail: sourceDetail,
+        ),
       );
     }
   }
