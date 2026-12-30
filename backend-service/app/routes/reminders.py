@@ -64,7 +64,7 @@ async def _get_or_create_preferences(
 @router.get("", response_model=ApiResponse[ReminderPreferenceResponse])
 async def get_reminder_preferences(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Get or initialize current user's FSRS review reminder preferences."""
     preference = await _get_or_create_preferences(db, current_user)
@@ -75,7 +75,7 @@ async def get_reminder_preferences(
 async def update_reminder_preferences(
     update: ReminderPreferenceUpdate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Update current user's FSRS review reminder preferences."""
     preference = await _get_or_create_preferences(db, current_user)

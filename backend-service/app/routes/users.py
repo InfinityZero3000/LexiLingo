@@ -136,7 +136,7 @@ def _serialize_user_response(user: User, lessons_completed: int = 0, rank_info=N
 @router.get("/me", response_model=UserResponse)
 async def get_current_user_profile(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Get current user profile.
@@ -154,7 +154,7 @@ async def get_current_user_profile(
 async def update_current_user_profile(
     update_data: UserUpdate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     request: Request = None,  # type: ignore[assignment]  # FastAPI injects it
 ):
     """
@@ -231,7 +231,7 @@ async def upload_current_user_avatar(
     request: Request,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Store an uploaded JPEG/PNG/WebP (max 2 MB) as the caller's avatar."""
     contents = await file.read(_MAX_AVATAR_BYTES + 1)
@@ -258,7 +258,7 @@ _UNLINK_NEEDS_SIGN_IN = "For your security, sign in again before removing a sign
 @router.delete("/me", response_model=MessageResponse)
 async def delete_current_user(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Delete current user account.
@@ -281,7 +281,7 @@ async def delete_current_user(
 @router.delete("/me/permanent", response_model=MessageResponse)
 async def permanently_delete_current_user(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """GDPR hard delete — removes all user data permanently."""
     ensure_recent_sign_in(current_user, _DELETE_NEEDS_SIGN_IN)
@@ -302,7 +302,7 @@ async def permanently_delete_current_user(
 async def unlink_apple_sign_in(
     request: Request,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> MessageResponse:
     """Remove Sign in with Apple; refused when it is the account's only way in."""
     from app.services.apple_sign_in import AppleSignInRefused, unlink_apple
@@ -327,7 +327,7 @@ async def unlink_apple_sign_in(
 async def search_users(
     q: str = Query(..., min_length=1, max_length=100, description="Search query"),
     limit: int = Query(20, ge=1, le=50),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Find other learners with a public profile by name."""
@@ -344,7 +344,7 @@ async def search_users(
 @coalesce_per_user("users_level_full")
 async def get_user_level_full(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get full level info including numeric level, rank, and proficiency.
@@ -401,7 +401,7 @@ async def get_user_level_full(
 @router.get("/me/stats", response_model=ApiResponse[UserStatsResponse])
 async def get_user_stats_route(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     stats = await get_user_stats(db, current_user)
     return ApiResponse(success=True, data=stats, message="User stats retrieved successfully")
@@ -410,7 +410,7 @@ async def get_user_stats_route(
 @router.get("/me/weekly-activity", response_model=ApiResponse[WeeklyActivityResponse])
 async def get_weekly_activity_route(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     activity = await get_weekly_activity(db, current_user)
     return ApiResponse(success=True, data=activity, message="Weekly activity retrieved successfully")
@@ -420,7 +420,7 @@ async def get_weekly_activity_route(
 async def start_learning(
     payload: StartLearningRequest | None = None,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Enroll in the best-fitting course and return the first lesson to play."""
     from app.routes.courses import enroll_in_course

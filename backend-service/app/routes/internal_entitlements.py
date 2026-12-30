@@ -39,7 +39,7 @@ async def require_internal_service(
 async def get_internal_entitlement(
     user_id: str,
     entitlement_id: str = "premium",
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     _caller: str = Depends(require_internal_service),
 ) -> dict:
     try:

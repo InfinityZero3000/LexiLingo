@@ -11,7 +11,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.ai_service_client import grade_ielts_submission
-from app.core.database import AsyncSessionLocal
+from app.core.database import AsyncSessionLocal, release_read_transaction
 from app.models.ielts import IeltsAttempt, IeltsGrading, IeltsTest
 from app.services.achievement_checker_service import unlock_after_activity
 from app.services.ielts_service import (
@@ -55,7 +55,10 @@ async def grade_attempt(db: AsyncSession, attempt_id: UUID) -> None:
             IeltsGrading.attempt_id == attempt_id, IeltsGrading.status == "pending"
         )
     )
-    for grading in result.scalars().all():
+    pending = result.scalars().all()
+    # The first LLM call can take a minute; later parts start after the commit below.
+    await release_read_transaction(db)
+    for grading in pending:
         part = prompts.get(grading.part_key) or {}
         graded = await grade_ielts_submission(
             skill=grading.skill,

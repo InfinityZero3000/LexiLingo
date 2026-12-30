@@ -38,7 +38,7 @@ def build_sections(user: User) -> list[Section]:
 @router.get("/me/bootstrap", response_model=ApiResponse[dict])
 async def get_my_bootstrap(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Each section is the body its own endpoint returns, with that endpoint's path, so a client can serve those reads from it."""
     with shared_facts(db):

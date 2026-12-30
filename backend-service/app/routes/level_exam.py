@@ -41,7 +41,7 @@ async def _refused(db: AsyncSession, error: exam.SittingRefused) -> HTTPExceptio
 
 @router.get("/eligibility", response_model=dict)
 async def get_eligibility(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Whether the learner may sit the exam now: ready, in_progress, cooldown,
@@ -53,7 +53,7 @@ async def get_eligibility(
 
 @router.post("/start", response_model=dict)
 async def start_exam(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Open a sitting, or resume the one already open (a reload keeps its paper)."""
@@ -69,7 +69,7 @@ async def start_exam(
 async def submit_exam(
     attempt_id: UUID,
     submission: ExamSubmission,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Grade on the server. A second submit of the same sitting is 409; one after the
@@ -94,7 +94,7 @@ async def submit_exam(
 @router.get("/{attempt_id}/result", response_model=dict)
 async def get_exam_result(
     attempt_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """The closed paper, with answers and explanations for passed sections only."""

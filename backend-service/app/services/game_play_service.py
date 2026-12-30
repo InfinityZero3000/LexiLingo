@@ -71,8 +71,8 @@ def attempt(
     item = _item(data, item_id)
     if (done := _resolved(data, item)) is not None:
         return data, done
-    # Transport retries of a protected miss must not cost a second life
-    # or finish the word. A deliberate resubmission has a new attempt ID.
+    # A transport retry of a miss must not cost a second life, count a second
+    # miss or finish the word. A deliberate resubmission has a new attempt ID.
     last = data.get("protected_attempt")
     if attempt_id and last and last["id"] == attempt_id:
         if (item_id, answer) != (last["item"], last["answer"]):
@@ -80,7 +80,7 @@ def attempt(
         return data, last["result"]
 
     def protected(result: dict) -> tuple[dict, dict]:
-        if attempt_id and result.get("shield_used"):
+        if attempt_id and (result.get("shield_used") or game_type in RETRY_GAMES):
             data["protected_attempt"] = {
                 "id": attempt_id, "item": item_id, "answer": answer, "result": result,
             }
@@ -112,7 +112,7 @@ def attempt(
             # An earlier rescue may have succeeded even if its reply was lost.
             # Explicitly disallow a second client-side rescue on this miss.
             miss["rescued"] = False
-        return data, miss
+        return protected(miss)
     if game_type == "spelling_bee" and data.get("shields", 0) > 0:
         data["shields"] -= 1
         return protected({"resolved": False, "correct": False, "shield_used": True})

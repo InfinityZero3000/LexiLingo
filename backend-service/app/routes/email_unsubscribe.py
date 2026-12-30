@@ -68,7 +68,7 @@ async def unsubscribe_confirm(token: str = Query("", max_length=512)):
 
 
 @router.post("/unsubscribe", response_class=HTMLResponse, include_in_schema=False)
-async def unsubscribe_perform(token: str = Query("", max_length=512), db: AsyncSession = Depends(get_db)):
+async def unsubscribe_perform(token: str = Query("", max_length=512), db: AsyncSession = Depends(get_db, scope="function")):
     """RFC 8058 target: the mail client posts here with no cookies; repeating it changes nothing."""
     claims = read_token(token)
     if claims is None:

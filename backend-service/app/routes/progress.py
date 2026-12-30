@@ -99,7 +99,7 @@ async def _activity_and_streak(
 @router.get("/me", response_model=ApiResponse[ProgressStatsResponse])
 async def get_my_progress(
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -207,7 +207,7 @@ async def get_my_progress(
 @router.get("/courses/{course_id}", response_model=ApiResponse[CourseProgressResponse])
 async def get_course_progress(
     course_id: str,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -259,7 +259,7 @@ async def get_course_progress(
 @router.get("/weekly", response_model=ApiResponse[dict])
 @coalesce_per_user("progress_weekly")
 async def get_weekly_progress(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ) -> ApiResponse[dict]:
     """
@@ -360,7 +360,7 @@ async def get_weekly_progress(
 @router.get("/streak", response_model=ApiResponse[dict])
 @coalesce_per_user("progress_streak")
 async def get_my_streak(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ) -> ApiResponse[dict]:
     """
@@ -454,7 +454,7 @@ async def get_my_streak(
 
 @router.post("/streak/update", response_model=ApiResponse[dict])
 async def update_streak(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -534,7 +534,7 @@ async def update_streak(
 
 @router.post("/streak/freeze", response_model=ApiResponse[dict])
 async def use_streak_freeze(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -616,7 +616,7 @@ async def use_streak_freeze(
 
 @router.post("/streak/restore", response_model=ApiResponse[dict])
 async def restore_streak(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -707,7 +707,7 @@ async def restore_streak(
 
 @router.post("/streak/claim-daily-reward", response_model=ApiResponse[dict])
 async def claim_daily_reward(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """

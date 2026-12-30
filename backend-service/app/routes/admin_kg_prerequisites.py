@@ -171,7 +171,7 @@ async def list_edges(
     q: str | None = Query(default=None, max_length=100),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("knowledge_graph")),
 ) -> dict:
     if status_filter is not None and status_filter not in KG_EDGE_STATUSES:
@@ -233,7 +233,7 @@ async def search_concepts(
 
 @router.get("/coverage")
 async def coverage(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("knowledge_graph")),
 ) -> dict:
     card_ids = await ai_service_client.kg_card_concepts()
@@ -256,7 +256,7 @@ async def coverage(
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def propose_edge(
     body: ProposeBody,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("knowledge_graph")),
 ) -> dict:
     prerequisite, dependent = body.prerequisite_id.strip(), body.dependent_id.strip()
@@ -302,7 +302,7 @@ async def propose_edge(
 async def approve_edge(
     edge_id: uuid.UUID,
     body: ReviewBody | None = None,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(reviewer),
 ) -> dict:
     edge = await _get_edge(db, edge_id)
@@ -318,7 +318,7 @@ async def approve_edge(
 async def reject_edge(
     edge_id: uuid.UUID,
     body: ReviewBody,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(reviewer),
 ) -> dict:
     edge = await _get_edge(db, edge_id)
@@ -330,7 +330,7 @@ async def reject_edge(
 async def retire_edge(
     edge_id: uuid.UUID,
     body: ReviewBody,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(reviewer),
 ) -> dict:
     edge = await _get_edge(db, edge_id)

@@ -40,7 +40,7 @@ async def get_recommendations(
     surface: Literal["home", "practice", "vocab", "course", "video"] = Query("home"),
     limit: int = Query(10, ge=1, le=30),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     started = perf_counter()
     uid = current_user.id
@@ -80,7 +80,7 @@ async def get_recommendations(
 
 @router.get("/learning-path", response_model=ApiResponse[LearningPath])
 async def learning_path(
-    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db, scope="function")
 ):
     uid = current_user.id
     if not rec_policy.enabled(uid):
@@ -107,7 +107,7 @@ async def learning_path(
 async def feedback(
     request: RecommendationFeedback,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     uid = current_user.id
     item = await db.scalar(

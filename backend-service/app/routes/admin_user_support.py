@@ -52,7 +52,7 @@ async def get_user_wallet(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     admin: User = Depends(require_permission("users:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Balance and the gem ledger, newest first. Reading never creates a wallet."""
     await _user_or_404(db, user_id)
@@ -115,7 +115,7 @@ async def adjust_user_wallet(
     data: WalletAdjustRequest,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     idempotency_key: IdempotencyKey = None,
 ):
     """Correct or refund gems. A debit may not take the balance below zero."""
@@ -164,7 +164,7 @@ async def get_user_xp_transactions(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     admin: User = Depends(require_permission("users:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     user = await _user_or_404(db, user_id)
     total = (
@@ -209,7 +209,7 @@ async def get_user_xp_transactions(
 async def get_user_inventory(
     user_id: UUID,
     admin: User = Depends(require_permission("users:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await _user_or_404(db, user_id)
     pairs = await ShopCRUD.get_user_inventory_with_items(db, user_id)
@@ -253,7 +253,7 @@ def _entitlement_view(row) -> dict:
 async def get_user_entitlement(
     user_id: UUID,
     admin: User = Depends(require_permission("users:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await _user_or_404(db, user_id)
     row = await EntitlementService.get(db, user_id, PREMIUM)
@@ -275,7 +275,7 @@ async def grant_user_premium(
     data: PremiumGrantRequest,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Give premium for a fixed number of days, without touching a paid subscription."""
     await _user_or_404(db, user_id)
@@ -302,7 +302,7 @@ async def revoke_user_premium(
     data: PremiumRevokeRequest,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """End an admin-granted premium. A paid subscription is managed by the store, not here."""
     await _user_or_404(db, user_id)
@@ -321,7 +321,7 @@ async def revoke_user_premium(
 async def get_user_productive_grading(
     user_id: UUID,
     admin: User = Depends(require_permission("users:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Shadow grades of this learner's Writing and Speaking. Scores only, never the answer; not shown to the learner."""
     await _user_or_404(db, user_id)
@@ -347,7 +347,7 @@ class ExcuseSittingRequest(BaseModel):
 async def get_user_level_exam(
     user_id: UUID,
     admin: User = Depends(require_permission("users:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Recent promotion-exam sittings and the current cooldown. No questions, no answers."""
     await _user_or_404(db, user_id)
@@ -361,7 +361,7 @@ async def excuse_level_exam_sitting(
     data: ExcuseSittingRequest,
     request: Request,
     admin: User = Depends(require_permission("users:update")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Void a failed or lapsed sitting (the app crashed, a network cut): it no longer counts
     toward the cooldown. Its questions stay seen. The reason goes to the audit log."""

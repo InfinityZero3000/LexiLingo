@@ -85,7 +85,7 @@ async def get_system_metrics(
 
 @router.get("/services")
 async def get_services_health(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     _: User = Depends(require_permission("ops:read")),
 ):
     """
@@ -137,7 +137,7 @@ async def get_services_health(
 
 @router.get("/db-stats")
 async def get_db_stats(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     _: User = Depends(require_permission("ops:read")),
 ):
     """Quick row-count stats from main tables for dashboard overview."""

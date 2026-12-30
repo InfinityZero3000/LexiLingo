@@ -35,7 +35,7 @@ def _learner_clause():
 
 
 @router.get("/stats", response_model=PublicStats)
-async def get_public_stats(db: AsyncSession = Depends(get_db)) -> PublicStats:
+async def get_public_stats(db: AsyncSession = Depends(get_db, scope="function")) -> PublicStats:
     """Real learners only. Below the floor the counts are withheld (0), not merely flagged."""
     cached = await get_cached(CACHE_KEY)
     if cached is not None:

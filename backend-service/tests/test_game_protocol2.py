@@ -269,6 +269,16 @@ def test_shielded_spelling_attempt_retries_do_not_count_as_a_second_miss():
     assert second["resolved"] and not second["correct"]
 
 
+@pytest.mark.parametrize("game", ["word_scramble", "matching"])
+def test_a_resent_wrong_answer_is_one_miss(game):
+    attempt_id = str(uuid4())
+    data, first = play.attempt(game, _data(), "w", "wrong", attempt_id=attempt_id)
+    data, replay = play.attempt(game, data, "w", "wrong", attempt_id=attempt_id)
+    assert replay == first and data["misses"] == {"w": 1}
+    data, _ = play.attempt(game, data, "w", "wrong", attempt_id=str(uuid4()))
+    assert data["misses"] == {"w": 2}
+
+
 def test_rescued_pair_preserves_the_match_on_replay_and_cannot_be_swapped_again():
     data = _data(active_clover=True)
     data["expected_items"][0]["reveal"]["match_text"] = "cat"

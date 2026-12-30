@@ -20,7 +20,7 @@ router = APIRouter(prefix="/admin/courses", tags=["Admin"])
 @router.get("/{course_id}/quality")
 async def course_quality(
     course_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("courses")),
 ) -> dict:
     views = await load_course_views(db, course_id)

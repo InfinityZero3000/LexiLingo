@@ -165,7 +165,7 @@ async def require_learner_state_service(
 async def batch_get_learner_state(
     request: LearnerStateBatchGetRequest,
     _caller: str = Depends(require_learner_state_service),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> LearnerStateBatchGetResponse:
     await _set_learner_statement_timeout(db)
     result = await get_states_for_concepts(db, request.user_id, request.concept_ids)
@@ -187,7 +187,7 @@ async def batch_get_learner_state(
 async def ingest_learner_observation_batch(
     request: LearnerObservationBatchRequest,
     _caller: str = Depends(require_learner_state_service),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> LearnerObservationBatchResponse:
     await _set_learner_statement_timeout(db)
     observations = [

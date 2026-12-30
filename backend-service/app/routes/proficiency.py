@@ -272,7 +272,7 @@ class PlacementSubmission(BaseModel):
 
 @router.get("/profile", response_model=dict)
 async def get_proficiency_profile(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -389,7 +389,7 @@ SERVER_GRADED_EXERCISE_TYPES = frozenset({"news_quiz", "book_quiz"})
 @router.post("/record-exercises", response_model=dict)
 async def record_exercise_results(
     results: List[ExerciseResult],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -416,7 +416,7 @@ async def record_exercise_results(
 @router.get("/history", response_model=dict)
 async def get_level_history(
     limit: int = 10,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -470,7 +470,7 @@ class WorkingLevelUpdate(BaseModel):
 @router.put("/level", response_model=dict)
 async def set_working_level(
     body: WorkingLevelUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Let the learner pick the level they study at, in either direction.
@@ -531,7 +531,7 @@ async def get_placement_test(
 @router.post("/placement-test/submit", response_model=dict)
 async def submit_placement_test(
     submission: PlacementSubmission,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """

@@ -534,7 +534,7 @@ def _claimed_on(clock: LearnerClock, day: date):
 @router.get("/daily", response_model=ApiResponse[DailyChallengesListResponse])
 @coalesce_per_user("challenges_daily")
 async def get_daily_challenges(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -634,7 +634,7 @@ async def get_daily_challenges(
 
 @router.post("/daily/bonus/claim", response_model=ApiResponse[dict])
 async def claim_daily_bonus(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -743,7 +743,7 @@ async def claim_daily_bonus(
 @router.post("/daily/{challenge_id}/claim", response_model=ApiResponse[dict])
 async def claim_challenge_reward(
     challenge_id: str,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """

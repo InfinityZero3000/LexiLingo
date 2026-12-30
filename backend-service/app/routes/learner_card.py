@@ -56,7 +56,7 @@ def _level_index(level: Any) -> int | None:
 async def get_learner_card(
     user_id: str,
     _caller: str = Depends(require_learner_state_service),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict[str, Any]:
     try:
         uid = uuid.UUID(user_id)

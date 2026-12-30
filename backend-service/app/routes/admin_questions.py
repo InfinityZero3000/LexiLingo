@@ -64,7 +64,7 @@ async def list_questions_admin(
     q: Optional[str] = Query(None, max_length=200),
     question_type: Optional[str] = Query(None, max_length=50),
     review_state: Optional[Literal["needs_review", "approved", "rejected", "human"]] = Query(None),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     stmt = select(QuestionItem)
@@ -92,7 +92,7 @@ async def list_questions_admin(
 @router.post("/questions", response_model=ApiResponse[QuestionResponse])
 async def create_question_admin(
     payload: QuestionCreate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     await _require_grammar(db, payload.grammar_id)
@@ -117,7 +117,7 @@ async def create_question_admin(
 async def update_question_admin(
     question_id: UUID,
     payload: QuestionUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     result = await db.execute(select(QuestionItem).where(QuestionItem.id == question_id))
@@ -169,7 +169,7 @@ async def review_question_admin(
     question_id: UUID,
     payload: QuestionReviewRequest,
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content),
 ):
     """Approve or reject an AI-drafted question. Approval re-runs the item rules,
@@ -246,7 +246,7 @@ async def review_question_admin(
 @router.delete("/questions/{question_id}", response_model=ApiResponse[dict])
 async def delete_question_admin(
     question_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     result = await db.execute(select(QuestionItem).where(QuestionItem.id == question_id))
@@ -262,7 +262,7 @@ async def delete_question_admin(
 @router.post("/questions/bulk-import", response_model=ApiResponse[dict])
 async def bulk_import_questions(
     file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ) -> ApiResponse[dict]:
     """
@@ -333,7 +333,7 @@ async def bulk_import_questions(
 async def list_test_exams_admin(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     result = await db.execute(
@@ -350,7 +350,7 @@ async def list_test_exams_admin(
 @router.post("/test-exams", response_model=ApiResponse[TestExamResponse])
 async def create_test_exam_admin(
     payload: TestExamCreate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     item = TestExam(
@@ -372,7 +372,7 @@ async def create_test_exam_admin(
 async def update_test_exam_admin(
     test_exam_id: UUID,
     payload: TestExamUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     result = await db.execute(select(TestExam).where(TestExam.id == test_exam_id))
@@ -394,7 +394,7 @@ async def update_test_exam_admin(
 @router.delete("/test-exams/{test_exam_id}", response_model=ApiResponse[dict])
 async def delete_test_exam_admin(
     test_exam_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     result = await db.execute(select(TestExam).where(TestExam.id == test_exam_id))
@@ -409,7 +409,7 @@ async def delete_test_exam_admin(
 @router.post("/test-exams/bulk-import", response_model=ApiResponse[dict])
 async def bulk_import_test_exams(
     file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ) -> ApiResponse[dict]:
     """

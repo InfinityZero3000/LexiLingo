@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.xp_service import invalidate_reward_caches
 from app.services.shop_item_validation import registry_payload
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, get_current_user_optional, get_current_verified_user
@@ -85,7 +86,7 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 @router.get("/achievements", response_model=ApiResponse[List[AchievementResponse]])
 async def get_all_achievements(
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: Optional[User] = Depends(get_current_user_optional)
 ):
     """
@@ -123,7 +124,7 @@ async def get_all_achievements(
 @router.get("/achievements/me", response_model=ApiResponse[List[UserAchievementResponse]])
 async def get_my_achievements(
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """Current user's unlocked achievements.
@@ -155,7 +156,7 @@ async def get_my_achievements(
 @router.get("/achievements/recent", response_model=ApiResponse[List[UserAchievementResponse]])
 async def get_recent_achievements(
     limit: int = Query(4, ge=1, le=10, description="Number of recent badges to return"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -192,7 +193,7 @@ async def get_recent_achievements(
 
 @router.post("/achievements/check", response_model=ApiResponse[List[dict]])
 async def check_all_achievements(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -207,7 +208,10 @@ async def check_all_achievements(
     
     checker = AchievementCheckerService(db)
     unlocked = await checker.check_all(current_user.id)
-    
+    if unlocked:
+        await db.commit()
+        await invalidate_reward_caches(current_user.id)
+
     response_data = [
         {
             "id": str(a.id),
@@ -240,7 +244,7 @@ async def check_all_achievements(
     response_model=ApiResponse[Optional[StarterRewardResponse]],
 )
 async def get_pending_starter_reward(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     grant = await StarterRewardService.get_pending(db, current_user.id)
@@ -270,7 +274,7 @@ async def get_pending_starter_reward(
     response_model=ApiResponse[bool],
 )
 async def mark_starter_reward_seen(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     grant = await StarterRewardService.mark_seen(db, current_user.id)
@@ -282,7 +286,7 @@ async def mark_starter_reward_seen(
 
 @router.get("/level-rewards", response_model=ApiResponse[dict])
 async def get_level_rewards(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Milestone levels, the gems each pays and whether it can be claimed."""
@@ -293,7 +297,7 @@ async def get_level_rewards(
 @router.post("/level-rewards/{level}/claim", response_model=ApiResponse[dict])
 async def claim_level_reward(
     level: int,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Claim one milestone once; a repeat pays nothing."""
@@ -303,7 +307,7 @@ async def claim_level_reward(
 
 @router.get("/wallet", response_model=ApiResponse[WalletResponse])
 async def get_my_wallet(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -326,7 +330,7 @@ async def get_my_wallet(
 async def get_wallet_history(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -399,7 +403,7 @@ def _shows_current_xp(board: dict, own: LeaderboardEntry) -> bool:
 async def get_leaderboard(
     response: Response,
     league: str = Query("bronze", description="Rank: bronze, silver, gold, platinum, sapphire, ruby, amethyst, master"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """This week's board for a tier.
@@ -484,7 +488,7 @@ async def _last_week_result(db: AsyncSession, user_id: UUID, week_start: datetim
 
 @router.get("/leaderboard/me", response_model=ApiResponse[UserLeagueStatusResponse])
 async def get_my_league_status(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """The learner's tier, their place in this week's cohort and last week's result."""
@@ -554,7 +558,7 @@ async def get_item_types(current_user: User = Depends(get_current_user)):
 
 @router.get("/shop", response_model=ApiResponse[List[ShopItemResponse]])
 async def get_shop_items(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -611,7 +615,7 @@ async def get_shop_items(
 @router.post("/shop/purchase", response_model=ApiResponse[PurchaseResponse])
 async def purchase_item(
     request: PurchaseRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_verified_user)
 ):
     """
@@ -648,7 +652,7 @@ async def purchase_item(
 
 @router.get("/inventory", response_model=ApiResponse[InventoryResponse])
 async def get_my_inventory(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -686,7 +690,7 @@ async def get_my_inventory(
 )
 async def equip_owned_avatar(
     request: EquipAvatarRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     result = await db.execute(
@@ -733,7 +737,7 @@ async def equip_owned_avatar(
 async def use_game_powerup(
     use_id: UUID,
     request: UseItemRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """One id per tap. Transport retries reuse it and never buy or consume twice."""
@@ -743,7 +747,7 @@ async def use_game_powerup(
 @router.post("/inventory/use", response_model=ApiResponse[UseItemResponse])
 async def use_inventory_item(
     request: UseItemRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -799,7 +803,7 @@ async def _consume_inventory(
 @router.post("/users/{user_id}/follow", response_model=ApiResponse[FollowResponse])
 async def follow_user(
     user_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -840,7 +844,7 @@ async def get_user_followers(
     user_id: UUID,
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -864,7 +868,7 @@ async def get_user_following(
     user_id: UUID,
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -886,7 +890,7 @@ async def get_user_following(
 @router.get("/users/{user_id}/profile", response_model=ApiResponse[PublicProfileResponse])
 async def get_public_profile(
     user_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Another learner's public page: name, picture, level, streak and badges."""
@@ -899,7 +903,7 @@ async def get_public_profile(
 async def get_activity_feed(
     limit: int = Query(20, ge=1, le=50),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -940,7 +944,7 @@ async def get_activity_feed(
 async def get_friend_suggestions(
     limit: int = Query(10, ge=1, le=30),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Get friend suggestions for the current user based on profile similarity."""
@@ -962,7 +966,7 @@ async def get_friend_suggestions(
 @router.post("/users/location", response_model=ApiResponse[LocationUpdateResponse])
 async def update_social_location(
     request: LocationUpdateRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -1017,7 +1021,7 @@ async def update_social_location(
 async def get_nearby_users(
     limit: int = Query(10, ge=1, le=30),
     radius_km: float = Query(25.0, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Get nearby learners from short-lived coarse location cache."""
@@ -1090,7 +1094,7 @@ async def get_nearby_users(
 @router.post("/users/{user_id}/unfollow", response_model=ApiResponse[FollowResponse])
 async def unfollow_user_compat(
     user_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """Backward-compatible unfollow endpoint for clients still using POST."""

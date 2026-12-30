@@ -53,7 +53,7 @@ def _view(key: PartnerApiKey) -> dict:
 @router.get("", response_model=ApiResponse[list])
 async def list_partner_keys(
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     keys = (await db.execute(select(PartnerApiKey).order_by(PartnerApiKey.created_at.desc()))).scalars().all()
     return ApiResponse(success=True, message=f"{len(keys)} keys", data=[_view(k) for k in keys])
@@ -64,7 +64,7 @@ async def create_partner_key(
     data: PartnerKeyCreate,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Create a read-only key. The raw `key` in the response is shown once and cannot be recovered."""
     key_id = KEY_ID_PREFIX + secrets.token_hex(6)
@@ -94,7 +94,7 @@ async def revoke_partner_key(
     key_pk: UUID,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     key = (await db.execute(select(PartnerApiKey).where(PartnerApiKey.id == key_pk))).scalar_one_or_none()
     if key is None:

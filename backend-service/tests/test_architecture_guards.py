@@ -735,3 +735,13 @@ def test_other_learners_are_named_through_public_profile() -> None:
     sources = _app_sources()
     raw = {path: re.findall(r"(?<!current_)user\.(?:username|display_name|email)\b", sources[path]) for path in OTHER_LEARNER_ROUTES}
     assert not any(raw.values()), f"use public_name()/public_username() from app.core.public_profile: {raw}"
+
+
+def test_every_session_dependency_commits_before_the_response() -> None:
+    """See get_db: a missing scope commits after the answer, and mixing scopes opens a second session."""
+    wrong = [
+        path for path, source in _app_sources().items()
+        for call in re.findall(r"Depends\(\s*get_db\b[^)]*\)", source)
+        if call != 'Depends(get_db, scope="function")'
+    ]
+    assert not wrong, f'use Depends(get_db, scope="function") in: {sorted(set(wrong))}'

@@ -174,14 +174,14 @@ async def _revision(db: AsyncSession) -> str:
 
 
 @router.get("/items/revision")
-async def vocabulary_revision(db: AsyncSession = Depends(get_db)):
+async def vocabulary_revision(db: AsyncSession = Depends(get_db, scope="function")):
     """Opaque version of the public catalogue. No collection data."""
     return JSONResponse({"revision": await _revision(db)}, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/word-of-day", response_model=VocabularyItemResponse)
 async def get_word_of_day(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> VocabularyItemResponse:
     """Return a deterministic word of the day — no auth required.
 
@@ -221,7 +221,7 @@ async def get_study_words(
     tag: Optional[str] = Query(None, max_length=50, description="Topic tag"),
     limit: int = Query(20, ge=1, le=50),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> List[VocabularyItemResponse]:
     """New words at the learner's level. Nothing is saved until one is graded."""
     from app.services.recommendation_service import discovery_profile
@@ -236,7 +236,7 @@ async def get_study_words(
 @router.get("/word-of-day/me", response_model=VocabularyItemResponse)
 async def get_personal_word_of_day(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> VocabularyItemResponse:
     from app.services.recommendation_service import discovery_profile
     from app.services.vocabulary_discovery import personalized_word_of_day
@@ -261,7 +261,7 @@ async def get_vocabulary_items(
     exclude_basic: bool = Query(False, description="Hide function words (ignored when searching)"),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Get available vocabulary items (master list).
@@ -319,7 +319,7 @@ async def count_vocabulary_items(
     difficulty_level: Optional[str] = Query(None, description="A1, A2, B1, B2, C1, C2"),
     search: Optional[str] = Query(None, min_length=1, max_length=100),
     exclude_basic: bool = Query(False),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """How many words `/items` can page through under the same filters."""
     cache_key = None
@@ -341,7 +341,7 @@ async def count_vocabulary_items(
 @router.get("/items/{vocabulary_id}", response_model=VocabularyItemResponse)
 async def get_vocabulary_item(
     vocabulary_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Get vocabulary item details by ID.
@@ -368,7 +368,7 @@ async def get_user_collection(
     limit: int = Query(50, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Get user's vocabulary collection with pagination.
@@ -445,7 +445,7 @@ async def add_to_collection(
     vocabulary_id: uuid.UUID,
     source_type: Optional[str] = Query(None, max_length=30, pattern="^[a-z_]+$"),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Add vocabulary to user's personal collection.
@@ -497,7 +497,7 @@ async def _lookup_word(word: str) -> dict:
 async def quick_save_to_collection(
     request: QuickSaveVocabularyRequest,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Quick-save vocabulary from app surfaces (chat/news/youtube/course/etc.).
@@ -642,7 +642,7 @@ async def evaluate_pronunciation(
     vocabulary_id: uuid.UUID = Form(...),
     audio: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Evaluate a user's pronunciation for a vocabulary item.
@@ -709,7 +709,7 @@ async def evaluate_pronunciation(
 async def get_due_vocabulary(
     limit: int = Query(20, ge=1, le=50, description="Max words to review"),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Get vocabulary due for review (SRS-based).
@@ -796,7 +796,7 @@ def _aware(moment: datetime) -> datetime:
 async def remove_from_collection(
     user_vocabulary_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Delete one saved word with its review schedule. Earned XP is kept."""
     # Same lock as a review, so a review in flight finishes or finds the word gone.
@@ -812,7 +812,7 @@ async def submit_review(
     user_vocabulary_id: uuid.UUID,
     review: ReviewSubmission,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Submit a vocabulary review (flashcard answer).
@@ -996,7 +996,7 @@ async def submit_review(
 @router.get("/stats", response_model=VocabularyStatsResponse)
 async def get_vocabulary_stats(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Get user's vocabulary learning statistics.
@@ -1029,7 +1029,7 @@ async def create_deck(
     description: Optional[str] = Query(None, description="Deck description"),
     color: str = Query("#2196F3", max_length=7, description="Hex color"),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Create a new vocabulary deck (custom collection).
@@ -1055,7 +1055,7 @@ async def create_deck(
 @router.get("/decks", response_model=List[VocabularyDeckResponse])
 async def get_user_decks(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """Get all vocabulary decks for current user"""
     decks = await vocabulary_crud.get_user_decks(db, current_user.id)
@@ -1066,7 +1066,7 @@ async def get_user_decks(
 async def get_deck_items(
     deck_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """Get all items inside a specific vocabulary deck"""
     deck = await vocabulary_crud.get_deck(db, deck_id)
@@ -1100,7 +1100,7 @@ async def add_to_deck(
     deck_id: uuid.UUID,
     request_data: AddToDeckRequest,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """Add a vocabulary item to a custom deck"""
     # Check deck ownership
@@ -1151,7 +1151,7 @@ async def add_to_deck(
 async def delete_deck(
     deck_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """Delete a custom vocabulary deck"""
     deck = await vocabulary_crud.get_deck(db, deck_id)
@@ -1177,7 +1177,7 @@ async def remove_from_deck(
     deck_id: uuid.UUID,
     user_vocabulary_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """Remove a vocabulary item from a custom deck"""
     deck = await vocabulary_crud.get_deck(db, deck_id)

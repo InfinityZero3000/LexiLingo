@@ -55,7 +55,7 @@ def _describe_concept(concept_id: str) -> tuple[str, str]:
 async def get_due_concepts(
     limit: int = Query(50, ge=1, le=100, description="Max concepts to review"),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get all concepts (vocabulary, grammar, mission) due for review, ordered

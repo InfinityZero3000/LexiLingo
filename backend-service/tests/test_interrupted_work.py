@@ -136,6 +136,19 @@ async def test_one_bad_grading_is_closed_and_does_not_block_the_next(db_session,
     assert (good.status, float(good.writing_band)) == ("graded", 6.0)
 
 
+async def test_no_transaction_is_open_while_the_grader_answers(db_session, test_user):
+    await _submitted(db_session, test_user, minutes_ago=60)
+    open_during_call: list[bool] = []
+
+    async def grader(**_: object) -> dict:
+        open_during_call.append(db_session.in_transaction())
+        return {"band": 6.0, "criteria": {}, "word_count": 2}
+
+    with patch("app.services.ielts_grading_service.grade_ielts_submission", grader):
+        await sweep_stuck_attempts(db_session)
+    assert open_during_call == [False]
+
+
 async def test_an_old_attempt_is_closed_without_spending_quota(db_session, test_user):
     old = await _submitted(db_session, test_user, minutes_ago=GIVE_UP_AFTER.total_seconds() / 60 + 5)
     grader = AsyncMock(spec=grade_ielts_submission)

@@ -14,7 +14,7 @@ router = APIRouter(prefix="/internal/kg", tags=["Internal KG"])
 @router.get("/prerequisite-edges")
 async def approved_prerequisite_edges(
     _caller: str = Depends(require_learner_state_service),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     rows = (
         await db.execute(

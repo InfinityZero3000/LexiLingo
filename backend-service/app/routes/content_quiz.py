@@ -99,7 +99,7 @@ def _record(attempt: ContentQuizAttempt, question: dict[str, Any], selected: int
 @router.post("/answer")
 async def answer_question(
     body: QuizAnswerRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     quiz = await _quiz(db, body.quiz_key)
@@ -119,7 +119,7 @@ async def answer_question(
 @router.post("/complete")
 async def complete_quiz(
     body: QuizCompleteRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     quiz = await _quiz(db, body.quiz_key)

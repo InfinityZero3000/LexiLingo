@@ -44,7 +44,7 @@ async def _assert_achievement_free(
 
 @router.get("/achievements", response_model=ApiResponse[List[dict]])
 async def list_achievements_admin(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_achievements)
 ):
     """
@@ -93,7 +93,7 @@ async def create_achievement(
     badge_icon: Optional[str] = Query(None, max_length=500),
     badge_color: Optional[str] = Query(None, max_length=20, pattern=HEX_COLOR_PATTERN),
     slug: Optional[str] = Query(None, max_length=100),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_achievements)
 ):
     """
@@ -146,7 +146,7 @@ async def update_achievement(
     badge_icon: Optional[str] = Query(None, max_length=500),
     badge_color: Optional[str] = Query(None, max_length=20, pattern=HEX_COLOR_PATTERN),
     slug: Optional[str] = Query(None, max_length=100),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_achievements)
 ):
     """Update an achievement. Admin only."""
@@ -185,7 +185,7 @@ async def update_achievement(
 @router.delete("/achievements/{achievement_id}", response_model=ApiResponse[dict])
 async def delete_achievement(
     achievement_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_achievements)
 ):
     """
@@ -222,7 +222,7 @@ async def delete_achievement(
 @router.get("/shop", response_model=ApiResponse[List[dict]])
 async def list_shop_items_admin(
     include_unavailable: bool = Query(False),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_shop)
 ):
     """
@@ -267,7 +267,7 @@ def _refuse_unusable(item_type: str, effects: dict | None) -> None:
 @router.post("/shop", response_model=ApiResponse[dict])
 async def create_shop_item(
     payload: ShopItemAdminCreate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_shop)
 ):
     """
@@ -306,7 +306,7 @@ async def create_shop_item(
 async def update_shop_item(
     item_id: UUID,
     payload: ShopItemAdminUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_shop)
 ):
     """
@@ -367,7 +367,7 @@ async def update_shop_item(
 @router.delete("/shop/{item_id}", response_model=ApiResponse[dict])
 async def delete_shop_item(
     item_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_shop)
 ):
     """

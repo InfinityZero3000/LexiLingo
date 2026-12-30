@@ -43,7 +43,7 @@ def _config(limits: dict[str, int]) -> dict[str, int]:
 @router.get("/gem-limits", response_model=ApiResponse[dict])
 async def get_my_gem_limits(
     admin: User = Depends(require_permission("gifts:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """The caller's per-action cap and what is left of today's budget; super admins also get the config."""
     data: dict = {"usage": await usage_for(db, admin)}
@@ -57,7 +57,7 @@ async def update_gem_limits(
     data: GemLimitsUpdate,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     updates = {_FIELD_TO_KEY[f]: v for f, v in data.model_dump(exclude_none=True).items()}
     before, after = await set_gem_limits(db, admin, updates)
@@ -81,7 +81,7 @@ async def list_gem_grants(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     admin: User = Depends(require_permission("gifts:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Newest first. A plain admin only sees their own grants."""
     actor = aliased(User)

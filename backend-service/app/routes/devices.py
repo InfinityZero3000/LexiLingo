@@ -52,7 +52,7 @@ def _session_dialect_name(db: AsyncSession) -> str | None:
 async def register_device(
     request: DeviceRegisterRequest,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -144,7 +144,7 @@ async def register_device(
 @router.delete("/{device_id}", response_model=MessageResponse)
 async def unregister_device(
     device_id: str,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """Unregister a device."""

@@ -47,7 +47,7 @@ router = APIRouter(prefix="/learning", tags=["Learning Sessions"])
 @router.get("/courses/{course_id}/roadmap", response_model=ApiResponse[CourseRoadmapResponse])
 async def get_course_roadmap(
     course_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ) -> ApiResponse[CourseRoadmapResponse]:
     """Get course roadmap for UI visualization"""

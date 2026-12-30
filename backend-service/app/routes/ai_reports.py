@@ -80,7 +80,7 @@ class AiReportStatus(BaseModel):
 async def report_answer(
     body: AiReportCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ApiResponse[dict]:
     """Report one AI message. Reporting it again changes the complaint and reopens it."""
     if not body.answer:
@@ -119,7 +119,7 @@ async def list_reports(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     _: User = Depends(require_permission("ai_reports:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ApiResponse[AiReportPage]:
     where = [] if status_filter == "all" else [AiAnswerReport.status == status_filter]
     if reason:
@@ -144,7 +144,7 @@ async def set_report_status(
     body: AiReportStatus,
     request: Request,
     admin: User = Depends(require_permission("ai_reports:update")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ApiResponse[AiReportItem]:
     row = await db.get(AiAnswerReport, report_id, with_for_update=True)
     if row is None:

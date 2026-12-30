@@ -84,7 +84,7 @@ def _raise_youtube_api_error(response: httpx.Response) -> None:
 async def get_curated_channels(
     request: Request,
     category: Optional[str] = Query(None, description="Filter by category"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Compatibility endpoint backed by the same quota-free worker snapshot."""
     from app.services.youtube_pool import discovery
@@ -129,7 +129,7 @@ def _video_payload(video: dict, request: Request) -> dict:
 
 
 @router.get("/discovery")
-async def discovery_feed(request: Request, db: AsyncSession = Depends(get_db)):
+async def discovery_feed(request: Request, db: AsyncSession = Depends(get_db, scope="function")):
     """Read the worker snapshot. Even a cold miss never fetches from YouTube."""
     from app.services.youtube_pool import discovery
 
@@ -151,7 +151,7 @@ async def search_videos(
     channel_id: Optional[str] = Query(None, description="Filter by channel ID"),
     page_token: Optional[str] = Query(None, description="Pagination token"),
     popular: bool = Query(False, description="Order by view count instead of relevance"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Search YouTube videos (proxied through backend to hide API key).
@@ -232,7 +232,7 @@ async def search_videos(
 async def get_captions(
     video_id: str,
     lang: str = Query("en", description="Caption language code"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Fetch captions/subtitles for a YouTube video.
@@ -351,7 +351,7 @@ async def get_channel_videos(
     channel_id: str,
     max_results: int = Query(10, ge=1, le=50),
     page_token: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get latest videos from a specific YouTube channel.
@@ -497,7 +497,7 @@ async def translate_word(
     word: str = Query(..., min_length=1, max_length=100),
     lang: Literal["vi", "en", "es", "fr", "ja", "ko", "zh"] = Query("vi", description="Target language code"),
     context: str = Query("", max_length=500, description="Caption sentence the word appears in"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Look up an English word: phonetic + definition + contextual translation.

@@ -74,7 +74,7 @@ def _require_job_owner(job, admin: User) -> None:
 )
 async def create_job(
     payload: RankingAgentJobCreate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("ranking")),
 ):
     _require_enabled()
@@ -128,7 +128,7 @@ async def create_job(
 async def list_jobs(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     _: User = Depends(require_resource("ranking")),
 ):
     jobs = await RankingAgentJobService.list(db, limit=limit, offset=offset)
@@ -145,7 +145,7 @@ async def _get_job_or_404(db: AsyncSession, job_id: uuid.UUID, *, lock: bool = F
 @router.get("/jobs/{job_id}", response_model=ApiResponse[RankingAgentJobResponse])
 async def get_job(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     _: User = Depends(require_resource("ranking")),
 ):
     return ApiResponse(data=_job_response(await _get_job_or_404(db, job_id)))
@@ -154,7 +154,7 @@ async def get_job(
 @router.post("/jobs/{job_id}/apply", response_model=ApiResponse[dict])
 async def apply_job(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("ranking")),
 ):
     _require_enabled()
@@ -185,7 +185,7 @@ async def apply_job(
 @router.post("/jobs/{job_id}/cancel", response_model=ApiResponse[RankingAgentJobResponse])
 async def cancel_job(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("ranking")),
 ):
     job = await _get_job_or_404(db, job_id, lock=True)
@@ -207,7 +207,7 @@ async def cancel_job(
 @router.post("/jobs/{job_id}/retry", response_model=ApiResponse[RankingAgentJobResponse])
 async def retry_job(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("ranking")),
 ):
     _require_enabled()

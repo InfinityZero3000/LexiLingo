@@ -37,7 +37,7 @@ router = APIRouter(prefix="/admin/rbac", tags=["RBAC Management"])
 @router.get("/roles", response_model=List[RoleResponse])
 async def list_roles(
     admin: User = Depends(require_permission("rbac:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """List all system roles."""
     result = await db.execute(select(Role).order_by(Role.level))
@@ -48,7 +48,7 @@ async def list_roles(
 async def get_role_with_permissions(
     role_slug: str,
     admin: User = Depends(require_permission("rbac:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Get a role with its permissions."""
     result = await db.execute(select(Role).where(Role.slug == role_slug))
@@ -94,7 +94,7 @@ async def create_role(
     data: RoleCreate,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Create a custom admin-level role (super admin only; this cannot be delegated)."""
     if data.slug in RESERVED_ROLE_SLUGS:
@@ -133,7 +133,7 @@ async def delete_role(
     role_slug: str,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Delete a custom role that nobody holds."""
     role = (
@@ -163,7 +163,7 @@ async def delete_role(
 @router.get("/permissions", response_model=List[PermissionResponse])
 async def list_permissions(
     admin: User = Depends(require_permission("rbac:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """List all permissions."""
     result = await db.execute(
@@ -182,7 +182,7 @@ async def set_role_permissions(
     data: RolePermissionsUpdate,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Replace the permissions of an admin-level role. Super admin is never editable."""
     role = (await db.execute(select(Role).where(Role.slug == role_slug))).scalar_one_or_none()
@@ -219,7 +219,7 @@ async def set_role_permissions(
 @router.get("/me/permissions")
 async def my_permissions(
     admin: User = Depends(get_current_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """What the caller may do, so the UI can hide what the server would refuse."""
     if admin.role_level >= 2:
@@ -296,7 +296,7 @@ async def list_audit_logs(
     date_to: Optional[datetime] = Query(None),
     q: Optional[str] = Query(None, max_length=100),
     admin: User = Depends(require_permission("rbac:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """List audit logs with filtering and pagination."""
     conditions = _audit_filters(action, resource_type, resource_id, user_id, date_from, date_to, q)
@@ -337,7 +337,7 @@ async def list_audit_logs(
 @router.get("/audit-logs/facets", response_model=dict)
 async def audit_log_facets(
     admin: User = Depends(require_permission("rbac:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Values that actually occur, so filter dropdowns never drift from the data."""
     actions = (await db.execute(select(AuditLog.action).distinct().order_by(AuditLog.action))).scalars().all()
@@ -366,7 +366,7 @@ async def export_audit_logs(
     date_to: Optional[datetime] = Query(None),
     q: Optional[str] = Query(None, max_length=100),
     admin: User = Depends(require_permission("rbac:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """CSV of the same filtered view, newest first, capped at 10,000 rows."""
     conditions = _audit_filters(action, resource_type, resource_id, user_id, date_from, date_to, q)
@@ -407,7 +407,7 @@ async def export_audit_logs(
 @router.get("/dashboard", response_model=dict)
 async def admin_dashboard(
     admin: User = Depends(require_permission("rbac:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Admin dashboard with key metrics."""
     stats = {}
