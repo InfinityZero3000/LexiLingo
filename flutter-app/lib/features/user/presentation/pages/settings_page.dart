@@ -4,7 +4,7 @@ import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:lexilingo_app/features/auth/presentation/user_session_sync.dart';
+import 'package:lexilingo_app/core/di/user_session_sync.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import 'package:lexilingo_app/core/widgets/language_flag.dart';
 import 'package:flutter/services.dart';

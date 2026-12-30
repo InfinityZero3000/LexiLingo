@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../user_session_sync.dart';
+import 'package:lexilingo_app/core/di/user_session_sync.dart';
 
 /// What the gate needs to know about the auth state at one moment.
 class SessionSnapshot {

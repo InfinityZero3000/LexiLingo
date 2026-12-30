@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lexilingo_app/features/auth/presentation/user_session_sync.dart';
+import 'package:lexilingo_app/core/di/user_session_sync.dart';
 import 'package:lexilingo_app/features/auth/presentation/widgets/session_sync_gate.dart';
 
 class _Auth extends ChangeNotifier {

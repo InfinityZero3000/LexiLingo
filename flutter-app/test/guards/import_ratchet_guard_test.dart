@@ -9,7 +9,7 @@ import 'package:path/path.dart' as p;
 const _appPackage = 'package:lexilingo_app/';
 const _baselinePath = 'test/guards/import_ratchet_baseline.json';
 
-/// Wiring and navigation have to know every feature.
+/// Wiring, session reset (`UserSessionSync`) and navigation have to know every feature.
 const _compositionRoots = ['lib/core/di/', 'lib/core/navigation/'];
 
 /// Imports that cross a layer the wrong way, frozen as they were. The list may
