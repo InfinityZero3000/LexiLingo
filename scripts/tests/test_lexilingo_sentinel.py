@@ -82,7 +82,7 @@ def test_check_disk_cooldown_prevents_thrash():
             return mock.Mock(returncode=0, stdout="", stderr="")
         raise AssertionError(f"unexpected command: {cmd}")
 
-    sentinel._last_prune_ts = 0.0
+    sentinel._last_prune_ts = float("-inf")
     with mock.patch.object(sentinel, "run", fake_run), mock.patch.object(sentinel, "alert"):
         sentinel.check_disk()
         sentinel.check_disk()  # immediate second call: cooldown must block this

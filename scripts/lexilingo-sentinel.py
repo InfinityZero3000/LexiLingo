@@ -141,7 +141,7 @@ def check_containers() -> None:
 
 # ── Disk space monitoring + prune ────────────────────────────────────────────
 
-_last_prune_ts = 0.0
+_last_prune_ts = float("-inf")  # monotonic() starts near 0 at boot
 
 
 def _disk_usage_percent() -> float:
