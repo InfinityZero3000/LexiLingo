@@ -1,0 +1,21 @@
+# Laid over docker-compose.yml by smoke_backend_image.sh: production's commands and health checks,
+# throwaway settings, and nothing that touches the host.
+services:
+  postgres: &throwaway
+    container_name: !reset null
+    ports: !reset []
+  redis: *throwaway
+  backend-service: &app
+    image: ${SMOKE_IMAGE:?}
+    container_name: !reset null
+    env_file: !override
+      - ${SMOKE_ENV:?}
+    environment:
+      # Production beats every few minutes; the health check wants one beat task done.
+      EVENT_WORKER_DRAIN_INTERVAL_SECONDS: 5
+    volumes: !reset []
+  backend-reminder-worker: *app
+  backend-long-worker: *app
+networks:
+  lexilingo-prod:
+    ipam: !reset null

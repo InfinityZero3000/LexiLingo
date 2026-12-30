@@ -227,10 +227,40 @@ jobs:
             backend-service/coverage-data.shard-${{ matrix.shard }}
           overwrite: true
 
-  # The required check: green only when the checks and every shard are.
+  # The image production runs, started with production's commands. `images` pushes only after this is green.
+  backend-image:
+    name: Backend Image Starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend-service
+          file: backend-service/Dockerfile.prod
+          load: true
+          tags: backend:smoke
+          cache-from: type=gha,scope=backend
+
+      - name: API and both workers turn healthy
+        run: scripts/ci/smoke_backend_image.sh backend:smoke
+
+      - name: PROOF (removed before merge) an image without packaging must fail
+        run: |
+          printf 'FROM backend:smoke\nUSER root\nRUN rm -rf /opt/venv/lib/python3.13/site-packages/packaging\nUSER appuser\n' > /tmp/Broken
+          docker build -t backend:broken -f /tmp/Broken /tmp --builder default
+          if scripts/ci/smoke_backend_image.sh backend:broken; then echo "::error::not caught"; exit 1; fi
+          echo "caught"
+
+  # The required check: green only when the checks and every shard are, and the image starts.
   backend:
     name: Backend Tests
-    needs: [backend-checks, backend-shards]
+    needs: [backend-checks, backend-shards, backend-image]
     if: always()
     runs-on: ubuntu-latest
 
@@ -244,9 +274,10 @@ jobs:
         env:
           CHECKS: ${{ needs.backend-checks.result }}
           SHARDS: ${{ needs.backend-shards.result }}
+          IMAGE: ${{ needs.backend-image.result }}
         run: |
-          echo "checks: $CHECKS, shards: $SHARDS"
-          [ "$CHECKS" = success ] && [ "$SHARDS" = success ]
+          echo "checks: $CHECKS, shards: $SHARDS, image: $IMAGE"
+          [ "$CHECKS" = success ] && [ "$SHARDS" = success ] && [ "$IMAGE" = success ]
 
       - if: always()
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
