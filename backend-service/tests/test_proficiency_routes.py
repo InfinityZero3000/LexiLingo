@@ -532,3 +532,10 @@ class TestSubmitPlacementTest:
             json={"answers": []},
         )
         assert response.status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit, status_code", [(1, 200), (100, 200), (0, 422), (-1, 422), (101, 422)])
+async def test_level_history_limit_is_bounded(async_client, auth_headers, limit, status_code):
+    response = await async_client.get(f"/api/v1/proficiency/history?limit={limit}", headers=auth_headers)
+    assert response.status_code == status_code

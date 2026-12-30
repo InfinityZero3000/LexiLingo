@@ -140,6 +140,88 @@ async def test_published_test_is_not_retroactively_unpublished(
     assert response.json()["data"]["provenance"] is None
 
 
+async def _put(client: AsyncClient, headers: dict, test: IeltsTest, **body):
+    return await client.put(
+        f"/api/v1/admin/ielts/tests/{test.id}", json={"title": test.title, **body}, headers=headers
+    )
+
+
+@pytest.mark.parametrize("extra", [{}, {"is_published": True}])
+@pytest.mark.parametrize("change, status_code", [
+    ({"content": {"sections": []}}, 400),
+    ({"skill_scope": "grammar"}, 400),
+    ({"provenance": _entries(license_id="All-Rights-Reserved")}, 422),
+])
+async def test_a_live_paper_cannot_be_saved_without_passing_the_checks(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession, change, status_code, extra
+):
+    test = await _make(db_session, _entries(), published=True)
+    before = copy.deepcopy((test.title, test.content, test.skill_scope, test.provenance))
+    response = await _put(async_client, admin_headers, test, **{"title": "Renamed", **change, **extra})
+    assert response.status_code == status_code, response.text
+    await db_session.refresh(test)
+    assert (test.title, test.content, test.skill_scope, test.provenance) == before
+    assert test.is_published is True
+
+
+async def test_new_content_on_a_live_paper_needs_its_own_licence(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    test = await _make(db_session, _entries(), published=True)
+    content = _paper()
+    reading = next(s for s in content["sections"] if s["skill"] == "reading")
+    extra_part = copy.deepcopy(reading["parts"][0])
+    extra_part.update(order=4, passage_title="Unlicensed", question_groups=[])
+    reading["parts"].append(extra_part)
+    refused = await _put(async_client, admin_headers, test, content=content)
+    assert refused.status_code == 422
+    assert "Unlicensed" in refused.text
+
+
+async def test_a_live_paper_can_be_corrected_and_a_draft_may_be_half_written(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    test = await _make(db_session, _entries(), published=True)
+    content = _paper()
+    content["sections"][0]["duration_minutes"] = 31
+    fixed = await _put(async_client, admin_headers, test, content=content)
+    assert fixed.status_code == 200, fixed.text
+    assert fixed.json()["data"]["content"]["sections"][0]["duration_minutes"] == 31
+
+    withdrawn = await _put(async_client, admin_headers, test, content={"sections": []}, is_published=False)
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert withdrawn.json()["data"]["is_published"] is False
+
+
+async def test_a_stale_save_is_refused(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    test = await _make(db_session, _entries())
+    opened = await async_client.get(f"/api/v1/admin/ielts/tests/{test.id}", headers=admin_headers)
+    seen = opened.json()["data"]["content_hash"]
+
+    first = await _put(async_client, admin_headers, test, title="By A", expected_content_hash=seen)
+    assert first.status_code == 200, first.text
+    current = first.json()["data"]["content_hash"]
+    assert current != seen
+
+    stale = await _put(
+        async_client, admin_headers, test, title="By B", content={"sections": []}, expected_content_hash=seen
+    )
+    assert stale.status_code == 409
+    assert stale.json()["error"]["details"]["reason"] == "ielts_test_changed"
+    await db_session.refresh(test)
+    assert test.title == "By A" and test.content["sections"]
+
+    # Publishing is not an edit: an editor left open stays valid.
+    live = await _put(async_client, admin_headers, test, title="By A", is_published=True)
+    assert live.json()["data"]["content_hash"] == current
+    again = await _put(async_client, admin_headers, test, title="By C", expected_content_hash=current)
+    assert again.status_code == 200, again.text
+    # An older client sends no hash and is not compared.
+    assert (await _put(async_client, admin_headers, test, title="By D")).status_code == 200
+
+
 def test_license_list_matches_ai_service():
     source = (
         BACKEND.parent / "ai-service" / "api" / "services" / "content_etl" / "contracts.py"
