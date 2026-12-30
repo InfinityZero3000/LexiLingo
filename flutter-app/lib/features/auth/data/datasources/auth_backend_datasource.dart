@@ -282,20 +282,6 @@ class AuthBackendDataSource {
     }
   }
 
-  /// Update device FCM token
-  /// PUT /devices/{device_id}
-  Future<void> updateDeviceFCMToken(String fcmToken) async {
-    try {
-      final deviceInfo = await deviceManager.getDeviceInfo();
-      await apiClient.post(
-        '/devices/${deviceInfo.deviceId}',
-        body: {'fcm_token': fcmToken},
-      );
-    } catch (e) {
-      logWarn(_tag, 'FCM token update failed: $e');
-    }
-  }
-
   /// Check if user is authenticated (has valid tokens)
   Future<bool> isAuthenticated() async {
     return await tokenStorage.hasTokens();

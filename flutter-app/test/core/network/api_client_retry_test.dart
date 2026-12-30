@@ -27,40 +27,32 @@ void main() {
     expect(calls.length, 4);
   });
 
-  test('a write is still retried only once', () async {
+  test('a repeatable write is retried only once', () async {
     final calls = <String>[];
     await expectLater(
-      _client([502, 502, 502], calls).post('/a'),
+      _client([502, 502, 502], calls).post('/xp/award'),
       throwsException,
     );
     expect(calls.length, 2);
   });
 
-  // A lost response would otherwise charge or consume twice.
+  // A lost response would otherwise charge, add a row or refuse a success.
   for (final path in [
     '/gamification/shop/purchase',
     '/gamification/inventory/use',
     '/chat/messages',
     '/lexi/chat',
+    '/lexi/sessions',
+    '/topics/topic-sessions',
     '/topics/topic-sessions/s1/messages',
+    '/vocabulary/decks?name=x',
+    '/progress/streak/claim-daily-reward',
+    '/an/endpoint/added/later',
   ]) {
     test('$path is never resent', () async {
       final calls = <String>[];
-      await expectLater(
-        _client([502, 200], calls).post(path),
-        throwsException,
-      );
+      await expectLater(_client([502, 200], calls).post(path), throwsException);
       expect(calls.length, 1);
     });
   }
-
-  test('reading topic messages is still retried', () async {
-    final calls = <String>[];
-    expect(
-      ApiClient.isNonRepeatablePost('/topics/topic-sessions/s1/messages/paged'),
-      isFalse,
-    );
-    await _client([502, 200], calls).post('/topics/topic-sessions');
-    expect(calls.length, 2);
-  });
 }

@@ -459,7 +459,7 @@ Reasons and incident numbers: `docs/TRACE_CAG_PIPELINE.md` §31.
   shared counter `llm.free_tier` (premium skips it; a Free-cap 429 carries `detail.reason = "free_daily_limit"` and
   `retry_after`, seconds to the UTC reset). `/voice/ticket` only checks the cap (`ensure_free_cap_available`); suggest
   replies and visualize have their own small Free limit (`enforce_llm_aux_quota`). Charge after ownership and validation.
-  **A chat turn is never resent**: no `ApiClient` retry for those POSTs (`isNonRepeatablePost`), no queue on a 429, and
+  **A chat turn is never resent**: no `ApiClient` retry for those POSTs (`isRepeatablePost`), no queue on a 429, and
   the stream's non-stream fallback only when no response arrived (`LexiStreamAccepted` marks the 200). A route reaching
   an LLM without the guard needs an `LLM_QUOTA_EXEMPT` reason (`test_every_route_reaching_an_llm_is_classified`).
 - Ollama is a fallback only with `OLLAMA_ENABLED` (default off, prod off): `generate_node` and `/ai/translate` go Groq →
@@ -599,6 +599,8 @@ Incidents behind these rules: `docs/ARCHITECTURE.md` → *Flutter rules and the 
 - Badge images resolve via `resolveBadgeImage` (asset → `/media/...` → absolute URL → placeholder); `badge_icon` pins `@main`.
 - Every read that decides a write uses `freshPreferences()`; queues re-read after each request and remove only what was
   sent (`test/guards/multi_tab_storage_guard_test.dart`).
+- `ApiClient` resends a POST only when its handler is safe to repeat (`core/network/repeatable_posts.dart`); a new POST is
+  classified there or in `test/guards/repeatable_posts_guard_test.dart`.
 - `refreshBackendToken` is the only caller of `/auth/refresh` (guarded); in admin web the one caller is `tryRefreshToken`.
 - `StartupSplash` covers the apps while they start and load underneath; it leaves after the intro **and** `markAppReady`. Start-up
   work that navigates goes in `_startUiServices`, never a post-frame callback in `main` (no navigator yet) (`startup_splash_test.dart`).
