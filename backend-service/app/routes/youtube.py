@@ -9,7 +9,6 @@ Phase 1: YouTube Video Integration with Auto Subtitles.
 
 import asyncio
 import hashlib
-import ipaddress
 import html
 import logging
 from typing import Literal, Optional
@@ -23,7 +22,7 @@ from app.clients.ai_service_client import AIServiceClient
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.middleware import RateLimitMiddleware
-from app.core.window_counter import count_in_window
+from app.core.window_counter import count_in_window, network_of
 from app.services.api_cache_service import (
     APICacheService,
     CacheResult,
@@ -460,20 +459,9 @@ def _translate_cache_key(word: str, lang: str, context: str) -> str:
     return f"{key}:{hashlib.sha256(sentence.encode()).hexdigest()[:16]}" if sentence else key
 
 
-def _network(client_ip: str) -> str:
-    """One home or phone owns a whole IPv6 /64, so its addresses share one allowance."""
-    try:
-        address = ipaddress.ip_address(client_ip)
-    except ValueError:
-        return client_ip
-    if address.version == 4:
-        return client_ip
-    return str(ipaddress.ip_network((address, 64), strict=False))
-
-
 async def _spend_translate_lookup(client_ip: str) -> None:
     """429 once this address, or everyone together, used up the lookups that cost an LLM call."""
-    client_ip = _network(client_ip)
+    client_ip = network_of(client_ip)
     per_ip = await count_in_window(f"rl:translate:{client_ip}", 3600)
     # Counted after the per-address checks, so one address cannot use up everyone's day.
     if (

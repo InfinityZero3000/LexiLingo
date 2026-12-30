@@ -1,6 +1,7 @@
 """Episodes of a podcast, read from its RSS feed."""
 
 import calendar
+import hashlib
 import logging
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -19,6 +20,11 @@ logger = logging.getLogger(__name__)
 
 # Parsing a feed anyone can name costs CPU.
 _FEED_POOL = BoundedPool(2, "feed")
+
+
+def episodes_cache_key(feed_url: str, limit: int) -> str:
+    """One key per feed and page length, the same in every process."""
+    return f"podcasts:episodes:{hashlib.md5(f'{feed_url}:{limit}'.encode()).hexdigest()[:16]}"
 
 
 async def fetch_rss_episodes(feed_url: str, limit: int) -> dict:
@@ -102,8 +108,7 @@ def _feed_result(feed, limit: int) -> dict:
                     published_at = raw_date
 
         # Episode number
-        ep_number_raw = entry.get("itunes_episode", None)
-        episode_number = int(ep_number_raw) if ep_number_raw else None
+        episode_number = _parse_episode_number(entry.get("itunes_episode"))
 
         episodes.append({
             "guid": entry.get("id", "") or entry.get("link", ""),
@@ -177,8 +182,7 @@ async def _parse_with_elementtree(feed_url: str, limit: int) -> dict:
         duration_seconds = _parse_duration(duration_str)
 
         # Episode number
-        ep_num_str = _elem_text(item, "itunes:episode", ns)
-        episode_number = int(ep_num_str) if ep_num_str and ep_num_str.isdigit() else None
+        episode_number = _parse_episode_number(_elem_text(item, "itunes:episode", ns))
 
         # Image
         image_elem = item.find("itunes:image", ns)
@@ -225,6 +229,14 @@ def _elem_text(element, tag: str, ns: Optional[dict] = None) -> str:
     if child is not None and child.text:
         return child.text.strip()
     return ""
+
+
+def _parse_episode_number(raw: Optional[str]) -> Optional[int]:
+    """Publishers also write "S1E2" or "bonus" here; that is no number, not a broken feed."""
+    try:
+        return int(raw) if raw else None
+    except ValueError:
+        return None
 
 
 def _parse_duration(duration_str: str) -> int:

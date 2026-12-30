@@ -858,6 +858,7 @@ async def search_books(
             cache_key=cache_key,
             api_name="gutendex",
             fetch_fn=lambda: _fetch_books(q=q, page=page, topic=topic),
+            cost=0,  # Gutendex has no quota
             priority=Priority.MEDIUM,
             redis_ttl=86400,    # 24 hours
             db_ttl=604800,      # 7 days
@@ -941,6 +942,7 @@ async def browse_books(
             cache_key=cache_key,
             api_name="gutendex",
             fetch_fn=lambda: _fetch_books(q="", page=page, topic=search_topic),
+            cost=0,  # Gutendex has no quota
             priority=Priority.LOW,
             redis_ttl=86400,
             db_ttl=604800,
@@ -1023,6 +1025,7 @@ async def book_quiz(
             cache_key=cache_key,
             api_name="books_quiz",
             fetch_fn=_generate_quiz,
+            cost=0,  # written here, no upstream call
             priority=Priority.LOW,
             redis_ttl=0,        # Not in Redis hot cache
             db_ttl=315360000,   # ~10 years (permanent)
