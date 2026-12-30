@@ -1,6 +1,6 @@
 /// POSTs that may be sent again after a lost response or a deploy's 502: the
 /// server never pays, charges or adds a row twice for them, though a second
-/// answer can say less (an award already counted answers 409). Everything else
+/// answer can say less. Everything else
 /// is sent once: a resend could charge again, add a second row, or turn a
 /// success into a refusal. Read the handler before adding a path here;
 /// `test/guards/repeatable_posts_guard_test.dart` asks for each new one.
@@ -17,7 +17,6 @@ final List<RegExp> _repeatablePosts = [
   RegExp(r'/recommendations/feedback$'),
   RegExp(r'/ai-reports$'),
   RegExp(r'/mistakes$'),
-  RegExp(r'/xp/award$'),
   RegExp(r'/gamification/inventory/game-use/[^/]+$'),
   RegExp(r'/vocabulary/collection(/quick-save)?$'),
   RegExp(r'/vocabulary/review/[^/]+$'),

@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/services/content_time_ledger.dart';
 import 'package:lexilingo_app/core/services/content_time_tracker.dart';
-import 'package:lexilingo_app/features/games/data/repositories/games_repository.dart';
-import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Reading and watching time, credited in idempotent chunks.
 ///
@@ -10,22 +10,21 @@ import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart'
 /// same chunk must never be paid twice.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   ContentTimeTracker tracker(_RecordingRepository repository) =>
       ContentTimeTracker(
         source: 'book',
         sourceIdPrefix: 'read:book-1',
         sourceDetail: 'reading_time',
-        chunk: const Duration(minutes: 5),
-        xpPerChunk: 5,
-        awarder: repository,
+        ledger: repository.ledger,
       );
 
   group('chunking', () {
     test('awards nothing until a whole chunk is spent', () async {
       final repository = _RecordingRepository();
       tracker(repository).add(const Duration(minutes: 4, seconds: 59));
-      await Future<void>.delayed(Duration.zero);
+      await repository.ledger.resume();
 
       expect(repository.awards, isEmpty);
     });
@@ -33,23 +32,12 @@ void main() {
     test('awards one chunk per completed chunk, in order', () async {
       final repository = _RecordingRepository();
       tracker(repository).add(const Duration(minutes: 11));
-      await Future<void>.delayed(Duration.zero);
+      await repository.ledger.resume();
 
       expect(repository.awards.map((a) => a.sourceId), [
         'read:book-1:0',
         'read:book-1:1',
       ]);
-    });
-
-    test('reports the chunk length, not the time accumulated so far', () async {
-      final repository = _RecordingRepository();
-      tracker(repository).add(const Duration(minutes: 10));
-      await Future<void>.delayed(Duration.zero);
-
-      expect(
-        repository.awards.map((a) => a.durationSeconds),
-        everyElement(300),
-      );
     });
 
     test('never re-awards a chunk already paid', () async {
@@ -59,7 +47,7 @@ void main() {
       instance.add(const Duration(minutes: 5));
       instance.add(const Duration(minutes: 1));
       instance.add(const Duration(minutes: 4));
-      await Future<void>.delayed(Duration.zero);
+      await repository.ledger.resume();
 
       expect(repository.awards.map((a) => a.sourceId), [
         'read:book-1:0',
@@ -76,7 +64,7 @@ void main() {
       instance.add(const Duration(minutes: 10));
       instance.didChangeAppLifecycleState(AppLifecycleState.resumed);
       instance.add(const Duration(minutes: 1));
-      await Future<void>.delayed(Duration.zero);
+      await repository.ledger.resume();
 
       expect(instance.elapsed, const Duration(minutes: 2));
       expect(repository.awards, isEmpty);
@@ -90,12 +78,12 @@ void main() {
         sourceIdPrefix: 'ep:abc',
         sourceDetail: 'listening_time',
         countsWhileHidden: true,
-        awarder: repository,
+        ledger: repository.ledger,
       );
 
       instance.didChangeAppLifecycleState(AppLifecycleState.paused);
       instance.add(const Duration(minutes: 5));
-      await Future<void>.delayed(Duration.zero);
+      await repository.ledger.resume();
 
       expect(repository.awards.map((a) => a.sourceId), ['ep:abc:0']);
       instance.stop();
@@ -107,7 +95,7 @@ void main() {
 
       instance.add(Duration.zero);
       instance.add(const Duration(minutes: -10));
-      await Future<void>.delayed(Duration.zero);
+      await repository.ledger.resume();
 
       expect(instance.elapsed, Duration.zero);
       expect(repository.awards, isEmpty);
@@ -116,11 +104,10 @@ void main() {
     test('carries the source and detail the quests filter on', () async {
       final repository = _RecordingRepository();
       tracker(repository).add(const Duration(minutes: 5));
-      await Future<void>.delayed(Duration.zero);
+      await repository.ledger.resume();
 
       expect(repository.awards.single.source, 'book');
       expect(repository.awards.single.sourceDetail, 'reading_time');
-      expect(repository.awards.single.baseXp, 5);
     });
   });
 
@@ -132,7 +119,7 @@ void main() {
         sourceIdPrefix: 'read:book-1',
         sourceDetail: 'reading_time',
         idleAfter: const Duration(minutes: 2),
-        awarder: repository,
+        ledger: repository.ledger,
       );
 
       // No start(): drive the same decision the ticker makes, without waiting
@@ -148,7 +135,7 @@ void main() {
         sourceIdPrefix: 'read:book-1',
         sourceDetail: 'reading_time',
         idleAfter: const Duration(milliseconds: 1),
-        awarder: repository,
+        ledger: repository.ledger,
       );
 
       instance.markActive();
@@ -165,7 +152,7 @@ void main() {
         source: 'book',
         sourceIdPrefix: 'read:book-1',
         sourceDetail: 'reading_time',
-        awarder: _RecordingRepository(),
+        ledger: _RecordingRepository().ledger,
       );
 
       expect(instance.shouldCountTick(), isFalse);
@@ -176,7 +163,7 @@ void main() {
         source: 'book',
         sourceIdPrefix: 'read:book-1',
         sourceDetail: 'reading_time',
-        awarder: _RecordingRepository(),
+        ledger: _RecordingRepository().ledger,
       );
 
       instance.markActive();
@@ -189,7 +176,7 @@ void main() {
         source: 'book',
         sourceIdPrefix: 'read:book-1',
         sourceDetail: 'reading_time',
-        awarder: _RecordingRepository(),
+        ledger: _RecordingRepository().ledger,
       );
 
       instance.didChangeAppLifecycleState(AppLifecycleState.paused);
@@ -204,56 +191,25 @@ void main() {
 
     instance.add(const Duration(minutes: 4, seconds: 50));
     instance.stop();
-    await Future<void>.delayed(Duration.zero);
+    await repository.ledger.resume();
 
     expect(repository.awards, isEmpty);
   });
 }
 
 class _Award {
-  _Award({
-    required this.source,
-    required this.baseXp,
-    required this.sourceId,
-    required this.sourceDetail,
-    required this.durationSeconds,
-  });
+  _Award(this.source, this.sourceId, this.sourceDetail);
 
   final String source;
-  final int baseXp;
-  final String? sourceId;
-  final String? sourceDetail;
-  final int? durationSeconds;
+  final String sourceId;
+  final String sourceDetail;
 }
 
-class _RecordingRepository implements GamesRepository {
+class _RecordingRepository {
   final List<_Award> awards = [];
 
-  @override
-  Future<XPAwardResult> awardXP({
-    required String source,
-    required int baseXp,
-    String? sourceId,
-    String? sourceDetail,
-    int? durationSeconds,
-    int? score,
-    int? totalQuestions,
-  }) async {
-    awards.add(
-      _Award(
-        source: source,
-        baseXp: baseXp,
-        sourceId: sourceId,
-        sourceDetail: sourceDetail,
-        durationSeconds: durationSeconds,
-      ),
-    );
-    throw _StopHere();
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  late final ledger = ContentTimeLedger(
+    send: ({required source, required sourceId, required sourceDetail}) async =>
+        awards.add(_Award(source, sourceId, sourceDetail)),
+  );
 }
-
-/// The tracker swallows award failures by design; throwing proves it does.
-class _StopHere implements Exception {}

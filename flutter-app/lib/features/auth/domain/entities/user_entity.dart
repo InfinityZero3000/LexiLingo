@@ -47,6 +47,10 @@ class UserEntity {
   /// When the server will accept another zone change; null means now.
   final DateTime? timezoneChangeAvailableAt;
 
+  /// Built from the sign-in answer because the profile did not load: level,
+  /// onboarding and the other learning fields are defaults, not the learner's.
+  final bool isProvisional;
+
   UserEntity({
     required this.id,
     required this.email,
@@ -75,6 +79,7 @@ class UserEntity {
     this.updatedAt,
     this.timezone,
     this.timezoneChangeAvailableAt,
+    this.isProvisional = false,
   });
 
   UserEntity copyWith({
@@ -136,6 +141,7 @@ class UserEntity {
       timezone: timezone ?? this.timezone,
       timezoneChangeAvailableAt:
           timezoneChangeAvailableAt ?? this.timezoneChangeAvailableAt,
+      isProvisional: isProvisional,
     );
   }
 

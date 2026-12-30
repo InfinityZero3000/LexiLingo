@@ -35,8 +35,6 @@ ALLOWED: dict[str, str] = {
     "services/nurture_service.py::_sent_today": OPS + " (send budget per UTC day)",
     "services/quota_manager.py::_utc_today": CAP + " (external API quota resets at UTC midnight)",
     "services/quota_manager.py::_redis_key": CAP + " (external API quota resets at UTC midnight)",
-    "tasks/content_prefetch.py::prefetch_news": OPS + " (cache key)",
-    "tasks/content_prefetch.py::prefetch_podcasts": OPS + " (cache key)",
 }
 
 TODAY_NAMES = {"utc_today", "_utc_today", "today_utc"}

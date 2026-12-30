@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
+import ipaddress
 import time
 
 from app.core.redis import RedisClient
 
 _MEMORY_KEYS = 10_000
 _memory: dict[str, tuple[float, int]] = {}
+
+
+def network_of(client_ip: str) -> str:
+    """One home or phone owns a whole IPv6 /64, so its addresses share one allowance."""
+    try:
+        address = ipaddress.ip_address(client_ip)
+    except ValueError:
+        return client_ip
+    if address.version == 4:
+        return client_ip
+    return str(ipaddress.ip_network((address, 64), strict=False))
 
 
 async def count_in_window(key: str, window_seconds: int) -> int:

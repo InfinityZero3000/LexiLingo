@@ -482,6 +482,7 @@ class AuthRepositoryImpl implements AuthRepository {
       provider: provider,
       createdAt: now,
       updatedAt: now,
+      isProvisional: true,
     );
   }
 }

@@ -16,6 +16,12 @@ NEWSAPI_BASE = "https://newsapi.org/v2"
 NEWSDATA_BASE = "https://newsdata.io/api/1"
 
 
+def news_cache_key(category: str, page: int = 1, page_size: int = 10, query: Optional[str] = None) -> str:
+    """One key per upstream request; the CEFR filter runs after the fetch, so it is not part of it."""
+    key = f"news:articles:cat:{category}:p:{page}:ps:{page_size}"
+    return f"{key}:q:{query}" if query else key
+
+
 async def fetch_news(
     category: str = "general",
     page: int = 1,

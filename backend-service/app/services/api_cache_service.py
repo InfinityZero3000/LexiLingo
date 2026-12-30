@@ -70,6 +70,7 @@ class APICacheService:
             cache_key="news:en:technology:2026-02-24",
             api_name="newsapi",
             fetch_fn=lambda: newsapi_client.get_headlines(category="tech"),
+            cost=1,
             priority=Priority.MEDIUM,
             redis_ttl=3600,
             db_ttl=21600,
@@ -94,13 +95,15 @@ class APICacheService:
         cache_key: str,
         api_name: str,
         fetch_fn: Callable,
+        *,
+        cost: int,
         priority: Priority = Priority.MEDIUM,
-        cost: int = 1,
         redis_ttl: int = 3600,
         db_ttl: int = 86400,
         before_fetch: Optional[Callable] = None,
         max_stale_age: Optional[int] = None,
         worth_caching: Optional[Callable[[Any], bool]] = None,
+        skip_redis: bool = False,
     ) -> CacheResult:
         """
         Attempt to retrieve data from cache layers, falling through to API.
@@ -110,12 +113,13 @@ class APICacheService:
             api_name: API identifier for quota tracking (e.g. "newsapi")
             fetch_fn: Async callable that fetches from external API
             priority: Request priority level (affects quota threshold behavior)
-            cost: Quota units consumed by a cache miss; 0 bypasses quota checks
+            cost: Units of `api_name`'s budget one cache miss spends; 0 when the fetch does not call that API
             redis_ttl: Redis cache time-to-live in seconds
             db_ttl: PostgreSQL "freshness" TTL in seconds
             before_fetch: Optional async availability guard run before a billable call
             max_stale_age: Optional maximum age of a persistent fallback in seconds
             worth_caching: Optional check of a fetched value; one that fails it is returned but not stored
+            skip_redis: Do not answer from the hot copy, whose age is unknown (a prefetch must see the real age)
             
         Returns:
             CacheResult with data and provenance info
@@ -128,7 +132,7 @@ class APICacheService:
         
         # ──── Layer 1: Redis (hot cache) ────
         redis = await RedisClient.get_instance()
-        if redis is not None:
+        if redis is not None and not skip_redis:
             try:
                 cached = await redis.get(redis_key)
                 if cached is not None:

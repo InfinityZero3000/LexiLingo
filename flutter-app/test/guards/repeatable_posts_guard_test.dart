@@ -27,6 +27,9 @@ const _sentOnce = <String, String>{
   '/learning-eval/withdraw': 'not verified',
   '/learning-eval/attempts/x/submit': 'not verified',
   '/learning-eval/practice/answer': 'not verified',
+  '/xp/award':
+      'answers 409, which its callers read as "this id was already paid"; '
+      'they retry it themselves',
   '/gamification/shop/purchase': 'charges twice',
   '/gamification/users/x/follow': 'answers "already following"',
   '/gamification/users/x/unfollow': 'answers "not following"',

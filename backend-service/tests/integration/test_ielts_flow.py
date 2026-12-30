@@ -5,13 +5,17 @@ task, and a bare AsyncMock would happily accept a signature that no longer
 exists.
 """
 
+import asyncio
 from unittest.mock import AsyncMock, patch
+from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.ielts import IeltsTest
+from app.models.ielts import IeltsAttempt, IeltsTest
+from app.models.user import User
+from app.routes.ielts import SaveAnswersRequest, save_answers
 
 
 def _full_paper() -> dict:
@@ -333,3 +337,43 @@ async def test_a_second_submit_cannot_replace_the_answers(
     assert first.json()["data"]["status"] == "submitted"
     assert retry.status_code == 200
     assert retry.json()["data"]["listening_band"] == first.json()["data"]["listening_band"]
+
+
+async def test_a_repeated_submit_of_a_graded_paper_returns_its_result(
+    async_client: AsyncClient, auth_headers: dict, published_test: IeltsTest
+):
+    start = await async_client.post(
+        f"/api/v1/ielts/tests/{published_test.id}/start", json={}, headers=auth_headers
+    )
+    url = f"/api/v1/ielts/attempts/{start.json()['data']['attempt_id']}/submit"
+    # No writing or speaking answer: nothing waits for a model, so it is graded at once.
+    first = await async_client.post(url, json={"answers": {"L1": "library", "R1": "false"}}, headers=auth_headers)
+    retry = await async_client.post(url, json={"answers": {"L2": "six", "R1": "true"}}, headers=auth_headers)
+
+    assert first.json()["data"]["status"] == "graded"
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["data"] == first.json()["data"]
+
+
+async def test_two_saves_at_once_keep_both_answers(
+    async_client: AsyncClient, auth_headers: dict, published_test: IeltsTest,
+    db_engine, db_session: AsyncSession, test_user: User,
+):
+    start = await async_client.post(
+        f"/api/v1/ielts/tests/{published_test.id}/start", json={}, headers=auth_headers
+    )
+    attempt = await db_session.get(IeltsAttempt, UUID(start.json()["data"]["attempt_id"]))
+    maker = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+
+    async def save(index: int) -> None:
+        async with maker() as session:
+            user = await session.get(User, test_user.id)
+            await session.get(IeltsAttempt, attempt.id)  # a copy read before the others commit
+            await barrier.wait()
+            await save_answers(attempt.id, SaveAnswersRequest(answers={f"K{index}": "x"}), session, user)
+
+    barrier = asyncio.Barrier(4)
+    await asyncio.gather(*(save(i) for i in range(4)))
+
+    await db_session.refresh(attempt)
+    assert sorted(attempt.answers) == ["K0", "K1", "K2", "K3"]

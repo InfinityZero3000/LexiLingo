@@ -85,6 +85,8 @@ class AuthProvider extends ChangeNotifier {
 
   UserEntity? _user;
   Future<void>? _userRefresh;
+  Timer? _profileRetry;
+  int _profileRetries = 0;
   final Freshness _userFreshness = Freshness();
   String? _userFreshFor;
   bool _isLoading = false;
@@ -170,6 +172,7 @@ class AuthProvider extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _stopPopupWatch?.call();
+    _profileRetry?.cancel();
     _sessionExpiredSub.cancel();
     super.dispose();
   }
@@ -297,6 +300,50 @@ class AuthProvider extends ChangeNotifier {
       _claimIfJustVerified(before, user);
     });
     notifyListeners();
+  }
+
+  static const _profileRetryDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+    Duration(minutes: 1),
+  ];
+
+  /// Keeps asking for the real profile while [currentUser] is provisional.
+  /// The app stays open meanwhile, so a failed try reports nothing.
+  void ensureRealProfile() {
+    if (_disposed || _user?.isProvisional != true) {
+      _profileRetries = 0;
+      return;
+    }
+    if (_profileRetry != null) return;
+    final last = _profileRetryDelays.length - 1;
+    final delay =
+        _profileRetryDelays[_profileRetries > last ? last : _profileRetries];
+    _profileRetries++;
+    _profileRetry = Timer(delay, () async {
+      try {
+        if (_user?.isProvisional == true) await _refreshProvisionalUser();
+      } finally {
+        _profileRetry = null;
+        ensureRealProfile();
+      }
+    });
+  }
+
+  Future<void> _refreshProvisionalUser() async {
+    final userId = _user?.id;
+    final operation = _authOperation;
+    final result = await getCurrentUserUseCase(NoParams());
+    if (!_isCurrentOperation(operation) || _user?.id != userId) return;
+    final before = _user;
+    result.fold((_) {}, (user) {
+      _user = user;
+      _markUserFresh(user);
+      _claimIfJustVerified(before, user);
+      notifyListeners();
+    });
   }
 
   /// The next passive [refreshCurrentUser] refetches; call after learning activity.
@@ -1123,6 +1170,8 @@ class AuthProvider extends ChangeNotifier {
     String? displayName,
     String? nativeLanguage,
   }) async {
+    // Defaults are not answers: nothing is sent until the profile is known.
+    if (_user?.isProvisional ?? false) return false;
     final selectedLevel = (payload['level'] as String?)?.toUpperCase();
 
     final result = await authRepository.updateProfile(

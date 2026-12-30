@@ -229,6 +229,12 @@ _Moved verbatim from `CLAUDE.md` on 2026-12-24: CLAUDE.md keeps the rule, this k
   idempotent 5-minute chunks (`source_id = "<prefix>:<chunk>"`) because
   `/xp/award` dedups on `source_id` — one award per article or video could never
   carry a growing total. A part-finished chunk is dropped, not rounded up.
+  `ContentTimeLedger` keeps, per learner and content, the next free id and the chunks not
+  paid yet. An id answered 409 was used by an earlier visit or another device, so the next
+  free one is searched with a doubling step (ids need not be contiguous); a chunk that met a
+  network failure or 429 is retried every 5 minutes and on the next visit, up to 24 h. The
+  same id is sent again after a lost reply, and then a 409 means it was paid, which is why
+  `/xp/award` is not on the `ApiClient` resend list.
   The reader and article screen drive it with its own ticker, which counts a
   second only while the app is in the foreground **and** a scroll or page turn
   happened within `idleAfter` (2 min — a reading-speed knob, not a technical

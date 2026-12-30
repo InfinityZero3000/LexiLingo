@@ -139,3 +139,11 @@ def test_every_acceptable_ielts_task_is_attributable_to_that_skill():
                 f"{ui_type} is an acceptable {skill_name} task but the resolver "
                 f"can never credit {skill_name} for it"
             )
+
+
+def test_a_written_answer_about_a_recording_is_still_writing():
+    """Nothing grades free-form text, so audio must not turn it into listening evidence."""
+    for label in (None, SkillType.LISTENING, SkillType.WRITING):
+        assert resolve_exercise_skill(
+            "short_writing_answer", has_audio=True, lesson_skill=label
+        ) == SkillType.WRITING
