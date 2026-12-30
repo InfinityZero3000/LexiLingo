@@ -90,6 +90,9 @@ Terms: `docs/LEARNER_MODEL_GLOSSARY.md`. Why each rule below exists: its §10–
 - A route whose evidence write may fail calls `record_exercise_results_best_effort` (logs, rolls back, refreshes).
 - The scheduler is FSRS, the mastery update is a delta rule (`ALGORITHM_VERSION = delta-fsrs-v5`), **not BKT**: do not
   assume slip/guess. Pass `question_format` wherever known (`FORMAT_CONFIDENCE`).
+- A lesson attempt ends only through `_close_attempt` + `_record_attempt_evidence` (completed, out of hearts or expired;
+  never at 0 hearts, a refill continues it). A correct answer after a hint is weaker mastery evidence
+  (`HINTED_CORRECT_WEIGHT`) and activity only for its skill; a wrong one counts in full (`tests/test_lesson_attempt_evidence.py`).
 - `eval:` concepts stay on v3: anything that replays `evolve_state` passes `algorithm=algorithm_for(concept_id)`.
 - A correct answer counts by `_spacing_weight` (15% right after the last, 100% once due); a wrong one counts in full.
 - Self-grades (`question_format="self_grade"`, `SCHEDULE_ONLY_FORMATS`) move stability and the review date, never

@@ -96,7 +96,7 @@ from app.services.lesson_unlock import (
 from app.services.mistake_notebook_service import lesson_mistake_entry, upsert_mistake
 from app.services.option_order import learner_option_order
 from app.services.premium_benefits import has_unlimited_hearts
-from app.services.proficiency_service import ProficiencyService
+from app.services.proficiency_service import HINTED_LESSON_ANSWER, ProficiencyService
 from app.services.retention_service import RESUME_ATTEMPT_WITHIN
 from app.services.skill_attribution import attribute_exercises
 from app.services.streak_service import record_daily_activity, update_user_streak
@@ -283,14 +283,14 @@ async def start_lesson(
         existing.lives_remaining = HEARTS_PER_ATTEMPT
         await db.flush()
 
+    closed: LessonAttempt | None = None
     now = datetime.now(timezone.utc)
     resumable_until = existing.started_at + RESUME_ATTEMPT_WITHIN if existing else now
     if existing and (existing.lives_remaining <= 0 or resumable_until < now):
         # Its minutes belong to when it was played, not to the day it is closed.
-        existing.finished_at = min(now, resumable_until)
-        existing.passed = False
+        _close_attempt(existing, finished_at=min(now, resumable_until), passed=False)
         await db.flush()
-        existing = None
+        closed, existing = existing, None
 
     if existing:
         answered = (
@@ -337,6 +337,9 @@ async def start_lesson(
     db.add(new_attempt)
     await db.commit()
     await db.refresh(new_attempt)
+    if closed is not None:
+        # Not when hearts reach 0: a refill continues that attempt.
+        await _record_attempt_evidence(db, current_user, closed, lesson, refresh=(new_attempt,))
     
     return ApiResponse(
         success=True,
@@ -550,6 +553,8 @@ async def submit_answer(
         user_answer=request.user_answer
     )
 
+    # Whether a hint was used is the server's record, not the client's hint_used claim.
+    hinted = str(request.question_id) in (attempt.hinted_question_ids or [])
     if concept_id:
         await _emit_concept_observation(
             db,
@@ -557,11 +562,10 @@ async def submit_answer(
             concept_id=concept_id,
             is_correct=is_correct,
             question_format=graded_as,
+            hinted=hinted,
         )
 
-    # Calculate XP based on correctness, hint usage, and time. Whether a hint
-    # was used is the server's record, not the client's hint_used claim.
-    hinted = str(request.question_id) in (attempt.hinted_question_ids or [])
+    # Calculate XP based on correctness, hint usage, and time.
     xp = 10 if is_correct else 0
     if hinted:
         xp = max(0, xp - 3)
@@ -818,6 +822,7 @@ async def _emit_concept_observation(
     concept_id: str,
     is_correct: bool,
     question_format: str | None = None,
+    hinted: bool = False,
 ) -> None:
     """Feed a lesson-exercise answer into the unified learner_concept_state
     engine (same one vocabulary review uses — app/crud/vocabulary.py
@@ -837,6 +842,7 @@ async def _emit_concept_observation(
                 confidence=0.8,
                 source="lesson_answer",
                 question_format=question_format,
+                hinted=hinted,
             )
     except Exception:
         logger.exception(
@@ -928,22 +934,40 @@ async def _skill_results_for_attempt(
         select(
             QuestionAttempt.question_id,
             QuestionAttempt.is_correct,
+            QuestionAttempt.hint_used,
             QuestionAttempt.attempt_number,
         ).where(
             QuestionAttempt.lesson_attempt_id == attempt.id
         )
     )
     # Last answer wins: a retried question is stored as a second row.
-    outcomes = {
-        str(row.question_id): bool(row.is_correct)
+    last = {
+        str(row.question_id): row
         for row in sorted(rows.all(), key=lambda r: r.attempt_number)
     }
-    if not outcomes:
+    if not last:
         return []
 
-    by_skill = attribute_exercises(exercises, outcomes, lesson_skill=lesson_skill)
-    if not by_skill:
-        by_skill = {lesson_skill: list(outcomes.values())}
+    def _by_skill(outcomes: dict[str, bool]) -> dict[SkillType, list[bool]]:
+        if not outcomes:
+            return {}
+        return attribute_exercises(exercises, outcomes, lesson_skill=lesson_skill) or {
+            lesson_skill: list(outcomes.values())
+        }
+
+    # A correct answer after a hint does not show the skill, so it is activity only;
+    # a wrong one still counts.
+    hinted = {q: True for q, row in last.items() if row.is_correct and row.hint_used}
+    by_skill = _by_skill({q: bool(row.is_correct) for q, row in last.items() if q not in hinted})
+    level = ProficiencyLevel(course.level)
+    activity = [
+        ExerciseResult(
+            exercise_type=HINTED_LESSON_ANSWER, skill=skill, difficulty_level=level, is_correct=True,
+            score=100, lesson_id=str(attempt.lesson_id), course_id=str(lesson.course_id),
+        )
+        for skill, items in _by_skill(hinted).items()
+        for _ in items
+    ]
 
     seconds = attempt.time_spent_ms // 1000
     total_answered = sum(len(v) for v in by_skill.values()) or 1
@@ -953,7 +977,7 @@ async def _skill_results_for_attempt(
             answered_count=len(items),
             correct_count=sum(items),
             skill=skill,
-            difficulty_level=ProficiencyLevel(course.level),
+            difficulty_level=level,
             is_correct=all(items),
             score=round(100.0 * sum(items) / len(items), 2),
             # Split the attempt's time across skills by how much of the work
@@ -963,7 +987,56 @@ async def _skill_results_for_attempt(
             course_id=str(lesson.course_id),
         )
         for skill, items in by_skill.items()
-    ]
+    ] + activity
+
+
+def _close_attempt(attempt: LessonAttempt, *, finished_at: datetime, passed: bool) -> None:
+    """The one way an attempt ends. The caller commits, then calls `_record_attempt_evidence`."""
+    attempt.finished_at = finished_at
+    attempt.time_spent_ms = server_attempt_ms(attempt.time_spent_ms, attempt.started_at, finished_at)
+    attempt.passed = passed
+
+
+async def _record_attempt_evidence(
+    db: AsyncSession,
+    current_user: User,
+    attempt: LessonAttempt,
+    lesson: Lesson,
+    *,
+    refresh: tuple = (),
+) -> None:
+    """Skill evidence of a closed attempt, best effort: it must not fail the request.
+
+    Exactly once: `finished_at` is set under the user lock and committed first, so only the
+    request that closed the attempt gets here.
+    """
+    try:
+        course = await db.scalar(select(Course).where(Course.id == lesson.course_id))
+        if course and course.level in {lvl.value for lvl in ProficiencyLevel}:
+            lesson_skill = ProficiencyService.resolve_lesson_skill(
+                lesson.skill, course.skill, course.tags
+            )
+            results = await _skill_results_for_attempt(
+                db,
+                attempt=attempt,
+                lesson=lesson,
+                course=course,
+                lesson_skill=lesson_skill,
+            )
+            await record_exercise_results_best_effort(
+                db,
+                current_user,
+                results,
+                refresh=(attempt, lesson, *refresh),
+                day=learner_clock(current_user).day_of(attempt.finished_at),
+            )
+    except Exception as e:
+        logger.warning("Proficiency update error: %s", e)
+        # The lookup above can fail too: without this every query after it fails
+        # and the caller's committed work is answered with a 500.
+        await db.rollback()
+        for instance in (current_user, attempt, lesson, *refresh):
+            await db.refresh(instance)
 
 
 def _lesson_complete_payload(
@@ -1038,10 +1111,10 @@ async def complete_lesson(
         )
     
     # Complete
-    attempt.finished_at = datetime.now(timezone.utc)
-    attempt.time_spent_ms = server_attempt_ms(attempt.time_spent_ms, attempt.started_at, attempt.finished_at)
     pass_threshold = lesson.pass_threshold or 80.0
-    attempt.passed = attempt.score >= pass_threshold
+    _close_attempt(
+        attempt, finished_at=datetime.now(timezone.utc), passed=attempt.score >= pass_threshold
+    )
     
     # Update UserProgress
     result = await db.execute(
@@ -1152,37 +1225,7 @@ async def complete_lesson(
     
     await db.commit()
 
-    # CEFR proficiency tracking: one aggregate ExerciseResult per completed
-    # lesson. Best-effort — a failure here must not fail the lesson the
-    # user just finished. complete_lesson's own "Already completed" guard
-    # above (finished_at check) is the idempotency boundary: this only
-    # runs once per attempt.
-    try:
-        course_result = await db.execute(
-            select(Course).where(Course.id == lesson.course_id)
-        )
-        course = course_result.scalar_one_or_none()
-        if course and course.level in {lvl.value for lvl in ProficiencyLevel}:
-            lesson_skill = ProficiencyService.resolve_lesson_skill(
-                lesson.skill, course.skill, course.tags
-            )
-            results = await _skill_results_for_attempt(
-                db,
-                attempt=attempt,
-                lesson=lesson,
-                course=course,
-                lesson_skill=lesson_skill,
-            )
-            await record_exercise_results_best_effort(
-                db, current_user, results, refresh=(attempt, lesson)
-            )
-    except Exception as e:
-        logger.warning("Proficiency update error: %s", e)
-        # The lookup above can fail too: without this every query below fails
-        # and the finished lesson is answered with a 500.
-        await db.rollback()
-        for instance in (current_user, attempt, lesson):
-            await db.refresh(instance)
+    await _record_attempt_evidence(db, current_user, attempt, lesson)
 
     await invalidate_reward_caches(current_user.id)
 

@@ -20,7 +20,7 @@ async def test_completion_survives_a_failed_proficiency_statement(
     await db_session.commit()
     attempt_id = str(test_lesson_attempt.id)
 
-    async def failing_update(db, current_user, results):
+    async def failing_update(db, current_user, results, *, day=None):
         await db.execute(text("SELECT * FROM table_that_does_not_exist"))
 
     monkeypatch.setattr(exercise_evidence, "record_exercise_results_for_user", failing_update)

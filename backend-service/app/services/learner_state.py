@@ -114,6 +114,11 @@ FORMAT_CONFIDENCE = {
     "self_grade": 0.6,
 }
 DEFAULT_FORMAT_CONFIDENCE = 1.0
+# A correct answer after a hint keeps this share of its format's weight: the hint leaves
+# at most two options or states part of the answer, so it is never worth more than an
+# unaided true/false. evolve_state is untouched and the event stores the result, so a
+# replay agrees and ALGORITHM_VERSION does not change.
+HINTED_CORRECT_WEIGHT = FORMAT_CONFIDENCE["true_false"]
 # Formats nothing verified: they move stability and the review date, never mastery.
 SCHEDULE_ONLY_FORMATS = frozenset({"self_grade"})
 
@@ -711,6 +716,7 @@ async def record_concept_observation(
     observed_at: datetime | None = None,
     session_id: str | None = None,
     question_format: str | None = None,
+    hinted: bool = False,
 ) -> LearnerConceptState | None:
     """Enqueue one observation and apply it inside the caller's transaction.
 
@@ -722,6 +728,7 @@ async def record_concept_observation(
     ``question_format`` discounts the observation when the format is guessable
     (see FORMAT_CONFIDENCE) — a correct four-option answer is weaker evidence
     than a typed one. Omit it for formats with nothing to guess from.
+    ``hinted`` weakens a correct answer (HINTED_CORRECT_WEIGHT); a wrong one counts in full.
 
     Raises on failure — a caller that must not fail because of this (lesson
     answer submission) wraps the call in its own SAVEPOINT.
@@ -731,6 +738,8 @@ async def record_concept_observation(
     question_format = _label(question_format, 32)
     if question_format:
         confidence *= FORMAT_CONFIDENCE.get(question_format, DEFAULT_FORMAT_CONFIDENCE)
+    if hinted and outcome == "correct":
+        confidence *= HINTED_CORRECT_WEIGHT
     confidence = _clamp(0.0, 1.0, confidence)
     event_id = hashlib.sha256(
         f"{source}:{user_id}:{concept_id}:{now.isoformat()}".encode()

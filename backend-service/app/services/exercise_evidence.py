@@ -153,6 +153,7 @@ async def record_exercise_results_best_effort(
     results: List[ExerciseResult],
     *,
     refresh: Sequence[object] = (),
+    day: date | None = None,
 ) -> bool:
     """Record evidence after the caller has committed its own work; never raise.
 
@@ -163,7 +164,7 @@ async def record_exercise_results_best_effort(
     # Read before the write: after a failed flush any attribute load raises.
     user_id = current_user.id
     try:
-        await record_exercise_results_for_user(db, current_user, results)
+        await record_exercise_results_for_user(db, current_user, results, day=day)
         return True
     except Exception:
         await db.rollback()
@@ -177,6 +178,8 @@ async def record_exercise_results_for_user(
     db: AsyncSession,
     current_user: User,
     results: List[ExerciseResult],
+    *,
+    day: date | None = None,
 ) -> dict:
     """
     Record exercise results: activity for all of them, evidence for the objective ones.
@@ -187,7 +190,7 @@ async def record_exercise_results_for_user(
     pronunciation and speaking/writing are claims nothing on the server graded.
     Shared by the real completion flows (lesson, game, vocabulary, chat). Commits
     its own transaction — call after the caller's own completion write has
-    already committed.
+    already committed. `day` is the learner day the work belongs to (default today).
 
     **Awards no XP.** It used
     to, behind an `award_xp` flag, but every caller passed False because each
@@ -198,7 +201,7 @@ async def record_exercise_results_for_user(
     calling route (lesson, game, vocab) or to `award_xp_transaction`.
     """
     profile = await get_or_create_profile(db, current_user)
-    await roll_up_daily_stats(db, current_user.id, results)
+    await roll_up_daily_stats(db, current_user.id, results, day)
     evidence = [r for r in results if is_objective_evidence(r)]
 
     async def _diagnose_or_none(exercise: ExerciseResult) -> Optional[str]:
