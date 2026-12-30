@@ -18,6 +18,7 @@ is silent and keeps crediting the wrong pillar until somebody re-reads it.
 from __future__ import annotations
 
 from app.schemas.proficiency import SkillType
+from app.services.concept_ids import FREE_FORM_WRITING_UI_TYPES
 
 # Templates whose ui_type settles the skill on its own. dictation and
 # listen_and_choose are the only two that play anything (they synthesise their
@@ -92,7 +93,8 @@ def resolve_exercise_skill(
     if candidates is None:
         return None
 
-    if has_audio:
+    # A free-form answer is written, whatever was played with it, and nothing grades it.
+    if has_audio and ui_type not in FREE_FORM_WRITING_UI_TYPES:
         return SkillType.LISTENING
 
     if lesson_skill is not None and lesson_skill in candidates:
