@@ -73,6 +73,8 @@ async def test_concurrent_follow_requests_never_500_and_create_one_row(
         (r.status_code, r.text) for r in results
     ]
 
+    assert [r.json()["data"]["is_following"] for r in results] == [True, True]
+
     async with maker() as s:
         count = (
             await s.execute(

@@ -48,7 +48,7 @@ from app.services.rank_service import heal_stored_rank, rank_for_user, rank_prof
 from app.services.starter_reward_service import StarterRewardService
 from app.services import level_rewards as level_rewards_service
 from app.services.request_facts import release_after_read
-from app.services.social_profiles import public_profile, social_cards, visible_user
+from app.services.social_profiles import notify_new_follower, public_profile, social_cards, visible_user
 from app.services.wallet_subjects import wallet_subjects
 
 router = APIRouter(prefix="/gamification", tags=["Gamification"])
@@ -811,29 +811,21 @@ async def follow_user(
     
     Creates a following relationship between current user and target user.
     """
-    if user_id != current_user.id:
+    follows_self = user_id == current_user.id  # a lost follow race rolls back and expires current_user
+    if not follows_self:
         await visible_user(db, current_user.id, user_id)
     success, message = await SocialCRUD.follow_user(db, current_user.id, user_id)
 
     if success:
-        from app.models.notification import Notification
-        follower_name = public_name(current_user)
-        notification = Notification(
-            user_id=user_id,
-            title="New Follower",
-            body=f"{follower_name} started following you",
-            type="social",
-            data={"follower_id": str(current_user.id), "follower_username": follower_name},
-        )
-        db.add(notification)
-        await db.commit()
+        await notify_new_follower(db, current_user, user_id)
 
     return ApiResponse(
         success=success,
         message=message,
         data=FollowResponse(
             success=success,
-            is_following=success,
+            # Refused only for oneself or someone already followed.
+            is_following=not follows_self,
             message=message
         )
     )
