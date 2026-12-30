@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.core.redis import RedisClient
-from app.core.security import create_access_token, decode_token
+from app.core.security import create_access_token
 from app.core.token_blacklist import TokenBlacklist
 
 pytestmark = pytest.mark.asyncio
@@ -34,20 +34,16 @@ def redis(monkeypatch):
 
 async def test_every_spelling_of_a_logged_out_token_is_refused(redis):
     token = create_access_token(data={"sub": "u1"})
-    spellings = [s for c in ALPHABET if (s := token[:-1] + c) == token or _accepted(s)]
-    assert len(spellings) > 1
+    # 32 bytes leave two spare bits in the last character, so four characters decode to the same
+    # signature. Some library versions refuse the other three; the blacklist must not rely on it.
+    first = ALPHABET.index(token[-1]) // 4 * 4
+    spellings = [token[:-1] + c for c in ALPHABET[first : first + 4]]
+    assert token in spellings
 
     await TokenBlacklist.add(token)
 
     assert [await TokenBlacklist.is_blacklisted(s) for s in spellings] == [True] * len(spellings)
     assert not await TokenBlacklist.is_blacklisted(create_access_token(data={"sub": "u2"}))
-
-
-def _accepted(token: str) -> bool:
-    try:
-        return bool(decode_token(token))
-    except Exception:
-        return False
 
 
 async def test_a_token_logged_out_by_the_previous_release_stays_refused(redis):
