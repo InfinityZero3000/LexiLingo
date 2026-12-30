@@ -580,6 +580,8 @@ Lessons behind these rules: `docs/ARCHITECTURE.md` → *Testing lessons*.
 - A package change is built before it merges ("Flutter Analyze & Test": `pub get --enforce-lockfile`, web build, APK on
   `pubspec.*`/`android/` changes). The iOS app is built and opened on a simulator
   when `pubspec.*`, `ios/` or `integration_test/` change ("Flutter iOS Boot Test", not a required check yet).
+- The production backend image must start in CI: "Backend Image Starts" (`scripts/ci/smoke_backend_image.sh`) runs the API and
+  both workers with the commands and health checks of `docker-compose.yml`. A new required setting goes into its env block.
 - A new partner path goes into `tests/test_integration_partner_routes.py` or `EXTERNAL_ONLY` with a reason.
 
 ## Flutter
