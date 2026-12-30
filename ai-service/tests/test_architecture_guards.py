@@ -230,7 +230,7 @@ def test_routes_have_no_new_mongo_access() -> None:
 
 
 def test_no_route_reaches_the_observation_replay_collection() -> None:
-    """The spool replays what it finds there with the service token, so only the spool writes it."""
+    """Only the spool writes this collection."""
     offenders = [
         path.name for path in (ROOT / "api" / "routes").rglob("*.py") if "ai_interactions" in path.read_text()
     ]
