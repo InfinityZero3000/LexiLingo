@@ -8,7 +8,7 @@ import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/services/known_words_service.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
-import 'package:lexilingo_app/features/auth/presentation/user_session_sync.dart';
+import 'package:lexilingo_app/core/di/user_session_sync.dart';
 import 'package:lexilingo_app/features/chat/domain/entities/topic_session.dart';
 import 'package:lexilingo_app/features/chat/domain/repositories/story_repository.dart';
 import 'package:lexilingo_app/features/chat/presentation/providers/story_provider.dart';

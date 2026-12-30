@@ -4,7 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/di/core_di.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
-import 'package:lexilingo_app/features/auth/presentation/user_session_sync.dart';
+import 'package:lexilingo_app/core/di/user_session_sync.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/wallet.dart';
 import 'package:lexilingo_app/features/gamification/domain/repositories/gamification_repository.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';

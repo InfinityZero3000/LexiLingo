@@ -40,9 +40,7 @@ Set<String> _resetOnSignOut(String sync) {
 
 void main() {
   final main = File('lib/main.dart').readAsStringSync();
-  final sync = File(
-    'lib/features/auth/presentation/user_session_sync.dart',
-  ).readAsStringSync();
+  final sync = File('lib/core/di/user_session_sync.dart').readAsStringSync();
 
   test('every root provider is reset on sign-out or explicitly exempt', () {
     final roots = _rootProviders(main);

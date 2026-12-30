@@ -6,7 +6,7 @@ import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 import '../../../../core/services/local_cache_service.dart';
 import '../../../../core/services/progress_refresh_coordinator.dart';
-import '../../../auth/presentation/user_session_sync.dart';
+import 'package:lexilingo_app/core/di/user_session_sync.dart';
 
 /// Lives above the navigator so a completion on any route updates retained tabs.
 class ProgressRefreshGate extends StatefulWidget {

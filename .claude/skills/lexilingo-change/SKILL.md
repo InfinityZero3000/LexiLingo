@@ -61,7 +61,7 @@ Never re-implement one of these. Extend it, or call it.
 | Shape of an ai-service answer the app reads | `answers` / `event_stream` (`ai-service/api/models/app_contract.py`) | `ai-service/tests/test_app_contract.py` |
 | Optional ai-service subsystem at boot | `lifespan` (`ai-service/api/main.py`) | `ai-service/tests/test_main_lifespan.py` |
 | Observation payload allowlist | `app/schemas/learner_state.py` **and** `ai-service/api/services/learner_observation_spool.py` | none — change both by hand |
-| Per-account reset (Flutter) | `UserSessionSync` (`flutter-app/lib/features/auth/presentation/user_session_sync.dart`) | `test/features/auth/user_session_sync_guard_test.dart` |
+| Per-account reset (Flutter) | `UserSessionSync` (`flutter-app/lib/core/di/user_session_sync.dart`) | `test/features/auth/user_session_sync_guard_test.dart` |
 | Late async writes after logout | `ResetEpoch` (`flutter-app/lib/core/state/reset_epoch.dart`) | none — convention |
 | Token refresh | `refreshBackendToken` (`flutter-app/lib/core/di/core_di.dart`) | `test/guards/multi_tab_storage_guard_test.dart` |
 | Storage read that decides a write | `freshPreferences()` (`flutter-app/lib/core/storage/fresh_preferences.dart`) | `test/guards/multi_tab_storage_guard_test.dart` |

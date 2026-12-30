@@ -524,7 +524,7 @@ badges came and went, and a second account tried to delete the first one's Lexi 
 (403). Cause: every root `ChangeNotifier` is an app-lifetime singleton and logout cleared
 only tokens plus seven providers. The rules that now hold it:
 
-- **One reset point: `UserSessionSync`** (`features/auth/presentation/user_session_sync.dart`).
+- **One reset point: `UserSessionSync`** (`core/di/user_session_sync.dart`).
   A new root provider that holds per-user data gets a `reset()` and is added there; one
   that holds none is added to the allowlist **with a reason** in
   `test/features/auth/user_session_sync_guard_test.dart`, which fails otherwise. Register
