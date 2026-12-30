@@ -23,7 +23,10 @@ from datetime import UTC, date, datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.podcast_catalog import CURATED_PODCASTS
 from app.services.api_cache_service import APICacheService
+from app.services.news_feed import fetch_news, news_cache_key
+from app.services.podcast_feed import episodes_cache_key, fetch_rss_episodes
 from app.services.quota_manager import Priority
 
 logger = logging.getLogger(__name__)
@@ -32,16 +35,14 @@ logger = logging.getLogger(__name__)
 #  Curated Content IDs (hardcoded — no API cost)
 # ──────────────────────────────────────────────────────────
 
-# Curated podcast RSS feeds for English learning
-CURATED_PODCAST_FEEDS = {
-    "BBC 6 Minute English": "https://podcasts.files.bbci.co.uk/p02pc9tn.rss",
-    "ESL Pod": "https://www.eslpod.com/website/podcast.xml",
-    "All Ears English": "https://feeds.simplecast.com/UM9bvJkp",
-    "Culips": "https://feeds.feedburner.com/CulipsEslPodcast",
-}
-
 # News categories to prefetch
-NEWS_CATEGORIES = ["technology", "science", "world", "education"]
+NEWS_CATEGORIES = ["general", "technology", "science", "education"]
+
+# A copy older than this is fetched again: a younger skip would let it expire before the next run.
+REFRESH_AFTER_SECONDS = 3600
+
+# The page length the app asks for.
+EPISODES_PAGE = 20
 
 
 # ──────────────────────────────────────────────────────────
@@ -50,10 +51,10 @@ NEWS_CATEGORIES = ["technology", "science", "world", "education"]
 
 async def prefetch_news(db: AsyncSession) -> dict:
     """
-    Fetch top English learning news articles, grade by CEFR level.
+    Refresh the first news page of the main categories, under the keys GET /news reads.
     
     Schedule: Run 4x/day (every 6 hours).
-    API: NewsAPI.org (budget: 80 req/day → uses ~4-16 req per run).
+    API: NewsAPI.org, one request per category: at most 16 of the 80 a day.
     
     Returns summary of results.
     """
@@ -61,17 +62,18 @@ async def prefetch_news(db: AsyncSession) -> dict:
     results = {"fetched": 0, "cached": 0, "errors": 0}
     
     for category in NEWS_CATEGORIES:
-        cache_key = f"news:en:{category}:{date.today().isoformat()}"
-        
         try:
             result = await cache_service.get_or_fetch(
-                cache_key=cache_key,
+                cache_key=news_cache_key(category),
                 api_name="newsapi",
-                fetch_fn=lambda cat=category: _fetch_news_category(cat),
+                fetch_fn=lambda cat=category: fetch_news(category=cat),
+                cost=1,
                 priority=Priority.LOW,
                 redis_ttl=3600,     # 1 hour
-                db_ttl=21600,       # 6 hours
+                db_ttl=REFRESH_AFTER_SECONDS,
+                skip_redis=True,
             )
+            await db.commit()
             if result.source == "api":
                 results["fetched"] += 1
             else:
@@ -92,7 +94,7 @@ async def prefetch_youtube(db: AsyncSession) -> dict:
 
 async def prefetch_podcasts(db: AsyncSession) -> dict:
     """
-    Fetch latest episodes from curated English learning podcasts.
+    Refresh the curated podcasts' episodes, under the keys GET /podcasts/episodes reads.
     
     Schedule: Run 1x/day.
     API: Direct RSS feed parsing (no API cost for curated feeds).
@@ -102,46 +104,30 @@ async def prefetch_podcasts(db: AsyncSession) -> dict:
     cache_service = APICacheService(db)
     results = {"fetched": 0, "cached": 0, "errors": 0}
     
-    for podcast_name, feed_url in CURATED_PODCAST_FEEDS.items():
-        cache_key = f"podcast:feed:{hash(feed_url)}:{date.today().isoformat()}"
-        
+    for podcast in CURATED_PODCASTS:
+        feed_url = podcast["feed_url"]
         try:
             result = await cache_service.get_or_fetch(
-                cache_key=cache_key,
-                api_name="podcastindex",
-                fetch_fn=lambda url=feed_url: _fetch_rss_feed(url),
+                cache_key=episodes_cache_key(feed_url, EPISODES_PAGE),
+                api_name="rss_feed",
+                fetch_fn=lambda url=feed_url: fetch_rss_episodes(url, EPISODES_PAGE),
+                cost=1,
                 priority=Priority.LOW,
                 redis_ttl=10800,    # 3 hours
-                db_ttl=86400,       # 24 hours
+                db_ttl=REFRESH_AFTER_SECONDS,
+                skip_redis=True,
             )
+            await db.commit()
             if result.source == "api":
                 results["fetched"] += 1
             else:
                 results["cached"] += 1
         except Exception as e:
-            logger.error(f"Prefetch podcast [{podcast_name}] failed: {e}")
+            logger.error(f"Prefetch podcast [{podcast['title']}] failed: {e}")
             results["errors"] += 1
     
     logger.info(f"️ Podcast prefetch complete: {results}")
     return results
-
-
-# ──────────────────────────────────────────────────────────
-#  API Call Integrations (delegated to actual fetch helpers)
-# ──────────────────────────────────────────────────────────
-
-async def _fetch_news_category(category: str) -> list[dict]:
-    """Fetch news articles from NewsAPI.org (or fallback) for a given category."""
-    from app.services.news_feed import fetch_news
-    res = await fetch_news(category=category, page=1, page_size=10)
-    return res.get("articles", [])
-
-
-async def _fetch_rss_feed(feed_url: str) -> list[dict]:
-    """Parse RSS feed and extract episode list."""
-    from app.services.podcast_feed import fetch_rss_episodes
-    res = await fetch_rss_episodes(feed_url=feed_url, limit=20)
-    return res.get("episodes", [])
 
 
 # ──────────────────────────────────────────────────────────

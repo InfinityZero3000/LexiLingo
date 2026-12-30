@@ -10,7 +10,7 @@ Phase 2: News Reading Feature.
 import logging
 import hashlib
 import re
-from typing import Optional
+from typing import Callable, Optional
 
 import httpx
 from urllib.parse import quote
@@ -21,8 +21,10 @@ from app.core.bounded_pool import BoundedPool
 from app.core.cefr import CEFR_CATALOG
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.middleware import RateLimitMiddleware
 from app.core.proxy_cache import get_cached_image, put_cached_image
 from app.core.safe_http import image_proxy_response, safe_get as _safe_get, validate_public_url
+from app.core.window_counter import count_in_window, network_of
 from app.services.article_process import article_text_isolated
 from app.services.content_quiz import NEWS_QUIZ_PREFIX, public_quiz, seal_quiz
 from app.services.api_cache_service import (
@@ -30,7 +32,13 @@ from app.services.api_cache_service import (
     QuotaExhaustedError,
     QuotaNearLimitError,
 )
-from app.services.news_feed import estimate_cefr, estimate_reading_time, extract_highlight_words, fetch_news
+from app.services.news_feed import (
+    estimate_cefr,
+    estimate_reading_time,
+    extract_highlight_words,
+    fetch_news,
+    news_cache_key,
+)
 from app.services.quota_manager import Priority
 
 logger = logging.getLogger(__name__)
@@ -52,6 +60,22 @@ NEWS_CATEGORIES = [
     {"id": "general", "label": "World", "icon": "public"},
     {"id": "education", "label": "Education", "icon": "school"},
 ]
+
+# (window seconds, uncached requests one address may cause in it). These routes are anonymous, and
+# a list fetch spends the NewsAPI budget everyone shares (80 a day); cached answers are not counted.
+_LIST_FETCHES = ((3600, 20), (86400, 40))
+_NEW_QUIZZES = ((60, 30),)
+
+
+async def _spend_per_address(name: str, client_ip: str, windows: tuple[tuple[int, int], ...]) -> None:
+    """429 once this address used up its uncached requests in one of the windows."""
+    for seconds, allowed in windows:
+        if await count_in_window(f"rl:news:{name}:{seconds}:{network_of(client_ip)}", seconds) > allowed:
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                "Too many new requests; try again later",
+                headers={"Retry-After": str(min(seconds, 600))},
+            )
 
 
 # ============================================================================
@@ -85,13 +109,8 @@ async def get_news(
             detail=f"Invalid CEFR level: {level}. Valid: {list(_CEFR_INFO.keys())}",
         )
     
-    # Build cache key
-    cache_parts = [f"cat:{category}", f"p:{page}", f"ps:{page_size}"]
-    if level:
-        cache_parts.append(f"lv:{level}")
-    if q:
-        cache_parts.append(f"q:{q}")
-    cache_key = f"news:articles:{':'.join(cache_parts)}"
+    cache_key = news_cache_key(category, page, page_size, q)
+    client_ip = RateLimitMiddleware._client_ip(request)
     
     cache_service = APICacheService(db)
     
@@ -105,9 +124,11 @@ async def get_news(
                 page_size=page_size,
                 query=q,
             ),
+            cost=1,
             priority=Priority.MEDIUM,
             redis_ttl=3600,      # 1 hour
             db_ttl=21600,        # 6 hours
+            before_fetch=lambda: _spend_per_address("list", client_ip, _LIST_FETCHES),
         )
         
         articles = result.data.get("articles", [])
@@ -223,6 +244,7 @@ async def get_full_article_content(
             cache_key=cache_key,
             api_name="newsapi",
             fetch_fn=lambda: _scrape_full_article(url),
+            cost=0,  # the publisher answers this, not NewsAPI
             priority=Priority.LOW,
             redis_ttl=86400,     # 24 hours
             db_ttl=604800,       # 7 days
@@ -293,6 +315,7 @@ async def _get_public_url(client: httpx.AsyncClient, url: str, **kwargs) -> http
 
 @router.get("/{article_id}/quiz")
 async def get_article_quiz(
+    request: Request,
     article_id: str,
     title: str = Query("", max_length=300),
     description: str = Query("", max_length=600),
@@ -311,12 +334,16 @@ async def get_article_quiz(
     
     Cache: permanent (article content doesn't change).
     """
-    return await article_quiz(article_id, title, description, content, db)
+    client_ip = RateLimitMiddleware._client_ip(request)
+    return await article_quiz(
+        article_id, title, description, content, db,
+        before_generate=lambda: _spend_per_address("quiz", client_ip, _NEW_QUIZZES),
+    )
 
 
 async def article_quiz(
     article_id: str, title: str, description: str, content: str, db: AsyncSession,
-    *, public: bool = True,
+    *, public: bool = True, before_generate: Optional[Callable] = None,
 ) -> dict:
     """The sealed quiz; `public=False` keeps the key for a partner that grades itself."""
     # The id is a one-way md5, so the article text has to come from the client.
@@ -341,11 +368,13 @@ async def article_quiz(
     try:
         result = await cache_service.get_or_fetch(
             cache_key=cache_key,
-            api_name="newsapi",  # Minimal cost — uses cached article text
+            api_name="newsapi",
             fetch_fn=_sealed,
+            cost=0,  # written here from the article text, no upstream call
             priority=Priority.LOW,
             redis_ttl=604800,       # 7 days
             db_ttl=31536000,        # 1 year (permanent)
+            before_fetch=before_generate,
         )
         return {
             "article_id": article_id,
