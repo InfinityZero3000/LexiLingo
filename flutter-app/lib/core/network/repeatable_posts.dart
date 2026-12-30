@@ -1,7 +1,8 @@
-/// POSTs the server answers the same way when they arrive twice, so a lost
-/// response or a deploy's 502 may be retried. Everything else is sent once: a
-/// resend could charge again, add a second row, or turn a success into a
-/// refusal. Read the handler before adding a path here;
+/// POSTs that may be sent again after a lost response or a deploy's 502: the
+/// server never pays, charges or adds a row twice for them, though a second
+/// answer can say less (an award already counted answers 409). Everything else
+/// is sent once: a resend could charge again, add a second row, or turn a
+/// success into a refusal. Read the handler before adding a path here;
 /// `test/guards/repeatable_posts_guard_test.dart` asks for each new one.
 bool isRepeatablePost(String path) =>
     _repeatablePosts.any((pattern) => pattern.hasMatch(path));
