@@ -104,11 +104,16 @@ class EntitlementService:
         entitlement_id: str,
         grant: dict | None,
         *,
+        read_at: datetime,
         now: datetime | None = None,
     ) -> UserEntitlement:
-        """Store what `fetch_grant` returned. The caller holds the user lock; no commit."""
+        """Store what `fetch_grant` returned. `read_at` is taken before that call: a store event
+        newer than it may be missing from the answer, so it stays. The caller holds the user
+        lock; no commit."""
         now = _now(now)
         row = await EntitlementService.get(db, user_id, entitlement_id)
+        if row is not None and row.last_event_at is not None and _aware(row.last_event_at) > _aware(read_at):
+            return row
         if grant is None:
             status, product_id, expires_at = "none", None, None
         else:
@@ -134,8 +139,8 @@ class EntitlementService:
         row.status = status
         row.expires_at = expires_at
         row.source = SOURCE_REVENUECAT
-        # A REST read is newer than any webhook event already sent: a late one is stale.
-        row.last_event_at = now
+        # The read covers every event up to its start: a late one is stale, a later one is not.
+        row.last_event_at = read_at
         row.synced_at = now
         return row
 
@@ -150,12 +155,13 @@ class EntitlementService:
         """Fetch the subscriber's current entitlements from RevenueCat and
         upsert the local row. Returns `(row, degraded)` — `row` is the
         existing row (possibly stale) when `degraded` is True."""
+        read_at = datetime.now(UTC)
         try:
             grant = await EntitlementService.fetch_grant(user_id, entitlement_id, client=client)
         except RevenueCatUnavailableError:
             return await EntitlementService.get(db, user_id, entitlement_id), True
         await lock_users(db, user_id)
-        row = await EntitlementService.write_grant(db, user_id, entitlement_id, grant)
+        row = await EntitlementService.write_grant(db, user_id, entitlement_id, grant, read_at=read_at)
         await db.commit()
         await db.refresh(row)
         return row, False

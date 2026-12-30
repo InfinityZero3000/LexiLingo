@@ -341,6 +341,7 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   an older event never undoes a newer one (`last_event_at`), refund revokes now, cancellation runs to expiry.
   An ending event touches only the product it names (a lifetime outlives a monthly expiry); a transient failure
   (RevenueCat REST down on TRANSFER, failed commit) writes nothing and answers 503 so RevenueCat redelivers.
+  A sync never replaces an event newer than its read (`read_at`); an event naming no entitlement grants nothing.
 - Premium in lessons and streaks lives in `services/premium_benefits.py` (`has_unlimited_hearts`, `grant_monthly_freezes`: 2 per
   learner month, one `UserRewardGrant` `premium_freeze:<YYYY-MM>`, granted before `freeze_count` is read; `test_premium_benefits.py`).
   The paywall names only benefits that exist.

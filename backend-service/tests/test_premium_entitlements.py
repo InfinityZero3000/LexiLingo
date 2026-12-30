@@ -3,6 +3,7 @@ current by the RevenueCat webhook. Runs against the real test database."""
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
@@ -11,6 +12,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.models.entitlement import RevenueCatWebhookEvent, UserEntitlement
@@ -550,3 +552,102 @@ async def test_secret_of_whitespace_counts_as_unset(async_client, test_user, mon
         WEBHOOK, json=_event(test_user.id, "RENEWAL"), headers={"Authorization": "   "}
     )
     assert response.status_code == 503
+
+
+# ── a sync and the webhook at the same time ───────────────────────────────
+
+class _Store:
+    """RevenueCat's answer as it was when the read began; `during` runs before it arrives."""
+
+    def __init__(self, entitlements: dict, during=None):
+        self._entitlements, self._during = entitlements, during
+
+    async def get_subscriber_entitlements(self, app_user_id: str) -> dict[str, dict]:
+        if self._during:
+            await self._during()
+        return self._entitlements
+
+
+@pytest.mark.asyncio
+async def test_a_sync_keeps_a_purchase_applied_while_it_was_reading(db_engine, db_session, test_user):
+    maker = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    expires = datetime.now(UTC) + timedelta(days=30)
+
+    async def purchase() -> None:
+        await asyncio.sleep(0.005)  # events are stamped in whole milliseconds: be past the read's start
+        async with maker() as other:
+            result = await handle_revenuecat_event(other, _event(test_user.id, "INITIAL_PURCHASE", expires=expires))
+            assert result["status"] == "applied"
+
+    row, degraded = await EntitlementService.sync(db_session, test_user.id, client=_Store({}, purchase))
+    assert (row.status, degraded) == ("active", False)
+    assert await EntitlementService.is_active(db_session, test_user.id)
+
+
+@pytest.mark.asyncio
+async def test_an_event_from_during_the_read_is_applied_when_it_arrives_later(db_session, test_user):
+    sent: list[dict] = []
+
+    async def purchase() -> None:
+        expires = datetime.now(UTC) + timedelta(days=30)
+        # The store stamps whole milliseconds; put it clearly after the read began.
+        at = datetime.now(UTC) + timedelta(milliseconds=2)
+        sent.append(_event(test_user.id, "INITIAL_PURCHASE", expires=expires, at=at))
+        await asyncio.sleep(0.02)
+
+    row, _ = await EntitlementService.sync(db_session, test_user.id, client=_Store({}, purchase))
+    assert row.status == "none"
+    assert (await handle_revenuecat_event(db_session, sent[0]))["status"] == "applied"
+    assert await EntitlementService.is_active(db_session, test_user.id)
+
+
+@pytest.mark.asyncio
+async def test_an_event_older_than_the_sync_is_stale(db_session, test_user):
+    now = datetime.now(UTC)
+    old = _event(test_user.id, "INITIAL_PURCHASE", expires=now + timedelta(days=30), at=now - timedelta(minutes=1))
+    await EntitlementService.sync(db_session, test_user.id, client=_Store({}))
+    assert (await handle_revenuecat_event(db_session, old))["status"] == "stale"
+    assert not await EntitlementService.is_active(db_session, test_user.id)
+
+
+# ── products that unlock no entitlement ───────────────────────────────────
+
+NO_ENTITLEMENT = {"entitlement_ids": None, "entitlement_id": None}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["NON_RENEWING_PURCHASE", "INITIAL_PURCHASE", "CANCELLATION"])
+async def test_an_event_that_names_no_entitlement_gives_no_premium(
+    async_client, db_session, test_user, webhook_secret, kind
+):
+    payload = _event(
+        test_user.id, kind, product_id="other_product", expires=datetime.now(UTC) + timedelta(days=30),
+        **NO_ENTITLEMENT,
+    )
+    assert (await _post(async_client, webhook_secret, payload))["status"] == "ignored_no_entitlement"
+    assert await _row(db_session, test_user.id) is None
+
+
+@pytest.mark.asyncio
+async def test_a_refund_that_names_no_entitlement_ends_only_its_own_product(
+    async_client, db_session, test_user, webhook_secret
+):
+    await _store(db_session, test_user.id, expires_at=datetime.now(UTC) + timedelta(days=9))
+    other = _event(test_user.id, "REFUND", product_id="other_product", **NO_ENTITLEMENT)
+    assert (await _post(async_client, webhook_secret, other))["status"] == "ignored_other_product"
+    assert (await _row(db_session, test_user.id)).status == "active"
+    own = _event(test_user.id, "REFUND", product_id="p", **NO_ENTITLEMENT)
+    assert (await _post(async_client, webhook_secret, own))["status"] == "applied"
+    assert (await _row(db_session, test_user.id)).status == "revoked"
+
+
+@pytest.mark.asyncio
+async def test_a_transfer_names_no_entitlement_and_still_moves_premium(db_session, test_user):
+    async def fake_fetch(user_id, entitlement_id="premium", *, client=None):
+        return {"product_identifier": "p", "expires_date": None} if entitlement_id == "premium" else None
+
+    payload = _event(test_user.id, "TRANSFER", transferred_from=[], transferred_to=[str(test_user.id)],
+                     **NO_ENTITLEMENT)
+    with patch.object(EntitlementService, "fetch_grant", side_effect=fake_fetch):
+        assert (await handle_revenuecat_event(db_session, payload))["status"] == "synced"
+    assert await EntitlementService.is_active(db_session, test_user.id)
