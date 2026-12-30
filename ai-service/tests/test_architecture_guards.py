@@ -13,7 +13,6 @@ GROQ_ALLOWLIST = {
 MONGO_LEGACY_REASON = "legacy: move this access into a service when the route is next changed"
 MONGO_ALLOWLIST = MappingProxyType({
     "api/routes/admin.py": MONGO_LEGACY_REASON,
-    "api/routes/ai.py": MONGO_LEGACY_REASON,
     "api/routes/chat.py": MONGO_LEGACY_REASON,
     "api/routes/lexi_chat.py": MONGO_LEGACY_REASON,
 })
@@ -228,6 +227,14 @@ def test_routes_have_no_new_mongo_access() -> None:
         errors.append("Remove these entries from MONGO_ALLOWLIST: " + ", ".join(stale))
 
     assert not errors, "\n".join(errors)
+
+
+def test_no_route_reaches_the_observation_replay_collection() -> None:
+    """Only the spool writes this collection."""
+    offenders = [
+        path.name for path in (ROOT / "api" / "routes").rglob("*.py") if "ai_interactions" in path.read_text()
+    ]
+    assert not offenders, "Use another collection in: " + ", ".join(offenders)
 
 
 def test_groq_reasoning_override_detector() -> None:

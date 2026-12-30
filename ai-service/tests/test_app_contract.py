@@ -34,7 +34,7 @@ UNDECLARED = {
 # Called by the backend, the admin site or partners, never by the app.
 NOT_THE_APP = (
     "/api/v1/internal/", "/api/v1/integrations/", "/api/v1/admin/", "/api/v1/ollama/", "/api/v1/ai/monitoring/",
-    "/api/v1/ai/interactions", "/api/v1/ai/analytics/", "/api/v1/ai/trace-cag/",
+    "/api/v1/ai/trace-cag/",
 )
 
 

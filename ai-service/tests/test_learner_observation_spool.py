@@ -268,6 +268,7 @@ async def test_reconciler_reclaims_expired_processing_lease_and_dead_letters():
     assert await worker.reconcile_once() is False
 
     claim_filter = audit.find_one_and_update.await_args.args[0]
+    assert claim_filter["user_id"] == {"$exists": False}
     assert claim_filter["$or"][1]["observation_reconcile.status"] == "processing"
     assert "$lte" in claim_filter["$or"][1]["observation_reconcile.claimed_at"]
     update = audit.update_one.await_args.args[1]

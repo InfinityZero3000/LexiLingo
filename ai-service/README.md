@@ -63,10 +63,8 @@ and placeholder-answer quality issues are resolved.
 │   └── GET /sessions/user/{id}    — User's sessions
 │
 ├── /ai
-│   ├── POST /interactions         — Log AI interaction
-│   ├── GET /interactions/user/{id} — User's history
-│   ├── POST /{id}/feedback        — Submit feedback
-│   └── GET /analytics/user/{id}/errors — Error analytics
+│   ├── POST /trace-cag/analyze    — Run the pipeline (admin key)
+│   └── GET /monitoring/*          — Dashboards (admin key)
 │
 ├── /users
 │   ├── GET /{id}/learning-pattern — Learning patterns
