@@ -13,7 +13,6 @@ import 'package:lexilingo_app/core/services/database_helper.dart';
 import 'package:lexilingo_app/core/services/analytics_service.dart';
 import 'package:lexilingo_app/core/services/app_version_service.dart';
 import 'package:lexilingo_app/core/services/entitlement_service.dart';
-import 'package:lexilingo_app/core/services/health_check_service.dart';
 import 'package:lexilingo_app/core/services/notification_service.dart';
 import 'package:lexilingo_app/core/services/session_expired_service.dart';
 import 'package:lexilingo_app/core/services/dictionary_service.dart';
@@ -189,9 +188,6 @@ Future<void> registerCore({required bool skipDatabase}) async {
     ),
   );
 
-  sl.registerLazySingleton<HealthCheckService>(
-    () => HealthCheckService(apiClient: sl<ApiClient>()),
-  );
   sl.registerLazySingleton<AppVersionService>(
     () => AppVersionService(apiClient: sl<ApiClient>()),
   );

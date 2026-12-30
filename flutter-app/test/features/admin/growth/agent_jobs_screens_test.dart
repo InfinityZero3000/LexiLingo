@@ -190,6 +190,25 @@ void main() {
       expect(repo.applied, ['r1']);
     });
 
+    testWidgets('the preview shows what the job would write', (tester) async {
+      final job = RankingAgentJob.fromJson({
+        'id': 'r1',
+        'job_type': 'xp_event',
+        'status': 'preview_ready',
+        'created_at': '2026-01-01T00:00:00Z',
+        'artifact': {'target_user_count': 57},
+      });
+      await _pump(
+        tester,
+        RankingAgentScreen(repository: _RankingRepo([job])),
+        perms: ['ranking:read'],
+      );
+      await tester.tap(find.text('adminGrowth.ranking.preview'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RankingPreviewSheet), findsOneWidget);
+      expect(find.text('57'), findsOneWidget);
+    });
+
     testWidgets('403 shows the no-access state', (tester) async {
       await _pump(
         tester,

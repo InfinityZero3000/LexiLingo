@@ -94,18 +94,4 @@ class DeviceManager {
       return 'web-${DateTime.now().millisecondsSinceEpoch}';
     }
   }
-
-  /// Request notification permissions
-  Future<bool> requestNotificationPermissions() async {
-    // Not critical for web
-    return true;
-  }
-
-  /// Refresh FCM token if needed
-  Future<String?> refreshFCMToken() async {
-    return null;
-  }
-
-  /// Listen to FCM token refreshes
-  Stream<String> get onTokenRefresh => const Stream.empty();
 }

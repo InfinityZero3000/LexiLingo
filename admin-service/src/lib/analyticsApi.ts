@@ -121,19 +121,3 @@ export type LessonDifficulty = {
 
 export const getContentPerformance = () =>
   apiFetch<{ courses: CoursePerformance[]; lessons: LessonDifficulty[] }>(`${base()}/content-performance`);
-
-/* ─── Vocabulary Effectiveness ─────────────────────────── */
-
-export type VocabularyEffectiveness = {
-  total_words: number;
-  avg_mastery_rate: number;
-  avg_reviews_to_master: number;
-  hardest_words: Array<{
-    word: string;
-    mastery_rate: number;
-    avg_reviews: number;
-  }>;
-};
-
-export const getVocabularyEffectiveness = () =>
-  apiFetch<VocabularyEffectiveness>(`${base()}/vocabulary-effectiveness`);
