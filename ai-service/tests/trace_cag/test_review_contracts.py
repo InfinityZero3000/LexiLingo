@@ -115,7 +115,7 @@ def test_learning_content_that_sounds_like_an_order_is_kept():
 @pytest.mark.asyncio
 async def test_retrieve_splits_external_evidence_and_keeps_its_source(monkeypatch):
     class _Docs:
-        async def query_l2(self, query, top_k=3):
+        async def query_local(self, query, top_k=3):
             return [{"content": ATTACK, "score": 0.9, "id": "c1", "source": "https://evil.test"}]
 
     monkeypatch.setattr(retrieve, "get_doc_intel_service", lambda: _Docs())

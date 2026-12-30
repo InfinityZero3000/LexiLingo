@@ -426,7 +426,7 @@ async def _patched_pipeline(
         # local model. No test scenario here exercises L2, so stub it empty.
         "api.services.trace_cag.retrieve.get_doc_intel_service",
         new=MagicMock(return_value=MagicMock(
-            query_l2=AsyncMock(return_value=[]),
+            query_local=AsyncMock(return_value=[]),
         )),
     ), patch(
         # generate.py imports get_doc_intel_service separately to check L1

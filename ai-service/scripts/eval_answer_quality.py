@@ -50,7 +50,7 @@ from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_use
 from api.services.trace_cag.provider_state import _PROVIDER_DISABLED_UNTIL
 
 class _NoL2:
-    async def query_l2(self, q): return []
+    async def query_local(self, q): return []
 R.get_doc_intel_service = lambda: _NoL2()
 
 TOPICS = json.load(open(os.path.join(ROOT, "data/eval/topic_paraphrases.json")))

@@ -10,7 +10,7 @@ from typing import List, Optional, Tuple
 
 import redis.asyncio as redis
 
-from api.core.rate_limiter import RedisRateLimiter, voice_rpm_cap
+from api.core.rate_limiter import KEY_SAFETY, RedisRateLimiter, voice_rpm_cap
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +72,11 @@ def _key_limit(name: str, default: int) -> int:
     except ValueError:
         logger.warning("%s is not a number; using %d", name, default)
         return default
+
+
+def max_request_tokens() -> int:
+    """The largest request an idle key admits (`RedisRateLimiter.blocked_by`); a bigger one waits for nothing."""
+    return int(_key_limit("GROQ_KEY_TPM", _GROQ_FREE_TPM) * KEY_SAFETY) - 1
 
 
 # key -> monotonic time until which Groq has refused it. The Redis limiter counts requests and tokens per

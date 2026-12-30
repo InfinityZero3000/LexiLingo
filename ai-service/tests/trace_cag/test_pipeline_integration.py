@@ -54,7 +54,7 @@ def isolate_pipeline_dependencies(monkeypatch, mock_kg_service):
         AsyncMock(side_effect=RuntimeError("retrieval disabled in integration test")),
     )
     doc_service = AsyncMock()
-    doc_service.query_l2.return_value = []
+    doc_service.query_local.return_value = []
     monkeypatch.setattr(retrieve_module, "get_doc_intel_service", lambda: doc_service)
     monkeypatch.setattr(generate_module, "get_doc_intel_service", lambda: doc_service)
     monkeypatch.setattr(
