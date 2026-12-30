@@ -476,7 +476,8 @@ Reasons and incident numbers: `docs/TRACE_CAG_PIPELINE.md` §31.
 ## Python Environment
 
 `cd backend-service && source venv/bin/activate`; `cd ai-service && source venv/bin/activate` (prod and CI:
-backend 3.13, ai-service 3.11).
+backend 3.13, ai-service 3.11). `requirements.lock` holds runtime packages only; test and lint tools go in each
+service's `requirements-dev.txt`.
 
 ## Seed Run Order
 

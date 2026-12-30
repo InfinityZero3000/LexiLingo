@@ -178,7 +178,7 @@ This script starts the backend, AI service, and Flutter web in the background, w
 ```bash
 cd backend-service
 python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
+pip install -c requirements.lock -r requirements-dev.txt
 cp .env.example .env # fill DATABASE_URL, SECRET_KEY, etc.
 
 createdb lexilingo
