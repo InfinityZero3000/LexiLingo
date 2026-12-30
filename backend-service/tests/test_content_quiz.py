@@ -151,7 +151,7 @@ class TestContentQuiz:
 
         from app.services import exercise_evidence
 
-        async def fails(db, user, results):
+        async def fails(db, user, results, *, day=None):
             await db.execute(text("SELECT 1 / 0"))
 
         monkeypatch.setattr(exercise_evidence, "record_exercise_results_for_user", fails)

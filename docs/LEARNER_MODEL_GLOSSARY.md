@@ -41,7 +41,7 @@ through the spool and `ingest_observations`):
 
 | `source` | Writer | Base confidence | Format |
 |---|---|---|---|
-| `lesson_answer` | `bs/routes/learning.py:882` (only when the exercise carries `concept_id`; withheld for free-form writing) | 0.8 | exercise `question_type` |
+| `lesson_answer` | `bs/routes/learning.py:882` (only when the exercise carries `concept_id`; withheld for free-form writing) | 0.8; a correct answer after a hint also times `HINTED_CORRECT_WEIGHT` (0.45) | exercise `question_type` |
 | `exercise` | `bs/services/exercise_evidence.py` (`record_exercise_results_for_user`) | 0.8 | `question_format` |
 | `vocab_review` | `bs/crud/vocabulary.py:672` | from `grade_to_observation` (`:205`) | `self_grade` |
 | `game_lapse` | `bs/services/game_fsrs_service.py:70` | grade 1 (`GAME_LAPSE_QUALITY`, `:38`) | none |
@@ -96,7 +96,7 @@ A flashcard self-grade schedules its concept through `crud/vocabulary.py`, using
 | Start point | floor of the learner's current level when a skill has no score | `:305-308` |
 | Update | one EMA step per exercise; target = `score/100 * evidence_ceiling`; `is_correct` is a label for accuracy stats only | `calculate_skill_score` `:259` |
 | `UNCOUNTED_EXERCISE_TYPES` | `{"conversation_turn"}`: counts toward neither volume, accuracy nor confidence | `:83` |
-| `UNMEASURED_SKILLS` / `UNVERIFIED_EXERCISE_TYPES` | `{speaking, writing}` / `{vocab_review, conversation_turn, pronunciation, pronunciation_word, news_quiz, book_quiz}`: never evidence (content quizzes until a calibrated generator) | `is_objective_evidence` |
+| `UNMEASURED_SKILLS` / `UNVERIFIED_EXERCISE_TYPES` | `{speaking, writing}` / `{vocab_review, conversation_turn, pronunciation, pronunciation_word, news_quiz, book_quiz, lesson_hinted}`: never evidence (content quizzes until a calibrated generator) | `is_objective_evidence` |
 
 ### Feedback mode: formative, never evidence
 
