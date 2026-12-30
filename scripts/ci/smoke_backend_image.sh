@@ -13,6 +13,7 @@ cat > "$SMOKE_ENV" <<'ENV'
 APP_ENV=production
 SECRET_KEY=smoke-throwaway-value
 ALLOWED_ORIGINS=https://smoke.invalid
+ALLOWED_HOSTS=127.0.0.1
 GOOGLE_CLIENT_ID=smoke
 GOOGLE_ADMIN_CLIENT_ID=smoke
 ENV
