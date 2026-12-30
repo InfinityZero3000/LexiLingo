@@ -52,23 +52,23 @@ class BackendAuthHeaderProvider {
 
   Future<Map<String, String>> call() async {
     try {
-      var tokens = await tokenStorage.getTokens();
-      if (tokens == null || tokens.accessToken.isEmpty) {
+      // One storage read: each is a keystore call on a phone, and this runs
+      // before every request.
+      var token = await tokenStorage.getAccessToken();
+      if (token == null || token.isEmpty) {
         logWarn(_tag, 'No tokens available');
         return const {};
       }
 
-      if (refreshTokens != null && isAccessTokenExpiring(tokens.accessToken)) {
+      if (refreshTokens != null && isAccessTokenExpiring(token)) {
         logInfo(_tag, 'Access token expiring — refreshing before request');
         if (await refreshTokens!()) {
-          tokens = await tokenStorage.getTokens();
-          if (tokens == null || tokens.accessToken.isEmpty) {
-            return const {};
-          }
+          token = await tokenStorage.getAccessToken();
+          if (token == null || token.isEmpty) return const {};
         }
       }
 
-      return {'Authorization': 'Bearer ${tokens.accessToken}'};
+      return {'Authorization': 'Bearer $token'};
     } catch (e) {
       logError(_tag, 'Error getting tokens: $e');
       return const {};

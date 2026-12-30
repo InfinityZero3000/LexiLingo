@@ -16,6 +16,7 @@ import 'models.dart';
 import 'network_info.dart';
 import 'response_models.dart';
 import 'token_subject.dart';
+import 'repeatable_posts.dart';
 
 /// HTTP client with basic interceptors, connectivity check, and error mapping.
 class ApiClient {
@@ -477,18 +478,6 @@ class ApiClient {
   // Maximum number of additional attempts after the first one.
   static const int _maxRetries = 1;
 
-  static final _topicMessagePost = RegExp(r'/topic-sessions/[^/]+/messages$');
-
-  /// POSTs a resend would charge twice: buying or using an item, and a chat
-  /// turn (each one is a paid LLM call and a slot of the Free cap, and the
-  /// server may have answered before the response was lost).
-  static bool isNonRepeatablePost(String path) =>
-      path.endsWith('/gamification/shop/purchase') ||
-      path.endsWith('/gamification/inventory/use') ||
-      path.endsWith('/chat/messages') ||
-      path.endsWith('/lexi/chat') ||
-      _topicMessagePost.hasMatch(path);
-
   // A deploy swaps the backend container and the gateway answers 502 meanwhile;
   // reads are safe to repeat for long enough to outlast it.
   static const int _maxGatewayRetries = 3;
@@ -497,7 +486,7 @@ class ApiClient {
   /// Internal method: sends request and returns raw ApiResponse.
   ///
   /// Automatically retries up to [_maxRetries] times on 5xx responses and
-  /// transient network/timeout errors; a GET answered 502/503/504 gets up to
+  /// transient network/timeout errors (a POST only when [isRepeatablePost]); a GET answered 502/503/504 gets up to
   /// [_maxGatewayRetries], waiting up to 1 s, 2 s, then 3 s.
   /// 4xx client errors (except 401, which is handled by TokenRefreshInterceptor)
   /// are NOT retried.
@@ -625,7 +614,7 @@ class ApiClient {
 
     await _notifyRequest(req);
 
-    var maxRetries = method == 'POST' && isNonRepeatablePost(uri.path)
+    var maxRetries = method == 'POST' && !isRepeatablePost(uri.path)
         ? 0
         : _maxRetries;
     for (int attempt = 0; attempt <= maxRetries; attempt++) {

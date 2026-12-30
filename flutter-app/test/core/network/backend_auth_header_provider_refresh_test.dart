@@ -14,17 +14,22 @@ String _jwtExpiringIn(Duration d) {
 class _Storage extends Fake implements TokenStorage {
   _Storage(this.tokens);
   AuthTokens tokens;
+  int reads = 0;
 
   @override
-  Future<AuthTokens?> getTokens() async => tokens;
+  Future<String?> getAccessToken() async {
+    reads++;
+    return tokens.accessToken;
+  }
 }
 
 void main() {
   test('a still-valid access token is sent without any refresh', () async {
     final token = _jwtExpiringIn(const Duration(minutes: 20));
     var refreshes = 0;
+    final storage = _Storage(AuthTokens(accessToken: token, refreshToken: 'r'));
     final provider = BackendAuthHeaderProvider(
-      tokenStorage: _Storage(AuthTokens(accessToken: token, refreshToken: 'r')),
+      tokenStorage: storage,
       refreshTokens: () async {
         refreshes++;
         return true;
@@ -34,6 +39,7 @@ void main() {
     final headers = await Future.wait([provider(), provider(), provider()]);
 
     expect(refreshes, 0);
+    expect(storage.reads, 3, reason: 'one storage read per request');
     expect(headers.every((h) => h['Authorization'] == 'Bearer $token'), isTrue);
   });
 

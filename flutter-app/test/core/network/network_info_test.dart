@@ -18,13 +18,16 @@ class _FakeConnectivity implements Connectivity {
 }
 
 void main() {
-  test('web never blocks a request on navigator.onLine reporting offline', () async {
-    final connectivity = _FakeConnectivity([ConnectivityResult.none]);
-    final info = NetworkInfoImpl(connectivity: connectivity, isWeb: true);
+  test(
+    'web never blocks a request on navigator.onLine reporting offline',
+    () async {
+      final connectivity = _FakeConnectivity([ConnectivityResult.none]);
+      final info = NetworkInfoImpl(connectivity: connectivity, isWeb: true);
 
-    expect(await info.isConnected, isTrue);
-    expect(connectivity.checks, 0);
-  });
+      expect(await info.isConnected, isTrue);
+      expect(connectivity.checks, 0);
+    },
+  );
 
   test('native still reports offline when every interface is down', () async {
     final info = NetworkInfoImpl(
@@ -35,14 +38,15 @@ void main() {
     expect(await info.isConnected, isFalse);
   });
 
-  test('native with no resolvable probe host is offline', () async {
+  test('native sends the request whenever one interface is up', () async {
     final info = NetworkInfoImpl(
-      connectivity: _FakeConnectivity([ConnectivityResult.wifi]),
-      probeHosts: const ['nonexistent.invalid'],
-      dnsCheckTimeout: const Duration(milliseconds: 500),
+      connectivity: _FakeConnectivity([
+        ConnectivityResult.none,
+        ConnectivityResult.wifi,
+      ]),
       isWeb: false,
     );
 
-    expect(await info.isConnected, isFalse);
+    expect(await info.isConnected, isTrue);
   });
 }
