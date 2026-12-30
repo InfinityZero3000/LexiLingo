@@ -1,0 +1,11 @@
+# Test and lint tools. The runtime images install requirements.lock only; CI and local
+# development install this file with the lock as constraints:
+#   pip install -c requirements.lock -r requirements-dev.txt
+-r requirements.txt
+
+pytest==9.2.0
+pytest-asyncio==1.5.0
+black>=26.10.1
+isort>=8.0.1
+flake8>=7.5.0
+ruff==0.15.20

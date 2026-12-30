@@ -321,7 +321,7 @@ if ! check_service 8000; then
     # Check if venv exists
     if [ ! -d "$BACKEND_VENV" ]; then
         echo -e "   ${RED}[ERROR] Virtual environment not found at $BACKEND_VENV${NC}"
-        echo -e "   ${YELLOW}Run: cd backend-service && python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt${NC}"
+        echo -e "   ${YELLOW}Run: cd backend-service && python3 -m venv venv && source venv/bin/activate && pip install -c requirements.lock -r requirements-dev.txt${NC}"
         exit 1
     fi
 
