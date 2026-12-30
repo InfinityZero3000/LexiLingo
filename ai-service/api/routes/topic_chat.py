@@ -58,6 +58,7 @@ from api.services.topic_catalog_service import get_topic_catalog_service
 from api.services.topic_preloader import get_topic_preloader
 from api.services.topic_prompt_builder import TopicPromptBuilder
 from api.core.redis_client import get_redis
+from api.services.chat_turn import ChatTurn
 from api.services.topic_chat_service import (
     build_turn_hints,
     turn_was_graded,
@@ -66,6 +67,7 @@ from api.services.topic_chat_service import (
     persist_topic_turn,
     resolve_kg_seeds,
     sanitize_topic_response,
+    settled_model,
     stream_tracecag_topic_message,
 )
 
@@ -445,6 +447,7 @@ async def send_topic_message(
     The AI will respond in character based on the story's role persona,
     and provide educational hints (grammar/vocabulary) when appropriate.
     """
+    turn: ChatTurn | None = None
     try:
         start_time = time.time()
         request_id = request_context.headers.get("X-Request-Id") or str(uuid.uuid4())
@@ -461,6 +464,7 @@ async def send_topic_message(
         quota = await enforce_llm_quota(
             current_user.user_id, "topic.send_message", text=request.message
         )
+        turn = ChatTurn(current_user.user_id, start_time)
 
         history = await repo.get_history(session_id, limit=10)
         
@@ -487,6 +491,7 @@ async def send_topic_message(
         )
 
         if not tracecag_result.ai_response:
+            await turn.fail()
             raise HTTPException(status_code=500, detail="No response from AI")
 
         clean_response, parsed_hints, accepted_errors = build_turn_hints(
@@ -497,7 +502,10 @@ async def send_topic_message(
         )
         display_response = sanitize_topic_response(clean_response or tracecag_result.ai_response)
         if not display_response:
+            await turn.fail()
             raise HTTPException(status_code=503, detail="No safe response available")
+        llm_metadata = tracecag_result.llm_metadata
+        truncated = bool(llm_metadata.get("truncated"))
         if accepted_errors:
             from api.core.redis_client import record_learner_errors
             await record_learner_errors(request.user_id, accepted_errors)
@@ -508,7 +516,9 @@ async def send_topic_message(
             message=request.message,
             ai_response=display_response,
             repo=repo,
+            truncated=truncated,
         )
+        llm_metadata.update(await turn.finish(settled_model(llm_metadata), truncated=truncated))
 
         if tracecag_result.trace_result and not scripted and turn_was_graded(tracecag_result.trace_result):
             try:
@@ -540,7 +550,7 @@ async def send_topic_message(
                 "request_id": request_id,
                 "user_id": current_user.user_id,
                 "endpoint": "topic.send_message",
-                "status": "success",
+                "status": turn.status,
                 "session_id": session_id,
                 "latency_ms": processing_time,
                 "quota": {
@@ -562,13 +572,15 @@ async def send_topic_message(
             clean_response=display_response,
             educational_hints=educational_hints_dict,
             processing_time_ms=processing_time,
-            llm_metadata=tracecag_result.llm_metadata,
+            llm_metadata=llm_metadata,
         )
         
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Failed to send topic message: {e}")
+        if turn is not None:
+            await turn.fail()
         raise HTTPException(
             status_code=500,
             detail="Failed to send message"

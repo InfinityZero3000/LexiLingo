@@ -13,7 +13,10 @@ from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, Callable, Coroutine, Iterable
 
 from api.repositories.topic_chat_repository import TopicChatRepository
-from api.services.lexi_chat_service import HEARTBEAT_INTERVAL_S
+from api.core.background import spawn
+from api.services.chat_turn import ChatTurn, graphless_state
+from api.services.lexi_chat_service import HEARTBEAT_INTERVAL_S, STREAM_PERSIST_TIMEOUT_S
+from api.services.lexi_turn_store import SAFE_RESPONSE_MODEL
 from api.services.subgraph_hot_cache import get_subgraph
 from api.services.internal_payloads import strip_jit_graph_blocks
 import os
@@ -59,6 +62,12 @@ async def build_topic_learner_profile(user_id: str | None, story_level: str) -> 
 
 _PRIMARY_TIMEOUT = _env_float("TOPIC_TRACECAG_TIMEOUT_SEC", 12.0)
 _RETRY_TIMEOUT = _env_float("TOPIC_TRACECAG_RETRY_TIMEOUT_SEC", 6.0)
+# The JSON route sends nothing until the reply is whole, so its last attempt is bounded too.
+_GRAPHLESS_TIMEOUT = 20.0
+
+
+class _ModelUnavailable(RuntimeError):
+    """The pipeline ran but no provider answered: asking the same providers again will not help."""
 
 
 def sanitize_topic_response(text: str) -> str:
@@ -151,7 +160,7 @@ async def call_tracecag_with_retry(
     primary_timeout: float = _PRIMARY_TIMEOUT,
     retry_timeout: float = _RETRY_TIMEOUT,
 ) -> TracecagResult:
-    """Primary TraceCAG call -> degraded retry -> SAFE_FIXED_RESPONSE fallback."""
+    """Primary TraceCAG call -> degraded retry -> reply without the graph -> SAFE_FIXED_RESPONSE."""
     from api.services.orchestrator import get_orchestrator
 
     learner_profile = await build_topic_learner_profile(user_id, difficulty_level)
@@ -219,7 +228,7 @@ async def call_tracecag_with_retry(
         )
         ai_response = str(retry_result.get("tutor_response") or "").strip()
         if not ai_response or retry_result.get("error") or "safe_tutor_fallback" in (retry_result.get("metadata") or {}).get("models_used", []):
-            raise RuntimeError("TraceCAG degraded retry returned empty tutor_response")
+            raise _ModelUnavailable("TraceCAG degraded retry returned empty tutor_response")
         retry_meta = retry_result.get("metadata", {}) or {}
         llm_metadata = {
             "provider": "trace-cag",
@@ -237,15 +246,78 @@ async def call_tracecag_with_retry(
 
     except Exception as retry_err:
         logger.error("TraceCAG failed for topic chat (degraded retry): %s", retry_err)
+        reply, provider_info = "", {}
+        if not isinstance(retry_err, _ModelUnavailable):
+            state = graphless_state(
+                user_text=message,
+                session_id=session_id,
+                user_id=user_id,
+                learner_profile=learner_profile,
+                history=conversation_history[-6:],
+                reason=type(retry_err).__name__,
+                topic_system_prompt=topic_system_prompt,
+                external_context=external_context,
+            )
+            try:
+                async with asyncio.timeout(_GRAPHLESS_TIMEOUT):
+                    reply, provider_info = await _generate_reply(state, message)
+            except Exception as gen_err:
+                logger.error("Topic chat reply without the graph failed: %s", gen_err)
         return TracecagResult(
-            ai_response=SAFE_FIXED_RESPONSE,
-            llm_metadata={
-                "provider": "trace-cag_safe_response",
-                "model": "safe_fixed_response",
-                "latency_ms": 0,
-                "fallback_used": True,
-            },
+            ai_response=reply or SAFE_FIXED_RESPONSE,
+            llm_metadata=_streamed_llm_metadata(
+                provider_info, {"fallback_used": True, "retry_mode": "graphless"}
+            ) if reply else dict(_SAFE_LLM_METADATA),
         )
+
+
+_SAFE_LLM_METADATA = {
+    "provider": SAFE_RESPONSE_MODEL,
+    "model": "safe_fixed_response",
+    "latency_ms": 0,
+    "fallback_used": True,
+}
+
+
+async def _generate_reply(state: dict[str, Any], message: str) -> tuple[str, dict[str, Any]]:
+    """The whole reply for a prepared (or graphless) state, and which provider wrote it."""
+    from api.services.trace_cag.nodes_v2 import build_generation_prompt, stream_llm_tokens
+
+    provider_info: dict[str, Any] = {}
+    system_prompt, llm_messages = build_generation_prompt(state)
+    tokens = [
+        token
+        async for token in stream_llm_tokens(
+            system_prompt=system_prompt,
+            messages=llm_messages,
+            user_input=message,
+            provider_info=provider_info,
+        )
+    ]
+    return "".join(tokens).strip(), provider_info
+
+
+def _streamed_llm_metadata(
+    provider_info: dict[str, Any], context_meta: dict[str, Any]
+) -> dict[str, Any]:
+    metadata = {
+        "provider": "trace-cag",
+        "model": f"{provider_info.get('provider', 'unknown')}/{provider_info.get('model', 'unknown')}",
+        "latency_ms": context_meta.get("context_latency_ms", 0),
+        "fallback_used": context_meta.get("fallback_used", False),
+    }
+    if "retry_mode" in context_meta:
+        metadata["retry_mode"] = context_meta["retry_mode"]
+    if provider_info.get("truncated"):
+        metadata["truncated"] = True
+    return metadata
+
+
+def settled_model(llm_metadata: dict[str, Any]) -> str:
+    """The model name a topic turn is refunded and audited under."""
+    if llm_metadata.get("provider") == SAFE_RESPONSE_MODEL:
+        return SAFE_RESPONSE_MODEL
+    return str(llm_metadata.get("model") or "trace-cag")
 
 
 def _norm_prompt(text: str) -> str:
@@ -318,6 +390,7 @@ async def persist_topic_turn(
     message: str,
     ai_response: str,
     repo: TopicChatRepository,
+    truncated: bool = False,
 ) -> str:
     """Insert user + AI messages, update session activity. Returns ai_message_id."""
     now = datetime.now(timezone.utc)
@@ -338,6 +411,7 @@ async def persist_topic_turn(
             "content": ai_response,
             "role": "assistant",
             "timestamp": now,
+            **({"truncated": True} if truncated else {}),
         },
     ])
     await repo.update_session_activity(session_id, now, message_count_increment=2)
@@ -366,8 +440,8 @@ async def stream_tracecag_topic_message(
 
     Events: thinking / heartbeat / chunk / done / error.
 
-    Mirrors call_tracecag_with_retry's 2-tier fallback (primary -> degraded
-    retry -> SAFE_FIXED_RESPONSE) so the streaming endpoint is no less
+    Mirrors call_tracecag_with_retry's fallbacks (primary -> degraded retry ->
+    graphless reply -> SAFE_FIXED_RESPONSE) so the streaming endpoint is no less
     resilient than the JSON one, but calls analyze_for_streaming
     (generation_policy="skip") instead of orchestrator.process() so the full
     KG/diagnosis/retrieval context is still built, and streams the LLM call
@@ -375,10 +449,37 @@ async def stream_tracecag_topic_message(
     sanitized (EducationalHintsParser + sanitize_topic_response) BEFORE any
     text reaches the client — chunks are words of the already-clean
     response, never raw provider deltas, so internal markers can't leak.
+    The save starts before the first chunk, so a reply the learner saw is stored
+    even when the client leaves.
     """
     from api.core.audit_emitter import emit_ai_audit_event
     from api.services.orchestrator import get_orchestrator
-    from api.services.trace_cag.nodes_v2 import build_generation_prompt, stream_llm_tokens
+
+    turn = ChatTurn(user_id, start_time)
+
+    async def _audit(latency_ms: int) -> None:
+        await emit_ai_audit_event({
+            "request_id": request_id,
+            "user_id": user_id,
+            "endpoint": "topic.send_message.stream",
+            "status": turn.status,
+            "session_id": session_id,
+            "latency_ms": latency_ms,
+            "quota": {
+                "rpm_used": quota.rpm_used,
+                "rpm_limit": quota.rpm_limit,
+                "rpd_used": quota.rpd_used,
+                "rpd_limit": quota.rpd_limit,
+                "tpm_used": quota.tpm_used,
+                "tpm_limit": quota.tpm_limit,
+                "tpd_used": quota.tpd_used,
+                "tpd_limit": quota.tpd_limit,
+            },
+        })
+
+    async def _error(text: str) -> str:
+        await _audit(int((time.time() - start_time) * 1000))
+        return f"event: error\ndata: {json.dumps({'error': text})}\n\n"
 
     yield "event: thinking\ndata: {}\n\n"
 
@@ -393,10 +494,8 @@ async def stream_tracecag_topic_message(
                 orchestrator = item
     except Exception as exc:
         logger.error("Topic /stream orchestrator warm failed: %s", exc)
-        yield (
-            f"event: error\ndata: "
-            f"{json.dumps({'error': 'Service is starting up. Please try again.'})}\n\n"
-        )
+        await turn.fail()
+        yield await _error("Service is starting up. Please try again.")
         return
 
     def _prep_kwargs(hist: list[dict[str, Any]]) -> dict[str, Any]:
@@ -457,54 +556,44 @@ async def stream_tracecag_topic_message(
             }
         except Exception as retry_err:
             logger.error("Topic /stream context prep failed (degraded retry): %s", retry_err)
-            raw_state = None
+            raw_state = graphless_state(
+                user_text=message,
+                session_id=session_id,
+                user_id=user_id,
+                learner_profile=learner_profile,
+                history=conversation_history[-6:],
+                reason=type(retry_err).__name__,
+                topic_system_prompt=topic_system_prompt,
+                external_context=external_context,
+            )
+            context_meta = {"fallback_used": True, "retry_mode": "graphless"}
 
-    provider_info: dict[str, str] = {}
+    provider_info: dict[str, Any] = {}
     ai_response = ""
-    if raw_state is not None:
-        try:
-            system_prompt, llm_messages = build_generation_prompt(raw_state)
-            tokens: list[str] = []
-            async for token in stream_llm_tokens(
-                system_prompt=system_prompt,
-                messages=llm_messages,
-                user_input=message,
-                provider_info=provider_info,
-            ):
-                tokens.append(token)
-            ai_response = "".join(tokens).strip()
-        except Exception as gen_err:
-            logger.error("Topic /stream LLM generation error: %s", gen_err)
-            ai_response = ""
+    try:
+        ai_response, provider_info = await _generate_reply(raw_state, message)
+    except Exception as gen_err:
+        logger.error("Topic /stream LLM generation error: %s", gen_err)
 
+    truncated = bool(ai_response) and bool(provider_info.get("truncated"))
     if ai_response:
-        llm_metadata = {
-            "provider": "trace-cag",
-            "model": f"{provider_info.get('provider', 'unknown')}/{provider_info.get('model', 'unknown')}",
-            "latency_ms": context_meta.get("context_latency_ms", 0),
-            "fallback_used": context_meta.get("fallback_used", False),
-        }
-        if "retry_mode" in context_meta:
-            llm_metadata["retry_mode"] = context_meta["retry_mode"]
+        llm_metadata = _streamed_llm_metadata(provider_info, context_meta)
     else:
         ai_response = SAFE_FIXED_RESPONSE
-        llm_metadata = {
-            "provider": "trace-cag_safe_response",
-            "model": "safe_fixed_response",
-            "latency_ms": 0,
-            "fallback_used": True,
-        }
+        llm_metadata = dict(_SAFE_LLM_METADATA)
 
     clean_response, parsed_hints, accepted_errors = build_turn_hints(
         ai_response,
-        raw_state.get("diagnosis_errors") if raw_state is not None else None,
+        raw_state.get("diagnosis_errors"),
         message,
         scripted,
     )
     display_response = sanitize_topic_response(clean_response or ai_response)
     if not display_response:
-        yield 'event: error\ndata: {"error":"No safe response available"}\n\n'
+        await turn.fail()
+        yield await _error("No safe response available")
         return
+    llm_metadata.update(await turn.finish(settled_model(llm_metadata), truncated=truncated))
     if accepted_errors:
         from api.core.redis_client import record_learner_errors
         await record_learner_errors(user_id, accepted_errors)
@@ -513,18 +602,33 @@ async def stream_tracecag_topic_message(
     if parsed_hints and parsed_hints.has_hints():
         educational_hints_dict = parsed_hints.to_dict()
 
+    save = spawn(
+        asyncio.wait_for(
+            persist_topic_turn(
+                session_id=session_id,
+                user_id=user_id,
+                message=message,
+                ai_response=display_response,
+                repo=repo,
+                truncated=truncated,
+            ),
+            timeout=STREAM_PERSIST_TIMEOUT_S,
+        ),
+        name="topic_turn_save",
+    )
+
     for word in (display_response.split(" ") if display_response else []):
         yield f"event: chunk\ndata: {json.dumps({'text': word + ' '})}\n\n"
 
-    ai_message_id = await persist_topic_turn(
-        session_id=session_id,
-        user_id=user_id,
-        message=message,
-        ai_response=display_response,
-        repo=repo,
-    )
+    try:
+        ai_message_id = await asyncio.shield(save)
+    except Exception:
+        # Logged by the save itself. The learner has the text, but this chat will not remember it.
+        turn.status = "degraded"
+        yield await _error("This reply could not be saved to the chat history.")
+        return
 
-    if raw_state is not None and not scripted and turn_was_graded(raw_state):
+    if not scripted and turn_was_graded(raw_state):
         try:
             from api.services.learner_observation_spool import persist_trace_observations
 
@@ -561,21 +665,4 @@ async def stream_tracecag_topic_message(
         "Topic /stream complete — %dms, model: %s",
         processing_time, llm_metadata.get("model"),
     )
-    await emit_ai_audit_event({
-        "request_id": request_id,
-        "user_id": user_id,
-        "endpoint": "topic.send_message.stream",
-        "status": "success",
-        "session_id": session_id,
-        "latency_ms": processing_time,
-        "quota": {
-            "rpm_used": quota.rpm_used,
-            "rpm_limit": quota.rpm_limit,
-            "rpd_used": quota.rpd_used,
-            "rpd_limit": quota.rpd_limit,
-            "tpm_used": quota.tpm_used,
-            "tpm_limit": quota.tpm_limit,
-            "tpd_used": quota.tpd_used,
-            "tpd_limit": quota.tpd_limit,
-        },
-    })
+    await _audit(processing_time)

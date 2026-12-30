@@ -29,8 +29,8 @@ from fastapi import HTTPException
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from api.core.auth import AuthenticatedUser
-from api.core.quota_guard import LLM_FREE_TIER_KEY, refund_daily_request
 from api.services import lexi_turn_store
+from api.services.chat_turn import audit_status, graphless_state, settle_unanswered_turn
 from api.services.lexi_chat_schemas import (
     LexiChatRequest,
     LexiChatResponse,
@@ -78,29 +78,11 @@ SAFE_FIXED_RESPONSE = (
     "Squawk! I'm temporarily unavailable right now. "
     "Please try again in a moment."
 )
-# The turn an apology refunds is the one enforce_llm_quota charged.
-FREE_CHAT_QUOTA_KEY = LLM_FREE_TIER_KEY
-BUSY_RETRY_AFTER_SECONDS = 15
-
 STREAM_PERSIST_TIMEOUT_S = 5.0
 
 
 def _chunk_event(text: str) -> str:
     return f"event: chunk\ndata: {json.dumps({'text': text})}\n\n"
-
-
-async def settle_unanswered_turn(user_id: str, model_used: str, charged_at: float) -> Dict[str, Any]:
-    """An apology is not an answer: give the free turn back and tell the app when to try again."""
-    if model_used != SAFE_RESPONSE_MODEL:
-        return {}
-    await refund_daily_request(user_id, FREE_CHAT_QUOTA_KEY, charged_at)
-    return {"retry_after": BUSY_RETRY_AFTER_SECONDS}
-
-
-def audit_status(model_used: str) -> str:
-    """The canned apology is a 200 for the client but a failed turn for ops;
-    reporting it as "success" hid a dead provider from the audit trail."""
-    return "degraded" if model_used == SAFE_RESPONSE_MODEL else "success"
 
 
 # SSE stream settings
@@ -460,41 +442,6 @@ async def run_lexi_pipeline(
     )
 
 
-def _graphless_state(
-    *,
-    user_text: str,
-    session_id: str,
-    request: "LexiChatRequest",
-    learner_profile: Dict[str, Any],
-    history: List[Dict[str, Any]],
-    reason: str,
-) -> Dict[str, Any]:
-    """State for a turn whose graph failed: persona, learner and history are known, nothing was graded.
-
-    `degraded_reason` marks it so the caller records no score, evidence or cache entry for it.
-    """
-    from api.services.trace_cag.state import create_initial_state
-
-    state: Dict[str, Any] = dict(create_initial_state(
-        user_input=user_text,
-        session_id=session_id,
-        user_id=request.user_id,
-        input_type=request.input_type,
-        learner_profile=learner_profile,
-        cache_policy="off",
-        generation_policy="skip",
-    ))
-    state.update(
-        conversation_history=history,
-        diagnosis_confidence=0.0,
-        path="degraded",
-        error=reason,
-        degraded_reason=reason,
-        diagnosis_graded=False,
-    )
-    return state
-
-
 async def stream_lexi_chat(
     request: "LexiChatRequest",
     session_id: str,
@@ -706,10 +653,11 @@ async def _stream_lexi_chat(
     except Exception as exc:
         # An error event would only make the app resend the turn to /chat, which runs the same failing graph.
         logger.exception("Lexi /stream context prep failed; replying without the graph")
-        raw_state = _graphless_state(
+        raw_state = graphless_state(
             user_text=user_text,
             session_id=session_id,
-            request=request,
+            user_id=request.user_id,
+            input_type=request.input_type,
             learner_profile=learner_profile,
             history=history,
             reason=type(exc).__name__,
