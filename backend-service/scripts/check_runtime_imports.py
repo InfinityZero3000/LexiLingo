@@ -3,6 +3,19 @@
 import importlib
 import pkgutil
 
+STARTUP_MODULES = (
+    "alembic.command",
+    "celery.apps.worker",
+    "celery.backends.redis",
+    "celery.beat",
+    "celery.bin.celery",
+    "celery.concurrency.prefork",
+    "celery.concurrency.thread",
+    "uvicorn.loops.auto",
+    "uvicorn.protocols.http.auto",
+    "uvicorn.protocols.websockets.auto",
+)
+
 
 def main() -> None:
     from kombu import Connection
@@ -10,7 +23,7 @@ def main() -> None:
     from app.core.celery_app import celery_app
 
     celery_app.loader.import_default_modules()
-    for module in ("celery.apps.worker", "celery.beat", "celery.concurrency.thread", "celery.concurrency.prefork"):
+    for module in STARTUP_MODULES:
         importlib.import_module(module)
     # The transport is imported on first use, so importing Celery alone does not reach it.
     Connection("redis://127.0.0.1:6379/0").transport
