@@ -58,6 +58,8 @@ redis>=8.1.0,<9.0.0
 # install died at pip resolution. celery 5.7 is the release that takes kombu 5.7.
 kombu>=5.7.0,<5.8
 celery>=5.7.0,<5.8
+# kombu's Redis transport imports this without declaring it; without it no worker starts.
+packaging>=26.4
 
 # System metrics (used by admin monitoring endpoints)
 psutil>=6.1.1

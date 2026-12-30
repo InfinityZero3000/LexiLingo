@@ -81,6 +81,23 @@ jobs:
         working-directory: .
         run: scripts/lock-deps.sh --check
 
+      # The job itself has the test tools installed, which hides a package only they bring in: on
+      # 2026-12-30 the workers could not start in the image while every check here was green.
+      - name: API and workers start with only what the image installs
+        env:
+          PYTHONPATH: .
+          REDIS_URL: redis://127.0.0.1:1/0
+        run: |
+          uv venv --quiet "$RUNNER_TEMP/image-env"
+          uv pip install --quiet --python "$RUNNER_TEMP/image-env/bin/python" -r requirements.lock
+          "$RUNNER_TEMP/image-env/bin/python" -c "
+          from app.main import app
+          from app.core.celery_app import celery_app
+          celery_app.loader.import_default_modules()
+          celery_app.connection_for_read().transport
+          print(len(celery_app.tasks), 'tasks; API and workers start')
+          "
+
       # Undefined names, unused imports and syntax errors. Style rules stay advisory.
       - name: Ruff correctness checks
         run: ruff check app --select E9,F
