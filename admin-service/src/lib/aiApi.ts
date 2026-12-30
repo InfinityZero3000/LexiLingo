@@ -114,31 +114,6 @@ export const getLlmKeyMonitoring = () =>
 
 // ─── Backend monitoring ───────────────────────────────────────────────────────
 
-export type SystemMetrics = {
-  cpu_percent: number;
-  memory: {
-    total_mb: number;
-    used_mb: number;
-    available_mb: number;
-    percent: number;
-  };
-  disk: {
-    total_gb: number;
-    used_gb: number;
-    free_gb: number;
-    percent: number;
-  };
-  load_avg: { "1m": number; "5m": number; "15m": number };
-  network: {
-    bytes_sent_mb: number;
-    bytes_recv_mb: number;
-    packets_sent: number;
-    packets_recv: number;
-  };
-  disk_io: { read_mb: number; write_mb: number };
-  timestamp: string;
-};
-
 export type ServicesHealth = {
   postgres: "healthy" | "unhealthy" | "unknown";
   redis: "healthy" | "unhealthy" | "not_configured" | "unknown";
@@ -157,9 +132,6 @@ export type RequestStats = {
   requests_last_minute?: number;
   timestamp: string;
 };
-
-export const getSystemMetrics = () =>
-  apiFetch<SystemMetrics>(`${ENV.backendUrl}/admin/monitoring/system`);
 
 export const getServicesHealth = () =>
   apiFetch<ServicesHealth>(`${ENV.backendUrl}/admin/monitoring/services`);

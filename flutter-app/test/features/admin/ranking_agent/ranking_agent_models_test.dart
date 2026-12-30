@@ -65,16 +65,4 @@ void main() {
     expect(ready.canApply, isTrue);
     expect(blocked.canApply, isFalse);
   });
-
-  test('RankingAgentPreview.fromJson parses artifact and warnings', () {
-    final preview = RankingAgentPreview.fromJson({
-      'artifact': {'affected_users': 10},
-      'warnings': ['review before applying'],
-      'blocking_errors': [],
-    });
-
-    expect(preview.artifact['affected_users'], 10);
-    expect(preview.warnings, ['review before applying']);
-    expect(preview.blockingErrors, isEmpty);
-  });
 }

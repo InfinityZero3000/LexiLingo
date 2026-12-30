@@ -60,24 +60,6 @@ class RankingAgentJob {
       ((progress['percent'] as num?)?.round() ?? 0).clamp(0, 100);
 }
 
-class RankingAgentPreview {
-  final Map<String, dynamic> artifact;
-  final List<String> warnings, blockingErrors;
-
-  const RankingAgentPreview({
-    required this.artifact,
-    required this.warnings,
-    required this.blockingErrors,
-  });
-
-  factory RankingAgentPreview.fromJson(Map<String, dynamic> json) =>
-      RankingAgentPreview(
-        artifact: RankingAgentJob._map(json['artifact']),
-        warnings: RankingAgentJob._strings(json['warnings']),
-        blockingErrors: RankingAgentJob._strings(json['blocking_errors']),
-      );
-}
-
 class RankingAgentRepository {
   static const _jobs = '/admin/ranking-agent/jobs';
   ApiClient get _api => ApiClient.instance;
@@ -105,11 +87,6 @@ class RankingAgentRepository {
 
   Future<RankingAgentJob> getJob(String id) async =>
       RankingAgentJob.fromJson(unwrapObject(await _api.get('$_jobs/$id')));
-
-  Future<RankingAgentPreview> getPreview(String id) async =>
-      RankingAgentPreview.fromJson(
-        unwrapObject(await _api.get('$_jobs/$id/preview')),
-      );
 
   Future<RankingAgentJob> applyJob(String id) async {
     final result = unwrapObject(await _api.post('$_jobs/$id/apply'));

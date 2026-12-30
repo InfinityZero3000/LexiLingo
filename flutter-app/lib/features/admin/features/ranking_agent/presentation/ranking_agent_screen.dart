@@ -76,20 +76,13 @@ class _RankingAgentScreenState extends State<RankingAgentScreen> {
     }
   }
 
-  Future<void> _preview(RankingAgentJob job) async {
-    try {
-      final preview = await _repo.getPreview(job.id);
-      if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (_) => RankingPreviewSheet(job: job, preview: preview),
-      );
-    } catch (e) {
-      _toast(e, 'adminGrowth.ranking.previewMissing');
-    }
-  }
+  // A preview-ready job already carries what it would write.
+  Future<void> _preview(RankingAgentJob job) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => RankingPreviewSheet(job: job),
+  );
 
   Future<void> _action(RankingAgentJob job, String action) async {
     if (action == 'apply') {
@@ -595,18 +588,13 @@ class _Choices extends StatelessWidget {
 }
 
 class RankingPreviewSheet extends StatelessWidget {
-  const RankingPreviewSheet({
-    super.key,
-    required this.job,
-    required this.preview,
-  });
+  const RankingPreviewSheet({super.key, required this.job});
 
   final RankingAgentJob job;
-  final RankingAgentPreview preview;
 
   @override
   Widget build(BuildContext context) {
-    final a = preview.artifact;
+    final a = job.artifact ?? const <String, dynamic>{};
     final entries = switch (job.jobType) {
       'weekly_settlement' => {
         'adminGrowth.ranking.pWeek': a['week_start'] ?? '—',
@@ -648,17 +636,17 @@ class RankingPreviewSheet extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
-            if (preview.warnings.isNotEmpty)
+            if (job.warnings.isNotEmpty)
               Text(
                 'adminGrowth.ranking.warningsLabel'.tr(
-                  args: [preview.warnings.join('\n')],
+                  args: [job.warnings.join('\n')],
                 ),
                 style: TextStyle(color: context.statusWarning),
               ),
-            if (preview.blockingErrors.isNotEmpty)
+            if (job.blockingErrors.isNotEmpty)
               Text(
                 'adminGrowth.ranking.blockingLabel'.tr(
-                  args: [preview.blockingErrors.join('\n')],
+                  args: [job.blockingErrors.join('\n')],
                 ),
                 style: TextStyle(color: scheme.error),
               ),
