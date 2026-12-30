@@ -18,6 +18,17 @@ Trình duyệt / app ──HTTPS──▶ Cloudflare (proxy, cam)  ──HTTPS�
 - Container LexiLingo đã chạy đủ stack và trả lời đúng qua `http://10.77.0.10` với header `Host: api.lexilingo.me`. Nginx dùng chung gọi được tới địa chỉ này (đã thử từ container `api_gateway`).
 - nginx dùng chung đọc cấu hình ở `/home/ubuntu/workplace/gateway/` (`nginx.conf` nạp `conf.d/*.conf` và `conf.d/*/*.conf`), certbot ở `certbot/conf` (thư mục do root sở hữu).
 
+## Gia hạn chứng chỉ của Vercel (90 ngày một lần)
+
+`lexilingo.me`, `www` và `admin` dùng chung chứng chỉ `*.lexilingo.me` trên Vercel. Proxy Cloudflare che mất bước kiểm tra của Vercel nên nó không tự gia hạn được, dù `vercel certs ls` ghi `renew yes`. Người dùng chỉ thấy chứng chỉ của Cloudflare, nên khi chứng chỉ này hết hạn web vẫn chạy; workflow `Certificates` báo đỏ mỗi ngày khi còn dưới 21 ngày.
+
+1. `vercel certs issue "*.lexilingo.me" lexilingo.me --challenge-only` in ra hai bản ghi TXT.
+2. Cloudflare → DNS → Records: thêm **cả hai**, cùng tên `_acme-challenge`. Giữ nguyên proxy (đám mây cam).
+3. Khi `dig +short TXT _acme-challenge.lexilingo.me @1.1.1.1` hiện đủ hai mã: `vercel certs issue "*.lexilingo.me" lexilingo.me`.
+4. `scripts/check-certificates.sh` phải báo `ok` cho cả bảy dòng. Sau đó xoá hai bản ghi TXT.
+
+Không chuyển bản ghi sang DNS only để gia hạn: web bật HSTS, nên trình duyệt chặn hẳn khách cho tới khi có chứng chỉ mới.
+
 ## Bước 0: quyết định trước khi chuyển
 
 1. **Dữ liệu chỉ tới 2026-09-04.** Mọi thứ phát sinh trên máy chủ cũ sau thời điểm đó (nếu nó còn nhận ghi) không có trong bản khôi phục. Xác nhận máy cũ đã thôi nhận lưu lượng ghi trước khi chuyển DNS.

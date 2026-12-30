@@ -1,0 +1,21 @@
+name: Certificates
+
+# Once a day, apart from Uptime: that one runs every 15 minutes and would mail each time for three weeks.
+# GitHub mails a failed scheduled run to whoever last edited the cron line below.
+on:
+  schedule:
+    - cron: "23 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  expiry:
+    name: No certificate is about to expire
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check
+        run: scripts/check-certificates.sh
