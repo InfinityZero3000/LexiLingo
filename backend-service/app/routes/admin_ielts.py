@@ -184,7 +184,7 @@ def _detail(test: IeltsTest, attempt_count: int = 0) -> IeltsTestDetail:
 async def admin_list_tests(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("ielts")),
 ):
     result = await db.execute(
@@ -206,7 +206,7 @@ async def admin_list_tests(
 @router.get("/tests/{test_id}", response_model=ApiResponse[IeltsTestDetail])
 async def admin_get_test(
     test_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("ielts")),
 ):
     test = await db.get(IeltsTest, test_id)
@@ -218,7 +218,7 @@ async def admin_get_test(
 @router.post("/tests", response_model=ApiResponse[IeltsTestDetail])
 async def admin_create_test(
     payload: IeltsTestPayload,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("ielts")),
 ):
     test = IeltsTest(
@@ -242,7 +242,7 @@ async def admin_create_test(
 async def admin_update_test(
     test_id: UUID,
     payload: IeltsTestPayload,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("ielts")),
 ):
     test = await db.get(IeltsTest, test_id)
@@ -283,7 +283,7 @@ async def admin_update_test(
 @router.post("/tests/{test_id}/validate", response_model=ApiResponse[dict])
 async def admin_validate_test(
     test_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("ielts")),
 ):
     test = await db.get(IeltsTest, test_id)
@@ -304,7 +304,7 @@ async def admin_validate_test(
 @router.delete("/tests/{test_id}", response_model=ApiResponse[dict])
 async def admin_delete_test(
     test_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("ielts")),
 ):
     test = await db.get(IeltsTest, test_id)
@@ -320,7 +320,7 @@ async def admin_delete_test(
 async def admin_list_attempts(
     test_id: Optional[UUID] = Query(None),
     limit: int = Query(50, ge=1, le=200),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("ielts")),
 ):
     query = select(IeltsAttempt).order_by(IeltsAttempt.started_at.desc()).limit(limit)

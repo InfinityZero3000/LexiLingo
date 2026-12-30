@@ -27,7 +27,7 @@ router = APIRouter(prefix="/analytics", tags=["Product Analytics"])
 async def ingest_product_events(
     request: ProductEventBatchCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ProductEventBatchResponse:
     result = await db.execute(
         pg_insert(ProductEvent)

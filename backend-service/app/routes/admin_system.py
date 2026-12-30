@@ -33,7 +33,7 @@ require_super_admin = get_current_super_admin
 
 @router.post("/seed", response_model=ApiResponse[dict])
 async def seed_sample_data(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_super_admin)
 ):
     """
@@ -117,7 +117,7 @@ async def _migration_state(db: AsyncSession) -> dict:
 
 @router.get("/system-info", response_model=ApiResponse[dict])
 async def get_system_info(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_permission("ops:read"))
 ):
     """Get system configuration and stats. Admin only."""
@@ -209,7 +209,7 @@ async def reset_quota(
     api_name: str,
     request: Request,
     admin_user: User = Depends(require_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Manually reset quota counter for a specific API (emergency use).
@@ -259,7 +259,7 @@ class YouTubeSources(BaseModel):
 
 @router.get("/youtube-pool")
 async def youtube_pool_status(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_permission("ops:read")),
 ):
     from app.models.product_event import ProductEvent
@@ -287,7 +287,7 @@ async def youtube_pool_status(
 @router.put("/youtube-pool")
 async def configure_youtube_pool(
     body: YouTubeSources, request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_super_admin),
 ):
     from app.core.cache import delete_cached

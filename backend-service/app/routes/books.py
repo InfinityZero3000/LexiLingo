@@ -836,7 +836,7 @@ async def search_books(
     level: Optional[str] = Query(None, description="CEFR level filter"),
     topic: Optional[str] = Query(None, description="Genre filter (Fiction/Fantasy/Mystery/etc.)"),
     page: int = Query(1, ge=1, description="Page number"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Search for English books across Gutendex (Project Gutenberg) and Open Library.
@@ -917,7 +917,7 @@ async def browse_books(
     level: str = Query(..., description="CEFR level: A1/A2/B1/B2/C1/C2"),
     page: int = Query(1, ge=1, description="Page number"),
     topic: Optional[str] = Query(None, description="Genre override"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Browse public-domain books by CEFR level with index-based pagination.
@@ -975,7 +975,7 @@ async def get_book_quiz(
     book_title: Optional[str] = Query(None, max_length=160, description="Optional book title for contextual generation"),
     cefr_level: Optional[str] = Query(None, max_length=2, description="Optional CEFR level hint"),
     chapter_text: Optional[str] = Query(None, max_length=4000, description="Optional chapter excerpt from the reader"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Return a comprehension quiz for the given (book, chapter).

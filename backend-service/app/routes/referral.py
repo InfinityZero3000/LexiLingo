@@ -96,7 +96,7 @@ class ClaimResponse(BaseModel):
 @router.get("/my-code", response_model=ReferralInfoResponse)
 async def get_my_referral_code(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ReferralInfoResponse:
     """Get or generate a referral code for the current user."""
     if not current_user.referral_code:
@@ -130,7 +130,7 @@ async def get_my_referral_code(
 async def claim_referral_code(
     code: str = Path(..., min_length=6, max_length=12),
     current_user: User = Depends(get_current_verified_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ClaimResponse:
     """Claim a referral code. Can only be used once, and not on your own code."""
     # Re-fetch current user with a row-level lock to prevent concurrent double-claims.

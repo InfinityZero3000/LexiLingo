@@ -12,7 +12,7 @@ router = APIRouter(prefix="/admin/content-evidence", tags=["Admin"])
 
 @router.get("/summary")
 async def content_evidence_summary(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_resource("courses")),
 ) -> dict:
     return {"success": True, "data": await content_evidence.evidence_summary(db)}

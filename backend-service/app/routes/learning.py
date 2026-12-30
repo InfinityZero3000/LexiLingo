@@ -224,7 +224,7 @@ async def get_exercise_audio(
     lesson_id: UUID,
     exercise_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Speech for a listening exercise whose answer is what is spoken."""
@@ -248,7 +248,7 @@ async def get_exercise_audio(
 @router.post("/lessons/{lesson_id}/start", response_model=ApiResponse[LessonStartResponse])
 async def start_lesson(
     lesson_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """Start a new lesson or resume existing attempt"""
@@ -347,7 +347,7 @@ async def start_lesson(
 @router.get("/lessons/{lesson_id}/content", response_model=ApiResponse[LessonContentResponse])
 async def get_lesson_content(
     lesson_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """Lesson content for a learner: exercises without their answers."""
@@ -420,7 +420,7 @@ async def lesson_content(
 @router.get("/lessons/{lesson_id}/context")
 async def get_lesson_context(
     lesson_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Return real lesson context without answer material or demo fallback."""
@@ -464,7 +464,7 @@ async def submit_answer(
     attempt_id: UUID,
     request: AnswerSubmitRequest,
     background: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ) -> ApiResponse[AnswerSubmitResponse]:
     """Submit answer for a question"""
@@ -654,7 +654,7 @@ async def submit_spoken_grade(
     question_id: str,
     background: BackgroundTasks,
     audio: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ) -> dict:
     """Shadow-grade the recording behind an already-submitted spoken answer.
@@ -702,7 +702,7 @@ async def submit_spoken_grade(
 @router.get("/attempts/{attempt_id}/feedback", response_model=ApiResponse[ProductiveFeedbackResponse])
 async def get_productive_feedback(
     attempt_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ) -> ApiResponse[ProductiveFeedbackResponse]:
     """Notes on the writing and read-aloud answers of one attempt. Formative: no score, never evidence."""
@@ -745,7 +745,7 @@ async def get_productive_feedback(
 async def request_hint(
     attempt_id: UUID,
     request: LessonHintRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Spend one hint on a question (3 free per attempt, plus Hint Pack bonus).
@@ -987,7 +987,7 @@ def _lesson_complete_payload(
 @router.post("/attempts/{attempt_id}/complete", response_model=ApiResponse[LessonCompleteResponse])
 async def complete_lesson(
     attempt_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """Complete lesson attempt, reward and course progress atomically."""

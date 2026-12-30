@@ -22,7 +22,7 @@ async def list_notifications(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """List current user's persisted notifications, newest first."""
     result = await db.execute(
@@ -43,7 +43,7 @@ async def list_notifications(
 async def mark_notification_read(
     notification_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Mark a single notification as read."""
     result = await db.execute(
@@ -71,7 +71,7 @@ async def mark_notification_read(
 @router.patch("/read-all", response_model=MessageResponse)
 async def mark_all_notifications_read(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Mark all current user's notifications as read."""
     await db.execute(
@@ -86,7 +86,7 @@ async def mark_all_notifications_read(
 @router.delete("", response_model=MessageResponse)
 async def delete_all_notifications(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Delete all notifications owned by the current user."""
     await db.execute(delete(Notification).where(Notification.user_id == current_user.id))
@@ -98,7 +98,7 @@ async def delete_all_notifications(
 async def delete_notification(
     notification_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Delete a single notification owned by the current user."""
     result = await db.execute(

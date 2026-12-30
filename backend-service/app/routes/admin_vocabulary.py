@@ -101,7 +101,7 @@ async def list_vocabulary(
     part_of_speech: Optional[PartOfSpeech] = None,
     date_from: Optional[date] = None,
     date_to: Optional[date] = None,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ) -> VocabularyListResponse:
     """List vocabulary items, filtered by word/translation text, CEFR level, POS, and creation date, with the filtered total."""
@@ -160,7 +160,7 @@ async def create_vocabulary(
     part_of_speech: PartOfSpeech = PartOfSpeech.NOUN,
     pronunciation: Optional[str] = None,
     difficulty_level: DifficultyLevel = DifficultyLevel.A1,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     """
@@ -208,7 +208,7 @@ async def create_vocabulary(
 @router.delete("/vocabulary/{vocab_id}", response_model=ApiResponse[dict])
 async def delete_vocabulary(
     vocab_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     """
@@ -247,7 +247,7 @@ async def update_vocabulary(
     part_of_speech: Optional[PartOfSpeech] = None,
     pronunciation: Optional[str] = None,
     difficulty_level: Optional[DifficultyLevel] = None,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     """Update a vocabulary item."""
@@ -299,7 +299,7 @@ async def update_vocabulary(
 @router.post("/vocabulary/bulk-import", response_model=ApiResponse[dict])
 async def bulk_import_vocabulary(
     file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ) -> ApiResponse[dict]:
     """

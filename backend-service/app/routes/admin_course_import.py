@@ -42,7 +42,7 @@ router = APIRouter(prefix="/admin", tags=["Admin"])
 
 @router.get("/courses/open/catalog", response_model=ApiResponse[list[dict]])
 async def open_course_catalog(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses),
 ):
     items = await anyio.to_thread.run_sync(open_courses.catalog)
@@ -56,7 +56,7 @@ async def open_course_catalog(
 @router.post("/courses/open/{key}/import", response_model=ApiResponse[dict])
 async def import_open_course(
     key: str,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses),
 ):
     items = await anyio.to_thread.run_sync(open_courses.catalog)
@@ -97,7 +97,7 @@ async def check_practice(
 @router.post("/courses/practice/import", response_model=ApiResponse[dict])
 async def import_practice(
     payload: quality.Reviewed,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses),
 ):
     try:
@@ -164,7 +164,7 @@ class CourseBulkImportRequest(BaseModel):
 @router.post("/courses/bulk-import", response_model=ApiResponse[dict])
 async def bulk_import_courses(
     payload: CourseBulkImportRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ) -> ApiResponse[dict]:
     """

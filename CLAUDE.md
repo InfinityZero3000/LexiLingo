@@ -23,6 +23,8 @@ Language learning app (Duolingo-style). Stack:
   under `lib/` is reached from `main.dart` (`test/guards/import_ratchet_guard_test.dart`). Move the shared class; never
   add a line to `import_ratchet_baseline.json`.
 - Backend: async-first — all DB calls use `await`, never sync SQLAlchemy.
+- Backend: the session is always `Depends(get_db, scope="function")`, so the commit runs before the response; never hold a
+  transaction across an LLM or mail call, use `release_read_transaction` (`tests/test_architecture_guards.py`).
 - Backend: a `services`, `crud`, `models`, `core` or `schemas` module never imports `app.routes`; shared
   constants live in `app/core` (`weeks.py`, `youtube_catalog.py`) (`tests/test_architecture_guards.py`).
 - AI service: FastAPI routes → services → handlers. No business logic in routes.

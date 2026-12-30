@@ -33,7 +33,7 @@ router = APIRouter(tags=["course-categories"])
 @router.get("", response_model=ApiResponse[list[CourseCategoryListItem]])
 async def get_categories(
     active_only: bool = Query(True, description="Only show active categories"),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Get all course categories.
@@ -79,7 +79,7 @@ async def get_categories(
 @router.get("/{category_id}", response_model=ApiResponse[CourseCategoryResponse])
 async def get_category(
     category_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """Get detailed information about a specific category."""
     category = await CourseCategoryCRUD.get_category_by_id(db, category_id)
@@ -100,7 +100,7 @@ async def get_category(
 @router.get("/slug/{slug}", response_model=ApiResponse[CourseCategoryResponse])
 async def get_category_by_slug(
     slug: str,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """Get category by slug."""
     category = await CourseCategoryCRUD.get_category_by_slug(db, slug)
@@ -123,7 +123,7 @@ async def get_courses_by_category(
     category_id: uuid.UUID,
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: Optional[User] = Depends(get_current_user_optional)
 ):
     """
@@ -210,7 +210,7 @@ async def _assert_name_free(
 @router.post("", response_model=ApiResponse[CourseCategoryResponse], status_code=status.HTTP_201_CREATED)
 async def create_category(
     category_data: CourseCategoryCreate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(require_resource("categories"))
 ):
     """
@@ -251,7 +251,7 @@ async def create_category(
 async def update_category(
     category_id: uuid.UUID,
     update_data: CourseCategoryUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(require_resource("categories"))
 ):
     """
@@ -292,7 +292,7 @@ async def update_category(
 @router.delete("/{category_id}", response_model=ApiResponse[dict])
 async def delete_category(
     category_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(require_resource("categories"))
 ):
     """

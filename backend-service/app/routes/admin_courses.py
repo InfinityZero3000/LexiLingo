@@ -274,7 +274,7 @@ async def list_courses_admin(
     category_id: Optional[UUID] = Query(None, description="Only courses in this category"),
     date_from: Optional[date] = Query(None, description="Created on or after this date"),
     date_to: Optional[date] = Query(None, description="Created on or before this date"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """List all courses (including unpublished) for admin management."""
@@ -335,7 +335,7 @@ async def list_courses_admin(
 async def list_units_admin(
     course_id: Optional[UUID] = Query(None, description="Filter units by course"),
     search: Optional[str] = Query(None, description="Search units by title or description"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """List all units, optionally filtered by course or searched by title/description."""
@@ -363,7 +363,7 @@ async def list_units_admin(
 async def list_lessons_admin(
     unit_id: Optional[UUID] = Query(None, description="Filter by unit"),
     course_id: Optional[UUID] = Query(None, description="Filter by course"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """List lessons filtered by unit or course."""
@@ -385,7 +385,7 @@ async def list_lessons_admin(
 @router.post("/courses", response_model=ApiResponse[CourseResponse])
 async def create_course(
     course: CourseCreate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """
@@ -413,7 +413,7 @@ async def create_course(
 async def update_course(
     course_id: UUID,
     body: CoursePublishUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """
@@ -454,7 +454,7 @@ async def update_course(
 @router.get("/courses/{course_id}/publish-readiness", response_model=ApiResponse[dict])
 async def course_publish_readiness(
     course_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses),
 ):
     """What stands between this course and publication, and its past publications."""
@@ -482,7 +482,7 @@ async def course_publish_readiness(
 @router.delete("/courses/{course_id}", response_model=ApiResponse[dict])
 async def delete_course(
     course_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """
@@ -516,7 +516,7 @@ class LessonBulkReviewRequest(BaseModel):
 async def review_course_lessons(
     course_id: UUID,
     body: LessonBulkReviewRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses),
 ):
     """Approve every waiting lesson that has nothing to confirm.
@@ -564,7 +564,7 @@ async def review_course_lessons(
 @router.post("/units", response_model=ApiResponse[UnitResponse])
 async def create_unit(
     unit: UnitCreate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """
@@ -593,7 +593,7 @@ async def create_unit(
 async def update_unit(
     unit_id: UUID,
     unit_update: UnitUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """
@@ -619,7 +619,7 @@ async def update_unit(
 @router.delete("/units/{unit_id}", response_model=ApiResponse[dict])
 async def delete_unit(
     unit_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """
@@ -654,7 +654,7 @@ async def delete_unit(
 @router.post("/lessons", response_model=ApiResponse[LessonResponse])
 async def create_lesson(
     lesson: LessonCreate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """
@@ -687,7 +687,7 @@ async def create_lesson(
 async def update_lesson(
     lesson_id: UUID,
     body: LessonSave,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """
@@ -710,7 +710,7 @@ async def update_lesson(
 @router.delete("/lessons/{lesson_id}", response_model=ApiResponse[dict])
 async def delete_lesson(
     lesson_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """
@@ -741,7 +741,7 @@ async def delete_lesson(
 @router.get("/lessons/{lesson_id}", response_model=ApiResponse[dict])
 async def get_lesson_detail(
     lesson_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """Get a single lesson with full content/exercises (admin only)."""
@@ -757,7 +757,7 @@ async def get_lesson_detail(
 async def update_lesson_content(
     lesson_id: UUID,
     payload: LessonSave,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses)
 ):
     """Update lesson exercises and estimated_minutes (admin only).
@@ -816,7 +816,7 @@ def _approve_lesson(lesson: Lesson, acknowledged: list[str], admin_user: User) -
 async def review_lesson(
     lesson_id: UUID,
     body: LessonReviewRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses),
 ):
     """Approve the lesson's exercises as they are now (bound to their hash), or withdraw approval."""
@@ -877,7 +877,7 @@ def _rekey_verification(verification: Optional[dict], renamed: dict[str, str]) -
 @router.post("/lessons/{lesson_id}/generate-exercises", response_model=ApiResponse[dict])
 async def generate_lesson_exercises_draft(
     lesson_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_courses),
 ):
     """AI-draft 5 exercises for a lesson. Returns them without saving; the editor saves via PUT,

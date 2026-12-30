@@ -38,7 +38,7 @@ LESSONS_LISTED = 20
 @router.get("/dashboard/kpis")
 async def get_dashboard_kpis(
     admin: User = Depends(require_resource("analytics")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get key performance indicators for the main dashboard.
@@ -93,7 +93,7 @@ async def get_dashboard_kpis(
 async def get_user_growth(
     days: int = Query(30, ge=7, le=90),
     admin: User = Depends(require_resource("analytics")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get user growth data for the specified number of days.
@@ -143,7 +143,7 @@ async def get_user_growth(
 async def get_engagement(
     weeks: int = Query(12, ge=4, le=52),
     admin: User = Depends(require_resource("analytics")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get DAU, WAU, MAU engagement metrics by week.
@@ -205,7 +205,7 @@ async def get_engagement(
 @router.get("/dashboard/course-popularity")
 async def get_course_popularity(
     admin: User = Depends(require_resource("analytics")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get top 6 courses by enrollment count.
@@ -236,7 +236,7 @@ async def get_course_popularity(
 @router.get("/dashboard/completion-funnel")
 async def get_completion_funnel(
     admin: User = Depends(require_resource("analytics")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get course completion funnel: Enrolled → Started → 50% → Completed.
@@ -374,7 +374,7 @@ def _active_on(day):
 async def get_activation_funnel(
     days: int = Query(90, ge=7, le=365),
     admin: User = Depends(require_resource("analytics")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Activation funnel and weekly signup-cohort retention for real users."""
     today = datetime.now(timezone.utc).date()
@@ -464,7 +464,7 @@ async def get_learning_outcomes(
     since: datetime | None = Query(None),
     until: datetime | None = Query(None),
     admin: User = Depends(require_resource("analytics")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Delayed retention on objectively graded reviews, plus ERR_k; same real-user filter as the other analytics, minus test-role accounts."""
     until = until or datetime.now(timezone.utc)
@@ -490,7 +490,7 @@ async def get_learning_outcomes(
 @router.get("/content-performance")
 async def get_content_performance(
     admin: User = Depends(require_resource("analytics")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get course and lesson performance metrics.
@@ -574,7 +574,7 @@ async def get_content_performance(
 @router.get("/vocabulary-effectiveness")
 async def get_vocabulary_effectiveness(
     admin: User = Depends(require_resource("analytics")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get vocabulary mastery statistics and hardest words.

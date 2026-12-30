@@ -32,7 +32,7 @@ async def health_check():
 
 
 @router.get("/health/ready", tags=["Health"])
-async def readiness_check(db: AsyncSession = Depends(get_db)):
+async def readiness_check(db: AsyncSession = Depends(get_db, scope="function")):
     """
     Readiness probe — verifies DB and Redis connectivity.
     Returns 200 only when all dependencies are reachable.

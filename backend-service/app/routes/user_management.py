@@ -170,7 +170,7 @@ async def list_users(
     sort_by: str = Query("created_at", pattern="^(created_at|last_login|email|role|total_xp)$"),
     order: str = Query("desc", pattern="^(asc|desc)$"),
     admin: User = Depends(require_permission("users:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     List all users with pagination, filtering, and sorting.
@@ -289,7 +289,7 @@ async def list_users(
 async def get_user_detail(
     user_id: UUID,
     admin: User = Depends(require_permission("users:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get detailed information about a specific user.
@@ -381,7 +381,7 @@ async def update_user(
     data: UserUpdateRequest,
     request: Request,
     admin: User = Depends(require_permission("users:update")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Update user information (basic profile fields).
@@ -489,7 +489,7 @@ async def update_user_role(
     data: RoleUpdateRequest,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Update user role (super_admin only).
@@ -592,7 +592,7 @@ async def update_user_status(
     data: StatusUpdateRequest,
     request: Request,
     admin: User = Depends(require_permission("users:update")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Activate or deactivate a user account.
@@ -641,7 +641,7 @@ async def permanently_delete_user_account(
     user_id: UUID,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Permanently delete a user account and all of their data (GDPR hard delete).
@@ -699,7 +699,7 @@ async def get_user_activity(
     user_id: UUID,
     days: int = Query(30, ge=1, le=365),
     admin: User = Depends(require_permission("users:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get user activity timeline for the last N days.
@@ -792,7 +792,7 @@ async def bulk_user_action(
     data: BulkActionRequest,
     request: Request,
     admin: User = Depends(require_permission("users:update")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Perform bulk operations on multiple users.
@@ -932,7 +932,7 @@ async def send_gift_to_user(
     data: GiftRequest,
     request: Request,
     admin: User = Depends(require_permission("gifts:grant")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     idempotency_key: IdempotencyKey = None,
 ):
     """

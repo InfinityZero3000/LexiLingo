@@ -42,7 +42,7 @@ def _assert_window(start_at: Optional[datetime], end_at: Optional[datetime]) -> 
 @router.get("/active", response_model=ApiResponse[list[BannerPublic]])
 async def get_active_banners(
     position: str = Query("hero", pattern="^(hero|sidebar|interstitial)$"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     """Active banners for the given slot, filtered by the caller's level/language.
@@ -75,7 +75,7 @@ async def get_active_banners(
 async def list_banners(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=200),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("banners")),
 ):
     banners = await BannerCRUD.list_all(db, skip=skip, limit=limit)
@@ -85,7 +85,7 @@ async def list_banners(
 @router.post("", response_model=ApiResponse[BannerResponse], status_code=status.HTTP_201_CREATED)
 async def create_banner(
     payload: BannerCreate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("banners")),
 ):
     _assert_window(payload.start_at, payload.end_at)
@@ -97,7 +97,7 @@ async def create_banner(
 async def update_banner(
     banner_id: uuid.UUID,
     payload: BannerUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("banners")),
 ):
     fields = payload.model_dump(exclude_unset=True)
@@ -116,7 +116,7 @@ async def update_banner(
 @router.delete("/{banner_id}", response_model=ApiResponse[dict])
 async def delete_banner(
     banner_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("banners")),
 ):
     deleted = await BannerCRUD.delete(db, banner_id)

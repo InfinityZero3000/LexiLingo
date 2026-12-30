@@ -41,7 +41,7 @@ router = APIRouter(prefix="/admin", tags=["Admin"])
 async def list_grammar_admin(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     result = await db.execute(
@@ -58,7 +58,7 @@ async def list_grammar_admin(
 @router.post("/grammar", response_model=ApiResponse[GrammarResponse])
 async def create_grammar_admin(
     payload: GrammarCreate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     item = GrammarItem(
@@ -83,7 +83,7 @@ async def create_grammar_admin(
 async def update_grammar_admin(
     grammar_id: UUID,
     payload: GrammarUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     result = await db.execute(select(GrammarItem).where(GrammarItem.id == grammar_id))
@@ -103,7 +103,7 @@ async def update_grammar_admin(
 @router.delete("/grammar/{grammar_id}", response_model=ApiResponse[dict])
 async def delete_grammar_admin(
     grammar_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ):
     result = await db.execute(select(GrammarItem).where(GrammarItem.id == grammar_id))
@@ -119,7 +119,7 @@ async def delete_grammar_admin(
 @router.post("/grammar/bulk-import", response_model=ApiResponse[dict])
 async def bulk_import_grammar(
     file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin_user: User = Depends(require_content)
 ) -> ApiResponse[dict]:
     """

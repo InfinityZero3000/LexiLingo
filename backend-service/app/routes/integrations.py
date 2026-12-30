@@ -54,7 +54,7 @@ async def _get_courses_for_partner(
     page_size: int = Query(20, ge=1, le=100),
     language: str | None = Query(None),
     level: str | None = Query(None),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     return await get_courses(
         page=page,
@@ -68,7 +68,7 @@ async def _get_courses_for_partner(
 
 async def _get_course_for_partner(
     course_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     return await get_course(course_id=course_id, db=db, current_user=None)
 
@@ -91,7 +91,7 @@ _add("/categories/{category_id}/courses", get_courses_by_category)
 # these functions do not read user state; wrappers keep the legacy routes strict.
 async def _get_lesson_content_for_partner(
     lesson_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     # A partner authenticates with its key and grades on its side, so it gets
     # the answers; a learner's /learning route never does.
@@ -100,7 +100,7 @@ async def _get_lesson_content_for_partner(
 
 async def _get_lesson_context_for_partner(
     lesson_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     return await get_lesson_context(lesson_id=lesson_id, db=db, current_user=None)  # type: ignore[arg-type]
 
@@ -114,7 +114,7 @@ _add("/vocabulary/items", get_vocabulary_items)
 _add("/vocabulary/items/{vocabulary_id}", get_vocabulary_item)
 
 # Game metadata; generated game sessions remain user-authenticated.
-async def _get_game_categories_for_partner(db: AsyncSession = Depends(get_db)):
+async def _get_game_categories_for_partner(db: AsyncSession = Depends(get_db, scope="function")):
     return await get_game_categories(db=db, current_user=None)  # type: ignore[arg-type]
 
 
@@ -126,7 +126,7 @@ async def _get_article_quiz_for_partner(
     title: str = Query("", max_length=300),
     description: str = Query("", max_length=600),
     content: str = Query("", max_length=1500),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     return await article_quiz(article_id, title, description, content, db, public=False)
 
@@ -137,7 +137,7 @@ async def _get_book_quiz_for_partner(
     book_title: Optional[str] = Query(None, max_length=160),
     cefr_level: Optional[str] = Query(None, max_length=2),
     chapter_text: Optional[str] = Query(None, max_length=4000),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     return await book_quiz(book_id, chapter, book_title, cefr_level, chapter_text, db,
                            public=False)

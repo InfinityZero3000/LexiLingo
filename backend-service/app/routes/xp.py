@@ -110,7 +110,7 @@ async def _get_streak_days(user: User, streak: StreakFacts | None) -> int:
 @router.post("/award", response_model=XPAwardResponse)
 async def award_xp(
     body: XPAwardRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Award content XP (news, YouTube, podcast, book) the client reports.
@@ -177,7 +177,7 @@ async def award_xp(
 
 @router.get("/profile", response_model=XPProfileResponse)
 async def get_xp_profile(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -271,7 +271,7 @@ class ContentActivityResponse(BaseModel):
 @router.get("/content-activity", response_model=ContentActivityResponse)
 async def get_content_activity(
     days: int = Query(7, ge=1, le=90),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """What this learner got credited for on the library/podcast/video/news surfaces.
@@ -337,7 +337,7 @@ async def get_content_activity(
 @router.get("/leaderboard")
 async def get_leaderboard(
     limit: int = Query(20, ge=1, le=100, description="Max entries to return"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """

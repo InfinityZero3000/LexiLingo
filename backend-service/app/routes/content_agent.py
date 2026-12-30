@@ -112,7 +112,7 @@ async def upload_source_file(
             "be used in content-agent jobs."
         ),
     ),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("content_agent")),
 ):
     _require_enabled()
@@ -235,7 +235,7 @@ async def _pin_sources(sources: list[str]) -> tuple[list[str], list[dict]]:
 @router.post("/suggest-words", response_model=ApiResponse[dict])
 async def suggest_words(
     payload: ContentAgentSuggestWords,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("content_agent")),
 ):
     """Level words closest to the topic, for the admin to edit before creating a job."""
@@ -280,7 +280,7 @@ async def suggest_words(
 )
 async def create_job(
     payload: ContentAgentJobCreate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("content_agent")),
 ):
     _require_enabled()
@@ -337,7 +337,7 @@ async def create_job(
 async def list_jobs(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     _: User = Depends(require_resource("content_agent")),
 ):
     jobs = await ContentAgentJobService.list(db, limit=limit, offset=offset)
@@ -368,7 +368,7 @@ def _require_job_owner(job, admin: User) -> None:
 )
 async def get_job(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     _: User = Depends(require_resource("content_agent")),
 ):
     return ApiResponse(data=_job_response(await _get_job_or_404(db, job_id)))
@@ -377,7 +377,7 @@ async def get_job(
 @router.get("/jobs/{job_id}/preview", response_model=ApiResponse[dict])
 async def get_preview(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     _: User = Depends(require_resource("content_agent")),
 ):
     job = await _get_job_or_404(db, job_id)
@@ -399,7 +399,7 @@ async def update_job_record(
     job_id: uuid.UUID,
     record_id: str,
     payload: ContentAgentRecordUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("content_agent")),
 ):
     """Edit one generated exercise (and optionally its lesson's outcome)
@@ -497,7 +497,7 @@ async def update_job_record(
 @router.post("/jobs/{job_id}/apply", response_model=ApiResponse[dict])
 async def apply_job(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("content_agent")),
 ):
     _require_enabled()
@@ -529,7 +529,7 @@ async def apply_job(
 )
 async def retry_job(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("content_agent")),
 ):
     _require_enabled()
@@ -558,7 +558,7 @@ async def retry_job(
 )
 async def cancel_job(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("content_agent")),
 ):
     job = await _get_job_or_404(db, job_id, lock=True)

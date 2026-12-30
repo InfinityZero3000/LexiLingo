@@ -41,7 +41,7 @@ def _day(value) -> str:
 @router.get("/schema-drift")
 async def schema_drift(
     admin: User = Depends(require_permission("ops:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Where the live database lags the models: missing tables, columns, enum labels, unique constraints."""
     return await check_schema_drift(db.bind)
@@ -51,7 +51,7 @@ async def schema_drift(
 async def reminder_overview(
     days: int = Query(14, ge=1, le=90),
     admin: User = Depends(require_permission("ops:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Reminder deliveries by status, channel and day, plus whether the feature is switched on."""
     since = _since(days)
@@ -99,7 +99,7 @@ async def product_event_overview(
     days: int = Query(14, ge=1, le=90),
     limit: int = Query(20, ge=1, le=100),
     admin: User = Depends(require_permission("ops:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Most frequent product events and the daily volume."""
     since = _since(days)
@@ -141,7 +141,7 @@ async def product_event_overview(
 @router.get("/content-agent")
 async def content_agent_overview(
     admin: User = Depends(require_permission("ops:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Content-agent jobs by status and the most recent errors."""
     counts = (
@@ -188,7 +188,7 @@ def _ping_workers() -> list[str] | None:
 @router.get("/productive-grading")
 async def productive_grading_overview(
     admin: User = Depends(require_permission("ops:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Shadow grading of Writing and Speaking: volume, abstain rate and reasons, pass rate, latency, alert thresholds."""
     return await health_report(db)

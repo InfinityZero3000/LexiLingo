@@ -101,7 +101,7 @@ async def _play(
 async def attempt_game_item(
     session_id: uuid.UUID,
     body: GameAttemptRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Grade one answer. The item's answer is returned only once it is resolved."""
@@ -115,7 +115,7 @@ async def attempt_game_item(
 async def resolve_game_item(
     session_id: uuid.UUID,
     body: GameItemRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Time ran out, the learner skipped or gave up: a miss, and its answer."""
@@ -127,7 +127,7 @@ async def resolve_game_item(
 async def hangman_hint(
     session_id: uuid.UUID,
     body: HangmanHintRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Hangman hint 2 (definition) or 3 (a letter); its XP cost is charged at completion."""
@@ -143,7 +143,7 @@ async def game_item_audio(
     session_id: uuid.UUID,
     item_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Spelling bee: the word is what is heard, so it is spoken here."""
@@ -180,7 +180,7 @@ SECONDS_PER_ITEM = 1.0
 async def complete_game_session(
     session_id: uuid.UUID,
     body: GameSessionCompleteRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     session = await get_game_session_for_update(db, session_id=session_id)

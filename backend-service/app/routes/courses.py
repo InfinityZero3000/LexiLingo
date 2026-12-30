@@ -47,7 +47,7 @@ async def get_courses(
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     language: Optional[str] = Query(None, description="Filter by language (e.g., 'en', 'vi')"),
     level: Optional[str] = Query(None, description="Filter by CEFR level (A1-C2)"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: Optional[User] = Depends(get_current_user_optional)
 ):
     """
@@ -139,7 +139,7 @@ async def get_courses(
 async def get_enrolled_courses(
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ) -> PaginatedResponse[CourseListItem]:
     """
@@ -225,7 +225,7 @@ async def get_enrolled_courses(
 @router.get("/{course_id}", response_model=ApiResponse[CourseDetailResponse])
 async def get_course(
     course_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: Optional[User] = Depends(get_current_user_optional)
 ):
     """
@@ -319,7 +319,7 @@ async def get_course(
 @router.post("/{course_id}/enroll", response_model=ApiResponse[EnrollmentResponse])
 async def enroll_in_course(
     course_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ) -> ApiResponse[EnrollmentResponse]:
     """

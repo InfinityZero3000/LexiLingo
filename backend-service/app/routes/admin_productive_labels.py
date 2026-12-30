@@ -48,7 +48,7 @@ def _ok(data: Any) -> dict:
 async def next_answer(
     skip: list[uuid.UUID] = Query(default=[], max_length=50),
     admin_user: User = Depends(rater),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     return _ok({"item": await productive_labels.next_for_rater(db, admin_user.id, skip)})
 
@@ -58,7 +58,7 @@ async def rate_answer(
     question_attempt_id: uuid.UUID,
     body: RatingBody,
     admin_user: User = Depends(rater),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     await productive_labels.rate(
         db,
@@ -72,5 +72,5 @@ async def rate_answer(
 
 
 @router.get("/report")
-async def report(_: User = Depends(reader), db: AsyncSession = Depends(get_db)) -> dict:
+async def report(_: User = Depends(reader), db: AsyncSession = Depends(get_db, scope="function")) -> dict:
     return _ok(await productive_labels.build_report(db))

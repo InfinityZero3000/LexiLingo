@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 
 
 from app.core.learner_time import timezone_fields
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
 from app.core.config import settings
 from app.core.dependencies import get_current_user, has_google_admin_session
 from app.core.firebase_auth import revoke_all_refresh_tokens as _revoke_all_refresh_tokens
@@ -220,7 +220,7 @@ def _email_verification_token(user: User) -> str:
 async def register(
     request: RegisterRequest,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     if await find_user_by_email(db, request.email):
         raise refusal(status.HTTP_409_CONFLICT, "Email already registered", code=ErrorCodes.AUTH_EMAIL_TAKEN)
@@ -258,7 +258,7 @@ async def register(
 async def resend_verification_email(
     body: ForgotPasswordRequest,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Resend email verification link."""
     can_send = await _claim_verification_resend_cooldown(body.email)
@@ -283,7 +283,7 @@ async def resend_verification_email(
 async def change_unverified_email(
     body: ChangeUnverifiedEmailRequest,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     # Serialize with verification: a link must not verify the address while it
     # is being corrected. Refresh the identity-map row after taking the lock.
@@ -350,7 +350,7 @@ async def resend_current_user_verification_email(
 @router.post("/login", response_model=LoginResponse)
 async def login(
     request: LoginRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await login_lockout.ensure_not_locked(request.email)
     user = await authenticate_user(db, request.email, request.password, _DUMMY_HASH)
@@ -401,7 +401,7 @@ async def refresh_token(
     request: RefreshTokenRequest,
     http_request: Request,
     response: Response,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Refresh access token using refresh token.
@@ -562,7 +562,7 @@ async def logout(
     request: LogoutRequest,
     http_request: Request,
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     authorization: str | None = Header(default=None),
 ):
     """
@@ -608,7 +608,7 @@ async def google_login(
     request: GoogleLoginRequest,
     http_request: Request,
     response: Response,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Login or register with Google OAuth.
@@ -746,7 +746,7 @@ async def apple_login(
     request: AppleLoginRequest,
     http_request: Request,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> LoginResponse:
     """Sign in or register with Apple (app only; admin sign-in stays Google)."""
     from app.core.apple_auth import AppleKeysUnavailable, AppleTokenError, verify_apple_identity_token
@@ -855,7 +855,7 @@ async def link_facebook(
     request: FacebookLinkRequest,
     http_request: Request,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> MessageResponse:
     """
     Merge Facebook into the signed-in account.
@@ -885,7 +885,7 @@ async def link_facebook(
 async def facebook_login(
     request: FacebookLoginRequest,
     http_request: Request,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Login or register with Facebook via Firebase authentication.
@@ -952,7 +952,7 @@ async def facebook_login(
 async def change_password(
     request: ChangePasswordRequest,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -1005,7 +1005,7 @@ async def change_password(
 @router.post("/forgot-password", response_model=MessageResponse)
 async def forgot_password(
     request: ForgotPasswordRequest,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Request password reset email.
@@ -1036,7 +1036,8 @@ async def forgot_password(
         {"sub": str(user.id), "email": user.email, "purpose": "password_reset", "pfp": password_fingerprint(user.hashed_password)},
         expires_minutes=60
     )
-    
+    await release_read_transaction(db)
+
     sent = await EmailService.send_password_reset_email(
         to_email=user.email,
         reset_token=reset_token,
@@ -1059,7 +1060,7 @@ async def forgot_password(
 async def reset_password(
     request: ResetPasswordRequest,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Reset password using token from email.
@@ -1128,7 +1129,7 @@ async def verify_email(
     request: VerifyEmailRequest,
     background_tasks: BackgroundTasks,
     authorization: str | None = Header(None),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db, scope="function")
 ):
     """
     Verify email using token.
@@ -1239,7 +1240,7 @@ def _require_admin_code_login() -> None:
 async def admin_login(
     body: dict,
     http_request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Login to the admin panel with email + password.
@@ -1427,7 +1428,7 @@ async def _consume_admin_otp(email: str, otp: str, redis=None) -> bool:
 @router.post("/admin/request-otp", dependencies=[Depends(_require_admin_code_login)])
 async def admin_request_otp(
     body: dict,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Send a 6-digit OTP to an admin email address.
@@ -1467,7 +1468,7 @@ async def admin_request_otp(
 async def admin_verify_otp(
     body: dict,
     http_request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Verify the 6-digit OTP and return JWT tokens for admin access.

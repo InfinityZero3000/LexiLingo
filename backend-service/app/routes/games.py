@@ -199,7 +199,7 @@ async def get_word_scramble(
     unit_id: uuid.UUID | None = None,
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     count: int = Query(10, ge=3, le=20, description="Number of words to return"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -287,7 +287,7 @@ async def get_matching_game(
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     count: int = Query(6, description="Number of pairs: 4, 6, or 8"),
     variant: str = Query("definition", description="Match type: definition | synonym | vietnamese"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -372,7 +372,7 @@ async def get_spelling_bee(
     protocol: Protocol,
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     count: int = Query(8, ge=3, le=15, description="Number of words"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -445,7 +445,7 @@ async def get_hangman_word(
     protocol: Protocol,
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     category: Optional[str] = Query(None, description="Optional category filter"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -516,7 +516,7 @@ async def get_fill_blank(
     protocol: Protocol,
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     count: int = Query(8, ge=3, le=15, description="Number of questions"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -594,7 +594,7 @@ async def get_grammar_quiz(
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     topic: Optional[str] = Query(None, description="Grammar topic filter (optional)"),
     count: int = Query(10, ge=3, le=15, description="Number of questions"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -688,7 +688,7 @@ async def get_grammar_quiz(
 
 @router.get("/categories")
 async def get_game_categories(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Get distinct word categories and their word counts from the game_words table."""

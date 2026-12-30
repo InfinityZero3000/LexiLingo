@@ -30,7 +30,7 @@ _UNAUTHORIZED = HTTPException(
 
 async def require_partner_api_key(
     api_key: str | None = Security(_partner_key_header),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> str:
     """Validate a partner API key against `partner_api_keys` and return its
     key_id (never the raw key or hash — safe to log/attach to request state).

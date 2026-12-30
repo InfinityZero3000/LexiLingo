@@ -61,13 +61,11 @@ AsyncSessionLocal = async_sessionmaker(
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """
-    Dependency for getting async database session.
-    
-    Usage in FastAPI routes:
-        @router.get("/users")
-        async def get_users(db: AsyncSession = Depends(get_db)):
-            ...
+    """One session per request, committed when the route function returns.
+
+    Always `Depends(get_db, scope="function")`: with the default scope the commit runs after the
+    response has gone out, so a failed commit is reported as success and the client's next read
+    can miss its own write. Both scopes in one request would also open two sessions.
     """
     async with AsyncSessionLocal() as session:
         try:

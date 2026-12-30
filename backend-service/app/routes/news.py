@@ -68,7 +68,7 @@ async def get_news(
     page: int = Query(1, ge=1, le=10),
     page_size: int = Query(10, ge=5, le=20),
     q: Optional[str] = Query(None, description="Search query"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Get English news articles with CEFR level grading.
@@ -205,7 +205,7 @@ async def get_categories():
 @router.post("/full-content")
 async def get_full_article_content(
     url: str = Body(..., embed=True, description="Original article URL to scrape"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Scrape full article text from the original URL.
@@ -309,7 +309,7 @@ async def get_article_quiz(
     title: str = Query("", max_length=300),
     description: str = Query("", max_length=600),
     content: str = Query("", max_length=1500),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Comprehension quiz for a news article, without its answer key.

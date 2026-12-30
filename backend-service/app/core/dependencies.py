@@ -39,7 +39,7 @@ def _request_token_payload(request: Request | None, token: str) -> dict[str, Any
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     request: Request = None,
 ) -> User:
     """
@@ -101,7 +101,7 @@ async def get_current_verified_user(
 
 async def get_current_user_optional(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(optional_security),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     request: Request = None,
 ) -> Optional[User]:
     """
@@ -213,7 +213,7 @@ def require_permission(slug: str, *alternatives: str):
 
     async def dependency(
         current_user: User = Depends(get_current_admin),
-        db: AsyncSession = Depends(get_db),
+        db: AsyncSession = Depends(get_db, scope="function"),
     ) -> User:
         if not await _has_permission(db, current_user, accepted):
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Permission required: " + " or ".join(slugs))
@@ -228,7 +228,7 @@ def require_resource(resource: str):
     async def dependency(
         request: Request,
         current_user: User = Depends(get_current_admin),
-        db: AsyncSession = Depends(get_db),
+        db: AsyncSession = Depends(get_db, scope="function"),
     ) -> User:
         slug = f"{resource}:{ACTION_BY_METHOD.get(request.method, 'update')}"
         if not await _has_permission(db, current_user, (slug, f"{resource}:manage")):
@@ -263,7 +263,7 @@ async def get_current_super_admin(
 
 async def require_premium(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> User:
     """Require an active `premium` entitlement, verified server-side.
 

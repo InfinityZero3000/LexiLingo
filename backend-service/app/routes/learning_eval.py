@@ -62,14 +62,14 @@ async def _run(db: AsyncSession, work) -> Any:
 
 
 @router.get("/status", response_model=dict)
-async def get_status(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+async def get_status(db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user)):
     return await study.status(db, current_user, _now())
 
 
 @router.post("/consent", response_model=dict)
 async def give_consent(
     body: ConsentRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     now = _now()
@@ -80,7 +80,7 @@ async def give_consent(
 @router.post("/withdraw", response_model=dict)
 async def withdraw(
     body: WithdrawRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     now = _now()
@@ -91,7 +91,7 @@ async def withdraw(
 @router.post("/{form}/start", response_model=dict)
 async def start_paper(
     form: Literal["pre", "post"],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     async def work():
@@ -104,7 +104,7 @@ async def start_paper(
 async def submit_paper(
     attempt_id: UUID,
     body: PaperSubmission,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     now = _now()
@@ -120,7 +120,7 @@ async def submit_paper(
 @router.get("/attempts/{attempt_id}/result", response_model=dict)
 async def get_result(
     attempt_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     async def work():
@@ -134,14 +134,14 @@ async def get_result(
 
 
 @router.get("/practice/next", response_model=dict)
-async def next_practice(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+async def next_practice(db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user)):
     return await _run(db, lambda: study.next_practice(db, current_user, _now()))
 
 
 @router.post("/practice/answer", response_model=dict)
 async def answer_practice(
     body: PracticeAnswer,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     return await _run(
@@ -161,7 +161,7 @@ async def study_report(
     # Monitoring default; the pre-registered final analysis is the script at 5000.
     draws: int = Query(2000, ge=100, le=10000),
     admin: User = Depends(require_resource("analytics")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """The pre-registered analysis on live data, pseudonymous; ``include_rows`` adds the per-concept export."""
     learners, flow = await load_study(

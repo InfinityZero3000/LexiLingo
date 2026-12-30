@@ -143,7 +143,7 @@ def _summarize(test: IeltsTest) -> IeltsTestSummary:
 async def list_tests(
     test_type: Optional[str] = Query(None),
     skill_scope: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     query = select(IeltsTest).where(IeltsTest.is_published.is_(True))
@@ -158,7 +158,7 @@ async def list_tests(
 @router.get("/tests/{test_id}", response_model=ApiResponse[dict])
 async def get_test(
     test_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     test = await db.get(IeltsTest, test_id)
@@ -174,7 +174,7 @@ async def get_test(
 async def start_attempt(
     test_id: UUID,
     body: StartAttemptRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     test = await db.get(IeltsTest, test_id)
@@ -231,7 +231,7 @@ async def _load_attempt(db: AsyncSession, attempt_id: UUID, user: User) -> Ielts
 async def save_answers(
     attempt_id: UUID,
     body: SaveAnswersRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Merge in-progress answers. Called as the learner works, so it merges
@@ -253,7 +253,7 @@ async def submit_attempt(
     attempt_id: UUID,
     body: SubmitAttemptRequest,
     background: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Grade the objective skills now, queue the AI-graded ones.
@@ -358,7 +358,7 @@ async def submit_attempt(
 @router.get("/attempts/{attempt_id}/result", response_model=ApiResponse[dict])
 async def get_result(
     attempt_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     attempt = await _load_attempt(db, attempt_id, current_user)
@@ -409,7 +409,7 @@ async def get_result(
 @router.get("/attempts", response_model=ApiResponse[list[dict]])
 async def list_attempts(
     limit: int = Query(20, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     result = await db.execute(

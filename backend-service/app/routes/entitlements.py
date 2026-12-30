@@ -47,7 +47,7 @@ def _to_status(row, entitlement_id: str, degraded: bool) -> EntitlementStatus:
 async def sync_entitlement(
     entitlement_id: str = "premium",
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> EntitlementStatus:
     """Re-fetch this user's entitlement state from RevenueCat.
 
@@ -65,7 +65,7 @@ async def sync_entitlement(
 async def get_my_entitlement(
     entitlement_id: str = "premium",
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> EntitlementStatus:
     """Read the cached entitlement state. Does not call RevenueCat."""
     view = await EntitlementService.view(db, current_user.id, entitlement_id)
@@ -83,7 +83,7 @@ def _webhook_authorized(header: str, secret: str) -> bool:
 async def revenuecat_webhook(
     request: Request,
     authorization: str = Header(default=""),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     """RevenueCat server-to-server events (renewal, cancellation, expiry, refund...).
 

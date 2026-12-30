@@ -29,7 +29,7 @@ async def list_mistakes(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """List the current user's mistake notebook entries."""
     query = select(MistakeNotebookEntry).where(
@@ -55,7 +55,7 @@ async def list_mistakes(
 async def create_mistake(
     payload: MistakeNotebookEntryCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Create or refresh a mistake notebook entry for the current user."""
     entry = await upsert_mistake(db, current_user.id, payload, datetime.now(UTC))
@@ -71,7 +71,7 @@ async def create_mistake(
 async def mark_mistake_reviewed(
     mistake_id: str,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Mark a mistake as reviewed and increment its review count."""
     entry = await _get_user_entry(db, current_user.id, mistake_id)
@@ -93,7 +93,7 @@ async def mark_mistake_reviewed(
 async def reopen_mistake(
     mistake_id: str,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Move a reviewed mistake back into the active review queue."""
     entry = await _get_user_entry(db, current_user.id, mistake_id)
@@ -109,7 +109,7 @@ async def reopen_mistake(
 async def delete_mistake(
     mistake_id: str,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Delete a current user's mistake notebook entry."""
     entry = await _get_user_entry(db, current_user.id, mistake_id)

@@ -330,7 +330,7 @@ async def search_podcasts(
     request: Request,
     q: str = Query(..., description="Search query"),
     max_results: int = Query(10, ge=1, le=50, description="Max number of results"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Search for podcasts by keyword via PodcastIndex.org.
@@ -426,7 +426,7 @@ async def get_podcast_episodes(
     request: Request,
     feed_url: str = Query(..., description="RSS feed URL (URL-encoded)"),
     limit: int = Query(20, ge=1, le=50, description="Number of episodes to return"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Fetch episode list by parsing the podcast's RSS feed directly.
@@ -519,7 +519,7 @@ async def generate_transcript(
     episode_guid: str = Body(..., description="Episode GUID"),
     audio_url: str = Body(..., description="Direct audio file URL"),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     Request transcript generation for a podcast episode.

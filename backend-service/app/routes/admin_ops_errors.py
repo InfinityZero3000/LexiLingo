@@ -46,7 +46,7 @@ async def list_errors(
     state: str = Query("open", pattern="^(open|resolved|muted|all)$"),
     kind: str = Query("", pattern="^(error|client)?$"),
     admin: User = Depends(require_permission("ops:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     since = (datetime.now(UTC) - timedelta(hours=hours)).replace(minute=0, second=0, microsecond=0)
     window = func.sum(OpsErrorCount.count).label("count_window")
@@ -83,7 +83,7 @@ async def set_error_state(
     body: ErrorStateUpdate,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     group = await db.get(OpsErrorGroup, fingerprint)
     if group is None:
@@ -109,7 +109,7 @@ async def set_error_state(
 @router.get("/error-report/settings", response_model=ApiResponse[dict])
 async def get_error_report_settings(
     admin: User = Depends(require_permission("ops:read")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     return ApiResponse(success=True, message="Settings retrieved", data=await ops_errors.get_report_settings(db))
 
@@ -119,7 +119,7 @@ async def update_error_report_settings(
     body: ops_errors.ErrorReportSettingsUpdate,
     request: Request,
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     before, after = await ops_errors.set_report_settings(db, admin.id, body)
     if after:
@@ -132,7 +132,7 @@ async def update_error_report_settings(
 @router.post("/error-report/test", response_model=ApiResponse[dict])
 async def send_error_report_test(
     admin: User = Depends(get_current_super_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     if not settings.SMTP_HOST:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Email is not configured: SMTP_HOST is not set")

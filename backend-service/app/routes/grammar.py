@@ -21,7 +21,7 @@ async def list_grammar(
     q: str = Query("", max_length=100),
     limit: int = Query(30, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """Published lessons, one page at a time, with the levels that have any."""
@@ -40,7 +40,7 @@ async def list_grammar(
 @router.get("/{lesson_id}", response_model=ApiResponse[GrammarLesson])
 async def get_grammar_lesson(
     lesson_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     lesson = await grammar_library.read_lesson(db, lesson_id)

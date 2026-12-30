@@ -80,7 +80,7 @@ def _require_job_owner(job, admin: User) -> None:
 )
 async def create_job(
     payload: NotificationCampaignJobCreate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("notifications")),
 ):
     _require_enabled()
@@ -115,7 +115,7 @@ async def create_job(
 async def list_jobs(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("notifications")),
 ):
     requester_filter = None if _get_user_role_level(admin) >= 2 else admin.id
@@ -131,7 +131,7 @@ async def list_jobs(
 )
 async def get_job(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("notifications")),
 ):
     job = await NotificationCampaignJobService.get(db, job_id)
@@ -147,7 +147,7 @@ async def get_job(
 )
 async def apply_job(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("notifications")),
 ):
     _require_enabled()
@@ -197,7 +197,7 @@ async def apply_job(
 )
 async def cancel_job(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("notifications")),
 ):
     # Reads and cancel work with the feature off: it must not take away the way to stop a campaign.
@@ -226,7 +226,7 @@ async def cancel_job(
 )
 async def retry_job(
     job_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     admin: User = Depends(require_resource("notifications")),
 ):
     _require_enabled()
