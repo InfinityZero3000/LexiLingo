@@ -75,7 +75,7 @@ jobs:
         run: pip install -c requirements.lock -r requirements-dev.txt
 
       - name: Install test dependencies
-        run: pip install pytest-cov ruff==0.15.20 uv
+        run: pip install pytest-cov uv
 
       - name: Lockfiles match requirements.txt
         working-directory: .
@@ -173,7 +173,7 @@ jobs:
         run: pip install -c requirements.lock -r requirements-dev.txt
 
       - name: Install test dependencies
-        run: pip install pytest-cov ruff==0.15.20 uv
+        run: pip install pytest-cov uv
 
       - name: Wait for PostgreSQL
         run: |
