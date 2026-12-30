@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 
 from app.core.sample_data_catalog import SAMPLE_ACHIEVEMENTS
 from app.models.content import GrammarItem, QuestionItem, TestExam
+from app.services.grammar_library import load_drafts
 from scripts import seed_questions as seed
 from scripts.backfill_achievements import BADGE_FILES
 
@@ -55,6 +56,7 @@ async def test_seeded_questions_keep_their_own_level(db_session):
     )
 
     assert set(seed.QUESTION_LEVELS) == set(seed.GRAMMAR_QUESTIONS)
+    assert set(seed.QUESTION_LESSONS) == set(seed.GRAMMAR_QUESTIONS)
     inversion = seed.GRAMMAR_QUESTIONS["Inversion for Emphasis"][0]["prompt"]
     assert stored[inversion] == "C1"
 
@@ -119,3 +121,14 @@ async def test_question_seed_moves_a_misfiled_question_only_when_asked(db_sessio
 
     db_session.expire_all()
     assert (await db_session.get(QuestionItem, question_id)).difficulty_level == seeded_level
+
+
+def test_every_seeded_question_names_a_lesson_that_exists():
+    """A title-matching fallback once filed 49 unrelated questions under Present Simple."""
+    lessons = {lesson["title"] for lesson in load_drafts()}
+    for group, questions in seed.GRAMMAR_QUESTIONS.items():
+        for question in questions:
+            lesson = question.get("lesson", seed.QUESTION_LESSONS[group])
+            assert lesson is None or lesson in lessons, (group, lesson)
+            assert question["answer"] in question["options"]
+            assert len(set(question["options"])) == 4
