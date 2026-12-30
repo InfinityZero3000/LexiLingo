@@ -111,16 +111,17 @@ Gateway của LexiLingo hiện tự làm TLS (certbot, `api.lexilingo.me`). Khi 
 ### 6. Snapshot
 
 ```bash
-# trước mỗi lần deploy
-sudo lxc snapshot lexilingo pre-deploy-$(date +%F-%H%M)
-# giữ 7 bản hằng đêm
-sudo lxc config set lexilingo snapshots.schedule "0 3 * * *"
-sudo lxc config set lexilingo snapshots.expiry 7d
+# mỗi ngày một bản lúc 03:00 giờ Việt Nam, giữ 1 ngày
+sudo lxc config set lexilingo snapshots.schedule "0 20 * * *"
+sudo lxc config set lexilingo snapshots.expiry 1d
+# chỉ trước một thay đổi lớn làm bằng tay (deploy thường đã có image cũ để quay lui); cũng tự hết hạn sau 1 ngày
+sudo lxc snapshot lexilingo truoc-thay-doi-$(date +%F-%H%M)
 # quay lại
 sudo lxc restore lexilingo <tên-snapshot>
 ```
 
-Snapshot nằm cùng đĩa với dữ liệu, không thay thế backup ngoài máy. Vẫn cần bật `OFFSITE_RCLONE_REMOTE` và `AGE_RECIPIENTS` (xem `BACKUP_RESTORE_POLICY.md`).
+Đừng giữ lâu hơn: snapshot giữ lại mọi image đã xóa kể từ lúc chụp, nên tuổi của bản cũ nhất quyết định dung lượng
+(14 GB sau 3 ngày deploy liên tục), không phải số bản. Snapshot nằm cùng đĩa với dữ liệu, không thay thế backup ngoài máy. Vẫn cần bật `OFFSITE_RCLONE_REMOTE` và `AGE_RECIPIENTS` (xem `BACKUP_RESTORE_POLICY.md`).
 
 ## Công thức thêm dự án thứ hai, thứ ba
 

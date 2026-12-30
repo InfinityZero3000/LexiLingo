@@ -38,8 +38,11 @@ the catalogue with the small runs was measured only on a Mac (440 MB for the enc
 
 ### Where the disk goes (measured 2026-12-27)
 
-`df` in the container: 25 of 44 GB used. It includes data held by the last LXD snapshot, which expires on
-2027-01-03; `du` showed 13 GB of live files after the cleanup below (18 GB before).
+`df` in the container: 25 of 44 GB used, of which `du` showed 13 GB of live files after the cleanup below (18 GB
+before). The rest was the weekly LXD snapshot: it pins every image deleted since it was taken, 14 GB after three days
+of deploys. Since 2026-12-30 there is one a day (20:00 UTC, 03:00 in Vietnam), kept one day, so never more than two.
+Deleting the old one took `df` from 26 to 16 GB; the VPS got the space back within a few minutes (background discard).
+A snapshot undoes a broken container, it is not a backup: the hourly dumps are.
 
 - 19 unused volumes left by backup checks and 5 old VS Code servers were deleted. `verify-backup.sh` no longer leaves
   volumes, and capacity-watch reports unused ones.
