@@ -27,6 +27,17 @@ def on_disk(suite: str) -> list[str]:
     return sorted(set(found) - split_tests.EXCLUDED[suite])
 
 
+class ImagesJobTests(unittest.TestCase):
+    def test_a_skipped_optional_build_does_not_skip_the_images(self) -> None:
+        workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+        job = re.search(r"^  images:\n(.*?)^    runs-on:", workflow, re.M | re.S)
+        self.assertIsNotNone(job)
+        condition = job.group(1).split("    if:", 1)[1]
+        self.assertIn("!cancelled()", condition)
+        for result in ("failure", "cancelled", "skipped"):
+            self.assertIn(f"!contains(needs.*.result, '{result}')", condition)
+
+
 class SplitTests(unittest.TestCase):
     def test_every_file_runs_exactly_once(self) -> None:
         for suite in split_tests.SUITES:
