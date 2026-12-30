@@ -179,6 +179,11 @@ async def update_current_user_profile(
         update_dict["avatar_url"] = await checked_avatar_url(
             db, current_user, update_dict["avatar_url"]
         )
+    from app.services.xp_service import lock_reward_user
+
+    # Before any change to the user: the lock re-reads the row. Also before the profile
+    # and epoch rows, the order every reward writer locks in.
+    current_user = await lock_reward_user(db, current_user)
     level_change = None
     if reported_level is not None:
         profile = await get_or_create_profile(db, current_user)
@@ -195,9 +200,6 @@ async def update_current_user_profile(
     if {"goal", "interest", "onboarding_profile"} & update_dict.keys():
         await bump_learner_state_epoch(db, current_user.id, datetime.now(UTC))
 
-    from app.services.xp_service import lock_reward_user
-
-    current_user = await lock_reward_user(db, current_user)
     if requested_zone is not None:
         await set_learner_timezone(db, current_user, requested_zone, request=request)
     rank_info = rank_for_user(current_user)
