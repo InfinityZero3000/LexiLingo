@@ -739,8 +739,10 @@ def test_other_learners_are_named_through_public_profile() -> None:
 
 def test_every_session_dependency_commits_before_the_response() -> None:
     """See get_db: a missing scope commits after the answer, and mixing scopes opens a second session."""
+    tests = {path.name: path.read_text(encoding="utf-8") for path in Path(__file__).parent.rglob("test_*.py")}
+    sources = _app_sources() | tests
     wrong = [
-        path for path, source in _app_sources().items()
+        path for path, source in sources.items()
         for call in re.findall(r"Depends\(\s*get_db\b[^)]*\)", source)
         if call != 'Depends(get_db, scope="function")'
     ]
