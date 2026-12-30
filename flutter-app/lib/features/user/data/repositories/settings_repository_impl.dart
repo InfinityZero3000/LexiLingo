@@ -71,15 +71,15 @@ class SettingsRepositoryImpl implements SettingsRepository {
       final settingsModel = SettingsModel.fromEntity(settings);
       final remote = remoteDataSource;
       if (remote != null) {
-        final previous = await localDataSource.getSettings(settings.userId);
-        final remindersChanged =
-            previous != null && _reminderFieldsDiffer(previous, settings);
+        final previous =
+            await localDataSource.getSettings(settings.userId) ??
+            SettingsModel(id: 0, userId: settings.userId);
         try {
-          await remote.updateReminderPreferences(settings);
+          await remote.updateReminderPreferences(previous, settings);
         } catch (e) {
           // A reminder change the server never heard about would look saved
           // while nothing fires, so fail it. Other settings stay local-first.
-          if (remindersChanged) return Left(ServerFailure(e.toString()));
+          return Left(ServerFailure(e.toString()));
         }
       }
       await localDataSource.updateSettings(settingsModel);
@@ -111,13 +111,4 @@ class SettingsRepositoryImpl implements SettingsRepository {
       return Left(CacheFailure(e.toString()));
     }
   }
-
-  bool _reminderFieldsDiffer(Settings a, Settings b) =>
-      a.notificationEnabled != b.notificationEnabled ||
-      a.notificationTime != b.notificationTime ||
-      a.pushReminderEnabled != b.pushReminderEnabled ||
-      a.emailReminderEnabled != b.emailReminderEnabled ||
-      a.emailCadenceDays != b.emailCadenceDays ||
-      a.reminderMinDueCount != b.reminderMinDueCount ||
-      a.nurtureEmailsEnabled != b.nurtureEmailsEnabled;
 }

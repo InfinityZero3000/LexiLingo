@@ -425,7 +425,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
         currentPage = _mainScreen;
         if (PendingRoute.name != null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            final target = PendingRoute.take();
+            final target = PendingRoute.take(authProvider.currentUser?.id);
             if (target != null && mounted) {
               Navigator.of(context).pushNamed(target);
             }

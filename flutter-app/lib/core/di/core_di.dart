@@ -17,9 +17,11 @@ import 'package:lexilingo_app/core/services/notification_service.dart';
 import 'package:lexilingo_app/core/services/session_expired_service.dart';
 import 'package:lexilingo_app/core/services/dictionary_service.dart';
 import 'package:lexilingo_app/core/services/quick_save_vocabulary_service.dart';
+import 'package:lexilingo_app/core/services/sync_queue_lifecycle_runner.dart';
 import 'package:lexilingo_app/core/services/theme_preference_store.dart';
 import 'package:lexilingo_app/core/network/api_config.dart';
 import 'package:lexilingo_app/features/auth/data/datasources/token_storage.dart';
+import 'package:lexilingo_app/features/auth/data/models/auth_models.dart';
 // import 'package:lexilingo_app/core/services/course_import_service.dart'; // Disabled - old schema
 import 'package:lexilingo_app/features/recommendations/recommendation_store.dart';
 import 'service_locator.dart';
@@ -76,7 +78,7 @@ Future<bool> refreshBackendToken(
     await tokenStorage.reload();
     final tokens = await tokenStorage.getTokens();
     if (tokens == null || tokens.refreshToken.isEmpty) {
-      await tokenStorage.clearTokens();
+      await tokenStorage.clearTokens(expired: true);
       SessionExpiredService.instance.notifyExpired();
       completer.complete(false);
       return false;
@@ -109,7 +111,7 @@ Future<bool> refreshBackendToken(
           return true;
         }
         // Expired, revoked or reused: the only case that ends the session.
-        await tokenStorage.clearTokens();
+        await tokenStorage.clearTokens(expired: true);
         SessionExpiredService.instance.notifyExpired();
       }
       completer.complete(false);
@@ -127,6 +129,19 @@ Future<bool> refreshBackendToken(
       // A 2xx without tokens is a server fault, not a verdict on the session.
       completer.complete(false);
       return false;
+    }
+
+    AuthTokens? stored = tokens;
+    try {
+      await tokenStorage.reload();
+      stored = await tokenStorage.getTokens();
+    } catch (_) {
+      // Unreadable proves nothing, and the old refresh token is spent.
+    }
+    if (stored?.refreshToken != tokens.refreshToken) {
+      // Signed out, or signed in again, while this request was in flight.
+      completer.complete(stored != null);
+      return stored != null;
     }
 
     await tokenStorage.updateTokens(
@@ -208,6 +223,10 @@ Future<void> registerCore({required bool skipDatabase}) async {
   );
   sl.registerLazySingleton<QuickSaveVocabularyService>(
     () => QuickSaveVocabularyService(apiClient: sl<ApiClient>()),
+  );
+  sl.registerLazySingleton<SyncQueueLifecycleRunner>(
+    () => SyncQueueLifecycleRunner(apiClient: sl<ApiClient>()),
+    dispose: (runner) => runner.stop(),
   );
   sl.registerLazySingleton<NotificationService>(() => NotificationService());
   sl.registerLazySingleton<DictionaryService>(() => DictionaryService());

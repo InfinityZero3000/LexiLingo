@@ -3,14 +3,18 @@ import 'package:flutter/foundation.dart';
 import '../../domain/entities/notification_entity.dart';
 import '../../domain/repositories/notification_repository.dart';
 import '../datasources/notification_local_datasource.dart';
+import '../datasources/notification_pending_deletes.dart';
 import '../datasources/notification_remote_datasource.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/network/http_status.dart';
+import 'package:lexilingo_app/core/services/user_scope_service.dart';
 
 /// Notification Repository Implementation
 /// Manages notifications from local storage and FCM
 class NotificationRepositoryImpl implements NotificationRepository {
   final NotificationLocalDataSource _localDataSource;
   final NotificationRemoteDataSource? _remoteDataSource;
+  final NotificationPendingDeletes _pendingDeletes;
 
   // Stream controllers for real-time updates
   final _notificationsController =
@@ -20,7 +24,10 @@ class NotificationRepositoryImpl implements NotificationRepository {
   NotificationRepositoryImpl(
     this._localDataSource, {
     NotificationRemoteDataSource? remoteDataSource,
-  }) : _remoteDataSource = remoteDataSource {
+    NotificationPendingDeletes pendingDeletes =
+        const NotificationPendingDeletes(),
+  }) : _remoteDataSource = remoteDataSource,
+       _pendingDeletes = pendingDeletes {
     // Initialize streams with current data
     _refreshStreams();
   }
@@ -43,10 +50,21 @@ class NotificationRepositoryImpl implements NotificationRepository {
     if (_remoteDataSource == null) return local;
 
     try {
+      await _sendPendingDeletes(_remoteDataSource);
+      final deleted = await _pendingDeletes.read();
       final remote = await _remoteDataSource.getNotifications();
+      deleted.addAll(await _pendingDeletes.read());
+      // A full page says nothing about what is older than its last item.
+      final oldest = remote.length < NotificationRemoteDataSource.pageSize
+          ? null
+          : remote.last.timestamp;
       final merged = <String, NotificationEntity>{
-        for (final item in local) item.id: item,
-        for (final item in remote) item.id: item,
+        for (final item in await _localDataSource.getNotifications())
+          if (!_isServerId(item.id) ||
+              (oldest != null && item.timestamp.isBefore(oldest)))
+            item.id: item,
+        for (final item in remote)
+          if (!deleted.contains(item.id)) item.id: item,
       }.values.toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
       await _localDataSource.saveNotifications(merged);
       return merged;
@@ -54,6 +72,32 @@ class NotificationRepositoryImpl implements NotificationRepository {
       debugPrint('Remote notification sync failed: $e');
       return local;
     }
+  }
+
+  /// Deletes the server has not confirmed, before asking what it still has.
+  Future<void> _sendPendingDeletes(NotificationRemoteDataSource remote) async {
+    final scope = await UserScopeService.getScopeOrDefault();
+    for (final id in await _pendingDeletes.read()) {
+      if (await UserScopeService.getScopeOrDefault() != scope) return;
+      if (!await _deleteRemote(remote, id)) return;
+    }
+  }
+
+  /// True once the server no longer has the notification.
+  Future<bool> _deleteRemote(
+    NotificationRemoteDataSource remote,
+    String id,
+  ) async {
+    try {
+      await remote.deleteNotification(id);
+    } catch (e) {
+      if (httpStatusOf(e) != 404) {
+        debugPrint('Notification delete kept for a later sync: $e');
+        return false;
+      }
+    }
+    await _pendingDeletes.remove([id]);
+    return true;
   }
 
   @override
@@ -68,7 +112,13 @@ class NotificationRepositoryImpl implements NotificationRepository {
 
   @override
   Future<void> addNotification(NotificationEntity notification) async {
-    await _localDataSource.addNotification(notification);
+    // Added here, by a push or an undone delete, it is this device's own copy:
+    // under a server id it would leave with the server's row.
+    await _localDataSource.addNotification(
+      _remoteDataSource != null && _isServerId(notification.id)
+          ? notification.copyWith(id: 'local_${notification.id}')
+          : notification,
+    );
     await _refreshStreams();
   }
 
@@ -98,24 +148,28 @@ class NotificationRepositoryImpl implements NotificationRepository {
 
   @override
   Future<void> deleteNotification(String notificationId) async {
+    final remote = _isServerId(notificationId) ? _remoteDataSource : null;
+    if (remote != null) await _pendingDeletes.add([notificationId]);
     await _localDataSource.deleteNotification(notificationId);
-    try {
-      if (_isServerId(notificationId)) {
-        await _remoteDataSource?.deleteNotification(notificationId);
-      }
-    } catch (e) {
-      debugPrint('Remote delete notification failed: $e');
-    }
+    if (remote != null) await _deleteRemote(remote, notificationId);
     await _refreshStreams();
   }
 
   @override
   Future<void> deleteAllNotifications() async {
+    final remote = _remoteDataSource;
+    if (remote != null) {
+      final local = await _localDataSource.getNotifications();
+      await _pendingDeletes.add(local.map((n) => n.id).where(_isServerId));
+    }
     await _localDataSource.deleteAllNotifications();
-    try {
-      await _remoteDataSource?.deleteAllNotifications();
-    } catch (e) {
-      debugPrint('Remote delete all notifications failed: $e');
+    if (remote != null) {
+      try {
+        await remote.deleteAllNotifications();
+        await _pendingDeletes.remove(await _pendingDeletes.read());
+      } catch (e) {
+        debugPrint('Remote delete all notifications failed: $e');
+      }
     }
     await _refreshStreams();
   }

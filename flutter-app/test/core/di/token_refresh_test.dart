@@ -320,6 +320,50 @@ void main() {
       },
     );
 
+    test(
+      'a renewal that lost the race does not replace the newer sign-in',
+      () async {
+        tab.stored = mine;
+        Future<bool> renewWhile(AuthTokens? signedIn) => refreshBackendToken(
+          tab,
+          httpClient: MockClient((_) async {
+            if (signedIn == null) {
+              tab.cleared = true;
+            } else {
+              tab.stored = signedIn;
+            }
+            return http.Response(
+              jsonEncode({
+                'access_token': jwt('u1', const Duration(minutes: 30), 'late'),
+                'refresh_token': 'late-refresh',
+              }),
+              200,
+            );
+          }),
+        );
+
+        final other = AuthTokens(
+          accessToken: jwt('u2', const Duration(minutes: 30), 'other'),
+          refreshToken: 'other-refresh',
+        );
+        expect(await renewWhile(other), isFalse);
+        expect(tab.stored, same(other));
+
+        tab.stored = mine;
+        final again = AuthTokens(
+          accessToken: jwt('u1', const Duration(minutes: 30), 'again'),
+          refreshToken: 'again-refresh',
+        );
+        expect(await renewWhile(again), isTrue);
+        expect(tab.stored, same(again));
+
+        tab.stored = mine;
+        expect(await renewWhile(null), isFalse);
+        expect(tab.stored, same(mine));
+        expect(expired, 0);
+      },
+    );
+
     test('a rejection that lost the race keeps the newer tokens', () async {
       tab.stored = mine;
       final racing = MockClient((_) async {
@@ -370,7 +414,7 @@ class _TabStorage extends Fake implements TokenStorage {
   }
 
   @override
-  Future<void> clearTokens() async {
+  Future<void> clearTokens({bool expired = false}) async {
     // As in TokenStorage: never delete another account's tokens.
     if (tokenSubject(stored.accessToken) == tokenSubject(_own.accessToken)) {
       cleared = true;
