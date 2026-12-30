@@ -10,6 +10,9 @@ class PurchasesService {
   static final PurchasesService instance = PurchasesService._();
   PurchasesService._();
 
+  @visibleForTesting
+  PurchasesService.forTest();
+
   static const String _entitlementId = 'premium';
 
   final ValueNotifier<bool> _available = ValueNotifier(false);
@@ -19,6 +22,9 @@ class PurchasesService {
   ValueListenable<bool> get availability => _available;
 
   bool _isConfigured = false;
+  String? _wantedUserId;
+  String? _identifiedUserId;
+  Future<void> _identity = Future.value();
 
   @visibleForTesting
   void debugSetAvailable(bool value) => _available.value = value;
@@ -41,6 +47,7 @@ class PurchasesService {
       await Purchases.setLogLevel(kDebugMode ? LogLevel.debug : LogLevel.warn);
       await Purchases.configure(PurchasesConfiguration(key));
       _isConfigured = true;
+      await _applyIdentity();
       _available.value = true;
       debugPrint('RevenueCat configured');
     } catch (e) {
@@ -49,7 +56,7 @@ class PurchasesService {
   }
 
   Future<bool> get isPremium async {
-    if (!_isConfigured) return false;
+    if (!await _isIdentified()) return false;
     try {
       final info = await Purchases.getCustomerInfo();
       return info.entitlements.active.containsKey(_entitlementId);
@@ -72,9 +79,11 @@ class PurchasesService {
 
   /// Returns true on success, false on user cancellation.
   /// Throws [PlatformException] for payment/network errors so the caller can
-  /// surface a meaningful error message.
+  /// surface a meaningful error message, and [StateError] when the store account
+  /// is not linked to the learner.
   Future<bool> purchase(Package package) async {
     if (!_isConfigured) return false;
+    if (!await _isIdentified()) throw StateError('No learner to buy for');
     try {
       final info = await Purchases.purchasePackage(package);
       return info.entitlements.active.containsKey(_entitlementId);
@@ -86,7 +95,7 @@ class PurchasesService {
   }
 
   Future<bool> restore() async {
-    if (!_isConfigured) return false;
+    if (!await _isIdentified()) return false;
     try {
       final info = await Purchases.restorePurchases();
       return info.entitlements.active.containsKey(_entitlementId);
@@ -96,21 +105,42 @@ class PurchasesService {
     }
   }
 
-  Future<void> identifyUser(String userId) async {
-    if (!_isConfigured) return;
-    try {
-      await Purchases.logIn(userId);
-    } catch (e) {
-      debugPrint('RevenueCat identify error: $e');
-    }
+  /// Links the store account to this learner. Safe before [init] has finished:
+  /// the link is made when it does.
+  Future<void> identifyUser(String userId) {
+    _wantedUserId = userId;
+    return _applyIdentity();
   }
 
-  Future<void> logout() async {
-    if (!_isConfigured) return;
+  /// The learner's session ended; nothing can be bought until the next one.
+  Future<void> logout() {
+    _wantedUserId = null;
+    return _applyIdentity();
+  }
+
+  /// One change at a time, always towards the latest wanted learner.
+  Future<void> _applyIdentity() => _identity = _identity.then((_) async {
+    final wanted = _wantedUserId;
+    if (!_isConfigured || wanted == _identifiedUserId) return;
+    _identifiedUserId = null;
     try {
-      await Purchases.logOut();
+      if (wanted == null) {
+        await Purchases.logOut();
+      } else {
+        // The SDK remembers its user across starts, so this works offline too.
+        if (await Purchases.appUserID != wanted) await Purchases.logIn(wanted);
+        _identifiedUserId = wanted;
+      }
     } catch (e) {
-      debugPrint('RevenueCat logout error: $e');
+      debugPrint('RevenueCat identity error: $e');
     }
+  });
+
+  /// Whether the store account is the signed-in learner's; retries a link that
+  /// failed. Without it a purchase would go to an anonymous or earlier account.
+  Future<bool> _isIdentified() async {
+    if (!_isConfigured) return false;
+    await _applyIdentity();
+    return _identifiedUserId != null && _identifiedUserId == _wantedUserId;
   }
 }

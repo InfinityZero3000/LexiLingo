@@ -156,6 +156,7 @@ class AuthProvider extends ChangeNotifier {
     if (ended != null) _forgetAccountState();
     // The server may have dropped this device with the session; the next sign-in registers it again.
     unawaited(FirebaseMessagingService.instance.clearRegisteredToken());
+    unawaited(PurchasesService.instance.logout());
     _user = null;
     _errorMessage = null;
     _isJustLoggedIn = false;
@@ -920,7 +921,7 @@ class AuthProvider extends ChangeNotifier {
       await signOutUseCase(NoParams());
       // Clear stored FCM token so it gets re-registered on next login
       await FirebaseMessagingService.instance.clearRegisteredToken();
-      await PurchasesService.instance.logout();
+      unawaited(PurchasesService.instance.logout());
       _user = null;
     } catch (e) {
       debugPrint("Sign out error: $e");
@@ -945,6 +946,7 @@ class AuthProvider extends ChangeNotifier {
       await googleSignInService.signOut();
       await signOutUseCase(NoParams());
       await FirebaseMessagingService.instance.clearRegisteredToken();
+      unawaited(PurchasesService.instance.logout());
       _user = null;
     } catch (e) {
       debugPrint("Delete account error: $e");
