@@ -92,6 +92,7 @@ class _PointsCalendarContentState extends State<_PointsCalendarContent> {
 
   Future<void> _saveReminderPrefs() async {
     final notificationService = sl<NotificationService>();
+    final epoch = notificationService.learnerEpoch;
     try {
       if (_reminderEnabled && !await notificationService.requestPermissions()) {
         if (!mounted) return;
@@ -99,6 +100,7 @@ class _PointsCalendarContentState extends State<_PointsCalendarContent> {
         AppNotifier.error('notifications.checkin.permissionDenied'.tr());
       }
 
+      if (epoch != notificationService.learnerEpoch) return;
       await notificationService.saveCheckinChoice(
         enabled: _reminderEnabled,
         time: _reminderTime,

@@ -158,6 +158,15 @@ abstract final class UserSessionSync {
     await AccountDataCleaner.clear();
   }
 
+  /// The session ended while the app was closed, or in a version that left the
+  /// learner's reminders on the phone.
+  static void openedSignedOut() => _forgetReminders();
+
+  static void _forgetReminders() {
+    if (!sl.isRegistered<NotificationService>()) return;
+    unawaited(sl<NotificationService>().forgetLearnerReminders());
+  }
+
   static void afterSignOut(BuildContext context) {
     // Synchronous and first: nothing may await before the learner's cached
     // XP and proficiency are gone from memory.
@@ -198,9 +207,7 @@ abstract final class UserSessionSync {
       sl<ProgressRefreshCoordinator>().setSession(null);
     }
     if (sl.isRegistered<KnownWordsService>()) sl<KnownWordsService>().reset();
-    if (sl.isRegistered<NotificationService>()) {
-      unawaited(sl<NotificationService>().forgetLearnerReminders());
-    }
+    _forgetReminders();
     if (sl.isRegistered<LearnerTimezoneSync>()) {
       sl<LearnerTimezoneSync>().reset();
     }

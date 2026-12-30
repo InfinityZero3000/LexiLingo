@@ -89,7 +89,6 @@ void main() {
       'KnownWordsService',
       'LearnerTimezoneSync',
       'ListeningHistoryRecorder',
-      'NotificationService',
       'PodcastAudioHandler',
     ];
     final start = sync.indexOf('static void _resetServices');
@@ -97,6 +96,7 @@ void main() {
     expect(start, greaterThan(-1));
     final body = sync.substring(start, end);
 
+    expect(body, contains('_forgetReminders()'));
     for (final type in holdLearnerData) {
       expect(body, contains('sl<$type>()'), reason: '$type is not reset');
     }

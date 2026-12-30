@@ -33,6 +33,9 @@ class SessionActions {
   Future<void> afterSignIn(BuildContext context) =>
       UserSessionSync.afterSignIn(context);
 
+  /// The app opened with nobody signed in.
+  void openedSignedOut() => UserSessionSync.openedSignedOut();
+
   /// The app came back to the foreground with a learner signed in.
   Future<void> resumed(BuildContext context) =>
       UserSessionSync.syncTimezone(context);
@@ -81,6 +84,7 @@ class SessionSyncGate extends StatefulWidget {
 class _SessionSyncGateState extends State<SessionSyncGate>
     with WidgetsBindingObserver {
   final SessionTracker _tracker = SessionTracker();
+  bool _opened = false;
 
   @override
   void initState() {
@@ -122,8 +126,11 @@ class _SessionSyncGateState extends State<SessionSyncGate>
       authenticated: snapshot.authenticated,
       userId: snapshot.userId,
     );
+    final opening = !_opened;
+    _opened = true;
     switch (change) {
       case SessionChange.none:
+        if (opening) widget.actions.openedSignedOut();
         return;
       case SessionChange.signedOut:
         unawaited(widget.actions.signedOut(context));
