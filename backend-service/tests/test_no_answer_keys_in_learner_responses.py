@@ -14,7 +14,7 @@ from app.models.course import Lesson
 ANSWER_KEYS = {
     "correct_answer", "is_correct", "correct_index", "correct", "answer", "answers",
     "accepted_answers", "explanation", "pairs", "expected_items", "match_text",
-    "grammar_tip", "example_sentence", "hint2_definition", "award",
+    "grammar_tip", "example_sentence", "hint2_definition", "award", "concept_id",
 }
 
 
@@ -57,7 +57,12 @@ async def test_lesson_content_and_context_are_clean(
 ):
     test_lesson.content = {"exercises": [
         {"id": "a", "type": "multiple_choice", "ui_type": "multiple_choice", "question": "Q",
-         "options": ["x", "y"], "correct_answer": "x", "explanation": "x is right"},
+         "options": ["x", "y"], "correct_answer": "x", "explanation": "x is right",
+         "concept_id": "vocab:concept-secret", "hint": "hint-secret", "some_new_key": "unknown-secret"},
+        {"id": "b", "type": "fill_blank", "ui_type": "dictation", "question": "Type what you hear",
+         "correct_answer": "heard-secret", "concept_id": "vocab:concept-secret", "hint": "hint-secret"},
+        {"id": "c", "type": "translate", "ui_type": "speaking_repeat", "question": "Repeat",
+         "hint": "hint-secret", "some_new_key": "unknown-secret"},
     ], "generated_by": "cefr-content-agent", "generation_mode": "llm", "model": "secret-model",
         "prompt_version": "p9", "source_job_id": "job-secret", "generated_at": "2026-01-01",
         "verification": {"status": "verified", "exercises": {"a": "verified"}},
@@ -71,8 +76,15 @@ async def test_lesson_content_and_context_are_clean(
         f"/api/v1/learning/lessons/{test_lesson.id}/context", headers=auth_headers)
     _assert_clean(context.json())
     for body in (content.text, context.text):
-        for needle in ("secret-model", "job-secret", "provenance", "generation_mode", "prompt_version", "verified"):
+        for needle in ("concept-secret", "hint-secret", "unknown-secret", "heard-secret", "secret-model", "job-secret", "provenance", "generation_mode", "prompt_version", "verified"):
             assert needle not in body, f"evidence leaked to the learner: {needle}"
+    # Both routes serve the same questions; the app offers a hint from `hint_kind`.
+    served = content.json()["data"]["exercises"]
+    in_context = context.json()["data"]["content"]["exercises"]
+    assert [(ex["id"], ex["question"]) for ex in in_context] == [(ex["id"], ex["question"]) for ex in served]
+    assert sorted(in_context[0]["options"]) == ["x", "y"]
+    assert all(ex["hint_kind"] == "text" for ex in served)
+    assert all(ex["hint"] is None for ex in served)
 
 
 @pytest.mark.asyncio
