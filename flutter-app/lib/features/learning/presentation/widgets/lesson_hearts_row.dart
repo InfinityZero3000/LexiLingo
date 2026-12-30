@@ -2,14 +2,35 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 class LessonHeartsRow extends StatelessWidget {
-  const LessonHeartsRow({super.key, required this.lives, this.maxLives = 3});
+  const LessonHeartsRow({
+    super.key,
+    required this.lives,
+    this.maxLives = 3,
+    this.unlimited = false,
+  });
 
   final int lives;
   final int maxLives;
+  final bool unlimited;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    if (unlimited) {
+      return Semantics(
+        label: 'lesson.heartsUnlimited'.tr(),
+        child: ExcludeSemantics(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.favorite_rounded, size: 22, color: scheme.error),
+              const SizedBox(width: 2),
+              Icon(Icons.all_inclusive_rounded, size: 22, color: scheme.error),
+            ],
+          ),
+        ),
+      );
+    }
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 200);

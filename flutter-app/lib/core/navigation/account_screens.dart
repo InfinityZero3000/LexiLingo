@@ -13,4 +13,5 @@ export 'package:lexilingo_app/features/premium/presentation/screens/paywall_scre
 export 'package:lexilingo_app/features/profile/presentation/pages/edit_profile_screen.dart';
 export 'package:lexilingo_app/features/profile/presentation/pages/profile_page.dart';
 export 'package:lexilingo_app/features/social/presentation/screens/social_screen.dart';
+export 'package:lexilingo_app/features/user/presentation/pages/legal_page.dart';
 export 'package:lexilingo_app/features/user/presentation/pages/settings_page.dart';

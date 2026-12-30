@@ -15,6 +15,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
+import 'package:lexilingo_app/core/services/purchases_service.dart';
 import 'package:lexilingo_app/core/services/sound_service.dart';
 import 'package:lexilingo_app/core/widgets/widgets.dart';
 import '../../domain/entities/lesson_complete.dart';
@@ -131,12 +133,26 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
           }
           return ok;
         },
+        onGoPremium: PurchasesService.instance.availability.value
+            ? () async =>
+                  await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => DeferredScreens.paywallScreen(),
+                    ),
+                  ) ??
+                  false
+            : null,
       );
       if (!mounted) return;
       switch (choice) {
         case OutOfHeartsChoice.refilled:
           if (learning.currentAttempt?.attemptId == attemptId) {
             ItemActivation.show(context, 'heart_refill');
+          }
+          if (learning.isCurrentAnswered) learning.nextExercise();
+        case OutOfHeartsChoice.premium:
+          if (learning.currentAttempt?.attemptId == attemptId) {
+            learning.heartsUnlocked();
           }
           if (learning.isCurrentAnswered) learning.nextExercise();
         case OutOfHeartsChoice.restart:
@@ -435,7 +451,10 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                           ),
                         ),
                         const SizedBox(width: AppSpacing.md),
-                        LessonHeartsRow(lives: provider.livesRemaining),
+                        LessonHeartsRow(
+                          lives: provider.livesRemaining,
+                          unlimited: provider.unlimitedHearts,
+                        ),
                         const SizedBox(width: AppSpacing.sm),
                         SizedBox(
                           width: 2 * kMinTapTarget,

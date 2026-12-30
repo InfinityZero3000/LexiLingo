@@ -95,6 +95,7 @@ from app.services.lesson_unlock import (
 )
 from app.services.mistake_notebook_service import lesson_mistake_entry, upsert_mistake
 from app.services.option_order import learner_option_order
+from app.services.premium_benefits import has_unlimited_hearts
 from app.services.proficiency_service import ProficiencyService
 from app.services.retention_service import RESUME_ATTEMPT_WITHIN
 from app.services.skill_attribution import attribute_exercises
@@ -109,6 +110,7 @@ from app.services.xp_service import (
 logger = logging.getLogger(__name__)
 
 OUT_OF_HEARTS_DETAIL = "out_of_hearts"
+HEARTS_PER_ATTEMPT = 3
 
 router = APIRouter(prefix="/learning", tags=["Learning Sessions"])
 
@@ -276,6 +278,11 @@ async def start_lesson(
     )
     existing = result.scalar_one_or_none()
 
+    unlimited_hearts = await has_unlimited_hearts(db, current_user.id)
+    if existing and existing.lives_remaining <= 0 and unlimited_hearts:
+        existing.lives_remaining = HEARTS_PER_ATTEMPT
+        await db.flush()
+
     now = datetime.now(timezone.utc)
     resumable_until = existing.started_at + RESUME_ATTEMPT_WITHIN if existing else now
     if existing and (existing.lives_remaining <= 0 or resumable_until < now):
@@ -302,6 +309,7 @@ async def start_lesson(
                 started_at=existing.started_at,
                 total_questions=existing.total_questions,
                 lives_remaining=existing.lives_remaining,
+                unlimited_hearts=unlimited_hearts,
                 hints_available=max(
                     0,
                     hints_remaining(existing.bonus_hints, existing.hints_used),
@@ -316,7 +324,7 @@ async def start_lesson(
         lesson_id=lesson_id,
         started_at=datetime.now(timezone.utc),
         total_questions=total_questions,
-        lives_remaining=3,
+        lives_remaining=HEARTS_PER_ATTEMPT,
         hints_used=0,
         bonus_hints=0,
         passed=False,
@@ -338,7 +346,8 @@ async def start_lesson(
             lesson_id=new_attempt.lesson_id,
             started_at=new_attempt.started_at,
             total_questions=new_attempt.total_questions,
-            lives_remaining=3,
+            lives_remaining=HEARTS_PER_ATTEMPT,
+            unlimited_hearts=unlimited_hearts,
             hints_available=3
         )
     )
@@ -529,7 +538,10 @@ async def submit_answer(
         )
 
     if attempt.lives_remaining <= 0:
-        raise HTTPException(status.HTTP_409_CONFLICT, OUT_OF_HEARTS_DETAIL)
+        # Premium bought in the middle of a lesson counts from the next answer.
+        if not await has_unlimited_hearts(db, current_user.id):
+            raise HTTPException(status.HTTP_409_CONFLICT, OUT_OF_HEARTS_DETAIL)
+        attempt.lives_remaining = HEARTS_PER_ATTEMPT
 
     # Both grading and mastery evidence use the stored exercise type.
     is_correct, correct_answer, explanation, concept_id, graded_as = await _validate_answer(
@@ -578,7 +590,7 @@ async def submit_answer(
     # Update attempt
     if is_correct:
         attempt.correct_answers += 1
-    else:
+    elif not await has_unlimited_hearts(db, current_user.id):
         attempt.lives_remaining = max(0, attempt.lives_remaining - 1)
     
     # hints_used is counted when the hint is bought (request_hint), not here.

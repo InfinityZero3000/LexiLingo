@@ -12,6 +12,7 @@ from app.models.progress import DEFAULT_DAILY_GOAL_XP, DailyActivity, Streak
 from app.models.learner_state import LearnerObservationEvent
 from app.core.cache import build_cache_key, delete_cached
 from app.services import check_achievements_for_user
+from app.services.premium_benefits import grant_monthly_freezes
 from app.services.social_feed import publish_streak
 
 logger = logging.getLogger(__name__)
@@ -328,6 +329,9 @@ async def update_user_streak(
     # A date written under an earlier zone is read on today's calendar (see as_day).
     last_date = clock.as_day(streak.last_activity_date)
     
+    if last_date is None or last_date < today:
+        await grant_monthly_freezes(db, streak, today)
+
     if last_date is not None and last_date >= today:
         # Already active today (a later date can only be one an earlier zone wrote), no change
         pass

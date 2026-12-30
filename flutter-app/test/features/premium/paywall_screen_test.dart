@@ -74,4 +74,17 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('sells only what Premium gives, with terms and privacy', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: PaywallScreen()));
+    await tester.pumpAndSettle();
+
+    for (final benefit in ['ai', 'hearts', 'freezes', 'offline', 'ads']) {
+      expect(find.text('premium.feature_$benefit'), findsOneWidget);
+    }
+    expect(find.text('legal.terms_title'), findsOneWidget);
+    expect(find.text('legal.privacy_title'), findsOneWidget);
+  });
 }

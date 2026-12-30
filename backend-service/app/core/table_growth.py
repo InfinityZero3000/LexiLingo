@@ -92,7 +92,7 @@ TABLE_GROWTH: dict[str, str] = {
     "user_proficiency_profiles": "bounded_per_user",
     "user_progress": "bounded_per_user",  # one row per (user, lesson), updated in place
     "user_reminder_preferences": "bounded_per_user",
-    "user_reward_grants": "rollup",  # UNIQUE (user, reward_key); league_week:<monday> adds one a week
+    "user_reward_grants": "rollup",  # UNIQUE (user, reward_key); league_week:<monday> adds one a week, premium_freeze:<month> one a month
     "user_skill_scores": "bounded_per_user",  # one row per (profile, skill)
     "user_vocab_knowledge": "bounded_per_user",  # no writer left in app/; only account deletion touches it
     "user_vocabulary": "bounded_per_user",  # UNIQUE (user, vocabulary item)
