@@ -74,7 +74,7 @@ def test_band_is_clamped_and_snapped_to_half(patched):
             {
                 "task_achievement": 12,        # above the scale
                 "coherence_cohesion": -3,      # below it
-                "lexical_resource": "not a number",
+                "lexical_resource": 0,
                 "grammatical_range": 6.3,      # not a half band
             }
         )
@@ -89,14 +89,20 @@ def test_band_is_clamped_and_snapped_to_half(patched):
     assert result["band"] == 4.0
 
 
-def test_missing_criteria_score_zero_not_dropped(patched):
+@pytest.mark.parametrize("last", [{}, {"pronunciation": None}, {"pronunciation": "good"}, {"pronunciation": "nan"}])
+def test_a_criterion_without_a_band_fails_the_grading(patched, last):
     _sent, install = patched
-    install(_reply({"fluency_coherence": 7}))
-    result = _run(
-        skill="speaking", part_key="speaking_part_2", answer_text="I think so."
-    )
-    assert set(result["criteria"]) == set(ielts_grader.SPEAKING_CRITERIA)
-    assert result["criteria"]["pronunciation"] == 0.0
+    install(_reply({"fluency_coherence": 7, "lexical_resource": 7, "grammatical_range": 7, **last}))
+    with pytest.raises(RuntimeError, match="pronunciation"):
+        _run(skill="speaking", part_key="speaking_part_2", answer_text="I think so.")
+
+
+def test_the_grader_does_not_claim_to_be_an_examiner(patched):
+    sent, install = patched
+    install(_reply({key: 7 for key in ielts_grader.WRITING_CRITERIA}))
+    _run(skill="writing", part_key="writing_task_1", answer_text="a b c")
+    system = sent["payload"]["messages"][0]["content"].lower()
+    assert "certified" not in system and "not an ielts examiner" in system
 
 
 def test_writing_prompt_states_the_length_requirement(patched):

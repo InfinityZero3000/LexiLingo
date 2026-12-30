@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -25,7 +26,7 @@ from api.services.trace_cag.llm_client import _throttled_post_json, groq_key_use
 
 logger = logging.getLogger(__name__)
 
-GRADER_VERSION = "ielts-grader-v1"
+GRADER_VERSION = "ielts-grader-v2"
 
 WRITING_CRITERIA = (
     "task_achievement",
@@ -53,7 +54,8 @@ _CRITERIA_LABELS = {
 _MIN_WORDS = {"writing_task_1": 150, "writing_task_2": 250}
 
 _SYSTEM_PROMPT = (
-    "You are a certified IELTS examiner. You apply the public band descriptors "
+    "You grade practice answers for IELTS learners; you are not an IELTS examiner "
+    "and your bands are estimates. You apply the public band descriptors "
     "strictly and consistently. You never inflate a score to be encouraging: a "
     "band 6 answer receives band 6. Reply with JSON only."
 )
@@ -69,11 +71,14 @@ def _round_half_band(value: float) -> float:
     return float(doubled.quantize(Decimal("1"), rounding=ROUND_HALF_UP) / 2)
 
 
-def _clamp_band(value: Any) -> float:
+def _criterion_band(criteria: Any, key: str) -> float:
+    """The band the model gave one criterion. One it did not give is no grade, never a 0."""
     try:
-        band = float(value)
-    except (TypeError, ValueError):
-        return 0.0
+        band = float(criteria[key])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError(f"The model gave no band for {key}") from exc
+    if not math.isfinite(band):
+        raise RuntimeError(f"The model gave no band for {key}")
     return _round_half_band(max(0.0, min(9.0, band)))
 
 
@@ -215,8 +220,7 @@ async def grade_submission(
     )
 
     criteria_keys = WRITING_CRITERIA if skill == "writing" else SPEAKING_CRITERIA
-    raw_criteria = parsed.get("criteria") or {}
-    criteria = {key: _clamp_band(raw_criteria.get(key)) for key in criteria_keys}
+    criteria = {key: _criterion_band(parsed.get("criteria"), key) for key in criteria_keys}
 
     # The reported band is the mean of the four descriptors, rounded to the
     # nearest half band — the same rule the overall score uses.

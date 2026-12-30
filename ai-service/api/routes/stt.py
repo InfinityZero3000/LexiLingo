@@ -31,9 +31,11 @@ from api.core.auth_revocation import revocation_reason
 from api.core.config import settings
 from api.core.audit_emitter import emit_ai_audit_event
 from api.core.quota_guard import (
+    LLM_FREE_TIER_KEY,
     default_token_cost_for_endpoint,
     enforce_llm_quota,
     enforce_user_quota,
+    refund_daily_request,
 )
 from api.services.stt.audio_ingest import (
     SequenceStatus,
@@ -41,7 +43,7 @@ from api.services.stt.audio_ingest import (
     parse_audio_frame,
     validate_audio_magic as _validate_audio_magic,
 )
-from api.services.stt.bounded_decode import AudioTooLongError
+from api.services.stt.bounded_decode import AudioTooLongError, UnreadableAudioError
 from api.services.stt.engines.faster_whisper import (
     TranscriptionBusyError,
 )
@@ -229,6 +231,7 @@ async def stream_audio(websocket: WebSocket):
                     if turn_task and not turn_task.done():
                         turn_task.cancel()
                         await asyncio.gather(turn_task, return_exceptions=True)
+                    charged_at = time.time()
                     try:
                         await enforce_llm_quota(
                             user_id, "voice.turn", text=str(event.get("text") or "")
@@ -286,17 +289,39 @@ async def stream_audio(websocket: WebSocket):
                         # .db raises while Mongo is down; memory must not cost the turn.
                         memory_block = ""
 
+                    from api.services.lexi_turn_store import prepare_existing_lexi_session
+
+                    try:
+                        history = await prepare_existing_lexi_session(
+                            session.start.session_id,
+                            AuthenticatedUser(user_id=user_id, token_type="access", claims={}),
+                            mongodb_manager.db,
+                        )
+                    except Exception:
+                        logger.warning("Voice turn runs without its history", exc_info=True)
+                        history = []
+
+                    async def run_turn(turn: DuplexTurn, final: dict, seq: int, charged: float) -> None:
+                        answered = await turn.run(
+                            final, turn_seq=seq, tts_enabled=session.start.tts_enabled
+                        )
+                        if answered is False:
+                            await refund_daily_request(user_id, LLM_FREE_TIER_KEY, charged)
+
                     turn_task = asyncio.create_task(
-                        DuplexTurn(
-                            send_json,
-                            send_bytes,
-                            persist=persist,
-                            system_extra=memory_block,
-                            tts_speed=session.start.tts_speed,
-                        ).run(
+                        run_turn(
+                            DuplexTurn(
+                                send_json,
+                                send_bytes,
+                                persist=persist,
+                                system_extra=memory_block,
+                                tts_speed=session.start.tts_speed,
+                                learner_level=session.start.learner_level,
+                                history=history,
+                            ),
                             {**event, "_measurement_started_at": measurement_started_at},
-                            turn_seq=turn_seq,
-                            tts_enabled=session.start.tts_enabled,
+                            turn_seq,
+                            charged_at,
                         )
                     )
                 if event.get("type") == "session_closed":
@@ -489,6 +514,8 @@ async def transcribe_audio(
             )
         except AudioTooLongError as exc:
             raise HTTPException(status_code=413, detail=str(exc)) from exc
+        except UnreadableAudioError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         except TranscriptionBusyError as exc:
             raise HTTPException(
                 status_code=503, detail=str(exc), headers={"Retry-After": "30"}

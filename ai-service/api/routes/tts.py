@@ -23,6 +23,10 @@ from api.services.tts_service import SpeechBusyError, get_tts_service, speech_qu
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+# The longest text the app or backend-service speaks is a lesson question, under 1,000 characters.
+MAX_TTS_CHARS = 2000
+_GTTS_REQUEST_TIMEOUT_S = 5.0
+
 
 def find_local_audio(text: str, media_dir: str = "/app/data/media") -> Optional[tuple[bytes, str]]:
     """Check if the requested word/phrase has a pre-recorded audio file under media_dir."""
@@ -30,7 +34,8 @@ def find_local_audio(text: str, media_dir: str = "/app/data/media") -> Optional[
         return None
 
     clean_text = text.strip()
-    if not clean_text:
+    # A recording is a file directly in media_dir, so its name holds no separator.
+    if not clean_text or any(char in clean_text for char in "/\\\0"):
         return None
 
     # Build candidate filenames (word, lowercase, capitalized)
@@ -103,7 +108,7 @@ def find_local_audio(text: str, media_dir: str = "/app/data/media") -> Optional[
 )
 async def synthesize_text(
     request_context: Request,
-    text: str = Body(..., embed=True),
+    text: str = Body(..., embed=True, max_length=MAX_TTS_CHARS),
     current_user: AuthenticatedUser = Depends(get_current_user),
 ):
     start_time = time.time()
@@ -163,7 +168,7 @@ async def synthesize_text(
                 raise ValueError("Clean text for TTS is empty") from tts_err
 
             def generate_gtts():
-                gtts_obj = gTTS(text=clean, lang='en', slow=False)
+                gtts_obj = gTTS(text=clean, lang='en', slow=False, timeout=_GTTS_REQUEST_TIMEOUT_S)
                 buf = io.BytesIO()
                 gtts_obj.write_to_fp(buf)
                 buf.seek(0)
