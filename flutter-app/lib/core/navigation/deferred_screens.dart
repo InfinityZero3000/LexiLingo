@@ -104,6 +104,15 @@ abstract final class DeferredScreens {
     ),
   );
 
+  static Widget legalPage({required bool terms}) => DeferredPage(
+    library: _account,
+    builder: (_) => account.LegalPage(
+      type: terms
+          ? account.LegalPageType.termsOfService
+          : account.LegalPageType.privacyPolicy,
+    ),
+  );
+
   static Widget levelExam() =>
       DeferredPage(library: _account, builder: (_) => account.LevelExamPage());
 

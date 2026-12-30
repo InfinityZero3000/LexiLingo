@@ -93,6 +93,7 @@ class _LearningRepo implements LearningRepository {
     ),
   );
   int startCalls = 0;
+  bool unlimitedHearts = false;
   int submitCalls = 0;
 
   @override
@@ -105,6 +106,7 @@ class _LearningRepo implements LearningRepository {
         startedAt: DateTime(2026),
         totalQuestions: 2,
         livesRemaining: 3,
+        unlimitedHearts: unlimitedHearts,
         hintsAvailable: 3,
       ),
     );
@@ -223,6 +225,21 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('premium shows an unlimited heart', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _localized(
+          const Scaffold(body: LessonHeartsRow(lives: 3, unlimited: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.all_inclusive_rounded), findsOneWidget);
+      expect(find.bySemanticsLabel('Unlimited hearts'), findsOneWidget);
+      handle.dispose();
+    });
+
     testWidgets('fits a 320px header next to the progress bar', (tester) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1;
@@ -256,6 +273,8 @@ void main() {
       required int gems,
       Future<bool> Function()? onRefill,
       int owned = 0,
+      Future<bool> Function()? onGoPremium,
+      void Function(OutOfHeartsChoice?)? onClosed,
     }) async {
       OutOfHeartsChoice? result;
       await tester.pumpWidget(
@@ -270,7 +289,9 @@ void main() {
                     gems: gems,
                     ownedRefills: owned,
                     onRefill: onRefill ?? () async => true,
+                    onGoPremium: onGoPremium,
                   );
+                  onClosed?.call(result);
                 },
                 child: const Text('open'),
               ),
@@ -298,6 +319,35 @@ void main() {
         ),
       );
       expect(refill.onPressed, isNotNull);
+    });
+
+    testWidgets('premium is offered only where it can be bought', (
+      tester,
+    ) async {
+      await open(tester, price: 15, gems: 40);
+      expect(find.text('Premium: unlimited hearts'), findsNothing);
+    });
+
+    testWidgets('buying premium closes the sheet, backing out keeps it', (
+      tester,
+    ) async {
+      var bought = false;
+      OutOfHeartsChoice? closed;
+      await open(
+        tester,
+        price: 15,
+        gems: 40,
+        onGoPremium: () async => bought,
+        onClosed: (choice) => closed = choice,
+      );
+      await tester.tap(find.text('Premium: unlimited hearts'));
+      await tester.pumpAndSettle();
+      expect(find.text("You're out of hearts"), findsOneWidget);
+
+      bought = true;
+      await tester.tap(find.text('Premium: unlimited hearts'));
+      await tester.pumpAndSettle();
+      expect(closed, OutOfHeartsChoice.premium);
     });
 
     testWidgets('disables refill when gems fall short of the price', (
@@ -402,6 +452,20 @@ void main() {
         expect(provider.outOfHeartsPromptCount, 1);
       },
     );
+
+    test('unlimited hearts follow the server', () async {
+      repo.unlimitedHearts = true;
+      await provider.startLesson('course', 'lesson');
+      expect(provider.unlimitedHearts, isTrue);
+
+      repo.answer = const Left(ConflictFailure(outOfHeartsCode));
+      await provider.submitAnswer('bravo');
+      expect(provider.unlimitedHearts, isFalse);
+
+      provider.heartsUnlocked();
+      expect(provider.unlimitedHearts, isTrue);
+      expect(provider.isOutOfHearts, isFalse);
+    });
 
     test('heartsRefilled restores a full set and answers work again', () async {
       await provider.startLesson('course', 'lesson');

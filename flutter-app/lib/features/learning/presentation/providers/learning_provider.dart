@@ -134,6 +134,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   bool _isCompleting = false;
   int _xpEarned = 0;
   int _livesRemaining = 3;
+  bool _unlimitedHearts = false;
   int _outOfHeartsPromptCount = 0;
   int _hintsRemaining = 3;
   DateTime? _exerciseStartTime;
@@ -158,6 +159,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   bool get isCompleting => _isCompleting;
   int get xpEarned => _xpEarned;
   int get livesRemaining => _livesRemaining;
+  bool get unlimitedHearts => _unlimitedHearts;
   static const int maxLives = 3;
   bool get isOutOfHearts => _currentAttempt != null && _livesRemaining <= 0;
 
@@ -299,6 +301,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
       if (attempt != null) {
         _currentAttempt = attempt;
         _livesRemaining = attempt.livesRemaining;
+        _unlimitedHearts = attempt.unlimitedHearts;
         _hintsRemaining = attempt.hintsAvailable;
         trackContentInteraction(
           itemType: 'lesson',
@@ -390,6 +393,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
         _userAnswers.remove(index);
         if (failure is ConflictFailure && failure.message == outOfHeartsCode) {
           _livesRemaining = 0;
+          _unlimitedHearts = false;
           _outOfHeartsPromptCount++;
           return;
         }
@@ -488,6 +492,14 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   /// A refill was applied server-side to this attempt; play on with full hearts.
   void heartsRefilled() {
     _livesRemaining = maxLives;
+    notifyListeners();
+  }
+
+  /// Premium was bought in the middle of the lesson; the server gives the hearts
+  /// back with the next answer.
+  void heartsUnlocked() {
+    _livesRemaining = maxLives;
+    _unlimitedHearts = true;
     notifyListeners();
   }
 
@@ -699,6 +711,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     _feedbackAttemptId = null;
     _xpEarned = 0;
     _livesRemaining = maxLives;
+    _unlimitedHearts = false;
     _hintsRemaining = 3;
     _lessonResult = null;
     _error = null;

@@ -33,6 +33,7 @@ from app.schemas.response import ApiResponse
 from app.models.user import User
 from app.models.progress import Streak, DailyActivity, LessonCompletion
 from app.models.course import Lesson, Unit
+from app.services.premium_benefits import grant_monthly_freezes
 from app.services.streak_service import ensure_streak_row, has_activity_today, update_user_streak
 from app.core.learner_time import LearnerClock, learner_clock
 from app.services.xp_service import lock_reward_user
@@ -563,14 +564,15 @@ async def use_streak_freeze(
             detail="No streak record found"
         )
     
+    clock = learner_clock(current_user)
+    today = clock.today
+    await grant_monthly_freezes(db, streak, today)
+
     if streak.freeze_count <= 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No streak freezes available. Purchase from shop."
         )
-    
-    clock = learner_clock(current_user)
-    today = clock.today
     last_day = clock.as_day(streak.last_activity_date)
 
     # Check if freeze is needed

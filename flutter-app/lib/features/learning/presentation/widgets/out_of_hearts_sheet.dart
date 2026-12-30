@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
-enum OutOfHeartsChoice { refilled, restart, leave }
+enum OutOfHeartsChoice { refilled, premium, restart, leave }
 
 Future<OutOfHeartsChoice?> showOutOfHeartsSheet(
   BuildContext context, {
@@ -11,6 +11,7 @@ Future<OutOfHeartsChoice?> showOutOfHeartsSheet(
   int ownedRefills = 0,
   required int gems,
   required Future<bool> Function() onRefill,
+  Future<bool> Function()? onGoPremium,
 }) {
   return showModalBottomSheet<OutOfHeartsChoice>(
     context: context,
@@ -21,6 +22,7 @@ Future<OutOfHeartsChoice?> showOutOfHeartsSheet(
       ownedRefills: ownedRefills,
       gems: gems,
       onRefill: onRefill,
+      onGoPremium: onGoPremium,
     ),
   );
 }
@@ -32,6 +34,7 @@ class OutOfHeartsSheet extends StatefulWidget {
     this.ownedRefills = 0,
     required this.gems,
     required this.onRefill,
+    this.onGoPremium,
   });
 
   /// Null when the shop catalog has no Heart Refill, which hides the option.
@@ -39,6 +42,10 @@ class OutOfHeartsSheet extends StatefulWidget {
   final int ownedRefills;
   final int gems;
   final Future<bool> Function() onRefill;
+
+  /// Opens the paywall and says whether Premium was bought. Null hides the
+  /// offer: nothing can be bought in this build.
+  final Future<bool> Function()? onGoPremium;
 
   @override
   State<OutOfHeartsSheet> createState() => _OutOfHeartsSheetState();
@@ -67,6 +74,13 @@ class _OutOfHeartsSheetState extends State<OutOfHeartsSheet> {
         _busy = false;
         _failed = true;
       });
+    }
+  }
+
+  Future<void> _goPremium() async {
+    final bought = await widget.onGoPremium!();
+    if (bought && mounted) {
+      Navigator.of(context).pop(OutOfHeartsChoice.premium);
     }
   }
 
@@ -153,6 +167,17 @@ class _OutOfHeartsSheetState extends State<OutOfHeartsSheet> {
                     ),
                   ),
                 ),
+              const SizedBox(height: 12),
+            ],
+            if (widget.onGoPremium != null) ...[
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _goPremium,
+                icon: const Icon(Icons.all_inclusive_rounded),
+                label: Text('lesson.premiumHearts'.tr()),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                ),
+              ),
               const SizedBox(height: 12),
             ],
             OutlinedButton(

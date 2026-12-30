@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:lexilingo_app/core/di/injection_container.dart' as di;
+import 'package:lexilingo_app/core/navigation/deferred_screens.dart';
 import 'package:lexilingo_app/core/services/entitlement_service.dart';
 import 'package:lexilingo_app/core/services/purchases_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -201,6 +202,31 @@ class _PaywallScreenState extends State<PaywallScreen> {
           onPressed: _purchasing ? null : _restore,
           child: Text('premium.restore'.tr()),
         ),
+        if (_packages.isNotEmpty)
+          Text(
+            'premium.renewal'.tr(),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            for (final (terms, label) in const [
+              (true, 'legal.terms_title'),
+              (false, 'legal.privacy_title'),
+            ])
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => DeferredScreens.legalPage(terms: terms),
+                  ),
+                ),
+                child: Text(label.tr()),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -279,8 +305,9 @@ class _Benefits extends StatelessWidget {
   const _Benefits();
 
   static const _rows = [
-    ('feature_unlimited', Icons.all_inclusive_rounded, AppColors.primary),
     ('feature_ai', Icons.psychology_rounded, AppColors.purple),
+    ('feature_hearts', Icons.favorite_rounded, AppColors.primary),
+    ('feature_freezes', Icons.ac_unit_rounded, AppColors.primary),
     ('feature_offline', Icons.download_done_rounded, AppColors.teal),
     ('feature_ads', Icons.block_rounded, AppColors.orange),
   ];
