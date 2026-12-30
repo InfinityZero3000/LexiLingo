@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/services/account_data_cleaner.dart';
+import 'package:lexilingo_app/core/services/content_time_ledger.dart';
 import 'package:lexilingo_app/core/services/known_words_service.dart';
 import 'package:lexilingo_app/core/services/local_cache_service.dart';
 import 'package:lexilingo_app/core/services/notification_service.dart';
@@ -214,6 +215,7 @@ abstract final class UserSessionSync {
     if (sl.isRegistered<ListeningHistoryRecorder>()) {
       sl<ListeningHistoryRecorder>().reset();
     }
+    if (sl.isRegistered<ContentTimeLedger>()) sl<ContentTimeLedger>().reset();
     if (PodcastAudioHandler.isInstantiated) {
       unawaited(sl<PodcastAudioHandler>().stop().catchError((_) {}));
     }
