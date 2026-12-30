@@ -26,6 +26,7 @@ _UPLOAD_MAX_BYTES = int(
 _MAX_SECONDS = 30
 # The host has two vCPUs, so short clips share one transcription slot.
 _ONE_AT_A_TIME = asyncio.Lock()
+_SLOT_WAIT_SECONDS = float(os.getenv("STT_CLIP_SLOT_WAIT_SECONDS", "15"))
 
 
 class AudioClipError(Exception):
@@ -105,13 +106,21 @@ async def transcribe_short_clip(
         if reject_silence and not np.any(waveform):
             raise AudioClipError("silence", 400, "Audio clip contains silence")
         gateway = await gateway_loader()
-        async with _ONE_AT_A_TIME:
+        try:
+            await asyncio.wait_for(_ONE_AT_A_TIME.acquire(), _SLOT_WAIT_SECONDS)
+        except asyncio.TimeoutError as exc:
+            raise AudioClipError(
+                "timeout", 503, "Pronunciation check is busy, please try again"
+            ) from exc
+        try:
             response = await gateway.invoke(
                 "pronunciation",
                 "transcribe_path",
                 {"path": tmp_path, "language": "en"},
                 timeout=45,
             )
+        finally:
+            _ONE_AT_A_TIME.release()
         if not response["success"]:
             error = response["error"]
             logger.error("Pronunciation transcription failed: %s", error)

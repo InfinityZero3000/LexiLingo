@@ -174,6 +174,22 @@ class VoiceSession:
         try:
             await self._finalize_segment_impl()
             outcome = "success" if self._finals_count > previous_finals else "no_speech"
+        except asyncio.TimeoutError:
+            # One slow utterance is lost; the conversation is not.
+            outcome = "timeout"
+            self._segment.clear()
+            self._vad_speech_end_at = None
+            self.metrics.increment("stt_segment_timeouts")
+            await self.emit(
+                {
+                    "type": "voice.error",
+                    "session_id": self.start.session_id,
+                    "code": "SERVER_BUSY",
+                    "message": "That took too long to transcribe; please say it again",
+                    "retryable": True,
+                },
+                preserve=True,
+            )
         except asyncio.CancelledError:
             outcome = "cancelled"
             raise

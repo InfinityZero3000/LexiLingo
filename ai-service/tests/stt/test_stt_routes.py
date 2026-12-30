@@ -17,6 +17,7 @@ except ImportError:
     sys.modules["kuzu"] = MagicMock()
 from api.core import quota_guard
 from api.routes import stt as stt_route
+from api.services import lexi_turn_store
 from api.services.stt.audio_ingest import HEADER
 from api.services.stt.config import STTConfig
 from api.services.stt.errors import STTErrorCode, STTProtocolError
@@ -333,11 +334,14 @@ def test_websocket_final_event_starts_duplex_turn(monkeypatch, tmp_path):
 
     class FakeTurn:
         def __init__(
-            self, send_json, _send_bytes, persist=None, system_extra="", tts_speed=1.0
+            self, send_json, _send_bytes, persist=None, system_extra="", tts_speed=1.0,
+            learner_level="", history=None,
         ):
+            assert learner_level == "A2"
+            assert history == [{"role": "user", "content": "Earlier."}]
             self.send_json = send_json
             assert persist is not None
-            assert system_extra == ""  # Mongo is not connected in this test
+            assert system_extra == ""
             assert tts_speed == 0.75
 
         async def run(self, final, *, turn_seq, tts_enabled):
@@ -350,7 +354,19 @@ def test_websocket_final_event_starts_duplex_turn(monkeypatch, tmp_path):
                     "turn_id": final["turn_id"],
                 }
             )
+            return False
 
+    refund = create_autospec(quota_guard.refund_daily_request)
+    monkeypatch.setattr(stt_route, "refund_daily_request", refund)
+    monkeypatch.setattr("api.core.database.mongodb_manager", MagicMock())
+    monkeypatch.setattr("api.services.lexi_memory.load_memory_block", AsyncMock(return_value=""))
+    monkeypatch.setattr(
+        "api.services.lexi_turn_store.prepare_existing_lexi_session",
+        create_autospec(
+            lexi_turn_store.prepare_existing_lexi_session,
+            return_value=[{"role": "user", "content": "Earlier."}],
+        ),
+    )
     monkeypatch.setattr(duplex_module, "DuplexTurn", FakeTurn)
     app = FastAPI()
     app.include_router(stt_route.router, prefix="/api/v1/stt")
@@ -368,6 +384,7 @@ def test_websocket_final_event_starts_duplex_turn(monkeypatch, tmp_path):
                     "duplex": True,
                     "tts_enabled": False,
                     "tts_speed": 0.75,
+                    "learner_level": "A2",
                 }
             )
             assert socket.receive_json()["type"] == "session_started"
@@ -379,6 +396,10 @@ def test_websocket_final_event_starts_duplex_turn(monkeypatch, tmp_path):
             socket.send_json({"type": "stop", "session_id": "s1"})
             while socket.receive_json()["type"] != "session_closed":
                 pass
+
+
+    refund.assert_awaited_once()
+    assert refund.await_args.args[:2] == ("u1", quota_guard.LLM_FREE_TIER_KEY)
 
 
 def test_voice_turn_quota_rejection_does_not_start_turn(monkeypatch, tmp_path):

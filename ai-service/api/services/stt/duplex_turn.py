@@ -14,7 +14,11 @@ from api.services.stt.streaming_tts import (
     TTSBusyError,
     get_streaming_tts,
 )
-from api.services.trace_cag.generate import ProviderBusyError, stream_llm_tokens
+from api.services.trace_cag.generate import (
+    ProviderBusyError,
+    _level_guidance,
+    stream_llm_tokens,
+)
 
 JsonSink = Callable[[dict], Awaitable[None]]
 BinarySink = Callable[[bytes], Awaitable[None]]
@@ -29,6 +33,26 @@ def _speakable(text: str) -> str:
     return _MD_MARKS.sub("", text).strip()
 
 
+# A spoken turn must start answering fast, so it takes less history than a typed one.
+_HISTORY_MESSAGES = 6
+_HISTORY_CHARS = 2000
+
+
+def _recent_messages(history: list[dict]) -> list[dict]:
+    """The newest earlier messages that fit, in order."""
+    kept: list[dict] = []
+    room = _HISTORY_CHARS
+    for message in reversed(history[-_HISTORY_MESSAGES:]):
+        role, content = message.get("role"), str(message.get("content") or "")
+        if role not in {"user", "assistant"} or not content:
+            continue
+        room -= len(content)
+        if room < 0:
+            break
+        kept.insert(0, {"role": role, "content": content})
+    return kept
+
+
 class DuplexTurn:
     def __init__(
         self,
@@ -38,7 +62,11 @@ class DuplexTurn:
         persist: PersistSink | None = None,
         system_extra: str = "",
         tts_speed: float = 1.0,
+        learner_level: str = "",
+        history: list[dict] | None = None,
     ) -> None:
+        self._learner_level = learner_level
+        self._history = _recent_messages(history or [])
         self._system_extra = system_extra
         self._tts_speed = tts_speed
         self._send_json = send_json
@@ -53,7 +81,8 @@ class DuplexTurn:
         *,
         turn_seq: int,
         tts_enabled: bool = True,
-    ) -> None:
+    ) -> bool:
+        """False when the turn ended before the learner got any of the reply."""
         session_id = str(final["session_id"])
         turn_id = str(final["turn_id"])
         text = str(final["text"])
@@ -101,7 +130,7 @@ class DuplexTurn:
                             **common,
                         }
                     )
-                    return
+                    return True
             await self._send_json(
                 {
                     "type": "turn.done",
@@ -151,6 +180,7 @@ class DuplexTurn:
                 "usage_source": usage.get("source", "missing"),
                 "server_scope": "stt_final_dequeued_to_pcm_send",
             })
+        return outcome == "success" or first_token_ms is not None
 
     async def _run_pipeline(
         self, text: str, common: dict, tts_enabled: bool
@@ -165,7 +195,7 @@ class DuplexTurn:
                 )
                 if tts_enabled:
                     tasks.create_task(self._consume_fragments(fragments, common))
-        except* (ProviderBusyError, TTSBusyError) as errors:
+        except* ProviderBusyError as errors:
             raise ProviderBusyError("Voice provider capacity exhausted") from errors
         return producer.result()
 
@@ -184,9 +214,10 @@ class DuplexTurn:
                 "You are Lexi, a concise English tutor. Reply naturally in 1-2 "
                 "short sentences and do not reveal internal reasoning. Answer what "
                 "the learner asked before correcting anything."
+                + (f"\n{_level_guidance(self._learner_level)}" if self._learner_level else "")
                 + (f"\n{self._system_extra}" if self._system_extra else "")
             ),
-            messages=[{"role": "user", "content": text}],
+            messages=[*self._history, {"role": "user", "content": text}],
             user_input=text,
             max_tokens=96,
             allow_gemini_fallback=False,
@@ -232,9 +263,19 @@ class DuplexTurn:
         common: dict,
     ) -> None:
         audio_seq = 0
+        silent = False
         while (fragment := await fragments.get()) is not None:
+            if silent:
+                continue
             sentence_seq, text = fragment
-            audio_seq = await self._speak(sentence_seq, text, audio_seq, common)
+            try:
+                audio_seq = await self._speak(sentence_seq, text, audio_seq, common)
+            except TTSBusyError:
+                # Someone else is being spoken to: this reply is read, not heard.
+                silent = True
+                await self._send_json(
+                    {"type": "tts.audio.end", "sentence_seq": sentence_seq, **common}
+                )
 
     async def _speak(
         self,

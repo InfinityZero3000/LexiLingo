@@ -323,7 +323,7 @@ async def test_tts_speed_is_forwarded_only_when_not_normal(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_busy_tts_is_retryable_server_busy_not_turn_failed(monkeypatch):
+async def test_a_busy_voice_still_delivers_the_text(monkeypatch):
     sent = []
 
     async def llm(**_kwargs):
@@ -347,8 +347,50 @@ async def test_busy_tts_is_retryable_server_busy_not_turn_failed(monkeypatch):
         {"session_id": "s1", "turn_id": "t1", "text": "Hi"}, turn_seq=3
     )
 
-    assert sent[-1]["code"] == "SERVER_BUSY"
-    assert sent[-1]["retryable"] is True
+    assert any(event.get("text") == "Hello there." for event in sent)
+    assert sent[-1]["type"] == "turn.done"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("tokens", "answered"), [([], False), (["Hello."], True)])
+async def test_a_turn_reports_whether_the_learner_got_a_reply(monkeypatch, tokens, answered):
+    async def llm(**_kwargs):
+        for token in tokens:
+            yield token
+        raise duplex_turn.ProviderBusyError("busy")
+
+    async def sink(_event):
+        pass
+
+    monkeypatch.setattr(duplex_turn, "stream_llm_tokens", llm)
+    result = await duplex_turn.DuplexTurn(sink, sink, FakeTTS()).run(
+        {"session_id": "s1", "turn_id": "t1", "text": "Hi"}, turn_seq=1
+    )
+    assert result is answered
+
+
+@pytest.mark.asyncio
+async def test_a_voice_turn_knows_the_level_and_the_recent_conversation(monkeypatch):
+    calls = []
+
+    async def llm(**kwargs):
+        calls.append(kwargs)
+        yield "Hello."
+
+    async def sink(_event):
+        pass
+
+    monkeypatch.setattr(duplex_turn, "stream_llm_tokens", llm)
+    history = [
+        {"role": "user", "content": "x" * 4000},
+        {"role": "user", "content": "My sister moved to Hue."},
+        {"role": "assistant", "content": "How nice!"},
+    ]
+    await duplex_turn.DuplexTurn(sink, sink, FakeTTS(), learner_level="A1", history=history).run(
+        {"session_id": "s1", "turn_id": "t1", "text": "Why did she?"}, turn_seq=1
+    )
+    assert calls[0]["messages"] == [*history[1:], {"role": "user", "content": "Why did she?"}]
+    assert "Level guidance for A1" in calls[0]["system_prompt"]
 
 
 @pytest.mark.asyncio

@@ -103,11 +103,17 @@ class STTModelRegistry:
         return await self.primary.create_session(language)
 
     async def verify(self, audio: AudioSegment, language: str) -> VerificationResult:
-        async with self._verify_sem:
-            return await asyncio.wait_for(
-                self.verifier.verify(audio, language),
-                timeout=self.config.verify_timeout_ms / 1000,
-            )
+        async with asyncio.timeout(self.config.verify_timeout_ms / 1000):
+            await self._verify_sem.acquire()
+            worker = asyncio.create_task(self.verifier.verify(audio, language))
+            # A timeout cannot stop the thread, so the slot follows the thread.
+            worker.add_done_callback(self._release_verify_slot)
+            return await asyncio.shield(worker)
+
+    def _release_verify_slot(self, worker: asyncio.Task) -> None:
+        self._verify_sem.release()
+        if not worker.cancelled():
+            worker.exception()
 
     async def close(self) -> None:
         await self.primary.close()
