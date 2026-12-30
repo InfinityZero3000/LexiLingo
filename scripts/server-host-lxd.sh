@@ -46,9 +46,10 @@ if ! lxc info "${NAME}" >/dev/null 2>&1; then
   lxc launch ubuntu:24.04 "${NAME}" -p default -p "${NAME}"
   lxc exec "${NAME}" -- cloud-init status --wait >/dev/null 2>&1 || true
 fi
-# Weekly snapshot kept 7 days, as on ovh-vps. Snapshots pin old image blocks, so keep them rare.
-lxc config set "${NAME}" snapshots.schedule "0 3 * * 0"
-lxc config set "${NAME}" snapshots.expiry 7d
+# One a day, kept a day, as on ovh-vps: never more than two. A snapshot pins every image deleted since it was
+# taken, so its age sets its size (14 GB after three days of deploys), not how many there are.
+lxc config set "${NAME}" snapshots.schedule "0 20 * * *"
+lxc config set "${NAME}" snapshots.expiry 1d
 lxc exec "${NAME}" -- sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io docker-compose-v2 rsync git >/dev/null && systemctl enable --now docker'
 lxc exec "${NAME}" -- curl -fsS -o /dev/null -w 'container reaches the internet: %{http_code}\n' https://ghcr.io/v2/ || true
 lxc list "${NAME}"
