@@ -71,6 +71,12 @@ jobs:
             backend-service/requirements.lock
             backend-service/requirements-dev.txt
 
+      # What the image installs, before the test tools add packages the image does not have.
+      - name: API and workers start with the runtime packages alone
+        run: |
+          pip install -r requirements.lock
+          python -m scripts.check_runtime_imports
+
       - name: Install dependencies
         run: pip install -c requirements.lock -r requirements-dev.txt
 
