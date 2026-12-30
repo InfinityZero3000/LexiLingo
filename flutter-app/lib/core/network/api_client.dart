@@ -785,6 +785,10 @@ class ApiClient {
         path.contains('/gamification/shop/') ||
         path.contains('/gamification/inventory/') ||
         path.endsWith('/gamification/achievements/check') ||
+        RegExp(r'/gamification/level-rewards/[^/]+/claim$').hasMatch(path) ||
+        path.contains('/referral/claim/') ||
+        path.endsWith('/content-quiz/complete') ||
+        path.endsWith('/users/me/start-learning') ||
         path.endsWith('/proficiency/record-exercises') ||
         path.endsWith('/proficiency/level') ||
         RegExp(

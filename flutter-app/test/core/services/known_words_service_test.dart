@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dartz/dartz.dart';
@@ -14,6 +15,7 @@ class _FakeVocabularyRepository implements VocabularyRepository {
   List<UserVocabularyEntity> collection = const [];
   int getUserCollectionCalls = 0;
   Object? failure;
+  Completer<void>? gate;
 
   @override
   Future<Either<Failure, List<UserVocabularyEntity>>> getUserCollection({
@@ -22,8 +24,10 @@ class _FakeVocabularyRepository implements VocabularyRepository {
     int offset = 0,
   }) async {
     getUserCollectionCalls += 1;
+    final answer = collection;
+    await gate?.future;
     if (failure != null) return Left(failure as Failure);
-    return Right(collection);
+    return Right(answer);
   }
 
   @override
@@ -69,8 +73,7 @@ class _FakeVocabularyRepository implements VocabularyRepository {
   }) => throw UnimplementedError();
 
   @override
-  Future<Either<Failure, PronunciationEvaluationEntity>>
-  evaluatePronunciation({
+  Future<Either<Failure, PronunciationEvaluationEntity>> evaluatePronunciation({
     required String vocabularyId,
     required Uint8List audioData,
     required String filename,
@@ -139,18 +142,53 @@ void main() {
       expect(result, {'cat'});
     });
 
-    test('addKnownWord makes a word known immediately without a refetch', () async {
-      final repo = _FakeVocabularyRepository();
+    test(
+      'addKnownWord makes a word known immediately without a refetch',
+      () async {
+        final repo = _FakeVocabularyRepository();
+        final service = KnownWordsService(vocabularyRepository: repo);
+        await service.getKnownWords();
+        expect(await service.getKnownWords(), isEmpty);
+
+        // This is what the QuickSaveVocabularyService stream subscription
+        // calls internally the moment a word is saved anywhere in the app.
+        service.addKnownWord('Elephant');
+
+        expect(await service.getKnownWords(), {'elephant'});
+        expect(repo.getUserCollectionCalls, 1);
+      },
+    );
+
+    test('a word saved before the first load does not hide the rest', () async {
+      final repo = _FakeVocabularyRepository()..collection = [_entry('cat')];
       final service = KnownWordsService(vocabularyRepository: repo);
-      await service.getKnownWords();
-      expect(await service.getKnownWords(), isEmpty);
 
-      // This is what the QuickSaveVocabularyService stream subscription
-      // calls internally the moment a word is saved anywhere in the app.
-      service.addKnownWord('Elephant');
+      service.addKnownWord('dog');
 
-      expect(await service.getKnownWords(), {'elephant'});
+      expect(await service.getKnownWords(), {'cat', 'dog'});
       expect(repo.getUserCollectionCalls, 1);
+    });
+
+    test('a word saved while the list is loading is kept', () async {
+      final repo = _FakeVocabularyRepository()
+        ..collection = [_entry('cat')]
+        ..gate = Completer<void>();
+      final service = KnownWordsService(vocabularyRepository: repo);
+
+      final loading = service.getKnownWords();
+      service.addKnownWord('dog');
+      repo.gate!.complete();
+
+      expect(await loading, {'cat', 'dog'});
+    });
+
+    test('a sign-out forgets words saved before a load', () async {
+      final service = KnownWordsService(
+        vocabularyRepository: _FakeVocabularyRepository(),
+      );
+      service.addKnownWord('dog');
+      service.reset();
+      expect(await service.getKnownWords(), isEmpty);
     });
   });
 }

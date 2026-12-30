@@ -14,6 +14,8 @@ import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary
 class KnownWordsService with ResetEpoch {
   final VocabularyRepository vocabularyRepository;
   Set<String>? _cache;
+  // Saved while no list was loaded, or while one was on its way.
+  final Set<String> _justSaved = {};
   StreamSubscription<QuickSaveVocabularyResult>? _quickSaveSub;
 
   KnownWordsService({
@@ -41,12 +43,15 @@ class KnownWordsService with ResetEpoch {
     final epoch = resetEpoch;
     final result = await vocabularyRepository.getUserCollection(limit: 500);
     if (isStale(epoch)) return const {};
-    return result.fold((_) => _cache ?? const {}, (items) {
-      _cache = items
-          .map((item) => item.word?.trim().toLowerCase())
-          .whereType<String>()
-          .where((word) => word.isNotEmpty)
-          .toSet();
+    return result.fold((_) => _cache ?? {..._justSaved}, (items) {
+      _cache =
+          items
+              .map((item) => item.word?.trim().toLowerCase())
+              .whereType<String>()
+              .where((word) => word.isNotEmpty)
+              .toSet()
+            ..addAll(_justSaved);
+      _justSaved.clear();
       return _cache!;
     });
   }
@@ -54,7 +59,11 @@ class KnownWordsService with ResetEpoch {
   void addKnownWord(String word) {
     final normalized = word.trim().toLowerCase();
     if (normalized.isEmpty) return;
-    _cache = {...?_cache, normalized};
+    // One word is not the learner's list: caching it alone would make every
+    // other saved word read as unknown.
+    _justSaved.add(normalized);
+    final cache = _cache;
+    if (cache != null) _cache = {...cache, normalized};
   }
 
   /// Sign-out or account switch: the next learner starts with no known words
@@ -62,6 +71,7 @@ class KnownWordsService with ResetEpoch {
   void reset() {
     bumpResetEpoch();
     _cache = null;
+    _justSaved.clear();
   }
 
   void dispose() {
