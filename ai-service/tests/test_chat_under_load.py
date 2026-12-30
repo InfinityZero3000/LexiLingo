@@ -79,7 +79,7 @@ class _Counter:
 
 @pytest.mark.asyncio
 async def test_an_apology_gives_the_free_turn_back_and_an_answer_does_not(monkeypatch):
-    key = f"ai:quota:rpd:{svc.FREE_CHAT_QUOTA_KEY}:u:1"
+    key = f"ai:quota:rpd:{quota_guard.LLM_FREE_TIER_KEY}:u:1"
     redis = _Counter(**{key: 4})
     monkeypatch.setattr(quota_guard, "get_redis", AsyncMock(return_value=redis))
     assert await svc.settle_unanswered_turn("u", "groq/qwen", 86400.0) == {}

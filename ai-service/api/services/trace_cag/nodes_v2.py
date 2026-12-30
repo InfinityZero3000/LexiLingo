@@ -34,6 +34,7 @@ from api.services.trace_cag.dependencies import (
 from api.services.jit_graph_service import get_jit_graph_service
 
 from api.services.trace_cag.bounded import LRUDict
+from api.services.trace_cag.env_helpers import _env_float
 
 # LLM client — httpx pooling and rate-limit throttling
 from api.services.trace_cag.llm_client import (
@@ -740,6 +741,10 @@ def _has_local_chat(gateway: Any) -> bool:
     return not isinstance(models, dict) or "qwen" in models
 
 
+# A learner is waiting: an ungraded turn beats spending the whole reply budget in the provider queue.
+_DIAGNOSIS_MAX_WAIT_SECONDS = _env_float("TRACECAG_DIAGNOSIS_MAX_WAIT_SEC", 4.0)
+
+
 async def diagnose_node(state: TraceCAGState) -> Dict[str, Any]:
     """
     Analyze user input for grammar, fluency, intent using AI.
@@ -869,6 +874,7 @@ async def diagnose_node(state: TraceCAGState) -> Dict[str, Any]:
                             **_qwen_reasoning_overrides(groq_model),
                         },
                         timeout=20.0,
+                        max_wait=_DIAGNOSIS_MAX_WAIT_SECONDS,
                     )
                     if resp is not None and resp.status_code == 200:
                         data = resp.json()

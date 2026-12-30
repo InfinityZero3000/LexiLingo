@@ -31,6 +31,8 @@ from api.utils.cursor import (
 from api.core.database import get_database
 from api.core.auth import AuthenticatedUser, assert_session_owner, enforce_user_scope, get_current_user
 from api.core.quota_guard import enforce_llm_quota
+from api.services.chat_turn import ChatTurn, finished_with
+from api.services.lexi_turn_store import SAFE_RESPONSE_MODEL
 from api.models.schemas import (
     CreateSessionRequest,
     CreateSessionResponse,
@@ -182,6 +184,7 @@ async def _send_message_impl(
     db: AsyncIOMotorDatabase,
 ):
     """Send message and get AI response via TraceCAG."""
+    turn: ChatTurn | None = None
     try:
         start_time = time.time()
 
@@ -189,6 +192,7 @@ async def _send_message_impl(
         msg_req = msg_req.model_copy(update={"user_id": auth_user_id})
         await _ensure_chat_session_owner(msg_req.session_id, current_user, db)
         await enforce_llm_quota(current_user.user_id, "chat.messages", text=msg_req.message)
+        turn = ChatTurn(current_user.user_id, start_time)
 
         async def _fetch_history_docs() -> List[Dict[str, Any]]:
             try:
@@ -266,8 +270,7 @@ async def _send_message_impl(
             observation_trace_result = graph_result
             if not ai_response:
                 raise RuntimeError("TraceCAG returned empty tutor_response")
-            models_used = graph_metadata.get("models_used") or ["trace-cag"]
-            model_used = ", ".join(models_used)
+            model_used = finished_with(graph_metadata.get("models_used"), "trace-cag")
         except Exception as graph_err:
             logger.error("TraceCAG failed in /chat/messages (primary): %s", graph_err)
             try:
@@ -292,7 +295,7 @@ async def _send_message_impl(
                 retry_meta = retry_result.get("metadata", {}) or {}
                 if not ai_response:
                     raise RuntimeError("TraceCAG degraded retry returned empty tutor_response")
-                model_used = ", ".join(retry_meta.get("models_used") or ["trace-cag_retry"])
+                model_used = finished_with(retry_meta.get("models_used"), "trace-cag_retry")
                 graph_metadata = {
                     **retry_meta,
                     "fallback_used": True,
@@ -303,7 +306,7 @@ async def _send_message_impl(
             except Exception as retry_err:
                 logger.error("TraceCAG failed in /chat/messages (degraded retry): %s", retry_err)
                 ai_response = SAFE_FIXED_RESPONSE
-                model_used = "trace-cag_safe_response"
+                model_used = SAFE_RESPONSE_MODEL
                 graph_metadata = {
                     "path": "safe_fixed_response",
                     "cache_hit": False,
@@ -342,6 +345,7 @@ async def _send_message_impl(
                 type(persistence_errors[0]).__name__,
             )
             raise RuntimeError("Chat persistence failed")
+        turn_meta = await turn.finish(model_used)
 
         observation_meta: Dict[str, Any] = {}
         try:
@@ -387,14 +391,21 @@ async def _send_message_impl(
                 "processing_time_ms": processing_time,
                 **observation_meta,
                 "model_used": model_used,
+                **turn_meta,
                 "trace-cag": graph_metadata,
             },
         )
         
     except HTTPException:
         raise
+    except asyncio.CancelledError:
+        if turn is not None:
+            await turn.fail()
+        raise
     except Exception as e:
         logger.exception("Chat request failed error=%s", type(e).__name__)
+        if turn is not None:
+            await turn.fail()
         raise HTTPException(status_code=500, detail="Unable to process chat request") from e
 
 
