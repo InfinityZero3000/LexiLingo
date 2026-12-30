@@ -32,10 +32,11 @@ class ImagesJobTests(unittest.TestCase):
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
         job = re.search(r"^  images:\n(.*?)^    runs-on:", workflow, re.M | re.S)
         self.assertIsNotNone(job)
-        condition = job.group(1).split("    if:", 1)[1]
+        needs, condition = job.group(1).split("    if:", 1)
         self.assertIn("!cancelled()", condition)
-        for result in ("failure", "cancelled", "skipped"):
-            self.assertIn(f"!contains(needs.*.result, '{result}')", condition)
+        self.assertNotIn("needs.*", condition)
+        for name in re.search(r"needs: \[(.*?)\]", needs).group(1).split(", "):
+            self.assertIn(f"needs.{name}.result == 'success'", condition)
 
 
 class SplitTests(unittest.TestCase):
