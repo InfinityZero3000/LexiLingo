@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/features/learning/domain/entities/lesson_entity.dart';
@@ -16,6 +17,7 @@ class PronunciationPracticeWidget extends StatefulWidget {
   /// Reports the best take while the learner is still below the pass mark, so
   /// a session they never pass is still measured instead of discarded.
   final ValueChanged<String>? onInputChanged;
+  final ValueChanged<Uint8List>? onAudio;
   final bool isAnswered;
   final String? userAnswer;
   final bool? isCorrect;
@@ -25,6 +27,7 @@ class PronunciationPracticeWidget extends StatefulWidget {
     required this.exercise,
     required this.onAnswer,
     this.onInputChanged,
+    this.onAudio,
     required this.isAnswered,
     this.userAnswer,
     this.isCorrect,
@@ -110,6 +113,7 @@ class _PronunciationPracticeWidgetState
             isAnswered: widget.isAnswered,
             onApproved: widget.onAnswer,
             onAttempt: widget.onInputChanged,
+            onAudio: widget.onAudio,
             primaryColor: colors.primary,
             secondaryTextColor: colors.textSecondary,
           ),

@@ -3216,7 +3216,7 @@
     "correct": "正解！",
     "incorrect": "惜しい",
     "exitTitle": "クイズを終了しますか？",
-    "exitMessage": "ここまでの進捗は保存されています。本当に終了しますか？",
+    "exitMessage": "終わった単語は保存されます。2つの問題に両方答えると、その単語は終わりです。残りの単語は復習待ちのままです。",
     "chooseMode": "復習モードを選ぶ",
     "modeQuizTitle": "選択式クイズ",
     "modeQuizSubtitle": "意味と用語をテスト — 自動採点",

@@ -340,6 +340,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
       _answerResponses = {};
       _revealed = {};
       _hints = {};
+      _spokenAudio.clear();
       _xpEarned = 0;
       _exerciseStartTime = DateTime.now();
       _isLoading = false;
@@ -709,6 +710,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     _hints = {};
     _feedback = const [];
     _feedbackAttemptId = null;
+    _spokenAudio.clear();
     _xpEarned = 0;
     _livesRemaining = maxLives;
     _unlimitedHearts = false;

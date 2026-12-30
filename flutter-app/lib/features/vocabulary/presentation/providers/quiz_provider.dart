@@ -21,6 +21,7 @@ class _WordProgress {
   int timeSpentMs = 0;
   bool submitted = false;
   bool confirmed = false;
+  bool failed = false;
 
   _WordProgress({required this.card, required this.questionCount});
 }
@@ -87,6 +88,9 @@ class QuizProvider extends ChangeNotifier {
 
   double get progress =>
       _questions.isEmpty ? 0.0 : _currentIndex / _questions.length;
+
+  /// Finished words whose result the server did not take; they stay due.
+  int get unsavedCount => _wordProgress.values.where((w) => w.failed).length;
 
   /// Number of words whose every question was answered correctly.
   int get wordsMastered =>
@@ -375,25 +379,31 @@ class QuizProvider extends ChangeNotifier {
     return unique.take(count).toList();
   }
 
-  /// Spread a word's two questions apart so the answer isn't shown back-to-back.
+  /// Words asked together: far enough apart that the answer isn't shown
+  /// back-to-back, close enough that leaving early loses few finished answers.
+  static const _wordsPerBlock = 3;
+
+  /// Both questions of a block's words, then the next block.
   List<QuizQuestionEntity> _interleave(List<QuizQuestionEntity> questions) {
     final byWord = <String, List<QuizQuestionEntity>>{};
     for (final q in questions) {
       byWord.putIfAbsent(q.card.userVocabulary.id, () => []).add(q);
     }
 
+    final words = byWord.values.toList();
     final result = <QuizQuestionEntity>[];
-    var added = true;
-    var round = 0;
-    while (added) {
-      added = false;
-      for (final group in byWord.values) {
-        if (round < group.length) {
-          result.add(group[round]);
-          added = true;
+    for (var start = 0; start < words.length;) {
+      // The last block takes the rest, so no word is left alone in one.
+      final size = words.length - start < 2 * _wordsPerBlock
+          ? words.length - start
+          : _wordsPerBlock;
+      final block = words.sublist(start, start + size);
+      for (var round = 0; round < 2; round++) {
+        for (final group in block) {
+          if (round < group.length) result.add(group[round]);
         }
       }
-      round++;
+      start += size;
     }
     return result;
   }
@@ -445,7 +455,10 @@ class QuizProvider extends ChangeNotifier {
       ),
     );
     result.fold(
-      (failure) => debugPrint('Quiz review submit failed: ${failure.message}'),
+      (failure) {
+        progress.failed = true;
+        debugPrint('Quiz review submit failed: ${failure.message}');
+      },
       (review) {
         if (generation != _generation) return;
         progress.confirmed = true;

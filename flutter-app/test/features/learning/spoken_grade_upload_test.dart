@@ -127,4 +127,22 @@ void main() {
     expect(calls, 1);
     expect(provider.isCurrentAnswered, isTrue);
   });
+
+  test('a recording never follows the learner into another lesson', () async {
+    final sent = <int>[];
+    final provider = _provider(_Repo(), ({
+      required attemptId,
+      required questionId,
+      required audio,
+    }) async {
+      sent.add(audio.length);
+    });
+    addTearDown(provider.dispose);
+    await provider.startLesson('course', 'first');
+    provider.rememberSpokenAudio(Uint8List.fromList([1, 2, 3]));
+
+    await provider.startLesson('course', 'second');
+    await provider.submitAnswer('Good morning');
+    expect(sent, isEmpty);
+  });
 }

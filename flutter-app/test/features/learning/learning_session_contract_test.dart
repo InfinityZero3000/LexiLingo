@@ -115,6 +115,16 @@ void main() {
         findsOneWidget,
         reason: '${entry.key} did not route to its implemented widget',
       );
+      final spoken = switch (tester.widget(
+        find.byType(expectedWidgets[entry.key]!),
+      )) {
+        PronunciationPracticeWidget w => (w.onAudio,),
+        SpeakingRepeatWidget w => (w.onAudio,),
+        _ => null,
+      };
+      if (spoken != null) {
+        expect(spoken.$1, isNotNull, reason: '${entry.key} keeps no recording');
+      }
       if (entry.key != canonicalTypes.keys.last) {
         provider.nextExercise();
         await tester.pump();

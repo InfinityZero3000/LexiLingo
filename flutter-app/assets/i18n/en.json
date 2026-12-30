@@ -3216,7 +3216,7 @@
     "correct": "Correct!",
     "incorrect": "Not quite",
     "exitTitle": "Exit quiz?",
-    "exitMessage": "Your progress so far is saved. Are you sure you want to exit?",
+    "exitMessage": "Words you finished are saved. A word is finished once both its questions are answered; the others stay due.",
     "chooseMode": "Choose a review mode",
     "modeQuizTitle": "Multiple-choice quiz",
     "modeQuizSubtitle": "Test meaning and term — auto-graded",

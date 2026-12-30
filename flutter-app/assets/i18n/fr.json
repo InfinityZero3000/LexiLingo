@@ -3216,7 +3216,7 @@
     "correct": "Correct !",
     "incorrect": "Pas tout à fait",
     "exitTitle": "Quitter le quiz ?",
-    "exitMessage": "Votre progression est enregistrée. Voulez-vous vraiment quitter ?",
+    "exitMessage": "Les mots terminés sont enregistrés. Un mot est terminé quand vous avez répondu à ses deux questions ; les autres restent à réviser.",
     "chooseMode": "Choisissez un mode de révision",
     "modeQuizTitle": "Quiz à choix multiple",
     "modeQuizSubtitle": "Testez sens et terme — correction automatique",

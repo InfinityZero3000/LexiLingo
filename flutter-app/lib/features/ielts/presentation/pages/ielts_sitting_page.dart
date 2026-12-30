@@ -926,6 +926,7 @@ class _SpeakingPart extends StatefulWidget {
 
 class _SpeakingPartState extends State<_SpeakingPart> {
   final IeltsSpeakingRecorder _recorder = IeltsSpeakingRecorder();
+  late final IeltsProvider _answers;
   late final TextEditingController _transcriptController;
   bool _recording = false;
   bool _transcribing = false;
@@ -938,13 +939,21 @@ class _SpeakingPartState extends State<_SpeakingPart> {
   @override
   void initState() {
     super.initState();
+    _answers = context.read<IeltsProvider>()..addListener(_showSavedAnswer);
     _transcriptController = TextEditingController(
-      text: context.read<IeltsProvider>().answerFor(_key) ?? '',
+      text: _answers.answerFor(_key) ?? '',
     );
+  }
+
+  /// A recording made before a section change may arrive after coming back.
+  void _showSavedAnswer() {
+    final saved = _answers.answerFor(_key) ?? '';
+    if (saved != _transcriptController.text) _transcriptController.text = saved;
   }
 
   @override
   void dispose() {
+    _answers.removeListener(_showSavedAnswer);
     _transcriptController.dispose();
     unawaited(_releaseRecorder());
     super.dispose();
@@ -982,32 +991,35 @@ class _SpeakingPartState extends State<_SpeakingPart> {
   }
 
   Future<void> _toggleRecording() async {
-    final provider = context.read<IeltsProvider>();
     if (_recording) {
+      final before = _answers.answerFor(_key);
       final bytes = await _recorder.stop();
-      if (!mounted) return;
-      setState(() {
-        _recording = false;
-        _transcribing = bytes != null;
-      });
-      if (bytes == null) {
-        setState(() => _error = const UiText.key('voice.recordingMissing'));
-        return;
+      if (mounted) {
+        setState(() {
+          _recording = false;
+          _transcribing = bytes != null;
+          if (bytes == null) {
+            _error = const UiText.key('voice.recordingMissing');
+          }
+        });
       }
+      if (bytes == null) return;
       try {
         final response = await sl<VoiceRemoteDataSource>().transcribeAudio(
           audioData: bytes,
           filename: IeltsSpeakingRecorder.filename,
         );
-        if (!mounted) return;
         final transcript = (response['text'] ?? response['transcript'])
             ?.toString();
         if (transcript != null && transcript.trim().isNotEmpty) {
           // The transcript is what gets graded, so it stays editable — Whisper
           // mishearing a word must not cost the learner a band.
-          _transcriptController.text = transcript.trim();
-          provider.setAnswer(_key, transcript.trim());
-        } else {
+          // The section may be off screen by now; the answer still counts,
+          // unless the learner came back and typed one meanwhile.
+          if (mounted || _answers.answerFor(_key) == before) {
+            _answers.setAnswer(_key, transcript.trim());
+          }
+        } else if (mounted) {
           setState(() => _error = const UiText.key('ielts.nothingTranscribed'));
         }
       } catch (e) {
