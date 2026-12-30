@@ -911,7 +911,9 @@ class _EditProfileScreenState extends State<EditProfileScreen>
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: user == null ? null : () => _pickLevel(user),
+        onTap: user == null || user.isProvisional
+            ? null
+            : () => _pickLevel(user),
         child: Container(
           constraints: const BoxConstraints(minHeight: 56),
           padding: const EdgeInsets.symmetric(
