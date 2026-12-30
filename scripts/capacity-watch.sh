@@ -18,6 +18,9 @@ set -uo pipefail
 STATE_DIR="${STATE_DIR:-/var/lib/lexilingo}"
 STATE_FILE="${STATE_FILE:-${STATE_DIR}/capacity-watch.state}"
 MARKER="${MARKER:-${STATE_DIR}/capacity-alert.state}"
+# Alerts no channel has accepted yet; sent again by the next run.
+PENDING_FILE="${PENDING_FILE:-${STATE_DIR}/capacity-watch.pending}"
+PENDING_MAX_LINES="${PENDING_MAX_LINES:-60}"
 WEBHOOK="${ALERT_WEBHOOK_URL:-}"
 
 DOCKER="${DOCKER:-docker}"
@@ -37,6 +40,15 @@ BACKEND_CONTAINER="${BACKEND_CONTAINER:-lexilingo-backend-service}"
 # Containers whose image can send mail, first one that answers.
 MAIL_CONTAINERS="${MAIL_CONTAINERS:-lexilingo-backend-service lexilingo-backend-service-b lexilingo-reminder-worker lexilingo-long-worker}"
 HEALTH_CONSECUTIVE="${HEALTH_CONSECUTIVE:-2}"
+EXPECTED_CONTAINERS_FILE="${EXPECTED_CONTAINERS_FILE:-$(dirname "${BASH_SOURCE[0]}")/expected-containers.txt}"
+BACKUP_DIR="${BACKUP_DIR:-/opt/lexilingo/backups}"
+# The backup timer fires every hour.
+BACKUP_MAX_AGE_SECONDS="${BACKUP_MAX_AGE_SECONDS:-10800}"
+# Phase-2 triggers (docs/operations/CAPACITY.md). CPU is a share of one core, which is all one API process can use.
+BACKEND_CPU_WARN_PCT="${BACKEND_CPU_WARN_PCT:-70}"
+BACKEND_CPU_CONSECUTIVE="${BACKEND_CPU_CONSECUTIVE:-3}"
+P95_WARN_MS="${P95_WARN_MS:-1500}"
+P95_CONSECUTIVE="${P95_CONSECUTIVE:-2}"
 # A healthy container writes 0 error lines; Grafana without its dashboards folder wrote 90 in 5 minutes for 24 days.
 LOG_ERRORS_WINDOW_SECONDS="${LOG_ERRORS_WINDOW_SECONDS:-300}"
 LOG_ERRORS_WARN="${LOG_ERRORS_WARN:-20}"
@@ -183,14 +195,27 @@ check_swap() {
 }
 
 check_memory() {
-  local out name pct
-  out="$($DOCKER stats --no-stream --format '{{.Name}} {{.MemPerc}}' 2>/dev/null)"
+  local out name pct cpu
+  out="$($DOCKER stats --no-stream --format '{{.Name}} {{.MemPerc}} {{.CPUPerc}}' 2>/dev/null)"
   if [[ -z "${out}" ]]; then record memory skip "docker stats gave no answer"; return; fi
-  while read -r name pct; do
+  while read -r name pct cpu; do
     [[ -n "${name}" ]] || continue
+    case "${name}" in "${BACKEND_CONTAINER}"|"${BACKEND_CONTAINER}-b") check_backend_cpu "${name}" "${cpu%\%}" ;; esac
     pct="${pct%\%}"
     record "mem.${name}" "$(level_high "${pct}" "${MEM_WARN_PCT}")" "${name} uses ${pct}% of its memory limit (warn >= ${MEM_WARN_PCT}%)"
   done <<< "${out}"
+}
+
+# One sample a run, so a busy moment is one hit; three in a row is over 10 minutes.
+check_backend_cpu() {
+  local name="$1" cpu="$2" hits=0 level=ok
+  if ! [[ "${cpu}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then record "cpu.${name}" skip "docker stats gave no CPU share"; return; fi
+  if [[ "$(level_high "${cpu}" "${BACKEND_CPU_WARN_PCT}")" != ok ]]; then
+    hits="$(state_get "cpu.${name}")"; hits=$(( ${hits:-0} + 1 ))
+  fi
+  state_put "cpu.${name}" "${hits}"
+  (( hits >= BACKEND_CPU_CONSECUTIVE )) && level=warn
+  record "cpu.${name}" "${level}" "${name} uses ${cpu}% of one core (warn >= ${BACKEND_CPU_WARN_PCT}%; ${hits}/${BACKEND_CPU_CONSECUTIVE} runs in a row)"
 }
 
 # Restarts and OOM kills are events, not levels: a counter that went up is
@@ -216,13 +241,17 @@ check_restarts() {
   done <<< "${out}"
 }
 
-# A container that is meant to stay up (it has a restart policy) but is stopped or failing its healthcheck.
+expected_containers() { grep -vE '^[[:space:]]*(#|$)' "${EXPECTED_CONTAINERS_FILE}" 2>/dev/null; }
+
+# A container that is meant to stay up (it has a restart policy) but is stopped, failing its healthcheck,
+# or not there at all: docker lists nothing for a container that was removed, so that needs our own list.
 check_health() {
-  local ids out name status health policy hits level
-  ids="$($DOCKER ps -aq 2>/dev/null)"
-  [[ -n "${ids}" ]] || { record health skip "no containers listed"; return; }
+  local ids out="" name status health policy hits level expected
+  ids="$($DOCKER ps -aq 2>/dev/null)" || { record health skip "docker did not list containers"; return; }
   # shellcheck disable=SC2086
+  [[ -z "${ids}" ]] || \
   out="$($DOCKER inspect --format '{{.Name}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.HostConfig.RestartPolicy.Name}}' ${ids} 2>/dev/null)"
+  if [[ -n "${ids}" && -z "${out}" ]]; then record health skip "docker inspect gave no answer"; return; fi
   while read -r name status health policy; do
     [[ -n "${policy}" && "${policy}" != "no" ]] || continue
     name="${name#/}"; hits=0; level=ok
@@ -233,6 +262,32 @@ check_health() {
     (( hits >= HEALTH_CONSECUTIVE )) && level=crit
     record "health.${name}" "${level}" "${name} is ${status}/${health} (${hits}/${HEALTH_CONSECUTIVE} runs in a row)"
   done <<< "${out}"
+  expected="$(expected_containers)"
+  if [[ -z "${expected}" ]]; then record expected warn "no container names in ${EXPECTED_CONTAINERS_FILE}; a missing container would go unnoticed"; return; fi
+  record expected ok "$(grep -c . <<< "${expected}") containers expected"
+  while read -r name; do
+    if grep -q "^/${name} " <<< "${out}"; then continue; fi
+    level=ok; hits="$(state_get "health.${name}")"; hits=$(( ${hits:-0} + 1 ))
+    state_put "health.${name}" "${hits}"
+    (( hits >= HEALTH_CONSECUTIVE )) && level=crit
+    record "health.${name}" "${level}" "${name} is missing: docker has no such container (${hits}/${HEALTH_CONSECUTIVE} runs in a row)"
+  done <<< "${expected}"
+}
+
+# A backup that fails raises its own alert (OnFailure). One that hangs, or a timer that stopped, raises nothing,
+# so look at the newest set: the manifest is written only after both dumps have passed their checks.
+check_backup() {
+  local newest cutoff
+  newest="$(find "${BACKUP_DIR}" -maxdepth 1 -name 'manifest_*.txt' 2>/dev/null \
+    | sed -E 's/.*manifest_([0-9TZ]+)\.txt$/\1/' | sort | tail -n 1)"
+  cutoff="$(iso_of $((NOW - BACKUP_MAX_AGE_SECONDS)) | tr -d ':-')Z"
+  if [[ -z "${newest}" ]]; then
+    record backup warn "no complete backup set in ${BACKUP_DIR}"
+  elif [[ "${newest}" < "${cutoff}" ]]; then
+    record backup warn "newest backup set is ${newest}, older than $((BACKUP_MAX_AGE_SECONDS / 3600)) h; check lexilingo-backup.timer and .service"
+  else
+    record backup ok "newest backup set is ${newest}"
+  fi
 }
 
 # A container can stay healthy while it fails at something every few seconds. The gateway logs to files, not here.
@@ -302,23 +357,52 @@ check_5xx() {
     "${five}/${total} requests were 5xx = ${pct}% in the last ${HTTP5XX_WINDOW_SECONDS}s (warn >= ${HTTP5XX_WARN_PCT}%, crit >= ${HTTP5XX_CRIT_PCT}%)"
 }
 
+# Reads learners wait for: GET under /api/v1, without admin pages and without the AI, chat and voice routes,
+# which take seconds by design.
+check_p95() {
+  local cutoff stats total ms hits=0 level=ok
+  if [[ ! -r "${GATEWAY_LOG}" ]]; then record p95 skip "gateway log not readable: ${GATEWAY_LOG}"; return; fi
+  cutoff="$(iso_of $((NOW - HTTP5XX_WINDOW_SECONDS)))"
+  stats="$(tail -n "${HTTP5XX_TAIL_LINES}" "${GATEWAY_LOG}" | awk -v c="${cutoff}" '
+    { i = index($0, "\"time\":\""); if (!i) next
+      if (substr($0, i + 8, 19) < c) next
+      if (!match($0, /"method":"GET","uri":"\/api\/v1\/[^"]*"/)) next
+      uri = substr($0, RSTART + 30, RLENGTH - 31)
+      if (uri ~ /^(admin|ai|ai-admin|chat|lexi|stt|topics|tts|voice)\//) next
+      if (!match($0, /"request_time":[0-9.]+/)) next
+      print substr($0, RSTART + 15, RLENGTH - 15) }' | sort -n | awk '
+    { v[NR] = $1 } END { k = int(NR * 0.95); if (k < NR * 0.95) k++; printf "%d %d", NR, (NR ? v[k] * 1000 : 0) }')"
+  total="${stats% *}"; ms="${stats#* }"
+  if (( total < HTTP5XX_MIN_REQUESTS )); then
+    state_put p95.hits 0
+    record p95 ok "${total} API reads in the last ${HTTP5XX_WINDOW_SECONDS}s (under ${HTTP5XX_MIN_REQUESTS}, p95 not computed)"
+    return
+  fi
+  if (( ms > P95_WARN_MS )); then hits="$(state_get p95.hits)"; hits=$(( ${hits:-0} + 1 )); fi
+  state_put p95.hits "${hits}"
+  (( hits >= P95_CONSECUTIVE )) && level=warn
+  record p95 "${level}" "API reads p95 ${ms} ms over ${total} requests in ${HTTP5XX_WINDOW_SECONDS}s (warn > ${P95_WARN_MS}; ${hits}/${P95_CONSECUTIVE} runs in a row)"
+}
+
 json_escape() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 
 OPS_PY='import os,sys,urllib.request
 r=urllib.request.Request("http://127.0.0.1:8000/api/v1/internal/ops/errors:batch",data=sys.stdin.buffer.read(),headers={"Content-Type":"application/json","X-LexiLingo-Service-Token":os.environ["LEARNER_STATE_INTERNAL_TOKEN"],"X-LexiLingo-Audience":os.environ["LEARNER_STATE_INTERNAL_AUDIENCE"]})
 print(urllib.request.urlopen(r,timeout=10).status)'
 
+# The channels return 0 when they accepted the alert or had nothing to send, 1 when they failed.
 # Goes through the backend container so the service token never leaves its own env.
 ops_push() {
   local events="$1" body
   [[ "${OPS_PUSH}" == "1" && -n "${events}" ]] || return 0
   body="{\"service\":\"capacity-watch\",\"dropped\":0,\"events\":[${events}]}"
   if [[ -n "${OPS_PUSH_CMD}" ]]; then
-    printf '%s' "${body}" | $OPS_PUSH_CMD >/dev/null 2>&1 || echo "WARNING: ops pipeline push failed"
+    printf '%s' "${body}" | $OPS_PUSH_CMD >/dev/null 2>&1 && return 0
   else
-    printf '%s' "${body}" | "${DOCKER}" exec -i "${BACKEND_CONTAINER}" python -c "${OPS_PY}" >/dev/null 2>&1 \
-      || echo "WARNING: ops pipeline push failed"
+    printf '%s' "${body}" | "${DOCKER}" exec -i "${BACKEND_CONTAINER}" python -c "${OPS_PY}" >/dev/null 2>&1 && return 0
   fi
+  echo "WARNING: ops pipeline push failed"
+  return 1
 }
 
 # The ops pipeline mails from a beat task, so a dead worker, beat or redis would silence it. This mails directly.
@@ -332,6 +416,7 @@ mail_now() {
     fi
   done
   echo "WARNING: no container could send the alert mail"
+  return 1
 }
 
 # check, level, text -> ops event (status 503 so it groups as an error and is mailed)
@@ -341,35 +426,44 @@ ops_event() {
     "$(json_escape "${check}")" "${level}" "$(json_escape "${check%%.*}")" "$(json_escape "${text}")"
 }
 
-notify() {
-  local breaches="$1" recoveries="$2" events="$3" line text
+journal() {
+  local breaches="$1" recoveries="$2" line
   while IFS= read -r line; do
     [[ -n "${line}" ]] && $LOGGER -p user.crit -t lexilingo-capacity "CAPACITY ${line}"
   done <<< "${breaches}"
   while IFS= read -r line; do
     [[ -n "${line}" ]] && $LOGGER -p user.notice -t lexilingo-capacity "CAPACITY ${line}"
   done <<< "${recoveries}"
+}
+
+# 0 once a channel that carries this alert accepted it, or when no channel carries it at all.
+notify() {
+  local breaches="$1" recoveries="$2" events="$3" text health tried=0 accepted=0
   text="LexiLingo capacity on $(hostname) at ${STAMP}"
   [[ -n "${breaches}" ]] && text+=$'\n'"${breaches}"
   [[ -n "${recoveries}" ]] && text+=$'\n'"${recoveries}"
   if [[ -n "${WEBHOOK}" ]]; then
-    $CURL -sS -m 15 -X POST -H 'Content-Type: application/json' \
+    tried=1
+    if $CURL -fsS -m 15 -X POST -H 'Content-Type: application/json' \
       -d "{\"text\":\"$(json_escape "${text}" | awk '{printf "%s%s", sep, $0; sep="\\n"}')\"}" \
-      "${WEBHOOK}" >/dev/null 2>&1 || echo "WARNING: webhook post failed"
+      "${WEBHOOK}" >/dev/null 2>&1; then accepted=1; else echo "WARNING: webhook post failed"; fi
   else
-    echo "WARNING: ALERT_WEBHOOK_URL unset - alert logged to the journal only"
+    echo "WARNING: ALERT_WEBHOOK_URL unset - no push for this alert"
   fi
-  ops_push "${events}"
-  mail_now "$(grep -F '] health.' <<<"${breaches}")"
+  if [[ "${OPS_PUSH}" == "1" && -n "${events}" ]]; then tried=1; ops_push "${events}" && accepted=1; fi
+  health="$(grep -F '] health.' <<<"${breaches}")"
+  if [[ "${OPS_MAIL}" == "1" && -n "${health}" ]]; then tried=1; mail_now "${health}" && accepted=1; fi
+  (( accepted || ! tried ))
 }
 
 run_checks() {
-  check_disk; check_host_disk; check_redis; check_swap; check_memory; check_restarts; check_health; check_log_errors; check_volumes; check_pg; check_5xx
+  check_disk; check_host_disk; check_redis; check_swap; check_memory; check_restarts; check_health; check_log_errors; check_volumes; check_backup; check_pg; check_5xx; check_p95
 }
 
 if [[ "${MODE}" == "test" ]]; then
-  notify "BREACH [crit] selftest: synthetic alert from capacity-watch.sh --test-alert" "" \
-    "$(ops_event selftest crit "synthetic alert from capacity-watch.sh --test-alert")"
+  selftest="BREACH [crit] selftest: synthetic alert from capacity-watch.sh --test-alert"
+  journal "${selftest}" ""
+  notify "${selftest}" "" "$(ops_event selftest crit "synthetic alert from capacity-watch.sh --test-alert")"
   echo "test alert sent through logger, webhook (if set) and the ops pipeline (if on)"
   exit 0
 fi
@@ -390,7 +484,7 @@ if [[ "${MODE}" == "report" ]]; then
 fi
 
 BREACHES=""; RECOVERIES=""; OPS_EVENTS=""; ACTIVE=""
-add_ops() { OPS_EVENTS+="${OPS_EVENTS:+,}$1"; }
+add_ops() { OPS_EVENTS+="$1"$'\n'; }
 
 for r in "${RESULTS[@]}"; do
   name="${r%%|*}"; rest="${r#*|}"; level="${rest%%|*}"; detail="${rest#*|}"
@@ -425,9 +519,21 @@ else
   rm -f "${MARKER}"
 fi
 
-if [[ -n "${BREACHES}${RECOVERIES}" ]]; then
-  notify "${BREACHES%$'\n'}" "${RECOVERIES%$'\n'}" "${OPS_EVENTS}"
-  echo "capacity-watch: alerted (${STAMP})"
+# One line each: B breach, R recovery, O ops event. Written before sending, so a run that is killed half-way loses nothing.
+pending_of() { sed -n "s/^$1 //p" "${PENDING_FILE}" 2>/dev/null; }
+tagged() { sed -e '/^$/d' -e "s/^/$1 /" -e "s|\$|$3|" <<< "$2"; }
+journal "${BREACHES%$'\n'}" "${RECOVERIES%$'\n'}"
+if [[ -n "${BREACHES}${RECOVERIES}" || -s "${PENDING_FILE}" ]]; then
+  {
+    cat "${PENDING_FILE}" 2>/dev/null
+    tagged B "${BREACHES}" " (${STAMP})"; tagged R "${RECOVERIES}" " (${STAMP})"; tagged O "${OPS_EVENTS}" ""
+  } | tail -n "${PENDING_MAX_LINES}" > "${PENDING_FILE}.tmp" && mv "${PENDING_FILE}.tmp" "${PENDING_FILE}"
+  if notify "$(pending_of B)" "$(pending_of R)" "$(pending_of O | paste -sd, -)"; then
+    rm -f "${PENDING_FILE}"
+    echo "capacity-watch: alerted (${STAMP})"
+  else
+    echo "capacity-watch: no channel accepted the alert, the next run sends it again (${STAMP})"
+  fi
 else
   echo "capacity-watch: no change (${STAMP})"
 fi

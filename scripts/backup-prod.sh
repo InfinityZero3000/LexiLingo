@@ -30,10 +30,26 @@ MANIFEST_FILE="${BACKUP_DIR}/manifest_${TIMESTAMP}.txt"
 
 # A half-written dump left on disk looks like a valid backup to every later
 # reader, so remove the partial set if we abort anywhere below.
+# Once the manifest is written the local set is complete and stays, whatever happens to the off-site copy.
 OFFSITE_OK=false
+LOCAL_COMPLETE=false
+FINISHED=false
+prune_sets() {
+  local pruned
+  pruned="$(prune_backup_sets "${BACKUP_DIR}" "${KEEP_ALL_HOURS}" "${RETENTION_DAYS}" "${MIN_KEEP_SETS}" | wc -l | tr -d '[:space:]')"
+  log "Pruned ${pruned} set(s): all kept for ${KEEP_ALL_HOURS}h, then 4 a day for ${RETENTION_DAYS} days, never fewer than ${MIN_KEEP_SETS}"
+}
 cleanup_partial() {
   local code=$?
-  if (( code != 0 )); then
+  [[ "${FINISHED}" == true ]] && exit "${code}"
+  (( code != 0 )) || code=1
+  if [[ "${LOCAL_COMPLETE}" == true ]]; then
+    log "FAILED (exit ${code}) after the local set ${TIMESTAMP} was complete — keeping it, removing its encrypted copies"
+    rm -f "${PG_FILE}.age" "${MONGO_FILE}.age" "${MANIFEST_FILE}.age"
+    prune_sets
+    write_status backup-last.json result=failed at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" set="${TIMESTAMP}" \
+      error="off-site copy failed (exit ${code}); the local set is complete"
+  else
     log "FAILED (exit ${code}) — removing partial backup set ${TIMESTAMP}"
     rm -f "${PG_FILE}" "${MONGO_FILE}" "${MANIFEST_FILE}"
     write_status backup-last.json result=failed at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" error="exit ${code}"
@@ -41,6 +57,8 @@ cleanup_partial() {
   exit "${code}"
 }
 trap cleanup_partial EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 
 log "Creating PostgreSQL backup -> ${PG_FILE}"
 ${DOCKER_COMPOSE_CMD} exec -T postgres sh -lc \
@@ -55,6 +73,7 @@ assert_gzip_intact "${MONGO_FILE}" "mongo backup"
 assert_not_shrunk "${MONGO_FILE}" "mongo backup"
 
 sha256sum "${PG_FILE}" "${MONGO_FILE}" > "${MANIFEST_FILE}"
+LOCAL_COMPLETE=true
 log "Backup manifest -> ${MANIFEST_FILE}"
 
 # ── Off-site copy ───────────────────────────────────────────────────────────
@@ -118,8 +137,7 @@ else
 fi
 
 # ── Retention ───────────────────────────────────────────────────────────────
-pruned="$(prune_backup_sets "${BACKUP_DIR}" "${KEEP_ALL_HOURS}" "${RETENTION_DAYS}" "${MIN_KEEP_SETS}" | wc -l | tr -d '[:space:]')"
-log "Pruned ${pruned} set(s): all kept for ${KEEP_ALL_HOURS}h, then 4 a day for ${RETENTION_DAYS} days, never fewer than ${MIN_KEEP_SETS}"
+prune_sets
 
 log "Done"
 
@@ -127,3 +145,4 @@ write_status backup-last.json result=ok at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   set="${TIMESTAMP}" postgres_bytes="$(file_size "${PG_FILE}")" mongo_bytes="$(file_size "${MONGO_FILE}")" \
   sets_kept="$(find "${BACKUP_DIR}" -maxdepth 1 -name 'manifest_*.txt' | wc -l | tr -d '[:space:]')" \
   offsite="${OFFSITE_OK}"
+FINISHED=true

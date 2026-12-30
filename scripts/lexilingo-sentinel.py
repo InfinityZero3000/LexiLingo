@@ -41,18 +41,11 @@ from pathlib import Path
 CHECK_INTERVAL_SECONDS = 30
 UNHEALTHY_GRACE_CHECKS = 3  # ~90s sustained-bad before restarting a container
 
+# Shared with capacity-watch.sh, which is the one that alerts when a container is missing.
 CONTAINERS = [
-    "lexilingo-gateway",
-    "lexilingo-postgres",
-    "lexilingo-mongodb",
-    "lexilingo-redis",
-    "lexilingo-backend-service",
-    "lexilingo-backend-service-b",
-    "lexilingo-reminder-worker",
-    "lexilingo-long-worker",
-    "lexilingo-ai-service",
-    "lexilingo-grafana",
-    "lexilingo-prometheus",
+    line.strip()
+    for line in (Path(__file__).parent / "expected-containers.txt").read_text().splitlines()
+    if line.strip() and not line.startswith("#")
 ]
 
 DISK_MOUNT = "/"
@@ -124,7 +117,12 @@ def check_containers() -> None:
         if _unhealthy_streak[name] < UNHEALTHY_GRACE_CHECKS:
             continue
 
-        detail = f"{status}" + (f"/{health}" if health != "none" else "")
+        if status == "missing":
+            # There is nothing to restart; compose has to create it.
+            alert("CRITICAL", f"Container `{name}` does not exist. Create it with scripts/deploy-one-shot.sh.")
+            _unhealthy_streak[name] = 0
+            continue
+
         alert(
             "CRITICAL",
             f"Container `{name}` is down/unhealthy (State: `{status}`, Health: `{health}`). "
@@ -143,7 +141,7 @@ def check_containers() -> None:
 
 # ── Disk space monitoring + prune ────────────────────────────────────────────
 
-_last_prune_ts = 0.0
+_last_prune_ts = float("-inf")  # monotonic() starts near 0 at boot
 
 
 def _disk_usage_percent() -> float:
@@ -171,16 +169,18 @@ def check_disk() -> None:
     alert(
         "WARNING",
         f"Disk space usage is high: {usage:.2f}% (Threshold: {DISK_THRESHOLD_PERCENT}%). "
-        f"Triggering docker system prune...",
+        f"Removing unused docker images...",
     )
     try:
+        # Images only: `docker system prune` also deletes stopped containers, and a
+        # stopped service that is deleted can no longer be restarted.
         # `until=24h` spares images built in the last day. Plain -af deletes
-        # every image no *running* container uses, which silently ate the
+        # every image no container uses, which silently ate the
         # :rollback tags deploy-one-shot.sh creates — so on 2026-08-14 a failed
         # ai-service deploy had no image to roll back to and the service stayed
         # down through a 25-minute rebuild. Old cruft is still reclaimed.
         run(
-            ["docker", "system", "prune", "-af", "--filter", "until=24h"],
+            ["docker", "image", "prune", "-af", "--filter", "until=24h"],
             timeout=120,
         )
     except Exception as exc:  # noqa: BLE001

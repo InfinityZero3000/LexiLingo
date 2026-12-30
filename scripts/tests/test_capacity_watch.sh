@@ -46,20 +46,25 @@ E
 cat > "${WORK}/bin/curl" <<'E'
 #!/usr/bin/env bash
 echo "$*" >> "${OUT}/curl"
+[[ ! -e "${FIX}/channels_down" ]]
 E
 cat > "${WORK}/bin/opspush" <<'E'
 #!/usr/bin/env bash
 cat >> "${OUT}/ops_body"
+[[ ! -e "${FIX}/channels_down" ]]
 E
 chmod +x "${WORK}"/bin/*
 
+backup_set() { : > "${FIX}/backups/manifest_$(iso_of "$1" | tr -d ':-')Z.txt"; }
 healthy() {
   echo "35651584 12000000" > "${FIX}/df"                 # ~66% free
   printf 'lexilingo-backend-service 23.2%%\nlexilingo-postgres 33.5%%\n' > "${FIX}/stats"
   printf '/lexilingo-backend-service 0 false\n/lexilingo-postgres 0 false\n' > "${FIX}/inspect"
   printf '/lexilingo-backend-service running healthy unless-stopped\n/lexilingo-reminder-worker running healthy unless-stopped\n/lexilingo-verify-1 exited none no\n' > "${FIX}/health"
   echo lexilingo-backend-service > "${FIX}/mail_from"
-  rm -f "${FIX}"/logs.*
+  rm -f "${FIX}"/logs.* "${FIX}/channels_down"
+  printf '# comment\nlexilingo-backend-service\nlexilingo-reminder-worker\n' > "${FIX}/expected"
+  rm -rf "${FIX}/backups"; mkdir -p "${FIX}/backups"; backup_set $((NOW - 1800))
   echo "38 100" > "${FIX}/pg"
   printf 'v1\nv2\n' > "${FIX}/volumes"
   echo 0 > "${FIX}/evicted"
@@ -85,6 +90,7 @@ run() {
   DOCKER="${WORK}/bin/docker" DF="${WORK}/bin/df" PSQL_CMD="${WORK}/bin/psql" \
   LOGGER="${WORK}/bin/logger" CURL="${WORK}/bin/curl" OPS_PUSH_CMD="${WORK}/bin/opspush" \
   VMSTAT_FILE="${FIX}/vmstat" GATEWAY_LOG="${FIX}/access.log" ALERT_WEBHOOK_URL="${ALERT_WEBHOOK_URL-http://hook.invalid/x}" \
+  EXPECTED_CONTAINERS_FILE="${FIX}/expected" BACKUP_DIR="${FIX}/backups" \
   "$@"
 }
 reset() { rm -rf "${STATE}"; mkdir -p "${STATE}"; healthy; write_log 100 0; }
@@ -154,7 +160,7 @@ NOW="${NOW_SAVE}"
 # ---- 3b. swap: not judged right after a deploy
 reset; run bash "${SCRIPT}" >/dev/null
 mkdir -p "${STATE}/auto-deploy"; : > "${STATE}/auto-deploy/image-tags.env"
-deployed="$(date -r "${STATE}/auto-deploy/image-tags.env" +%s)"
+deployed="$(date -r "${STATE}/auto-deploy/image-tags.env" +%s)"; backup_set "${deployed}"
 NOW=$((deployed + 300)); printf 'pswpin 999999999\n' > "${FIX}/vmstat"
 run bash "${SCRIPT}" >/dev/null
 NOW=$((deployed + 600)); printf 'pswpin 1999999999\n' > "${FIX}/vmstat"
@@ -257,7 +263,7 @@ echo "/dev/loop3 $(cut -d' ' -f1 "${FIX}/df") $(cut -d' ' -f2 "${FIX}/df") 0 0% 
 E
 rm -rf "${STATE}"; mkdir -p "${STATE}"
 out="$(run bash "${SCRIPT}" --report)"
-for name in disk hostdisk redis swap mem.lexilingo-backend-service restarts.lexilingo-postgres health.lexilingo-reminder-worker logerrors.lexilingo-grafana volumes postgres http5xx; do
+for name in disk hostdisk redis swap mem.lexilingo-backend-service restarts.lexilingo-postgres health.lexilingo-reminder-worker logerrors.lexilingo-grafana volumes backup expected postgres http5xx p95; do
   expect_contains "report lists ${name}" "${out}" "${name}"
 done
 expect_contains "report shows the breach level" "${out}" "CRIT"
@@ -312,6 +318,74 @@ Traceback (most recent call last):
 LINES
 reset; repeat '[INFO/MainProcess] Task succeeded: {"errors": 0} level=info error=""' 200 > "${FIX}/logs.lexilingo-backend-service"
 expect_contains "a line that only mentions errors is not one" "$(run bash "${SCRIPT}" --report)" "lexilingo-backend-service wrote 0 error lines"
+
+# ---- 15. a container that is gone: docker lists nothing for it
+gone() { printf '/lexilingo-backend-service running healthy unless-stopped\n' > "${FIX}/health"; }
+reset; gone; run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "a container missing for one run alerts nothing" || bad "a container missing for one run alerts nothing"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "missing twice is crit" "$(cat "${OUT}/logger")" "BREACH [crit] health.lexilingo-reminder-worker: lexilingo-reminder-worker is missing"
+expect_contains "a missing container is mailed" "$(cat "${OUT}/mail")" "lexilingo-reminder-worker is missing"
+sick "running healthy"; run bash "${SCRIPT}" >/dev/null
+expect_contains "its return is announced" "$(cat "${OUT}/logger")" "RECOVERED health.lexilingo-reminder-worker"
+reset; : > "${FIX}/health"; run bash "${SCRIPT}" >/dev/null; run bash "${SCRIPT}" >/dev/null
+expect_lacks "an unanswered docker inspect is not a missing container" "$(cat "${OUT}/logger")" "is missing"
+reset; rm "${FIX}/expected"; run bash "${SCRIPT}" >/dev/null
+expect_contains "a lost list is said out loud" "$(cat "${OUT}/logger")" "BREACH [warn] expected"
+listed="$(grep -vE '^(#|$)' "${ROOT}/scripts/expected-containers.txt" | sort)"
+composed="$(sed -nE 's/^[[:space:]]*container_name:[[:space:]]*([^[:space:]]+).*/\1/p' "${ROOT}/docker-compose.yml" | sort)"
+[[ -n "${listed}" && "${listed}" == "${composed}" ]] && ok "the expected list equals docker-compose.yml" \
+  || bad "the expected list equals docker-compose.yml" "$(diff <(echo "${listed}") <(echo "${composed}"))"
+
+# ---- 16. backups that stopped arriving
+reset; rm "${FIX}"/backups/*; backup_set $((NOW - 14400)); run bash "${SCRIPT}" >/dev/null
+expect_contains "a newest set of 4 hours ago warns" "$(cat "${OUT}/logger")" "BREACH [warn] backup"
+backup_set $((NOW - 60)); run bash "${SCRIPT}" >/dev/null
+expect_contains "a fresh set is the recovery" "$(cat "${OUT}/logger")" "RECOVERED backup"
+reset; rm "${FIX}"/backups/*; run bash "${SCRIPT}" >/dev/null
+expect_contains "no set at all warns" "$(cat "${OUT}/logger")" "no complete backup set"
+unit="${ROOT}/deploy/systemd/lexilingo-backup.service"
+grep -qE '^TimeoutStartSec=[0-9]+min$' "${unit}" && ok "a hung backup is stopped, so OnFailure can fire" || bad "TimeoutStartSec in ${unit}"
+
+# ---- 17. an alert no channel accepted is sent again until one does
+reset; echo "35651584 33000000" > "${FIX}/df"; : > "${FIX}/channels_down"
+out="$(run bash "${SCRIPT}")"
+expect_contains "a refused alert is said out loud" "${out}" "no channel accepted"
+: > "${OUT}/curl"; : > "${OUT}/logger"; out="$(run bash "${SCRIPT}")"
+expect_contains "it is sent again" "$(cat "${OUT}/curl")" "BREACH [crit] disk"
+[[ ! -s "${OUT}/logger" ]] && ok "the journal has it once" || bad "the journal has it once" "$(cat "${OUT}/logger")"
+gone; run bash "${SCRIPT}" >/dev/null
+rm "${FIX}/channels_down"; : > "${OUT}/curl"; : > "${OUT}/ops_body"; run bash "${SCRIPT}" >/dev/null
+expect_contains "the first accepted run carries the old alert" "$(cat "${OUT}/curl")" "BREACH [crit] disk"
+expect_contains "and the new one" "$(cat "${OUT}/curl")" "is missing"
+python3 -c 'import json,sys; b=json.load(open(sys.argv[1])); assert [e["route"] for e in b["events"]] == ["/capacity/disk", "/capacity/health.lexilingo-reminder-worker"], b' "${OUT}/ops_body" \
+  && ok "the ops pipeline gets both events in one body" || bad "ops body" "$(cat "${OUT}/ops_body")"
+: > "${OUT}/curl"; expect_contains "then it is quiet" "$(run bash "${SCRIPT}")" "no change"
+reset; echo "35651584 33000000" > "${FIX}/df"; : > "${FIX}/channels_down"
+out="$(OPS_PUSH=0 ALERT_WEBHOOK_URL='' run bash "${SCRIPT}")"
+expect_contains "with no channel configured the journal is enough" "${out}" "alerted"
+
+# ---- 18. phase-2 triggers: API CPU and read latency
+reset; printf 'lexilingo-backend-service 23%% 88.5%%\nlexilingo-postgres 33%% 95%%\n' > "${FIX}/stats"
+run bash "${SCRIPT}" >/dev/null; run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "a busy API process is not an alert for two runs" || bad "a busy API process is not an alert for two runs"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "three busy runs warn" "$(cat "${OUT}/logger")" "BREACH [warn] cpu.lexilingo-backend-service"
+expect_lacks "only the API is judged on CPU" "$(cat "${OUT}/logger")" "cpu.lexilingo-postgres"
+reads() { # count, seconds, uri, method
+  local i t; t="$(iso_of $((NOW - 60)))+00:00"
+  for ((i = 0; i < $1; i++)); do
+    echo "{\"time\":\"${t}\",\"remote_addr\":\"1.1.1.1\",\"host\":\"h\",\"method\":\"${4:-GET}\",\"uri\":\"$3\",\"status\":200,\"request_time\":$2,\"x\":\"\"}" >> "${FIX}/access.log"
+  done
+}
+reset; : > "${FIX}/access.log"; reads 90 0.050 /api/v1/courses; reads 10 2.400 "/api/v1/users/me?x=1"
+reads 200 9.000 /api/v1/lexi/stream; reads 200 9.000 /api/v1/admin/analytics; reads 200 9.000 /api/v1/xp/award POST
+run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "one slow window alerts nothing" || bad "one slow window alerts nothing"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "a slow p95 twice warns, over learner reads only" "$(cat "${OUT}/logger")" "BREACH [warn] p95: API reads p95 2400 ms over 100 requests"
+reset; : > "${FIX}/access.log"; reads 96 0.050 /api/v1/courses; reads 4 9.000 /api/v1/courses
+expect_contains "4 slow of 100 do not move the p95" "$(run bash "${SCRIPT}" --report)" "API reads p95 50 ms"
 
 echo
 echo "capacity-watch: ${pass} passed, ${failn} failed"

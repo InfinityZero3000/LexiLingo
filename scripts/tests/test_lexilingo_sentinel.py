@@ -77,12 +77,12 @@ def test_check_disk_cooldown_prevents_thrash():
     def fake_run(cmd, timeout=10):
         if cmd[0] == "df":
             return mock.Mock(returncode=0, stdout="Use%\n90%\n")
-        if cmd[:3] == ["docker", "system", "prune"]:
+        if cmd[:3] == ["docker", "image", "prune"]:
             calls.append("prune")
             return mock.Mock(returncode=0, stdout="", stderr="")
         raise AssertionError(f"unexpected command: {cmd}")
 
-    sentinel._last_prune_ts = 0.0
+    sentinel._last_prune_ts = float("-inf")
     with mock.patch.object(sentinel, "run", fake_run), mock.patch.object(sentinel, "alert"):
         sentinel.check_disk()
         sentinel.check_disk()  # immediate second call: cooldown must block this
@@ -90,8 +90,35 @@ def test_check_disk_cooldown_prevents_thrash():
     print("test_check_disk_cooldown_prevents_thrash OK")
 
 
+def test_a_missing_container_is_reported_not_restarted():
+    commands, alerts = [], []
+
+    def fake_run(cmd, timeout=10):
+        commands.append(cmd[1])
+        return mock.Mock(returncode=1, stdout="", stderr="No such object")
+
+    with (
+        mock.patch.object(sentinel, "CONTAINERS", ["lexilingo-long-worker"]),
+        mock.patch.object(sentinel, "run", fake_run),
+        mock.patch.object(sentinel, "alert", lambda level, message: alerts.append(message)),
+    ):
+        for _ in range(sentinel.UNHEALTHY_GRACE_CHECKS):
+            sentinel.check_containers()
+    assert set(commands) == {"inspect"}, commands
+    assert len(alerts) == 1 and "does not exist" in alerts[0], alerts
+    print("test_a_missing_container_is_reported_not_restarted OK")
+
+
+def test_containers_come_from_the_shared_list():
+    assert "lexilingo-long-worker" in sentinel.CONTAINERS
+    assert all(name.startswith("lexilingo-") for name in sentinel.CONTAINERS), sentinel.CONTAINERS
+    print("test_containers_come_from_the_shared_list OK")
+
+
 if __name__ == "__main__":
     test_is_bad()
+    test_a_missing_container_is_reported_not_restarted()
+    test_containers_come_from_the_shared_list()
     test_check_scanners_blocks_after_threshold()
     test_check_disk_cooldown_prevents_thrash()
     print("All self-checks passed.")

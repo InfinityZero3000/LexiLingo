@@ -893,6 +893,12 @@ jobs:
         run: bash scripts/tests/test_release_scripts.sh
       - name: capacity-watch alerts on state change only
         run: bash scripts/tests/test_capacity_watch.sh
+      - name: sentinel restarts, prunes and blocks only what it should
+        run: python3 scripts/tests/test_lexilingo_sentinel.py
+      - name: backup-prod keeps a complete local set and records every failure
+        run: bash scripts/tests/test_backup_prod.sh
+      - name: server-setup installs every unit or says why not
+        run: bash scripts/tests/test_server_setup.sh
       - name: verify-backup readiness wait and failure marker
         run: bash scripts/tests/test_verify_backup.sh
       - name: restore-prod accepts a real dump and refuses anything else

@@ -1,0 +1,13 @@
+# Every container production must run, one per line. Read by capacity-watch.sh and lexilingo-sentinel.py.
+# Must equal the container_name entries of docker-compose.yml (scripts/tests/test_capacity_watch.sh).
+lexilingo-gateway
+lexilingo-postgres
+lexilingo-mongodb
+lexilingo-redis
+lexilingo-backend-service
+lexilingo-backend-service-b
+lexilingo-reminder-worker
+lexilingo-long-worker
+lexilingo-ai-service
+lexilingo-prometheus
+lexilingo-grafana
