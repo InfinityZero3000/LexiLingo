@@ -88,7 +88,7 @@ async def auth_client() -> AsyncGenerator[AsyncClient, None]:
     # Same session as the route, like the real get_current_user: a user loaded
     # in a separate, closed session silently drops every write a route makes
     # to it (its level, its certified level, its rank).
-    async def override_get_user(session: AsyncSession = Depends(get_db)):
+    async def override_get_user(session: AsyncSession = Depends(get_db, scope="function")):
         result = await session.execute(select(User).where(User.email == TARGET_EMAIL))
         user = result.scalar_one_or_none()
         if user is None:
