@@ -41,6 +41,7 @@ const detail = {
   role_slug: "user",
   role_level: 0,
   total_xp: 1500,
+  streak_days: 6,
   courses_completed: 1,
   courses_enrolled: 3,
   lessons_completed: 12,
@@ -87,6 +88,7 @@ describe("UserDetailModal", () => {
     mount();
     expect(await screen.findByText("Personal info")).toBeTruthy();
     expect(screen.getByText("1,500")).toBeTruthy();
+    expect(screen.getByText("Streak (days)").parentElement!.textContent).toBe("Streak (days)6");
     expect(screen.getAllByText("Never logged in")).toHaveLength(1);
     expect(screen.getByRole("tab", { name: "Info" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("tab", { name: "Activity" }).getAttribute("aria-selected")).toBe("false");

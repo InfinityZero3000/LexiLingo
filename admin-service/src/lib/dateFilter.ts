@@ -7,7 +7,10 @@ export function matchesDateRange(
   if (!isoDate) return false;
   const parsed = new Date(isoDate);
   if (Number.isNaN(parsed.getTime())) return false;
-  const day = parsed.toISOString().slice(0, 10);
+  // The admin's own day, the same one formatAdminDate shows.
+  const day = [parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate()]
+    .map((part) => String(part).padStart(2, "0"))
+    .join("-");
   if (dateFrom && day < dateFrom) return false;
   if (dateTo && day > dateTo) return false;
   return true;

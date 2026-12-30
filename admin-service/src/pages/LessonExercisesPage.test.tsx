@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { I18nProvider } from "../lib/i18n";
 import { ConfirmProvider } from "../components/ConfirmDialog";
 import { LessonExercisesPage } from "./LessonExercisesPage";
@@ -28,7 +28,7 @@ beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset());
   api.getLessonDetail.mockResolvedValue({
     success: true,
-    data: { id: "l1", title: "Greetings", estimated_minutes: 10, content: { exercises: [ex("e1", "Existing question")] } },
+    data: { id: "l1", title: "Greetings", estimated_minutes: 10, content_hash: "h0", content: { exercises: [ex("e1", "Existing question")] } },
   });
 });
 afterEach(cleanup);
@@ -38,6 +38,7 @@ const mount = () =>
     <I18nProvider>
       <ConfirmProvider>
         <MemoryRouter initialEntries={["/admin/courses/c/units/u/lessons/l1/exercises"]}>
+          <Link to="/admin/courses/c/units/u/lessons/l2/exercises">go to l2</Link>
           <Routes>
             <Route path="/admin/courses/:courseId/units/:unitId/lessons/:lessonId/exercises" element={<LessonExercisesPage />} />
           </Routes>
@@ -188,5 +189,45 @@ describe("LessonExercisesPage stale copy", () => {
     fireEvent.change(minutes, { target: { value: "15" } });
     finish({ success: true });
     await waitFor(() => expect(saveBtn().disabled).toBe(false));
+  });
+});
+
+describe("LessonExercisesPage loading", () => {
+  it("offers no editor and no save until the lesson is loaded, and can retry", async () => {
+    api.getLessonDetail.mockRejectedValueOnce(new Error("bad gateway"));
+    mount();
+    expect((await screen.findByRole("alert")).textContent).toContain("Could not load lesson.");
+    expect(screen.queryByRole("button", { name: /Save all/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Add exercise/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("Existing question");
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "12" } });
+    api.updateLessonContent.mockResolvedValue({ success: true });
+    fireEvent.click(saveBtn());
+    await waitFor(() => expect(api.updateLessonContent.mock.calls[0]?.[4]).toBe("h0"));
+  });
+
+  it("ignores answers for a lesson that is no longer open", async () => {
+    let answer: (v: unknown) => void = () => {};
+    let drafted: (v: unknown) => void = () => {};
+    const lesson = (id: string) => ({
+      success: true,
+      data: { id, title: id, estimated_minutes: 10, content_hash: `h-${id}`, content: { exercises: [ex("e", `Question of ${id}`)] } },
+    });
+    api.getLessonDetail.mockImplementation(async (id: string) => lesson(id));
+    api.generateLessonExercises.mockReturnValue(new Promise((r) => { drafted = r; }));
+    mount();
+    await screen.findByText("Question of l1");
+    fireEvent.click(screen.getByRole("button", { name: "Generate with AI" }));
+    api.getLessonDetail.mockImplementation(() => new Promise((r) => { answer = r; }));
+    fireEvent.click(screen.getByText("go to l2"));
+    await waitFor(() => expect(screen.queryByText("Question of l1")).toBeNull());
+    expect(screen.queryByRole("button", { name: /Save all/ })).toBeNull();
+    await act(async () => { answer(lesson("l2")); });
+    await act(async () => { drafted({ success: true, data: { exercises: [ex("g1", "Draft for l1")], draft_id: "d1" } }); });
+    expect(screen.getByText("Question of l2")).toBeTruthy();
+    expect(screen.queryByText("Draft for l1")).toBeNull();
+    expect(saveBtn().disabled).toBe(true);
   });
 });

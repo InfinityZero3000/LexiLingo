@@ -228,7 +228,8 @@ export const LessonsPage = () => {
       async (lesson) => {
         // The target list is a page-load snapshot; someone may have filled the lesson since.
         const current = await getLessonDetail(lesson.id);
-        if ((current.data?.content?.exercises?.length ?? 0) > 0) {
+        if (!current.data) throw new Error(t.lessonExercises.loadFailed);
+        if ((current.data.content?.exercises?.length ?? 0) > 0) {
           skipped += 1;
           return;
         }
@@ -236,7 +237,7 @@ export const LessonsPage = () => {
         const exercises = gen.data?.exercises ?? [];
         // An empty draft would "succeed" while leaving the lesson unplayable.
         if (exercises.length === 0) throw new Error(t.aiGenerate.couldNotProduce);
-        await updateLessonContent(lesson.id, exercises, lesson.estimated_minutes ?? 10, null, current.data?.content_hash);
+        await updateLessonContent(lesson.id, exercises, lesson.estimated_minutes ?? 10, null, current.data.content_hash);
       },
       {
         shouldStop: () => stopRef.current,

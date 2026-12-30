@@ -64,6 +64,7 @@ const vi = {
     category: "Nhóm",
   },
   contentQa: {
+    previewFailed: "Không tải được bản xem trước. Hãy tải lại trước khi áp dụng.",
     noJobs: "Không có tác vụ",
     emptyBucket: "Không có tác vụ nào đang chờ trong nhóm này.",
     contentJob: "Tác vụ nội dung",
@@ -116,6 +117,7 @@ const vi = {
     publish: "Xuất bản",
   },
   ieltsEditor: {
+    changedElsewhere: "Người khác đã sửa đề này sau khi bạn mở. Nội dung bạn sửa vẫn còn ở đây: sao chép phần cần giữ rồi mở lại đề.",
     full: "Đầy đủ",
     loadFailed: "Không tải được danh sách đề thi",
     invalidJson: "JSON không hợp lệ",
@@ -435,6 +437,7 @@ const vi = {
     retry: "Thử lại",
   },
   common: {
+    retry: "Thử lại",
     filtersThisPage: "Các bộ lọc này chỉ áp dụng cho những dòng trên trang đang xem.",
     loading: "Đang tải...",
     save: "Lưu",
@@ -1600,6 +1603,7 @@ const vi = {
     tabActivity: "Hoạt động",
     tabGift: "Gửi Quà",
     statCourses: "Khóa học",
+    statStreak: "Chuỗi (ngày)",
     statLessons: "Bài học",
     personalInfo: "Thông tin cá nhân",
     edit: "Chỉnh sửa",

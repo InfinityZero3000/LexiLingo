@@ -1,6 +1,7 @@
 import { fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { useI18n } from "../lib/i18n";
+import { useLoadedRecord } from "../lib/useLoadedRecord";
 import { usePermissions } from "../lib/usePermissions";
 import { Dialog } from "../components/Dialog";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -111,6 +112,7 @@ const JobList = ({
 };
 
 type EditForm = {
+  jobId: string;
   recordId: string;
   question: string;
   correctAnswer: string;
@@ -127,14 +129,17 @@ export const ContentQaQueuePage = () => {
   const canCreateJob = can("content_agent:create");
   const [queue, setQueue] = useState<ContentQaQueue | null>(null);
   const [selected, setSelected] = useState<ContentAgentJob | null>(null);
-  const [preview, setPreview] = useState<ContentAgentPreview | null>(null);
   const [loading, setLoading] = useState(false);
-  const [previewLoading, setPreviewLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<EditForm | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [showContentAgent, setShowContentAgent] = useState(false);
+
+  const loadedPreview = useLoadedRecord<ContentAgentPreview>(getContentAgentPreview);
+  const { open: openPreview, close: closePreview } = loadedPreview;
+  // Only the selected job's own preview is shown, and only a shown preview can be applied.
+  const preview = selected && loadedPreview.id === selected.id ? loadedPreview.record : null;
 
   const loadQueue = useCallback(async () => {
     setLoading(true);
@@ -168,17 +173,9 @@ export const ContentQaQueuePage = () => {
   }, [loadQueue]);
 
   useEffect(() => {
-    if (!selected) {
-      setPreview(null);
-      return;
-    }
-
-    setPreviewLoading(true);
-    getContentAgentPreview(selected.id)
-      .then(setPreview)
-      .catch(() => setPreview(null))
-      .finally(() => setPreviewLoading(false));
-  }, [selected]);
+    if (selected) void openPreview(selected.id);
+    return closePreview;
+  }, [selected, openPreview, closePreview]);
 
   const summary = useMemo(() => summarizePreview(preview), [preview]);
   const validationErrors = uniqueLines(
@@ -195,7 +192,7 @@ export const ContentQaQueuePage = () => {
     [];
 
   const runAction = async (action: "apply" | "cancel" | "retry") => {
-    if (!selected) return;
+    if (!selected || (action === "apply" && !preview)) return;
     if (action === "cancel") {
       const ok = await confirm({ message: t.deletion.cancelJob, confirmLabel: t.deletion.cancelJobAction, danger: true });
       if (!ok) return;
@@ -212,8 +209,10 @@ export const ContentQaQueuePage = () => {
   };
 
   const openEdit = (exercise: ContentAgentExercise, lesson: ContentAgentLessonPreview) => {
+    if (!selected) return;
     setEditError(null);
     setEditForm({
+      jobId: selected.id,
       recordId: exercise.id,
       question: exercise.question,
       correctAnswer: exercise.correct_answer,
@@ -225,7 +224,7 @@ export const ContentQaQueuePage = () => {
   };
 
   const saveEdit = async () => {
-    if (!selected || !editForm) return;
+    if (!editForm) return;
     setEditError(null);
     let options: unknown;
     if (editForm.optionsJson.trim()) {
@@ -238,14 +237,14 @@ export const ContentQaQueuePage = () => {
     }
     setSavingEdit(true);
     try {
-      const updated = await updateContentAgentRecord(selected.id, editForm.recordId, {
+      const updated = await updateContentAgentRecord(editForm.jobId, editForm.recordId, {
         question: editForm.question,
         correct_answer: editForm.correctAnswer,
         explanation: editForm.explanation || undefined,
         options,
         lesson_outcome: editForm.lessonOutcome || undefined,
       });
-      setPreview(updated);
+      loadedPreview.update(editForm.jobId, () => updated);
       setEditForm(null);
       await loadQueue();
     } catch (err: any) {
@@ -326,8 +325,16 @@ export const ContentQaQueuePage = () => {
 
               <div className="panel-inner">
                 <h3>{t.contentQa.validation}</h3>
-                {previewLoading && <div className="loading">{t.contentQa.loadingPreview}</div>}
-                {!validationErrors.length && !validationWarnings.length ? (
+                {loadedPreview.status === "loading" && <div className="loading">{t.contentQa.loadingPreview}</div>}
+                {loadedPreview.status === "failed" && (
+                  <div className="form-error" role="alert">
+                    {t.contentQa.previewFailed}{" "}
+                    <button type="button" className="ghost-button small" onClick={() => void openPreview(selected.id)}>
+                      {t.common.retry}
+                    </button>
+                  </div>
+                )}
+                {!preview && !validationErrors.length ? null : !validationErrors.length && !validationWarnings.length ? (
                   <StatusPill tone="success" label={t.contentQa.noIssues} />
                 ) : (
                   <div className="stack" style={{ gap: 8 }}>
@@ -429,7 +436,7 @@ export const ContentQaQueuePage = () => {
                 <button
                   className="primary-button"
                   style={{ borderRadius: 999, background: "var(--accent-2)", borderColor: "var(--accent-2)" }}
-                  disabled={selected.status !== "preview_ready"}
+                  disabled={selected.status !== "preview_ready" || !preview}
                   onClick={() => runAction("apply")}
                 >
                   <CheckCircle size={16} /> {t.contentEvidence.applyAsDraft}
