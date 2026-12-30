@@ -1,8 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:lexilingo_app/core/services/firebase_messaging_service.dart';
+import 'package:lexilingo_app/core/services/device_identity.dart';
 import '../models/auth_models.dart';
 
 /// Service to manage device information and registration
@@ -10,12 +9,15 @@ import '../models/auth_models.dart';
 class DeviceManager {
   final DeviceInfoPlugin _deviceInfo = DeviceInfoPlugin();
 
-  DeviceManager();
+  final DeviceIdentity _identity;
+
+  DeviceManager({DeviceIdentity? identity})
+    : _identity = identity ?? DeviceIdentity.instance;
 
   /// Get current device information
   Future<DeviceInfo> getDeviceInfo() async {
     final packageInfo = await PackageInfo.fromPlatform();
-    String deviceId;
+    final deviceId = await _identity.id();
     String deviceType;
     String? deviceName;
     String? osVersion;
@@ -24,12 +26,10 @@ class DeviceManager {
       // Web platform
       try {
         final webInfo = await _deviceInfo.webBrowserInfo;
-        deviceId = await _stableWebId();
         deviceType = 'web';
         deviceName = webInfo.browserName.name;
         osVersion = webInfo.platform ?? 'Web';
       } catch (e) {
-        deviceId = await _stableWebId();
         deviceType = 'web';
         deviceName = 'Web Browser';
         osVersion = 'Web';
@@ -38,11 +38,6 @@ class DeviceManager {
       // Native platforms
       try {
         final baseInfo = await _deviceInfo.deviceInfo;
-        deviceId =
-            baseInfo.data['id']?.toString() ??
-            baseInfo.data['identifierForVendor']?.toString() ??
-            'device-${DateTime.now().millisecondsSinceEpoch}';
-
         if (baseInfo.data.containsKey('brand')) {
           // Android
           deviceType = 'android';
@@ -61,7 +56,6 @@ class DeviceManager {
           osVersion = 'Unknown';
         }
       } catch (e) {
-        deviceId = 'device-${DateTime.now().millisecondsSinceEpoch}';
         deviceType = 'unknown';
         deviceName = 'Unknown Device';
         osVersion = 'Unknown';
@@ -76,22 +70,5 @@ class DeviceManager {
       appVersion: packageInfo.version,
       osVersion: osVersion,
     );
-  }
-
-  /// One id per browser profile, shared with the push service so the token
-  /// lands on the same device row instead of a new one per sign-in.
-  Future<String> _stableWebId() async {
-    final key = FirebaseMessagingService.kDeviceUuidKey;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      var id = prefs.getString(key);
-      if (id == null) {
-        id = 'web-${DateTime.now().millisecondsSinceEpoch}';
-        await prefs.setString(key, id);
-      }
-      return id;
-    } catch (_) {
-      return 'web-${DateTime.now().millisecondsSinceEpoch}';
-    }
   }
 }

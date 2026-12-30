@@ -291,7 +291,8 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
 
 ## Answers never reach the client before grading
 
-- Lessons: `_public_exercise` (`routes/learning.py`) blanks `correct_answer`/`explanation` and shuffles options; the
+- Lessons: `_public_exercise` (`routes/learning.py`), the one serializer for `/content` and `/context`, sends named
+  fields only (never `concept_id`), blanks `correct_answer`/`explanation`/`hint` and shuffles options; the
   answer comes back from `POST /attempts/{id}/answer`; a question is answered once. Speaking types keep their sentence.
 - Games: only `?protocol=2` (no key); grading in `game_play_service` via `/attempt`, `/resolve`, `/hint`; power-ups
   needing the answer run in `apply_powerup`; completion scores `outcomes`, never the client's list.

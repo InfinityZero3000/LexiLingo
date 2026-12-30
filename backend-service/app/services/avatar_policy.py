@@ -15,7 +15,7 @@ from app.core.refusal import refusal
 from app.models.gamification import ShopItem
 from app.models.user import User
 
-MAX_AVATAR_URL_LENGTH = 2048
+MAX_AVATAR_URL_LENGTH = 500  # users.avatar_url
 
 # Free preset avatars and photos people commonly paste.
 EXTERNAL_AVATAR_HOSTS = ("api.dicebear.com", "gravatar.com", "googleusercontent.com")

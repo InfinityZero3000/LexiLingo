@@ -142,12 +142,42 @@ _HEARD_ANSWER_UI_TYPES = {"dictation", "listen_and_choose"}
 
 def _public_exercise(ex: Exercise, lesson_id: UUID) -> Exercise:
     """What a learner may see before answering; the answer comes back from /answer."""
+    # The hint text comes from /hint once it is bought; `hint_kind` says one exists.
     if (ex.ui_type or "").lower() in _PROMPT_IS_ANSWER_UI_TYPES:
-        return ex
-    update: dict = {"correct_answer": "", "explanation": None}
+        return ex.model_copy(update={"hint": None})
+    update: dict = {"correct_answer": "", "explanation": None, "hint": None}
     if (ex.ui_type or "") in _HEARD_ANSWER_UI_TYPES and not ex.audio_url:
         update["audio_url"] = f"/learning/lessons/{lesson_id}/exercises/{ex.id}/audio"
     return ex.model_copy(update=update)
+
+
+def _lesson_exercises(lesson: Lesson) -> list[Exercise]:
+    """The stored exercises in the one shape that leaves the server; only fields named here do."""
+    exercises = []
+    for ex in _resolved_exercises(lesson).values():
+        options = [
+            ExerciseOption(id=str(i), text=text)
+            for i, text in enumerate(
+                learner_option_order(ex["id"], ex.get("ui_type"), ex["options"])
+            )
+        ] or None
+        exercises.append(Exercise(
+            id=ex["id"],
+            type=ex["type"],
+            ui_type=ex.get('ui_type'),
+            phase=ex.get('phase'),
+            question=ex.get('question', ''),
+            options=options,
+            correct_answer=str(ex.get('correct_answer', '')),
+            explanation=ex.get('explanation'),
+            hint=ex.get('hint'),
+            hint_kind=hint_kind(ex),
+            audio_url=ex.get('audio_url'),
+            image_url=ex.get('image_url'),
+            difficulty=ex.get('difficulty', 1),
+            points=ex.get('points', 10)
+        ))
+    return exercises
 
 
 def _grading_type(ex: dict, options: list[str]) -> str:
@@ -373,31 +403,7 @@ async def lesson_content(
     
     lesson = await _accessible_lesson(db, lesson_id, current_user)
 
-    # Parse exercises from lesson.content (JSON field)
-    exercises = []
-    for ex in _resolved_exercises(lesson).values():
-        options = [
-            ExerciseOption(id=str(i), text=text)
-            for i, text in enumerate(
-                learner_option_order(ex["id"], ex.get("ui_type"), ex["options"])
-            )
-        ] or None
-        exercises.append(Exercise(
-            id=ex["id"],
-            type=ex["type"],
-            ui_type=ex.get('ui_type'),
-            phase=ex.get('phase'),
-            question=ex.get('question', ''),
-            options=options,
-            correct_answer=str(ex.get('correct_answer', '')),
-            explanation=ex.get('explanation'),
-            hint=ex.get('hint'),
-            hint_kind=hint_kind(ex),
-            audio_url=ex.get('audio_url'),
-            image_url=ex.get('image_url'),
-            difficulty=ex.get('difficulty', 1),
-            points=ex.get('points', 10)
-        ))
+    exercises = _lesson_exercises(lesson)
 
     # If no exercises in DB, generate default exercises for demo
     if not exercises:
@@ -440,12 +446,17 @@ async def get_lesson_context(
 
     raw_content = lesson.content if isinstance(lesson.content, dict) else {}
     # Evidence about how a lesson was made is for admins, not for the learner's response.
-    content = _sanitize_lesson_context({k: v for k, v in raw_content.items() if k not in SERVER_KEYS})
-    for ex in content.get("exercises") or []:
-        if isinstance(ex, dict) and isinstance(ex.get("options"), list):
-            ex["options"] = learner_option_order(
-                str(ex.get("id", "")), ex.get("ui_type"), ex["options"]
-            )
+    content = _sanitize_lesson_context(
+        {k: v for k, v in raw_content.items() if k not in SERVER_KEYS and k != "exercises"}
+    )
+    # The same exercises as /content, in the stored shape (options as texts, no answer fields at all).
+    content["exercises"] = [
+        {
+            **_public_exercise(ex, lesson.id).model_dump(exclude={*_ANSWER_KEYS, "hint"}),
+            "options": [option.text for option in ex.options or []],
+        }
+        for ex in _lesson_exercises(lesson)
+    ]
     return ApiResponse(
         success=True,
         message="Lesson context retrieved",

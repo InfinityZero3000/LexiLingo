@@ -14,6 +14,7 @@ import 'package:lexilingo_app/core/services/known_words_service.dart';
 import 'package:lexilingo_app/core/services/local_cache_service.dart';
 import 'package:lexilingo_app/core/services/notification_service.dart';
 import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
+import 'package:lexilingo_app/core/services/sync_queue_lifecycle_runner.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/features/admin/features/users/data/users_repository.dart';
 import 'package:lexilingo_app/features/achievements/presentation/providers/achievement_provider.dart';
@@ -137,12 +138,21 @@ abstract final class UserSessionSync {
   }
 
   /// Runs while the learner's token is still valid, before a deliberate
-  /// sign-out: flashcard ratings already on their way get a moment to arrive
-  /// instead of being dropped at reset. A session that expired cannot do this;
-  /// its ratings are dropped, and their words simply come due again.
+  /// sign-out: flashcard ratings and added words get a moment to arrive
+  /// instead of being dropped. A session that expired cannot do this; its
+  /// ratings are dropped, and their words simply come due again.
   static Future<void> beforeSignOut(BuildContext context) async {
-    if (_unbuilt.contains(FlashcardProvider)) return;
-    await _maybe<FlashcardProvider>(context)?.flushDelivery();
+    final flashcards = _unbuilt.contains(FlashcardProvider)
+        ? null
+        : _maybe<FlashcardProvider>(context);
+    await Future.wait([
+      if (flashcards != null) flashcards.flushDelivery(),
+      if (!kIsWeb && sl.isRegistered<SyncQueueLifecycleRunner>())
+        sl<SyncQueueLifecycleRunner>().sendWordsBeforeSignOut().timeout(
+          const Duration(seconds: 5),
+          onTimeout: () {},
+        ),
+    ]);
   }
 
   /// The signed-out transition seen by the app shell: reset everything in

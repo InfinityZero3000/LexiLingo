@@ -676,7 +676,7 @@ jobs:
       # `flutter test` runs on the VM and skips @TestOn('browser') files.
       - name: Browser-only tests
         if: needs.flutter-changes.outputs.web == 'true'
-        run: flutter test --no-pub --platform chrome test/core/navigation/clear_email_link_token_web_test.dart test/web/ram_cache_services_test.dart test/web/notification_service_web_test.dart
+        run: flutter test --no-pub --platform chrome test/core/navigation/clear_email_link_token_web_test.dart test/web/ram_cache_services_test.dart test/web/notification_service_web_test.dart test/web/web_notification_taps_test.dart
 
       - name: Build web (release), the build CD ships
         if: needs.flutter-changes.outputs.web == 'true'

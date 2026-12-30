@@ -221,8 +221,10 @@ class TokenStorage {
     return accessToken != null && refreshToken != null;
   }
 
-  /// Clear all stored tokens (logout)
-  Future<void> clearTokens() async {
+  /// Clear all stored tokens (logout). When the session [expired] instead of
+  /// being ended by the learner, the words they added stay queued under their
+  /// own scope and go out when they sign in again.
+  Future<void> clearTokens({bool expired = false}) async {
     // Signing this tab out must not sign the other account out. [_account]
     // stays, so this tab keeps refusing their tokens until it signs in again.
     var othersTokens = false;
@@ -244,7 +246,17 @@ class TokenStorage {
     if (userScope != null && userScope.isNotEmpty) {
       // Security hardening: wipe scoped cache + pending jobs on logout.
       await EncryptedLocalCacheService.instance.clearUserScope(userScope);
-      await BackgroundSyncQueueService.instance.clearUserScope(userScope);
+      final queue = BackgroundSyncQueueService.instance;
+      if (expired) {
+        // A chat turn sent days later would answer a conversation long left.
+        await queue.removeWhere(
+          userScope: userScope,
+          queueType: BackgroundSyncQueueService.lexiChatQueue,
+          matches: (_) => true,
+        );
+      } else {
+        await queue.clearUserScope(userScope);
+      }
     }
 
     await AccountDataCleaner.clear();

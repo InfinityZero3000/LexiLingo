@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
@@ -203,6 +205,45 @@ void main() {
     expect(repository.completedAttemptIds, ['attempt']);
   });
 
+  test('a question graded earlier is not asked again after a skipped one', () async {
+    repository.exercisesOverride = [_mc('q1'), _mc('q2'), _mc('q3'), _mc('q4')];
+    repository.startResult = Right(
+      LessonAttempt(
+        attemptId: 'attempt',
+        lessonId: 'lesson',
+        startedAt: DateTime(2026),
+        totalQuestions: 4,
+        livesRemaining: 3,
+        hintsAvailable: 3,
+        answeredQuestionIds: const ['q1', 'q3'],
+      ),
+    );
+
+    await provider.startLesson('course', 'lesson');
+    expect(provider.currentExercise?.id, 'q2');
+    expect(provider.isLastExercise, isFalse);
+
+    await provider.submitAnswer('b');
+    provider.nextExercise();
+
+    expect(provider.currentExercise?.id, 'q4');
+    expect(provider.isLastExercise, isTrue);
+  });
+
+  test('a lesson opened later is not replaced by a slower earlier one', () async {
+    final slow = repository.contentGate['A'] = Completer<void>();
+    final first = provider.startLesson('course', 'A');
+    await pumpEventQueue();
+    await provider.startLesson('course', 'B');
+
+    slow.complete();
+    await first;
+
+    expect(provider.isLoading, isFalse);
+    expect(provider.currentAttempt?.lessonId, 'B');
+    expect(provider.currentLesson?.id, 'B');
+  });
+
   test('a fresh attempt still starts at question 1', () async {
     repository.exercisesOverride = [_mc('q1'), _mc('q2')];
     await provider.startLesson('course', 'lesson');
@@ -238,6 +279,7 @@ class _FakeRepository implements LearningRepository {
   Either<Failure, LessonAttempt>? startResult;
   final completeResults = <Either<Failure, LessonComplete>>[];
   final completedAttemptIds = <String>[];
+  final contentGate = <String, Completer<void>>{};
   int contentCalls = 0;
   int startCalls = 0;
   String nextAttemptId = 'attempt';
@@ -275,7 +317,18 @@ class _FakeRepository implements LearningRepository {
     String lessonId,
   ) async {
     contentCalls++;
-    return Right(lesson);
+    await contentGate[lessonId]?.future;
+    return Right(
+      LessonEntity(
+        id: lessonId,
+        title: lesson.title,
+        outcome: lesson.outcome,
+        orderIndex: 0,
+        estimatedMinutes: 5,
+        xpReward: 10,
+        exercises: lesson.exercises,
+      ),
+    );
   }
 
   @override

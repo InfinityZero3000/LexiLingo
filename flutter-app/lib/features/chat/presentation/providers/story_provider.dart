@@ -40,6 +40,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
   TopicSession? _currentSession;
   List<TopicChatMessage> _messages = [];
   bool _isSendingMessage = false;
+  int _openConversation = 0;
   bool _isLoadingMoreMessages = false;
   bool _hasMoreMessages = true;
   String? _nextMessageCursor;
@@ -316,7 +317,17 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
       );
       if (isStale(epoch)) return false;
 
+      final failure = result.fold((f) => f, (_) => null);
+      if (failure != null && !_isSessionGone(failure)) {
+        // Offline or a server fault: the conversation is still there.
+        _sessionError = UiText.failure(failure);
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+
       final restored = result.fold((_) => false, (page) {
+        _leaveConversation();
         _currentSession = saved;
         _messages = page.messages.isNotEmpty
             ? page.messages
@@ -341,7 +352,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
 
       if (restored) return true;
 
-      // Session expired or not found — discard stale cache
+      // The server no longer has it, or it is not ours: discard stale cache
       _isLoading = false;
       _clearSavedTopicSession(storyId);
       notifyListeners();
@@ -369,8 +380,20 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
     clearActiveSession();
   }
 
+  static bool _isSessionGone(Failure failure) =>
+      failure is NotFoundFailure ||
+      failure is PermissionFailure ||
+      RegExp(r'status 40[34]\b').hasMatch(failure.message);
+
+  /// A reply still on its way belongs to the conversation being left.
+  void _leaveConversation() {
+    _openConversation++;
+    _isSendingMessage = false;
+  }
+
   /// Clear the active topic session
   void clearActiveSession() {
+    _leaveConversation();
     _currentSession = null;
     _messages = [];
     _isLoadingMoreMessages = false;
@@ -402,6 +425,8 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
     }
 
     final epoch = resetEpoch;
+    final conversation = _openConversation;
+    bool left() => isStale(epoch) || conversation != _openConversation;
     final sessionId = _currentSession!.sessionId;
     final requestId = 'user_${DateTime.now().millisecondsSinceEpoch}';
     final placeholderId = 'ai_${DateTime.now().millisecondsSinceEpoch}';
@@ -440,6 +465,9 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
         message: message,
       )) {
         if (isStale(epoch)) return false;
+        // Read to the end all the same: the server saves the turn after the
+        // last chunk, and it is there when the learner comes back.
+        if (left()) continue;
         switch (event) {
           case TopicStreamThinking():
             break;
@@ -473,7 +501,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
         }
       }
 
-      if (isStale(epoch)) return false;
+      if (left()) return false;
       if (!receivedDone) {
         return _failSend(
           'stream closed without done',
@@ -482,7 +510,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
         );
       }
     } catch (e) {
-      if (isStale(epoch)) return false;
+      if (left()) return false;
       return _failSend(e, requestId, placeholderId);
     }
 
@@ -601,6 +629,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
 
   /// End the current session
   void endSession() {
+    _leaveConversation();
     _currentSession = null;
     _messages = [];
     _currentStoryDetails = null;

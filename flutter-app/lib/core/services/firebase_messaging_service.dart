@@ -10,8 +10,11 @@ import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/features/notifications/domain/entities/notification_entity.dart';
 import 'package:lexilingo_app/features/notifications/domain/services/notification_navigation_service.dart';
 import 'package:lexilingo_app/features/notifications/domain/services/push_permission_gateway.dart';
+import 'package:lexilingo_app/core/services/device_identity.dart';
 import 'package:lexilingo_app/core/services/locale_service.dart';
 import 'package:lexilingo_app/core/services/notification_service.dart';
+import 'package:lexilingo_app/core/services/user_scope_service.dart';
+import 'package:lexilingo_app/core/services/web_notification_taps.dart';
 
 /// Firebase Cloud Messaging Service
 /// Handles push notifications from Firebase
@@ -19,23 +22,28 @@ class FirebaseMessagingService implements PushPermissionGateway {
   static FirebaseMessagingService? _instance;
   final FirebaseMessaging? _injected;
   final String? _vapidKeyOverride;
+  final DeviceIdentity _identity;
   FirebaseMessaging get _messaging => _injected ?? FirebaseMessaging.instance;
 
   String? _fcmToken;
   ApiClient? _apiClient;
-  static const String kDeviceUuidKey = 'lexilingo_device_uuid';
   static const String _kRegisteredTokenKey = 'registered_fcm_token';
   final StreamController<RemoteMessage> _messageController =
       StreamController<RemoteMessage>.broadcast();
 
-  FirebaseMessagingService._() : _injected = null, _vapidKeyOverride = null;
+  FirebaseMessagingService._()
+    : _injected = null,
+      _vapidKeyOverride = null,
+      _identity = DeviceIdentity.instance;
 
   @visibleForTesting
   FirebaseMessagingService.forTesting({
     required FirebaseMessaging messaging,
     String? vapidKey,
+    DeviceIdentity? identity,
   }) : _injected = messaging,
-       _vapidKeyOverride = vapidKey;
+       _vapidKeyOverride = vapidKey,
+       _identity = identity ?? DeviceIdentity.instance;
 
   static FirebaseMessagingService get instance {
     _instance ??= FirebaseMessagingService._();
@@ -88,6 +96,11 @@ class FirebaseMessagingService implements PushPermissionGateway {
         debugPrint(' Message opened app: ${message.notification?.title}');
         _handleMessageTap(message);
       });
+
+      // Firebase reports no taps on the web; its service worker does.
+      webNotificationTaps().listen(
+        (data) => _handleMessageTap(RemoteMessage(data: data)),
+      );
 
       final initialMessage = await _messaging.getInitialMessage();
       if (initialMessage != null) {
@@ -184,8 +197,8 @@ class FirebaseMessagingService implements PushPermissionGateway {
 
   /// Register the current FCM token with the LexiLingo backend.
   ///
-  /// - Deduplicates: skips the API call if the token has already been sent
-  ///   (unless [forceUpdate] is true, e.g. on token refresh).
+  /// - Deduplicates: skips the API call if this account already sent this
+  ///   token under this device id (unless [forceUpdate] is true, e.g. on token refresh).
   /// - Safe to call multiple times; the backend performs an upsert.
   /// - Call after sign-in and whenever a stored session is restored.
   /// - Does nothing until the learner has granted permission.
@@ -200,18 +213,21 @@ class FirebaseMessagingService implements PushPermissionGateway {
     final token = _fcmToken;
     if (token == null || token.isEmpty) return;
 
+    final deviceId = await _identity.id();
+    final registration =
+        '${await UserScopeService.getActiveUserId()}|$deviceId|$token';
+
     // Dedup: skip if token was already registered and force-update is off.
     if (!forceUpdate) {
       final prefs = await SharedPreferences.getInstance();
       final last = prefs.getString(_kRegisteredTokenKey);
-      if (last == token) {
+      if (last == registration) {
         debugPrint('FCM token already registered – skipping.');
         return;
       }
     }
 
     try {
-      final deviceId = await _getDeviceId();
       final deviceType = _getDeviceType();
 
       await client.post(
@@ -228,7 +244,7 @@ class FirebaseMessagingService implements PushPermissionGateway {
 
       // Persist the successfully registered token to skip future duplicates.
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kRegisteredTokenKey, token);
+      await prefs.setString(_kRegisteredTokenKey, registration);
       debugPrint('FCM token registered with backend ($deviceType)');
     } catch (e) {
       debugPrint('FCM token registration failed: $e');
@@ -239,11 +255,18 @@ class FirebaseMessagingService implements PushPermissionGateway {
   /// the next account on it is the only one that gets its pushes. Best-effort:
   /// call while the session is still valid, before the sign-out request.
   Future<void> unregisterFromBackend(ApiClient client) async {
-    try {
-      final deviceId = await _getDeviceId();
-      await client.delete('/devices/${Uri.encodeComponent(deviceId)}');
-    } catch (e) {
-      debugPrint('Device unregister failed (ignored): $e');
+    final prefs = await SharedPreferences.getInstance();
+    final last = prefs.getString(_kRegisteredTokenKey);
+    // A bare token was sent under the old id and has not moved to this one yet.
+    final legacyId = last != null && !last.contains('|')
+        ? await _identity.legacyId()
+        : null;
+    for (final deviceId in [await _identity.id(), ?legacyId]) {
+      try {
+        await client.delete('/devices/${Uri.encodeComponent(deviceId)}');
+      } catch (e) {
+        debugPrint('Device unregister failed (ignored): $e');
+      }
     }
   }
 
@@ -254,35 +277,6 @@ class FirebaseMessagingService implements PushPermissionGateway {
     await prefs.remove(_kRegisteredTokenKey);
     _apiClient = null;
     debugPrint(' FCM registered-token cache cleared.');
-  }
-
-  /// Returns a stable unique identifier for this device.
-  /// Uses device hardware info if available, otherwise falls back to a
-  /// UUID stored in SharedPreferences.
-  Future<String> _getDeviceId() async {
-    try {
-      final info = DeviceInfoPlugin();
-      if (Platform.isAndroid) {
-        final android = await info.androidInfo;
-        return android.id;
-      } else if (Platform.isIOS) {
-        final ios = await info.iosInfo;
-        return ios.identifierForVendor ?? _generateOrFetchUuid();
-      }
-    } catch (_) {}
-    return _generateOrFetchUuid();
-  }
-
-  Future<String> _generateOrFetchUuid() async {
-    const key = kDeviceUuidKey;
-    final prefs = await SharedPreferences.getInstance();
-    var id = prefs.getString(key);
-    if (id == null) {
-      // Use timestamp-based ID as a lightweight UUID substitute.
-      id = 'flutter-${DateTime.now().millisecondsSinceEpoch}';
-      await prefs.setString(key, id);
-    }
-    return id;
   }
 
   String _getDeviceType() {

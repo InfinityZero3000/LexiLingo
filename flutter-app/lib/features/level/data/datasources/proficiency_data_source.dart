@@ -80,8 +80,15 @@ class ProficiencyDataSource {
     return response;
   }
 
-  Future<Map<String, dynamic>> getLevelExamResult(String attemptId) =>
-      _apiClient.get('/proficiency/level-exam/$attemptId/result');
+  /// A closed sitting. Read when a submit's reply was lost, so the level it
+  /// may have moved is stale here too.
+  Future<Map<String, dynamic>> getLevelExamResult(String attemptId) async {
+    final result = await _apiClient.get(
+      '/proficiency/level-exam/$attemptId/result',
+    );
+    await _cache.invalidate(_profileCacheKey);
+    return result;
+  }
 
   /// Get level change history
   Future<Map<String, dynamic>> getLevelHistory({int limit = 10}) async {

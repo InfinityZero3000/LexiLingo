@@ -37,8 +37,8 @@ class UserUpdate(BaseModel):
     """Schema for user profile update."""
     display_name: Optional[str] = Field(default=None, max_length=100)
     avatar_url: Optional[str] = None
-    native_language: Optional[str] = None
-    target_language: Optional[str] = None
+    native_language: Optional[str] = Field(default=None, max_length=10)
+    target_language: Optional[str] = Field(default=None, max_length=10)
     lexi_reply_language: Optional[LexiReplyLanguage] = None
     level: Optional[str] = None
     cefr_level: Optional[str] = None

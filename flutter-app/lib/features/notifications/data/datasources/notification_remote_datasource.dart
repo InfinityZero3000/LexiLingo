@@ -4,12 +4,17 @@ import '../../domain/entities/notification_entity.dart';
 class NotificationRemoteDataSource {
   final ApiClient apiClient;
 
+  /// The server's page size when none is asked for.
+  static const pageSize = 50;
+
   NotificationRemoteDataSource({required this.apiClient});
 
   Future<List<NotificationEntity>> getNotifications() async {
     final response = await apiClient.get('/notifications');
     final rawItems = response['data'];
-    if (rawItems is! List) return [];
+    if (rawItems is! List) {
+      throw const FormatException('Unexpected notifications response');
+    }
 
     return rawItems
         .whereType<Map<String, dynamic>>()
