@@ -388,15 +388,12 @@ class Settings(BaseSettings):
     # ============================================================
     LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
     SENTRY_DSN: str = os.getenv("SENTRY_DSN", "")
-    LOG_AI_INTERACTIONS: bool = True
-    LOG_PERFORMANCE_METRICS: bool = True
     
     # ============================================================
     # AI Model Configuration (for DL-Model-Support integration)
     # ============================================================
     AI_MODEL_API_URL: str = os.getenv("AI_MODEL_API_URL", "")
     AI_MODEL_API_KEY: Optional[str] = os.getenv("AI_MODEL_API_KEY")
-    AI_MODEL_TIMEOUT: int = 30
 
     # ============================================================
     # Model Names (default = use base model on server)
@@ -453,12 +450,6 @@ class Settings(BaseSettings):
     MINILM_VECTOR_CACHE_PATH: str = os.path.abspath(
         os.path.join(os.path.dirname(__file__), "..", "..", "data", "cache", "minilm_candidate_vectors.npz")
     )
-    
-    # ============================================================
-    # Rate Limiting
-    # ============================================================
-    RATE_LIMIT_ENABLED: bool = ENVIRONMENT == "production"
-    RATE_LIMIT_PER_MINUTE: int = 60
     
     # ============================================================
     # Vercel Deployment Detection

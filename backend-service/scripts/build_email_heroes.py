@@ -14,7 +14,6 @@ HEROES = {
     "verification_email": "Confirm your email",
     "password_reset_email": "Choose a new password",
     "vocabulary_review_reminder": "Time to review",
-    "admin_otp_email": "Your admin sign-in code",
     "welcome_email": "Welcome to LexiLingo",
     "password_changed_email": "Your password was changed",
     "weekly_summary_email": "Your week in LexiLingo",

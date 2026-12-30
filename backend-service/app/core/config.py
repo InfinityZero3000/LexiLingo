@@ -163,9 +163,6 @@ class Settings(BaseSettings):
     )
     # The only origins allowed to hold an admin session cookie. Local hosts also pass outside production.
     ADMIN_WEB_ORIGINS: str = "https://admin.lexilingo.me"
-    # Password and emailed-code sign-in to the admin panel. The admin web signs in with Google,
-    # so these stay off unless an operator needs them.
-    ADMIN_CODE_LOGIN_ENABLED: bool = False
     CORS_ALLOW_ORIGIN_REGEX: str = r"https://(www\.|admin\.)?lexilingo\.me"
     ALLOWED_HOSTS: Annotated[list[str], NoDecode] = [
         "api.lexilingo.me",

@@ -337,10 +337,6 @@ class TestRecordExercises:
                 "app.routes.proficiency.ProficiencyService.calculate_overall_level",
                 return_value=(MagicMock(value="A1"), 0.0),
             ),
-            patch(
-                "app.routes.proficiency.ProficiencyService._calculate_xp_from_exercises",
-                return_value=0,
-            ),
             patch("app.routes.proficiency.ProficiencyService.get_level_index", return_value=0),
         ):
             response = await auth_client.post(

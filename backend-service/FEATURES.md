@@ -10,7 +10,6 @@ FastAPI + SQLAlchemy async (PostgreSQL) + Celery + Redis. Tất cả route dư�
 | `/auth` | `google`, `facebook` | Đăng nhập social (Firebase) |
 | `/auth` | `verify-email`, `resend-verification` | Xác thực email |
 | `/auth` | `forgot-password`, `reset-password`, `change-password` | Khôi phục / đổi mật khẩu |
-| `/auth` | `admin/login`, `admin/request-otp`, `admin/verify-otp` | Đăng nhập admin 2 bước qua OTP |
 | `/users` | `me` (GET/PUT/DELETE), `me/permanent` | Hồ sơ cá nhân, xoá mềm & xoá vĩnh viễn |
 | `/users` | `search`, `{user_id}` | Tìm & xem hồ sơ người dùng khác |
 | `/users` | `me/level`, `me/stats`, `me/weekly-activity`, `me/xp` | Level, thống kê, hoạt động tuần |

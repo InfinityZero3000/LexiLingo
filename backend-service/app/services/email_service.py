@@ -52,13 +52,6 @@ class SendOutcome:
 
 
 _TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "templates"
-_OTP_DIGIT_CELL = (
-    '<td style="padding:0 3px;"><div class="ll-digit" style="width:44px;padding:12px 0;'
-    "background:#F2F7FD;border:1px solid #E1EAF5;border-bottom:3px solid #C9D9EC;border-radius:10px;"
-    "font-family:'SF Mono',Menlo,Consolas,monospace;font-size:28px;line-height:1.2;font-weight:700;"
-    'color:#0D5FC4;text-align:center;">{digit}</div></td>'
-)
-
 # Addresses nobody can receive mail on: RFC 2606/6761 reserved names, plus the
 # seed/demo domain, which has no DNS record (every send bounces to EMAIL_FROM).
 _UNDELIVERABLE_DOMAINS = ("example.com", "example.net", "example.org", "lexilingo.dev")
@@ -537,32 +530,3 @@ class EmailService:
         except Exception as exc:  # pragma: no cover - external IO
             logger.exception("Failed to send staff email: %s", exc)
             return False
-
-    @staticmethod
-    def _build_otp_message(to_email: str, otp: str, display_name: str) -> EmailMessage:
-        """Build an EmailMessage containing an admin login OTP."""
-        from email.message import EmailMessage as _EM
-        msg = _EM()
-        msg["Subject"] = "LexiLingo Admin — Your login code"
-        EmailService._set_sender(msg)
-        msg["To"] = to_email
-        text = (
-            f"Hi {display_name},\n\n"
-            f"Your LexiLingo Admin one-time passcode is:\n\n"
-            f"  {otp}\n\n"
-            f"This code expires in 5 minutes. Do not share it.\n\n"
-            f"If you didn't request this, ignore this email.\n\n"
-            f"— LexiLingo Team"
-        )
-        html_body = EmailService._render_html(
-            "admin_otp_email.html",
-            {
-                "display_name": html.escape(display_name),
-                "otp_cells": "".join(_OTP_DIGIT_CELL.format(digit=html.escape(d)) for d in otp),
-            },
-            title="Your admin sign-in code",
-            preheader="Your one-time sign-in code. It works for 5 minutes.",
-        )
-        msg.set_content(text)
-        msg.add_alternative(html_body, subtype="html")
-        return msg

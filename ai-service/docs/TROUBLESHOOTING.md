@@ -135,9 +135,6 @@ MONGODB_DATABASE=lexilingo
 
 # Gemini AI
 GEMINI_API_KEY=your_api_key_here
-
-# Rate Limiting
-RATE_LIMIT_PER_MINUTE=60
 ```
 
 ---

@@ -12,13 +12,10 @@ Covers:
 - POST /auth/verify-email    — valid token, invalid token, already verified
 - POST /auth/google          — invalid token, new user, link to unverified local account, blocked link
 - POST /auth/facebook        — invalid token, success, inactive
-- POST /auth/admin/login     — success, wrong role, unverified, inactive
-- POST /auth/admin/request-otp, /auth/admin/verify-otp — anti-enumeration, unverified blocked, success
 - POST /auth/change-password — success, wrong current password, OAuth-only blocked
 - POST /auth/resend-verification — always-success anti-enumeration response
 """
 
-import asyncio
 import threading
 import uuid
 import pytest
@@ -150,13 +147,6 @@ def _make_mock_session(
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
-
-@pytest.fixture
-def admin_code_login_enabled(monkeypatch):
-    from app.core.config import settings
-
-    monkeypatch.setattr(settings, "ADMIN_CODE_LOGIN_ENABLED", True)
-
 
 @pytest.fixture
 async def client():
@@ -1148,258 +1138,6 @@ class TestFacebookLogin:
 
 
 # ===========================================================================
-# POST /auth/admin/login
-# ===========================================================================
-
-@pytest.mark.usefixtures("admin_code_login_enabled")
-class TestAdminLogin:
-
-    def _admin_user(self, *, is_active=True, is_verified=True, role_level=1):
-        user = _make_mock_user(is_active=is_active, is_verified=is_verified)
-        user.role_level = role_level
-        return user
-
-    async def test_admin_login_success_returns_200_with_tokens(self):
-        from app.main import app
-        from app.core.database import get_db
-
-        admin_user = self._admin_user()
-        session = _make_mock_session(scalar_one_or_none_value=admin_user)
-
-        async def mock_get_db():
-            yield session
-
-        app.dependency_overrides[get_db] = mock_get_db
-        transport = ASGITransport(app=app)
-
-        with patch("app.routes.auth.verify_password_async", new=AsyncMock(return_value=True)):
-            async with AsyncClient(transport=transport, base_url="http://test") as c:
-                response = await c.post(
-                    f"{BASE}/admin/login",
-                    json={"email": "admin@example.com", "password": "testpass"},
-                )
-        app.dependency_overrides.clear()
-
-        assert response.status_code == 200
-        assert "access_token" in response.json()["data"]
-
-    async def test_admin_login_insufficient_role_returns_403(self):
-        from app.main import app
-        from app.core.database import get_db
-
-        regular_user = self._admin_user(role_level=0)
-        session = _make_mock_session(scalar_one_or_none_value=regular_user)
-
-        async def mock_get_db():
-            yield session
-
-        app.dependency_overrides[get_db] = mock_get_db
-        transport = ASGITransport(app=app)
-
-        with patch("app.routes.auth.verify_password_async", new=AsyncMock(return_value=True)):
-            async with AsyncClient(transport=transport, base_url="http://test") as c:
-                response = await c.post(
-                    f"{BASE}/admin/login",
-                    json={"email": "user@example.com", "password": "testpass"},
-                )
-        app.dependency_overrides.clear()
-
-        assert response.status_code == 403
-        assert "Admin privileges" in response.json()["error"]["message"]
-
-    async def test_admin_login_unverified_returns_403(self):
-        """An admin account that hasn't verified its email cannot log in (Phase 2.1)."""
-        from app.main import app
-        from app.core.database import get_db
-
-        admin_user = self._admin_user(is_verified=False)
-        session = _make_mock_session(scalar_one_or_none_value=admin_user)
-
-        async def mock_get_db():
-            yield session
-
-        app.dependency_overrides[get_db] = mock_get_db
-        transport = ASGITransport(app=app)
-
-        with patch("app.routes.auth.verify_password_async", new=AsyncMock(return_value=True)):
-            async with AsyncClient(transport=transport, base_url="http://test") as c:
-                response = await c.post(
-                    f"{BASE}/admin/login",
-                    json={"email": "admin@example.com", "password": "testpass"},
-                )
-        app.dependency_overrides.clear()
-
-        assert response.status_code == 403
-        assert "not verified" in response.json()["error"]["message"].lower()
-
-    async def test_admin_login_inactive_returns_403(self):
-        from app.main import app
-        from app.core.database import get_db
-
-        admin_user = self._admin_user(is_active=False)
-        session = _make_mock_session(scalar_one_or_none_value=admin_user)
-
-        async def mock_get_db():
-            yield session
-
-        app.dependency_overrides[get_db] = mock_get_db
-        transport = ASGITransport(app=app)
-
-        with patch("app.routes.auth.verify_password_async", new=AsyncMock(return_value=True)):
-            async with AsyncClient(transport=transport, base_url="http://test") as c:
-                response = await c.post(
-                    f"{BASE}/admin/login",
-                    json={"email": "admin@example.com", "password": "testpass"},
-                )
-        app.dependency_overrides.clear()
-
-        assert response.status_code == 403
-        assert "inactive" in response.json()["error"]["message"].lower()
-
-    async def test_admin_login_wrong_password_returns_401(self):
-        from app.main import app
-        from app.core.database import get_db
-
-        admin_user = self._admin_user()
-        session = _make_mock_session(scalar_one_or_none_value=admin_user)
-
-        async def mock_get_db():
-            yield session
-
-        app.dependency_overrides[get_db] = mock_get_db
-        transport = ASGITransport(app=app)
-
-        with patch("app.routes.auth.verify_password_async", new=AsyncMock(return_value=False)):
-            async with AsyncClient(transport=transport, base_url="http://test") as c:
-                response = await c.post(
-                    f"{BASE}/admin/login",
-                    json={"email": "admin@example.com", "password": "wrongpass"},
-                )
-        app.dependency_overrides.clear()
-
-        assert response.status_code == 401
-
-
-# ===========================================================================
-# POST /auth/admin/request-otp, /auth/admin/verify-otp
-# ===========================================================================
-
-@pytest.mark.usefixtures("admin_code_login_enabled")
-class TestAdminOtp:
-
-    async def test_request_otp_unknown_email_still_200(self, client):
-        """Anti-enumeration: unknown email returns 200 same as a real admin."""
-        response = await client.post(
-            f"{BASE}/admin/request-otp",
-            json={"email": "ghost@example.com"},
-        )
-        assert response.status_code == 200
-
-    async def test_request_otp_requires_redis_in_production(self, client, monkeypatch):
-        monkeypatch.setattr("app.routes.auth.settings.APP_ENV", "production")
-
-        with patch(
-            "app.routes.auth.RedisClient.get_instance",
-            new=AsyncMock(return_value=None),
-        ):
-            response = await client.post(
-                f"{BASE}/admin/request-otp",
-                json={"email": "ghost@example.com"},
-            )
-
-        assert response.status_code == 503
-
-    async def test_request_otp_unverified_admin_still_200_but_no_otp_sent(self):
-        """An unverified admin gets the same generic 200 response (Phase 2.1), but no
-        OTP is actually generated for them — verified implicitly via verify-otp failing."""
-        from app.main import app
-        from app.core.database import get_db
-        from app.routes import auth as auth_routes
-
-        unverified_admin = _make_mock_user(is_verified=False)
-        unverified_admin.role_level = 1
-        session = _make_mock_session(scalar_one_or_none_value=unverified_admin)
-
-        async def mock_get_db():
-            yield session
-
-        app.dependency_overrides[get_db] = mock_get_db
-        auth_routes._admin_otp_store.clear()
-        transport = ASGITransport(app=app)
-
-        async with AsyncClient(transport=transport, base_url="http://test") as c:
-            response = await c.post(
-                f"{BASE}/admin/request-otp",
-                json={"email": unverified_admin.email},
-            )
-        app.dependency_overrides.clear()
-
-        assert response.status_code == 200
-        assert unverified_admin.email not in auth_routes._admin_otp_store
-
-    async def test_verify_otp_invalid_code_returns_400(self, client):
-        response = await client.post(
-            f"{BASE}/admin/verify-otp",
-            json={"email": "admin@example.com", "otp": "000000"},
-        )
-        assert response.status_code == 400
-
-    async def test_verify_otp_unverified_admin_returns_403(self):
-        """A valid OTP cannot bypass the is_verified check on verify-otp (Phase 2.1)."""
-        from app.main import app
-        from app.core.database import get_db
-        from app.routes import auth as auth_routes
-        import time
-
-        unverified_admin = _make_mock_user(is_verified=False)
-        unverified_admin.role_level = 1
-        session = _make_mock_session(scalar_one_or_none_value=unverified_admin)
-
-        async def mock_get_db():
-            yield session
-
-        app.dependency_overrides[get_db] = mock_get_db
-        auth_routes._admin_otp_store[unverified_admin.email] = ("123456", time.time() + 300)
-        transport = ASGITransport(app=app)
-
-        async with AsyncClient(transport=transport, base_url="http://test") as c:
-            response = await c.post(
-                f"{BASE}/admin/verify-otp",
-                json={"email": unverified_admin.email, "otp": "123456"},
-            )
-        app.dependency_overrides.clear()
-
-        assert response.status_code == 403
-
-    async def test_verify_otp_success_returns_tokens(self):
-        from app.main import app
-        from app.core.database import get_db
-        from app.routes import auth as auth_routes
-        import time
-
-        admin_user = _make_mock_user(is_verified=True)
-        admin_user.role_level = 1
-        session = _make_mock_session(scalar_one_or_none_value=admin_user)
-
-        async def mock_get_db():
-            yield session
-
-        app.dependency_overrides[get_db] = mock_get_db
-        auth_routes._admin_otp_store[admin_user.email] = ("654321", time.time() + 300)
-        transport = ASGITransport(app=app)
-
-        async with AsyncClient(transport=transport, base_url="http://test") as c:
-            response = await c.post(
-                f"{BASE}/admin/verify-otp",
-                json={"email": admin_user.email, "otp": "654321"},
-            )
-        app.dependency_overrides.clear()
-
-        assert response.status_code == 200
-        assert "access_token" in response.json()["data"]
-
-
-# ===========================================================================
 # POST /auth/change-password
 # ===========================================================================
 
@@ -1524,66 +1262,19 @@ class TestResendVerification:
         assert results == [True, True, True, True, True, False]
 
 
-@pytest.mark.usefixtures("admin_code_login_enabled")
-class TestAdminOtpSecurityControls:
+class TestResendVerificationCooldown:
 
     @pytest.fixture(autouse=True)
-    def clear_otp_state(self, monkeypatch):
+    def clear_cooldowns(self, monkeypatch):
         from app.routes import auth
 
         auth._verification_resend_cooldowns.clear()
         auth._verification_resend_history.clear()
-        auth._admin_otp_store.clear()
-        auth._admin_otp_attempts.clear()
-        auth._admin_otp_cooldowns.clear()
-        auth._admin_otp_locks.clear()
-        monkeypatch.setattr(auth, "_get_admin_otp_redis", AsyncMock(return_value=None))
         monkeypatch.setattr(
             auth.RedisClient,
             "get_instance",
             AsyncMock(return_value=None),
         )
-
-    async def test_request_cooldown_is_scoped_by_email(self):
-        from app.routes import auth
-
-        assert await auth._claim_admin_otp_cooldown("one@example.com") is True
-        assert await auth._claim_admin_otp_cooldown("one@example.com") is False
-        assert await auth._claim_admin_otp_cooldown("two@example.com") is True
-
-    async def test_failed_attempt_limit_locks_correct_otp(self):
-        from app.routes import auth
-
-        email = "admin@example.com"
-        await auth._store_admin_otp(email, "123456")
-        for _ in range(auth._ADMIN_OTP_MAX_ATTEMPTS):
-            assert await auth._consume_admin_otp(email, "000000") is False
-
-        assert await auth._consume_admin_otp(email, "123456") is False
-
-    async def test_success_clears_attempts_and_is_single_use(self):
-        from app.routes import auth
-
-        email = "admin@example.com"
-        await auth._store_admin_otp(email, "123456")
-        assert await auth._consume_admin_otp(email, "000000") is False
-        assert await auth._consume_admin_otp(email, "123456") is True
-        assert email not in auth._admin_otp_attempts
-        assert await auth._consume_admin_otp(email, "123456") is False
-
-    async def test_concurrent_failures_cannot_bypass_attempt_limit(self):
-        from app.routes import auth
-
-        email = "admin@example.com"
-        await auth._store_admin_otp(email, "123456")
-        results = await asyncio.gather(*(
-            auth._consume_admin_otp(email, "000000")
-            for _ in range(auth._ADMIN_OTP_MAX_ATTEMPTS * 3)
-        ))
-
-        assert results == [False] * (auth._ADMIN_OTP_MAX_ATTEMPTS * 3)
-        assert auth._admin_otp_attempts[email][0] == auth._ADMIN_OTP_MAX_ATTEMPTS
-        assert await auth._consume_admin_otp(email, "123456") is False
 
     async def test_resend_verification_unverified_user_returns_200(self):
         from app.main import app

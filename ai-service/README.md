@@ -167,7 +167,6 @@ Required environment variables:
 Optional:
 - `MONGODB_DATABASE` — Database name (default: lexilingo_dev)
 - `ALLOWED_ORIGINS` — CORS origins
-- `RATE_LIMIT_PER_MINUTE` — API rate limiting
 
 ---
 
