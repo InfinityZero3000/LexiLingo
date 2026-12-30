@@ -227,7 +227,8 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   review = min(claim, gap since the user's last review; a first-ever review is the claim, ≤ 10 min). Lesson and review clocks are separate, so
   overlapping sessions can both count. Fast bonus: claim < 10 s **and** server gap < 30 s. Client time is clamped, never 422 (`test_client_time_bounds.py`).
 - One client tracker for content time: `ContentTimeTracker` (idempotent 5-minute chunks, part chunks dropped;
-  foreground + recent scroll; video and podcast count position advances only).
+  foreground + recent scroll; video and podcast count position advances only). `ContentTimeLedger` picks the next free
+  chunk id per learner and content and retries unpaid chunks for 24 h; `/xp/award` is never resent by `ApiClient`.
 - Game XP is bounded by play time and word pool (`game_completion_service.py`, `game_play_service`): `MAX_RETRY_MISSES`,
   `SECONDS_PER_ITEM`, `practice_only` on overlap, `xp >> k` per `reward_key` in 24 h; take the user lock right after the
   session checks. Every quiz item carries its `prompt` (`test_game_farming.py`).

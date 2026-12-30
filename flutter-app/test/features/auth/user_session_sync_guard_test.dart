@@ -84,6 +84,7 @@ void main() {
     // kept by hand: add a service here when it caches what a learner did, and
     // reset it in UserSessionSync._resetServices.
     const holdLearnerData = [
+      'ContentTimeLedger',
       'KnownWordsService',
       'LearnerTimezoneSync',
       'ListeningHistoryRecorder',
