@@ -105,11 +105,12 @@ async def _resolve_user(db: AsyncSession, event: dict) -> uuid.UUID | str:
 
 
 def _entitlement_ids(event: dict) -> list[str]:
+    """The entitlements an event names; empty for a product that unlocks none."""
     ids = event.get("entitlement_ids")
     if isinstance(ids, list) and ids:
         return [i for i in ids if isinstance(i, str)]
     single = event.get("entitlement_id")
-    return [single] if isinstance(single, str) and single else [PREMIUM]
+    return [single] if isinstance(single, str) and single else []
 
 
 def store_state(event: dict, now: datetime) -> tuple[str, datetime | None | object, str | None]:
@@ -186,7 +187,7 @@ async def _decide_and_write(
         outcome = "synced" if users else "unknown_user"
         try:
             for user_id in users:
-                for entitlement_id in _entitlement_ids(event):
+                for entitlement_id in _entitlement_ids(event) or [PREMIUM]:
                     grants[(user_id, entitlement_id)] = await EntitlementService.fetch_grant(
                         user_id, entitlement_id
                     )
@@ -224,7 +225,7 @@ async def _decide_and_write(
 
     if kind == "TRANSFER":
         for (user_id, entitlement_id), grant in grants.items():
-            await EntitlementService.write_grant(db, user_id, entitlement_id, grant, now=now)
+            await EntitlementService.write_grant(db, user_id, entitlement_id, grant, read_at=now, now=now)
     elif outcome == "pending":
         record.outcome = await _apply_to_user(db, event, kind, users[0], now)
     return record.outcome
@@ -232,8 +233,14 @@ async def _decide_and_write(
 
 async def _apply_to_user(db: AsyncSession, event: dict, kind: str, user_id: uuid.UUID, now: datetime) -> str:
     status, expires_at, product_id = store_state(event, now)
+    entitlement_ids = _entitlement_ids(event)
+    if not entitlement_ids:
+        if status == ACTIVE:
+            return "ignored_no_entitlement"
+        # A refund or expiry still ends the premium its product gave.
+        entitlement_ids = [PREMIUM]
     outcomes = []
-    for entitlement_id in _entitlement_ids(event):
+    for entitlement_id in entitlement_ids:
         outcomes.append(
             await EntitlementService.apply_store_event(
                 db,
