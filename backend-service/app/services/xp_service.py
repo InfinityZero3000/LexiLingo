@@ -7,9 +7,10 @@ from datetime import date
 from typing import Awaitable, Callable
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstanceState
 
 from app.models.games import XPTransaction
 from app.models.progress import DailyActivity, Streak
@@ -172,12 +173,23 @@ def _clamped_study_minutes(duration_seconds: int | None) -> int:
     return min(duration_seconds // 60, MAX_STUDY_MINUTES_PER_AWARD)
 
 
+def _unsaved_fields(user: User) -> list[str]:
+    state = inspect(user, raiseerr=False)
+    if not isinstance(state, InstanceState) or not (state.persistent and state.modified):
+        return []
+    return sorted(attr.key for attr in state.attrs if attr.history.has_changes())
+
+
 async def lock_reward_user(db: AsyncSession, user: User) -> User:
     """Serialize reward writers and refresh auth's potentially stale identity map.
 
-    Call before staging changes to the user. Keep this lock until the caller's
-    outer transaction commits; nested helpers must never commit it away.
+    Call before staging changes to the user: sessions do not autoflush, so the
+    re-read would silently drop them. Unsaved changes raise instead. Keep this
+    lock until the caller's outer transaction commits; nested helpers must never
+    commit it away.
     """
+    if unsaved := _unsaved_fields(user):
+        raise RuntimeError(f"lock_reward_user would drop unsaved user changes: {', '.join(unsaved)}")
     result = await db.execute(
         select(User).where(User.id == user.id).with_for_update()
         .execution_options(populate_existing=True)
