@@ -731,9 +731,9 @@ top_k = 3
 
 #### Web fallback
 
-Nếu local best score `< 0.65`, gọi Tavily, max 3 results. Web content được đưa qua cùng paragraph chunking rồi query lại. Nếu re-query vẫn rỗng, trả raw web content với score fallback `0.55` [S21].
+Chỉ `topic_preloader` (story gắn tag tin tức, thời tiết, real-time; câu truy vấn do server viết) gọi `query_l2`. Nếu local best score `< 0.65`, gọi Tavily, max 3 results. Web content được đưa qua cùng paragraph chunking rồi query lại. Nếu re-query vẫn rỗng, trả raw web content với score fallback `0.55` [S21].
 
-Dynamic query ngắn được rewrite thành `latest information about <query>`. Toàn stage bị bọc timeout 5 giây [S7].
+Tin nhắn của learner không bao giờ lên web: retrieve chỉ gọi `query_local` khi có dưới 3 evidence, bọc timeout 5 giây [S7].
 
 ### 14.5 Fusion score
 
@@ -830,7 +830,7 @@ System prompt gồm:
 5. `Knowledge Graph Context` — tên này chứa toàn bộ KG/vector/external/JIT context;
 6. strategy/correction directive;
 7. native-language hint;
-8. tối đa 12 history messages;
+8. history: mới nhất trước, tối đa 12 message và `TRACECAG_HISTORY_TOKEN_BUDGET` (2000) token, ít hơn khi phần còn lại đã gần đầy quota một phút của key;
 9. current user input.
 
 Chữ của learner hoặc của model nằm trong system prompt (session recap, span/correction/explanation của lỗi, loại lỗi hay gặp trong `common_errors`, goal của partner) đi qua `untrusted.inline_quote`: một dòng, không thẻ, có giới hạn độ dài, nên không mở được section riêng. `native_hint` được giữ nhiều dòng nhưng bỏ dòng bắt đầu bằng `---` và thẻ, tối đa `NATIVE_HINT_MAX_CHARS` (1200) ký tự; nó được cache cùng entry nên cũng được phát lại khi hit.
@@ -1198,9 +1198,9 @@ sequenceDiagram
     and Dense retrieval
         G->>V: query embedding + topic/corpus scan
     end
-    opt evidence thiếu hoặc query realtime
-        G->>W: local chunks, có thể Tavily
-        W-->>G: external chunks
+    opt evidence thiếu
+        G->>W: local chunks
+        W-->>G: chunks
     end
     G->>G: fusion + online ranker + learner overlay
     G->>L: persona + history + grounded context

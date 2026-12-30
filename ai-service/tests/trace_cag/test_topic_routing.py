@@ -113,7 +113,7 @@ async def _run(monkeypatch: pytest.MonkeyPatch, routed: list[str]) -> dict:
     from api.services.document_intelligence import DocumentIntelligenceService
 
     documents = create_autospec(DocumentIntelligenceService, instance=True)
-    documents.query_l2.return_value = []
+    documents.query_local.return_value = []
     monkeypatch.setattr(retrieve_mod, "get_doc_intel_service", lambda: documents)
     monkeypatch.setattr(
         "api.clients.learner_state_client.read_learner_state",

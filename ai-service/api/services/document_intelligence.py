@@ -168,8 +168,16 @@ class DocumentIntelligenceService:
             logger.error(f"[L2_Search] Search failed: {e}")
         return []
 
+    async def query_local(self, query: str, top_k: int = 3) -> List[Dict[str, Any]]:
+        """Chỉ tìm trong index đã có; câu của learner đi đường này, không bao giờ lên Web."""
+        self._evict_web()
+        query_vec = await asyncio.to_thread(self.embedder.embed_text, query)
+        return self._rank(query_vec, top_k)
+
     async def query_l2(self, query: str, top_k: int = 3) -> List[Dict[str, Any]]:
-        """Truy xuất tầng L2: tìm local trước, chỉ lên Web khi không có kết quả đủ tốt."""
+        """Truy xuất tầng L2: tìm local trước, chỉ lên Web khi không có kết quả đủ tốt.
+
+        Chỉ dùng với câu truy vấn do server viết."""
         self._evict_web()
         query_vec = await asyncio.to_thread(self.embedder.embed_text, query)
 

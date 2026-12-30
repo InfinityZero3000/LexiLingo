@@ -191,28 +191,51 @@ def _bounded_native_hint(text: Any) -> str:
     return "\n".join(line for line in lines if not line.strip().startswith("---")).strip()[:NATIVE_HINT_MAX_CHARS]
 
 
-def _assemble_messages(
-    system_prompt: str, state: Dict[str, Any], user_input: str
-) -> tuple[str, List[Dict[str, Any]]]:
-    """(system_prompt, messages): system, last 12 history messages, external evidence, learner turn."""
-    external = external_message(state.get("external_context"))
-    if external:
-        system_prompt += EXTERNAL_RULE
-    messages: List[Dict[str, Any]] = [{"role": "system", "content": system_prompt}]
-    for msg in (state.get("conversation_history") or [])[-12:]:
+# Tokens of earlier messages sent with a turn (`estimate_chat_tokens` measure). Without a bound a few long
+# messages make every later turn bigger than one key's minute, and no key ever takes it.
+HISTORY_TOKEN_BUDGET = max(0, int(os.getenv("TRACECAG_HISTORY_TOKEN_BUDGET", "2000")))
+_REPLY_TOKENS = 512
+_REQUEST_MARGIN_TOKENS = 100
+
+
+def _history_messages(history: List[Dict[str, Any]], budget: int) -> List[Dict[str, Any]]:
+    """The newest of the last 12 history entries that fit `budget` tokens, in order and without a gap."""
+    kept: List[Dict[str, Any]] = []
+    for msg in reversed(history[-12:]):
         role = msg.get("role")
         content = msg.get("content", "")
         if role and content:
-            messages.append({"role": role, "content": content})
+            entry = [{"role": role, "content": content}]
         elif msg.get("user"):
             # ConversationCache {"user": "...", "ai": "..."} format
-            messages.append({"role": "user", "content": msg["user"]})
+            entry = [{"role": "user", "content": msg["user"]}]
             if msg.get("ai"):
-                messages.append({"role": "assistant", "content": msg["ai"]})
+                entry.append({"role": "assistant", "content": msg["ai"]})
+        else:
+            continue
+        budget -= estimate_chat_tokens(entry, 1)
+        if budget < 0:
+            break
+        kept[:0] = entry
+    return kept
+
+
+def _assemble_messages(
+    system_prompt: str, state: Dict[str, Any], user_input: str
+) -> tuple[str, List[Dict[str, Any]]]:
+    """(system_prompt, messages): system, recent history that fits, external evidence, learner turn."""
+    from api.core.groq_key_pool import max_request_tokens
+
+    external = external_message(state.get("external_context"))
     if external:
-        messages.append(external)
-    messages.append({"role": "user", "content": user_input})
-    return system_prompt, messages
+        system_prompt += EXTERNAL_RULE
+    system: List[Dict[str, Any]] = [{"role": "system", "content": system_prompt}]
+    turn = [*([external] if external else []), {"role": "user", "content": user_input}]
+    room = max_request_tokens() - estimate_chat_tokens([*system, *turn], _REPLY_TOKENS + _REQUEST_MARGIN_TOKENS)
+    history = _history_messages(
+        state.get("conversation_history") or [], min(HISTORY_TOKEN_BUDGET, room)
+    )
+    return system_prompt, [*system, *history, *turn]
 
 
 def _with_system_prompt(

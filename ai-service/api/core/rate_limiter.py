@@ -11,6 +11,10 @@ import redis.asyncio as redis
 logger = logging.getLogger(__name__)
 
 
+# Share of a provider limit we use, so our estimates may be a little low.
+KEY_SAFETY = 0.90
+
+
 def _sum_token_members(members) -> int:
     total = 0
     for raw in members:
@@ -37,7 +41,7 @@ class RedisRateLimiter:
         rpm_limit: int, 
         tpm_limit: int, 
         rpd_limit: int,
-        safety: float = 0.90
+        safety: float = KEY_SAFETY
     ):
         self.redis = redis_client
         self.prefix = prefix

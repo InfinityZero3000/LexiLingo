@@ -180,7 +180,7 @@ async def retrieve_arms(sample, catalog):
         return []
 
     class EmptyDocuments:
-        query_l2 = staticmethod(no_external)
+        query_local = staticmethod(no_external)
 
     class FrozenClock:
         @staticmethod

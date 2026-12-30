@@ -8,7 +8,6 @@ KG/vector/L2-external retrieval stages and fusion-score ranking logic.
 import asyncio
 import logging
 import math
-import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List
@@ -513,30 +512,13 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         # No stage2 task: benchmark candidates are pre-ranked, nothing to flag.
         pass
 
-    # ── Stage 3: L2 External Knowledge (Selective Retrieval) ─────────
-    # Phân tích xem có nên ép buộc tìm kiếm bên ngoài không (Proactive Dynamic Retrieval)
-    force_external = False
-    dynamic_patterns = [
-        r"\bhôm (qua|nay|kia)\b", r"\bmới (đây|nhất)\b", r"\bvừa mới\b",
-        r"\brecently\b", r"\byesterday\b", r"\btoday\b", r"\blatest\b", r"\bcurrent\b",
-        r"\bdo you know\b", r"\bnghe nói\b", r"\bbạn có biết\b", r"\bnews\b", r"\btin tức\b"
-    ]
-    if any(re.search(p, user_input, re.IGNORECASE) for p in dynamic_patterns):
-        force_external = True
-        logger.info("[retrieve_node] Dynamic intent detected. Forcing L2 Search.")
-
-    # Kích hoạt L2 nếu (thiếu dữ liệu) HOẶC (phát hiện intent cần tin tức thực tế)
-    if (len(evidence_items) < 3 or force_external) and not benchmark_candidates:
+    # ── Stage 3: L2 document index ───────────────────────────────────
+    # Only what is already indexed: the learner's own words never leave for a web search
+    # (topic_preloader searches the web, with queries it writes itself).
+    if len(evidence_items) < 3 and not benchmark_candidates:
         try:
-            doc_service = get_doc_intel_service()
-            # Nếu force_external, ta có thể điều chỉnh query để search hiệu quả hơn
-            search_query = user_input
-            if force_external and len(user_input) < 100:
-                # Bổ sung ngữ cảnh để search Tavily tốt hơn
-                search_query = f"latest information about {user_input}"
-
             external_hits = await asyncio.wait_for(
-                doc_service.query_l2(search_query), timeout=5.0
+                get_doc_intel_service().query_local(user_input), timeout=5.0
             )
             for hit in external_hits:
                 # Tránh trùng lặp nếu đã có trong evidence_items

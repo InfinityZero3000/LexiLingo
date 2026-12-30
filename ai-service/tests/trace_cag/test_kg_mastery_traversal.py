@@ -655,7 +655,7 @@ async def _retrieve(monkeypatch, tag):
         query="q", vector_hits=[VectorHit(id="vec:1", score=0.8, snippet="vector evidence")]
     )
     doc = mock.create_autospec(DocumentIntelligenceService, instance=True)
-    doc.query_l2.return_value = []
+    doc.query_local.return_value = []
     monkeypatch.setattr("api.services.kg_service_v3.get_kg_service", lambda: kg)
     _stub(monkeypatch, retrieve_mod, "_get_retrieval_v3", return_value=stage2)
     _stub(monkeypatch, retrieve_mod, "get_doc_intel_service", return_value=doc)
@@ -684,7 +684,7 @@ async def test_kg_disabled_skips_query_concepts_and_stage2_but_keeps_diagnosis(m
     kg, stage2, doc, text = await _retrieve(monkeypatch, "kg-off")
     kg.query_concepts.assert_not_called()
     stage2.retrieve.assert_not_awaited()
-    doc.query_l2.assert_awaited_once()
+    doc.query_local.assert_awaited_once()
     assert "Grammar concept: concept:present_perfect" in text
     assert "Error: 'go'" in text
     assert "vector evidence" not in text
@@ -697,7 +697,7 @@ async def test_expansion_switch_leaves_query_concepts_and_stage2_alone(monkeypat
     kg, stage2, doc, text = await _retrieve(monkeypatch, f"exp-{expansion}")
     kg.query_concepts.assert_called_once()
     stage2.retrieve.assert_awaited_once()
-    doc.query_l2.assert_not_awaited()
+    doc.query_local.assert_not_awaited()
     assert "vector evidence" in text and "Error: 'go'" in text
 
 
