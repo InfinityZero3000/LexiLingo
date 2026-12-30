@@ -41,7 +41,9 @@ the catalogue with the small runs was measured only on a Mac (440 MB for the enc
 `df` in the container: 25 of 44 GB used, of which `du` showed 13 GB of live files after the cleanup below (18 GB
 before). The rest was the weekly LXD snapshot: it pins every image deleted since it was taken, 14 GB after three days
 of deploys. Since 2026-12-30 there is one a day (20:00 UTC, 03:00 in Vietnam), kept one day, so never more than two.
-Deleting the old one took `df` from 26 to 16 GB; the VPS got the space back within a few minutes (background discard).
+Deleting the old one took `df` in the container from 26 to 16 GB, but gave the VPS only 5 to 7 GB: the pool is a sparse
+file, so read the gain from `du` of `disks/default.img` on the VPS. It shrinks by itself within a few minutes; a
+`btrfs balance` afterwards made it 2 GB larger, not smaller.
 A snapshot undoes a broken container, it is not a backup: the hourly dumps are.
 
 - 19 unused volumes left by backup checks and 5 old VS Code servers were deleted. `verify-backup.sh` no longer leaves
