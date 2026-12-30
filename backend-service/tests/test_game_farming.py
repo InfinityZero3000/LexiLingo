@@ -180,3 +180,51 @@ async def test_every_question_keeps_its_prompt_so_reward_keys_stay_distinct(
     assert items and all(str(item.get("prompt") or "").strip() for item in items)
     by_prompt = {play.reward_key(item): item["prompt"] for item in items}
     assert len(by_prompt) == len({item["prompt"] for item in items})
+
+
+async def _finish_round(client, headers, db, user, *, data: dict, xp_value: int = 10):
+    session = await create_game_session(
+        db, user_id=user.id, game_type="grammar_quiz", cefr_level="A1",
+        expected_items=[{**QUESTIONS[0], "id": str(i), "prompt": f"Question {i}", "xp_value": xp_value}
+                        for i in range(8)],
+        session_metadata={"protocol": 2, **data},
+    )
+    session.started_at = datetime.now(timezone.utc) - timedelta(seconds=30)
+    await db.commit()
+    url = f"{BASE}/sessions/{session.id}/complete"
+    response = await client.post(url, headers=headers, json={"answers": []})
+    assert response.status_code == 200, response.text
+    return url, response.json()
+
+
+async def _activity(db, user) -> tuple[int, int, int]:
+    from sqlalchemy import func, select
+
+    from app.models.progress import DailyActivity, Streak
+    from app.services.achievement_checker_service import AchievementCheckerService
+
+    streaks = await db.scalar(select(func.count(Streak.id)).where(Streak.user_id == user.id))
+    days = await db.scalar(select(func.count(DailyActivity.id)).where(DailyActivity.user_id == user.id))
+    stats = await AchievementCheckerService(db)._get_user_stats(user.id, {"game_complete"})
+    return streaks, days, stats["games_completed"]
+
+
+@pytest.mark.asyncio
+async def test_a_round_without_an_answer_is_not_activity(async_client, auth_headers, db_session, test_user):
+    url, first = await _finish_round(async_client, auth_headers, db_session, test_user, data={})
+    assert (first["xp_awarded"], first["award_status"]) == (0, "no_reward")
+    assert await _activity(db_session, test_user) == (0, 0, 0)
+
+    again = await async_client.post(url, headers=auth_headers, json={"answers": []})
+    assert again.status_code == 200, again.text
+    assert (again.json()["xp_awarded"], again.json()["total_count"]) == (0, 8)
+
+
+@pytest.mark.asyncio
+async def test_an_answered_round_that_pays_nothing_is_still_activity(
+    async_client, auth_headers, db_session, test_user
+):
+    outcomes = {"0": {"correct": False, "answered": True, "answer": "are"}}
+    _, body = await _finish_round(async_client, auth_headers, db_session, test_user, data={"outcomes": outcomes})
+    assert body["xp_awarded"] == 0
+    assert await _activity(db_session, test_user) == (1, 1, 1)

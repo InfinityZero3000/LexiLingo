@@ -22,6 +22,7 @@ from app.models.user import User
 from app.models.progress import LessonCompletion, LessonAttempt, DailyActivity
 from app.models.games import GameSession, XPTransaction
 from app.models.gamification import ChallengeRewardClaim
+from app.models.learner_state import LearnerObservationEvent
 from app.models.proficiency import SkillDailyStat, SkillType
 from app.models.vocabulary import UserVocabulary
 from app.schemas.response import ApiResponse
@@ -426,13 +427,14 @@ async def calculate_challenge_progress(
             )
             return result.scalar() or 0
         
-        # review_vocab and review_flashcards: every review writes one ledger row, which outlives a deleted word.
+        # review_vocab and review_flashcards: different words, read from the review's observation,
+        # which outlives a deleted card.
         result = await db.execute(
-            select(func.count(XPTransaction.id)).where(
-                XPTransaction.user_id == user_id,
-                XPTransaction.source == "vocab_review",
-                XPTransaction.created_at >= today_start,
-                XPTransaction.created_at < today_end,
+            select(func.count(func.distinct(LearnerObservationEvent.concept_id))).where(
+                LearnerObservationEvent.user_id == user_id,
+                LearnerObservationEvent.source == "vocab_review",
+                LearnerObservationEvent.created_at >= today_start,
+                LearnerObservationEvent.created_at < today_end,
             )
         )
         return result.scalar() or 0

@@ -550,6 +550,8 @@ async def use_streak_freeze(
     - Success/failure status
     - Remaining freeze count
     """
+    # The user row first, like every XP award; the rows written below reference it.
+    current_user = await lock_reward_user(db, current_user)
     result = await db.execute(
         select(Streak)
         .where(Streak.user_id == current_user.id)
@@ -624,6 +626,8 @@ async def restore_streak(
     """
     Restore a broken streak using one of the 3 monthly restores
     """
+    # The user row first, like every XP award; the rows written below reference it.
+    current_user = await lock_reward_user(db, current_user)
     result = await db.execute(
         select(Streak)
         .where(Streak.user_id == current_user.id)
@@ -715,6 +719,8 @@ async def claim_daily_reward(
     """
     Claim the daily login reward based on current streak cycle (1-7 days)
     """
+    # The user row first, like every XP award; the rows written below reference it.
+    current_user = await lock_reward_user(db, current_user)
     # Locked: the once-a-day check below reads last_reward_claim_date, so two
     # requests in flight together would both see "not claimed" and both pay.
     result = await db.execute(

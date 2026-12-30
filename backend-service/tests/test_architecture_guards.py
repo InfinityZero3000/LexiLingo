@@ -668,6 +668,43 @@ def test_stateful_sittings_take_a_per_learner_lock_user_row_first():
             )
 
 
+# Streak paths that also write rows referencing the user (gem ledger, freeze grant, daily activity).
+# XP awards lock the user row and then the streak row; these must take them in the same order.
+STREAK_LOCKS: frozenset[tuple[str, str]] = frozenset({
+    ("routes/progress.py", "update_streak"),
+    ("routes/progress.py", "use_streak_freeze"),
+    ("routes/progress.py", "restore_streak"),
+    ("routes/progress.py", "claim_daily_reward"),
+    ("routes/learner_state.py", "_credit_chat_streak"),
+    ("routes/game_sessions.py", "complete_game_session"),
+    ("routes/learning.py", "complete_lesson"),
+    ("routes/vocabulary.py", "submit_review"),
+    ("services/xp_service.py", "award_xp_transaction"),
+})
+TAKES_STREAK_ROW = frozenset({"with_for_update", "update_user_streak"})
+
+
+def test_streak_paths_lock_the_user_row_first():
+    for path, name in sorted(STREAK_LOCKS):
+        names = [call for _, call in _calls(_function(path, name))]
+        taken = [names.index(call) for call in TAKES_STREAK_ROW & set(names)]
+        assert taken, f"{path}:{name} no longer locks a streak row; drop it from STREAK_LOCKS"
+        assert "lock_reward_user" in names and names.index("lock_reward_user") < min(taken), (
+            f"{path}:{name} must call lock_reward_user before it locks the streak row"
+        )
+
+
+def test_every_streak_credit_is_in_the_lock_order_guard():
+    callers = {
+        (path, node.name)
+        for path, source in _app_sources().items()
+        if "update_user_streak(" in source
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.AsyncFunctionDef) and "update_user_streak" in {c for _, c in _calls(node)}
+    }
+    assert callers <= STREAK_LOCKS, f"add to STREAK_LOCKS: {sorted(callers - STREAK_LOCKS)}"
+
+
 def test_sitting_routes_use_the_locked_entry_points():
     for (path, name), entry in SITTING_ROUTES.items():
         names = {call for _, call in _calls(_function(path, name))}

@@ -129,10 +129,10 @@ async def test_deleting_and_saving_again_pays_no_second_review_and_invents_no_ti
         paid.append(await _review(async_client, auth_headers, saved_id))
     assert paid[0] > 0 and paid[1:] == [0, 0]
     assert await db_session.scalar(select(func.sum(DailyActivity.study_time_minutes))) == 10
-    # Reviews done today still count toward the quest after their card is gone.
+    # A word reviewed today still counts toward the quest after its card is gone, once.
     quest = {"id": "review_vocab", "category": "vocabulary"}
     today = (await load_learner_clock(db_session, user_id)).today
-    assert await calculate_challenge_progress(db_session, user_id, quest, today) == 3
+    assert await calculate_challenge_progress(db_session, user_id, quest, today) == 1
 
 
 async def test_another_sense_of_a_reviewed_word_is_still_a_new_card(
@@ -142,3 +142,14 @@ async def test_another_sense_of_a_reviewed_word_is_still_a_new_card(
     verb = await _save(db_session, test_user, part=PartOfSpeech.VERB)
     ids = noun.id, verb.id
     assert [await _review(async_client, auth_headers, i) > 0 for i in ids] == [True, True]
+
+
+async def test_the_review_quest_counts_each_word_once(async_client, auth_headers, db_session, test_user):
+    user_id = test_user.id
+    harbor, anchor = await _save(db_session, test_user), await _save(db_session, test_user, "anchor")
+    for saved_id in (harbor.id, harbor.id, harbor.id, anchor.id):
+        await _review(async_client, auth_headers, saved_id)
+    today = (await load_learner_clock(db_session, user_id)).today
+    for quest_id in ("review_vocab", "review_flashcards"):
+        quest = {"id": quest_id, "category": "vocabulary"}
+        assert await calculate_challenge_progress(db_session, user_id, quest, today) == 2

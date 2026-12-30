@@ -194,7 +194,7 @@ async def complete_game_session(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This game session belongs to another user.",
         )
-    if session.completed_at is not None and session.xp_awarded:
+    if session.completed_at is not None:
         existing_award = await get_existing_xp_award(
             db=db,
             user=current_user,
@@ -230,7 +230,7 @@ async def complete_game_session(
             xp_reduced_by_repeats=score_result.get("xp_reduced_by_repeats", 0),
             xp_result=existing_award.to_dict() if existing_award else None,
         )
-    if session.completed_at is not None or session.xp_awarded:
+    if session.xp_awarded:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Game session is in an inconsistent completion state.",
@@ -380,7 +380,8 @@ async def complete_game_session(
     session.total_questions = score.total_count
     session.duration_seconds = duration_seconds
     session.xp_earned = xp_result.xp_awarded
-    session.xp_awarded = True
+    # `games_completed` counts these. A round left without an answer is not a played game.
+    session.xp_awarded = answered_count > 0 or xp_result.xp_awarded > 0
     session.completed_at = completed_at
     bonus_gems = await unit_milestones.reward_scramble(db, session)
     session.session_data = {
@@ -401,10 +402,11 @@ async def complete_game_session(
             "xp_reduced_by_repeats": xp_reduced_by_repeats,
         },
     }
-    try:
-        await update_user_streak(db, current_user.id)
-    except Exception as e:
-        logger.error("Error updating streak on game completion: %s", e, exc_info=True)
+    if answered_count > 0:
+        try:
+            await update_user_streak(db, current_user.id)
+        except Exception as e:
+            logger.error("Error updating streak on game completion: %s", e, exc_info=True)
     await db.commit()
     await invalidate_reward_caches(current_user.id)
 

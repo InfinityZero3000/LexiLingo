@@ -50,7 +50,7 @@ Never re-implement one of these. Extend it, or call it.
 | Tell followers about a moment | `social_feed.publish_*` (`app/services/social_feed.py`) | `tests/test_architecture_guards.py` (`ALLOWED_WRITES`) |
 | Text of an exception that is stored, answered or logged | `error_message` (`core/error_text.py` in backend-service and ai-service, change both); logs go through `install_safe_log_records` | `tests/test_error_text.py` in both |
 | API refusals with a reason | `refusal` (`app/core/refusal.py`) | none — convention |
-| Row lock for read-check-write (user row first, then the child row) | `lock_users` / `lock_row` (`app/core/db_locks.py`) | `tests/test_architecture_guards.py` (`SITTING_LOCKS`, sitting paths only) |
+| Row lock for read-check-write (user row first, then the child row) | `lock_users` / `lock_row` (`app/core/db_locks.py`) | `tests/test_architecture_guards.py` (`SITTING_LOCKS`, `STREAK_LOCKS`) |
 | Daily quest counters | `DAILY_CHALLENGE_TEMPLATES` + `CONTENT_QUEST_SOURCES` (`app/routes/challenges.py`) | `tests/test_challenges_routes.py` |
 | Content XP pricing and budget | `CONTENT_BUDGET` (`app/services/content_xp_policy.py`) | none — convention |
 | Client-claimed durations (`*_ms`, `*_seconds`, `duration*`, `time_spent*`) | declare `le=`/`lt=` on the request field (`app/schemas`, request models in `app/routes`) | `tests/test_architecture_guards.py` (`test_client_claimed_durations_are_bounded`) |

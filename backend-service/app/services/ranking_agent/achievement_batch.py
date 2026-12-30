@@ -107,7 +107,7 @@ class AchievementBatchEngine:
         cefr_levels = criteria.get("cefr_levels")
         if cefr_levels:
             query = query.where(
-                User.proficiency_level.in_([l.upper() for l in cefr_levels])
+                User.certified_level.in_([l.upper() for l in cefr_levels])
             )
 
         result = await db.execute(query)
