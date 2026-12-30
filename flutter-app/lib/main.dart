@@ -40,7 +40,6 @@ import 'package:lexilingo_app/core/startup/local_state_migration_service.dart';
 import 'package:lexilingo_app/core/services/sync_queue_lifecycle_runner.dart';
 import 'package:lexilingo_app/core/services/encrypted_local_cache_service.dart';
 import 'package:lexilingo_app/core/services/local_cache_service.dart';
-import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/features/achievements/presentation/providers/achievement_provider.dart';
 import 'package:lexilingo_app/features/auth/data/datasources/token_storage.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
@@ -307,9 +306,7 @@ class _LexiLingoAppState extends State<LexiLingoApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb) {
-      _syncQueueRunner = SyncQueueLifecycleRunner(
-        apiClient: di.sl<ApiClient>(),
-      );
+      _syncQueueRunner = di.sl<SyncQueueLifecycleRunner>();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _syncQueueRunner?.start();
       });

@@ -5,10 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:dartz/dartz.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
-import 'package:lexilingo_app/core/network/http_status.dart';
 import 'package:lexilingo_app/core/services/background_sync_queue_service.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/services/encrypted_local_cache_service.dart';
+import 'package:lexilingo_app/core/services/quick_save_payload.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/vocab_word.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocab_repository.dart';
@@ -165,7 +165,7 @@ class VocabRepositoryImpl implements VocabRepository {
     }
   }
 
-  static const _addWordQueue = 'vocab.add_word.v1';
+  static const _addWordQueue = BackgroundSyncQueueService.addWordQueue;
 
   bool Function(Map<String, dynamic>) _wordKeyIs(String key) =>
       (word) => _wordKey(word) == key;
@@ -224,12 +224,6 @@ class VocabRepositoryImpl implements VocabRepository {
   static String _wordKey(Map<String, dynamic> item) =>
       '${item['word']}'.trim().toLowerCase();
 
-  /// What the server will never accept for this word: an empty or too long
-  /// word or definition, or a word it already has. Keeping it would block
-  /// every word behind it, so it is dropped.
-  static bool _isPermanentRejection(Object error) =>
-      const {400, 409, 422}.contains(httpStatusOf(error));
-
   /// Sends what the server does not have yet, oldest first, and returns what
   /// is still pending.
   ///
@@ -257,19 +251,12 @@ class VocabRepositoryImpl implements VocabRepository {
 
           try {
             await api.postForUser(
-              '/vocabulary/collection/quick-save',
+              quickSavePath,
               userId: userScope,
-              body: {
-                'word': next['word'],
-                'source_type': 'manual',
-                if (next['definition'] != null)
-                  'definition': next['definition'],
-                if (next['partOfSpeech'] != null)
-                  'part_of_speech': next['partOfSpeech'],
-              },
+              body: quickSaveBody(next),
             );
           } catch (e) {
-            if (!_isPermanentRejection(e)) {
+            if (!isPermanentQuickSaveRefusal(e)) {
               debugPrint('Vocabulary word kept for a later sync: $e');
               break;
             }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -24,6 +25,12 @@ class _Online implements NetworkInfo {
 }
 
 class _Connectivity extends Fake implements Connectivity {
+  _Connectivity([this.network = ConnectivityResult.wifi]);
+  final ConnectivityResult network;
+
+  @override
+  Future<List<ConnectivityResult>> checkConnectivity() async => [network];
+
   @override
   Stream<List<ConnectivityResult>> get onConnectivityChanged =>
       const Stream.empty();
@@ -39,6 +46,17 @@ class _FakeQueue implements BackgroundSyncQueueService {
   bool dropped = false;
   bool retried = false;
   String? rejected;
+  final enqueued = StreamController<String>.broadcast();
+  final madeReady = <String>[];
+
+  @override
+  Stream<String> get onItemEnqueued => enqueued.stream;
+
+  @override
+  Future<void> retryNow({
+    required String userScope,
+    required String queueType,
+  }) async => madeReady.add('$userScope:$queueType');
 
   @override
   Future<void> processPending({
@@ -74,9 +92,19 @@ SyncQueueItem _lexiItem() => SyncQueueItem(
   nextRetryAt: DateTime(2026),
 );
 
-Future<_FakeQueue> _run(int status, String body) async {
+SyncQueueItem _wordItem(Map<String, dynamic> payload) => SyncQueueItem(
+  id: 1,
+  userScope: 'u1',
+  queueType: 'vocab.add_word.v1',
+  payload: payload,
+  idempotencyKey: 'word-1',
+  retryCount: 0,
+  nextRetryAt: DateTime(2026),
+);
+
+Future<_FakeQueue> _run(int status, String body, [SyncQueueItem? item]) async {
   SharedPreferences.setMockInitialValues({'active_user_id': 'u1'});
-  final queue = _FakeQueue(_lexiItem());
+  final queue = _FakeQueue(item ?? _lexiItem());
   final runner = SyncQueueLifecycleRunner(
     apiClient: ApiClient(
       authHeaderProvider: () async => _headers('u1'),
@@ -97,22 +125,24 @@ void main() {
   late List<http.Request> sent;
   late String tokenOwner;
 
-  SyncQueueLifecycleRunner runner({Future<bool> Function()? refresh}) =>
-      SyncQueueLifecycleRunner(
-        queueService: queue,
-        connectivity: _Connectivity(),
-        apiClient: ApiClient(
-          progressCoordinator: coordinator,
-          baseUrl: 'http://test',
-          networkInfo: _Online(),
-          authHeaderProvider: () async => _headers(tokenOwner),
-          onUnauthorized: refresh,
-          client: MockClient((request) async {
-            sent.add(request);
-            return http.Response('{}', refresh == null ? 200 : 401);
-          }),
-        ),
-      );
+  SyncQueueLifecycleRunner runner({
+    Future<bool> Function()? refresh,
+    ConnectivityResult network = ConnectivityResult.wifi,
+  }) => SyncQueueLifecycleRunner(
+    queueService: queue,
+    connectivity: _Connectivity(network),
+    apiClient: ApiClient(
+      progressCoordinator: coordinator,
+      baseUrl: 'http://test',
+      networkInfo: _Online(),
+      authHeaderProvider: () async => _headers(tokenOwner),
+      onUnauthorized: refresh,
+      client: MockClient((request) async {
+        sent.add(request);
+        return http.Response('{}', refresh == null ? 200 : 401);
+      }),
+    ),
+  );
 
   setUp(() {
     SharedPreferences.setMockInitialValues({'active_user_id': 'u1'});
@@ -149,6 +179,112 @@ void main() {
     await pumpEventQueue();
     expect(queue.calls, 1);
   });
+
+  test('a word added while the app is open is sent at once', () async {
+    final sync = runner();
+    await sync.start();
+    sent.clear();
+
+    queue.enqueued.add('vocab.add_word.v1');
+    await pumpEventQueue();
+    expect(sent, hasLength(1));
+
+    queue.enqueued.add('lexi.chat.send.v1');
+    await pumpEventQueue();
+    expect(sent, hasLength(1), reason: 'a chat turn waits for reconnecting');
+    await sync.stop();
+  });
+
+  test('a word added during a batch gets a batch of its own', () async {
+    final sync = runner();
+    await sync.start();
+    final gate = Completer<void>();
+    queue.beforeItem = () => gate.future;
+    final batch = sync.onAppResumed();
+    await pumpEventQueue();
+    queue.enqueued.add('vocab.add_word.v1');
+    await pumpEventQueue();
+    expect(queue.calls, 2);
+
+    queue.beforeItem = null;
+    gate.complete();
+    await batch;
+    await pumpEventQueue();
+    expect(queue.calls, 3);
+    await sync.stop();
+  });
+
+  test('a word added offline is left for the reconnect', () async {
+    final sync = runner(network: ConnectivityResult.none);
+    await sync.start();
+    final calls = queue.calls;
+    queue.enqueued.add('vocab.add_word.v1');
+    await pumpEventQueue();
+    expect(queue.calls, calls);
+    await sync.stop();
+  });
+
+  test(
+    'a sign-out waits for the running batch, then sends the words',
+    () async {
+      final sync = runner();
+      final gate = Completer<void>();
+      queue.beforeItem = () => gate.future;
+      final batch = sync.onAppResumed();
+      await pumpEventQueue();
+      final signOut = sync.sendWordsBeforeSignOut();
+      await pumpEventQueue();
+      expect(queue.madeReady, isEmpty);
+
+      queue.beforeItem = null;
+      gate.complete();
+      await Future.wait([batch, signOut]);
+      expect(queue.madeReady, ['u1:vocab.add_word.v1']);
+      expect(sent, hasLength(2));
+    },
+  );
+
+  test('a queued word is sent whole', () async {
+    queue = _FakeQueue(
+      _wordItem({
+        'word': 'procrastinate',
+        'definition': 'to delay',
+        'partOfSpeech': 'verb',
+        'example': '  Do not procrastinate. ',
+        'pronunciation': null,
+        'source_type': 'manual',
+      }),
+    );
+    await runner().onAppResumed();
+    expect(jsonDecode(sent.single.body), {
+      'word': 'procrastinate',
+      'source_type': 'manual',
+      'definition': 'to delay',
+      'part_of_speech': 'verb',
+      'context_sentence': 'Do not procrastinate.',
+    });
+  });
+
+  for (final (status, rejected) in [
+    (400, true),
+    (409, true),
+    (422, true),
+    (500, false),
+    (429, false),
+  ]) {
+    test(
+      'a word answered $status is ${rejected ? 'dropped' : 'kept'}',
+      () async {
+        final queue = await _run(
+          status,
+          '{"detail":"x"}',
+          _wordItem({'word': '?'}),
+        );
+        expect(queue.rejected, rejected ? isNotNull : isNull);
+        expect(queue.retried, !rejected);
+      },
+    );
+  }
 
   test('resume and reconnect claim one batch before scope lookup', () async {
     final sync = runner();

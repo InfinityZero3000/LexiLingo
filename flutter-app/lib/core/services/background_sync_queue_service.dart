@@ -68,6 +68,14 @@ class BackgroundSyncQueueService {
       BackgroundSyncQueueService._();
 
   static const String tableName = 'sync_queue';
+  static const String addWordQueue = 'vocab.add_word.v1';
+  static const String lexiChatQueue = 'lexi.chat.send.v1';
+
+  final StreamController<String> _enqueuedController =
+      StreamController<String>.broadcast();
+
+  /// The queue type of each item as it is stored.
+  Stream<String> get onItemEnqueued => _enqueuedController.stream;
   final StreamController<SyncQueueItem> _processedController =
       StreamController<SyncQueueItem>.broadcast();
 
@@ -103,6 +111,23 @@ class BackgroundSyncQueueService {
       'created_at': now,
       'updated_at': now,
     }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    _enqueuedController.add(queueType);
+  }
+
+  /// Makes items waiting for their next retry due now.
+  Future<void> retryNow({
+    required String userScope,
+    required String queueType,
+  }) async {
+    if (!_supportsPersistentQueue) return;
+
+    final db = await DatabaseHelper.instance.database;
+    await db.update(
+      tableName,
+      {'next_retry_at': DateTime.now().toIso8601String()},
+      where: 'user_scope = ? AND queue_type = ?',
+      whereArgs: [userScope, queueType],
+    );
   }
 
   Future<List<SyncQueueItem>> getPending({

@@ -7,11 +7,13 @@ import '../network/api_client.dart';
 import '../utils/app_logger.dart';
 import 'background_sync_queue_service.dart';
 import 'encrypted_local_cache_service.dart';
+import 'quick_save_payload.dart';
 import 'user_scope_service.dart';
 
 const _tag = 'SyncQueueLifecycleRunner';
 
-/// Runs pending background sync jobs when app resumes or network reconnects.
+/// Runs pending background sync jobs when a word is added, the app resumes or
+/// the network reconnects.
 class SyncQueueLifecycleRunner {
   SyncQueueLifecycleRunner({
     required ApiClient apiClient,
@@ -29,8 +31,11 @@ class SyncQueueLifecycleRunner {
   final EncryptedLocalCacheService _encryptedCache;
 
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+  StreamSubscription<String>? _enqueuedSub;
   bool _started = false;
   bool _isProcessing = false;
+  Future<void> _running = Future.value();
+  bool _wordAddedMeanwhile = false;
   int _generation = 0;
   String? _sessionUserId;
 
@@ -55,6 +60,10 @@ class SyncQueueLifecycleRunner {
       }
     });
 
+    _enqueuedSub = _queueService.onItemEnqueued
+        .where((type) => type == BackgroundSyncQueueService.addWordQueue)
+        .listen((_) => unawaited(_onWordAdded()));
+
     await processPending(reason: 'runner-start');
   }
 
@@ -64,7 +73,43 @@ class SyncQueueLifecycleRunner {
     _apiClient.progressCoordinator?.removeListener(_onSessionChanged);
     final subscription = _connectivitySub;
     _connectivitySub = null;
+    final enqueued = _enqueuedSub;
+    _enqueuedSub = null;
+    await enqueued?.cancel();
     await subscription?.cancel();
+  }
+
+  Future<void> _onWordAdded() async {
+    if (_isProcessing) {
+      _wordAddedMeanwhile = true;
+      return;
+    }
+    // A try that cannot succeed would only delay the one on reconnecting.
+    try {
+      final networks = await _connectivity.checkConnectivity();
+      if (networks.every((r) => r == ConnectivityResult.none)) return;
+    } catch (_) {}
+    await processPending(reason: 'word-added');
+  }
+
+  /// Sends the added words still waiting, while the token is valid: a
+  /// deliberate sign-out clears the queue.
+  Future<void> sendWordsBeforeSignOut() async {
+    await _idle();
+    final userScope = await UserScopeService.getActiveUserId();
+    if (userScope == null || userScope.isEmpty) return;
+    await _queueService.retryNow(
+      userScope: userScope,
+      queueType: BackgroundSyncQueueService.addWordQueue,
+    );
+    await _idle();
+    await processPending(reason: 'sign-out');
+  }
+
+  Future<void> _idle() async {
+    while (_isProcessing) {
+      await _running;
+    }
   }
 
   Future<void> onAppResumed() async {
@@ -76,6 +121,9 @@ class SyncQueueLifecycleRunner {
     if (_isProcessing || coordinator?.hasSession == false) return;
 
     _isProcessing = true;
+    _wordAddedMeanwhile = false;
+    final finished = Completer<void>();
+    _running = finished.future;
     final generation = _generation;
     try {
       final epoch = coordinator?.sessionEpoch;
@@ -97,22 +145,24 @@ class SyncQueueLifecycleRunner {
             throw const UnauthorizedException('Queue session changed');
           }
           switch (item.queueType) {
-            case 'vocab.add_word.v1':
-              await _apiClient.postForUser(
-                '/vocabulary/collection/quick-save',
-                userId: userScope,
-                body: {
-                  'word': item.payload['word'],
-                  'source_type': item.payload['source_type'] ?? 'manual',
-                  if (item.payload['definition'] != null)
-                    'definition': item.payload['definition'],
-                  if (item.payload['context_sentence'] != null)
-                    'context_sentence': item.payload['context_sentence'],
-                },
-                headers: {'X-Idempotency-Key': item.idempotencyKey},
-              );
+            case BackgroundSyncQueueService.addWordQueue:
+              try {
+                await _apiClient.postForUser(
+                  quickSavePath,
+                  userId: userScope,
+                  body: quickSaveBody(item.payload),
+                  headers: {'X-Idempotency-Key': item.idempotencyKey},
+                );
+              } catch (e) {
+                if (!isPermanentQuickSaveRefusal(e)) rethrow;
+                logWarn(
+                  _tag,
+                  'Dropping queued word, the server refuses it: $e',
+                );
+                throw SyncItemRejectedException('$e');
+              }
               return;
-            case 'lexi.chat.send.v1':
+            case BackgroundSyncQueueService.lexiChatQueue:
               if (item.payload['user_id'] != userScope) {
                 throw StateError('Chat item does not belong to its queue');
               }
@@ -174,9 +224,12 @@ class SyncQueueLifecycleRunner {
       logWarn(_tag, 'Queue processing failed: $e');
     } finally {
       _isProcessing = false;
+      finished.complete();
       // A sign-in may have arrived while the old batch still held the runner.
       if (_started && generation != _generation && _sessionUserId != null) {
         unawaited(processPending(reason: 'session-changed'));
+      } else if (_started && _wordAddedMeanwhile) {
+        unawaited(_onWordAdded());
       }
     }
   }

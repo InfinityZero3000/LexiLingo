@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/notifications/data/datasources/notification_remote_datasource.dart';
 import 'package:lexilingo_app/features/notifications/data/repositories/notification_repository_impl.dart';
 import 'package:lexilingo_app/features/notifications/domain/services/review_reminder_notification_sync_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'notification_repository_test.dart' show MockNotificationLocalDataSource;
 
@@ -19,6 +20,8 @@ class _Remote implements NotificationRemoteDataSource {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   // The server only knows its own notifications, whose ids are UUIDs; sending it
   // a local reminder's id answered 422 every time.
   test('a local-only notification never reaches the server', () async {

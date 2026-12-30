@@ -243,6 +243,29 @@ void main() {
       }
     });
 
+    test('a word goes out with its part of speech and example', () async {
+      await _signInAs('user-a');
+      final api = _Api(fail: false);
+      final repo = VocabRepositoryImpl(localDataSource: null, apiClient: api);
+
+      await repo.addWord(
+        VocabWord(
+          word: 'lucid',
+          definition: 'clear',
+          partOfSpeech: 'adjective',
+          example: ' ${'é' * 300}',
+        ),
+      );
+
+      expect(api.posted.single, {
+        'word': 'lucid',
+        'source_type': 'manual',
+        'definition': 'clear',
+        'part_of_speech': 'adjective',
+        'context_sentence': 'é' * 240,
+      });
+    });
+
     test('the request carries no idempotency header', () async {
       await _signInAs('user-a');
       final api = _Api(fail: false);

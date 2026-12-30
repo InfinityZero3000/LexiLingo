@@ -7,10 +7,25 @@ import '../providers/auth_provider.dart';
 
 /// The route a signed-out visitor asked for, replayed once they sign in.
 abstract final class PendingRoute {
-  static String? name;
+  static String? _name;
+  static String? _owner;
 
-  static String? take() {
-    final value = name;
+  static String? get name => _name;
+
+  static set name(String? value) {
+    _name = value;
+    _owner = null;
+  }
+
+  /// [owner] is the account whose session ended on that screen; it reopens for
+  /// nobody else.
+  static void remember(String route, {required String? owner}) {
+    _name = route;
+    _owner = owner;
+  }
+
+  static String? take(String? userId) {
+    final value = _owner == null || _owner == userId ? _name : null;
     name = null;
     return value;
   }
@@ -32,6 +47,7 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   bool _redirecting = false;
+  String? _userId;
 
   void _redirectToLogin() {
     if (_redirecting) return;
@@ -39,10 +55,11 @@ class _AuthGateState extends State<AuthGate> {
     final route = ModalRoute.of(context);
     final name = route?.settings.name;
     if (name != null && name != '/' && route?.settings.arguments == null) {
-      PendingRoute.name = name;
+      PendingRoute.remember(name, owner: _userId);
     } else if (name == dailyWordPath && route?.settings.arguments is Map) {
-      PendingRoute.name = dailyWordRoute(
-        (route!.settings.arguments as Map)['vocabulary_id'],
+      PendingRoute.remember(
+        dailyWordRoute((route!.settings.arguments as Map)['vocabulary_id']),
+        owner: _userId,
       );
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -62,6 +79,7 @@ class _AuthGateState extends State<AuthGate> {
 
     if (auth.isAuthenticated) {
       _redirecting = false;
+      _userId = auth.currentUser?.id;
       return widget.child;
     }
     if (!auth.isCheckingAuth) _redirectToLogin();
