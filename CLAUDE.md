@@ -475,7 +475,8 @@ Reasons and incident numbers: `docs/TRACE_CAG_PIPELINE.md` §31.
 
 ## Python Environment
 
-`cd backend-service && source venv/bin/activate`; `cd ai-service && source venv/bin/activate` (prod and CI run 3.11).
+`cd backend-service && source venv/bin/activate`; `cd ai-service && source venv/bin/activate` (prod and CI:
+backend 3.13, ai-service 3.11).
 
 ## Seed Run Order
 
@@ -571,7 +572,8 @@ Lessons behind these rules: `docs/ARCHITECTURE.md` → *Testing lessons*.
 - Patch with `autospec=True`; a mock must not be more permissive than the real callee.
 - Money, XP and evidence writes get DB-backed tests, not MagicMock suites.
 - A package change is built before it merges ("Flutter Analyze & Test": `pub get --enforce-lockfile`, web build, APK on
-  `pubspec.*`/`android/` changes). iOS is not built in CI.
+  `pubspec.*`/`android/` changes). The iOS app is built and opened on a simulator
+  when `pubspec.*`, `ios/` or `integration_test/` change ("Flutter iOS Boot Test", not a required check yet).
 - A new partner path goes into `tests/test_integration_partner_routes.py` or `EXTERNAL_ONLY` with a reason.
 
 ## Flutter
