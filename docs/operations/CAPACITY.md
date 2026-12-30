@@ -161,11 +161,14 @@ snapshot and a quiet window**, and look at the quota first (`sudo lxc storage in
 | Host swap-in | > 100 pages/s on 2 runs in a row | | `pswpin` from `/proc/vmstat`; not judged for 15 min after an auto-deploy starts (`SWAPIN_DEPLOY_GRACE_SECONDS`) |
 | Container memory | >= 90% of its limit | | one check per container, `docker stats` |
 | Restarts, OOM | `RestartCount` up, or `OOMKilled` turned true | | event, reported once; a recreated container is not an alert |
-| Container health | | stopped or `unhealthy` on 2 runs in a row | only containers with a restart policy (`HEALTH_CONSECUTIVE`) |
+| Container health | | stopped, `unhealthy` or missing on 2 runs in a row | containers with a restart policy (`HEALTH_CONSECUTIVE`), plus every name in `scripts/expected-containers.txt`, which a test compares with `docker-compose.yml`: docker lists nothing for a removed container |
+| Newest backup set | over 3 h old, or none | | the manifests in `BACKUP_DIR`; catches a stopped timer. A hung dump is stopped after 20 min by the backup unit |
 | Error lines in container logs | >= 20 in 5 min on 2 runs in a row | | per container (`LOG_ERRORS_WARN`); healthy ones write 0. Catches a service that stays healthy while failing in a loop: Grafana wrote 26,000 a day from 5 to 29 December 2026 and nothing said so. The gateway logs to files and is not covered |
 | Unused volumes | >= 3 | | `docker volume ls --filter dangling=true`; a leaked backup check leaves three, each time a full copy of the databases (1.7 GB by 2026-12-27). Look inside, then `docker volume rm <name>`; never `docker volume prune` |
 | Postgres connections | >= 80% of `max_connections` | >= 90% | client backends only |
 | Gateway 5xx share | >= 2% | >= 10% | last 5 min of `gateway/nginx/logs/access.log`, only with >= 50 requests |
+| API read p95 | > 1500 ms on 2 runs in a row | | same log and window: `GET /api/v1/...` without admin, AI, chat and voice routes; the read SLO of `load/README.md` |
+| Backend CPU | >= 70% of one core on 3 runs in a row | | `docker stats`, each backend container (one API process each) |
 
 What `/proc/vmstat` measures: inside the LXD container it is **the host's** counter (lxcfs virtualises `meminfo`,
 `swaps` and `cpuinfo` but not `vmstat`; `pswpin` read inside and on the host matched). So swap-in is for the whole
@@ -187,6 +190,9 @@ Delivery, on a state change only (ok to warn/crit, and recovery):
 5. A direct mail (`backend-service/scripts/send_ops_alert.py`) for a container-health breach only, to
    `OPS_ERROR_REPORT_RECIPIENTS`. Channel 4 mails from a beat task, so it cannot report a dead worker or beat. Sent from
    the first of `MAIL_CONTAINERS` that answers; `OPS_MAIL=0` turns it off.
+
+An alert that none of channels 3 to 5 accepts is kept in `/var/lib/lexilingo/capacity-watch.pending` and sent again by
+the next run, until one accepts it.
 
 Why a deploy swaps (measured 2026-12-16): the container sits at its 4 GB cap with about 1.4 GB of process
 memory and the rest file cache, while the host still has about 4 GB available. A restarting `ai-service`
@@ -226,6 +232,19 @@ sudo systemctl daemon-reload && sudo systemctl enable --now lexilingo-host-disk.
 
 Checks from outside the VPS: `.github/workflows/uptime.yml` probes the API and both web apps every 15 minutes; GitHub
 mails a failed run. It is the only check that survives losing the VPS.
+
+### Sentinel
+
+`scripts/lexilingo-sentinel.py` (`lexilingo-sentinel.service`) runs all the time: it restarts an expected container that
+stays unhealthy or stopped for about 90 seconds, removes unused images over 24 h old when the disk passes 85%, and
+blocks scanner IPs with `ufw`. It writes to the journal only; capacity-watch is what alerts. It cannot recreate a missing
+container. `restore-prod.sh` pauses it. `server-setup.sh` installs it; on a running server, and after a change to the script:
+
+```bash
+sudo lxc exec lexilingo -- bash -lc '
+  install -m 644 /opt/lexilingo/deploy/systemd/lexilingo-sentinel.service /etc/systemd/system/ &&
+  systemctl daemon-reload && systemctl enable lexilingo-sentinel.service && systemctl restart lexilingo-sentinel.service'
+```
 
 ### Test an alert
 
@@ -273,8 +292,8 @@ and recovers by itself on the next green commit (it rewrites `last_deployed` and
 
 Any one of these, sustained, on prod:
 
-- p95 over the SLO in `load/README.md` on real traffic or a fresh multi-generator run;
-- backend CPU above 70% for more than 10 minutes;
+- p95 over the SLO in `load/README.md` on real traffic (capacity-watch `p95`) or a fresh multi-generator run;
+- backend CPU above 70% for more than 10 minutes (capacity-watch `cpu.*`);
 - postgres connections above 70% of `max_connections`;
 - swap-in under load (capacity-watch swap warning during a load run, or `pswpin` rising on the dashboard);
 - root disk free under 20% of the quota.

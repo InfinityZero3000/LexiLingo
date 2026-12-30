@@ -14,6 +14,15 @@ POSTGRES_BACKUP=""
 MONGO_BACKUP=""
 FORCE=false
 SKIP_SAFETY=false
+# Everything that writes to the databases. A backend that restarts in the middle of a restore would run its
+# migrations on the half-restored schema. In start order; the two workers send mail and pushes.
+API_CONTAINERS="lexilingo-ai-service lexilingo-backend-service lexilingo-backend-service-b"
+WORKER_CONTAINERS="lexilingo-reminder-worker lexilingo-long-worker"
+# Both start stopped containers again on their own.
+GUARD_UNITS="lexilingo-sentinel.service lexilingo-auto-deploy.timer"
+DEPLOY_LOCK="${DEPLOY_LOCK:-/var/lib/lexilingo/auto-deploy/lock}"
+LOCK_WAIT_SEC="${LOCK_WAIT_SEC:-600}"
+HEALTH_TIMEOUT_SEC="${HEALTH_TIMEOUT_SEC:-300}"
 
 usage() {
   cat <<'EOF'
@@ -28,6 +37,10 @@ Options:
 
 Every restore verifies the backup and snapshots current production BEFORE
 dropping anything, so a bad backup can never leave you with no data at all.
+
+The backend, the workers and ai-service are stopped first. The backend and ai-service start again
+after a good restore; after a postgres restore the workers wait for you (see the message at the end).
+If the restore stops before anything was overwritten, everything that ran is started again.
 EOF
 }
 
@@ -78,6 +91,102 @@ if [[ "${FORCE}" != true ]]; then
   fi
 fi
 
+# ── Stop what writes to the databases ────────────────────────────────────────
+STOPPED=""         # containers that were running and that we stopped
+PAUSED_UNITS=""
+DATA_TOUCHED=false # true from the first statement that overwrites data
+RESTORED=false
+
+wait_healthy() {
+  local name="$1" waited=0 state
+  while (( waited < HEALTH_TIMEOUT_SEC )); do
+    state="$(sudo docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${name}" 2>/dev/null || true)"
+    [[ "${state}" == healthy || "${state}" == running ]] && return 0
+    sleep 5; waited=$((waited + 5))
+  done
+  log "WARNING: ${name} is not healthy after ${HEALTH_TIMEOUT_SEC}s (last: ${state:-missing}); see docker logs ${name}"
+  return 1
+}
+
+# Only what we stopped, one at a time: the first backend migrates, the second must find that done.
+start_containers() {
+  local name failed=0
+  for name in $1; do
+    [[ " ${STOPPED} " == *" ${name} "* ]] || continue
+    log "Starting ${name}"
+    if sudo docker start "${name}" >/dev/null && wait_healthy "${name}"; then
+      STOPPED="$(printf '%s\n' ${STOPPED} | grep -vx "${name}" | xargs)"
+    else
+      failed=1
+    fi
+  done
+  return "${failed}"
+}
+
+resume_units() {
+  local unit
+  for unit in ${PAUSED_UNITS}; do
+    sudo systemctl start "${unit}" || log "WARNING: could not start ${unit}; start it by hand"
+  done
+  PAUSED_UNITS=""
+}
+
+# What is still down, and the commands that bring it back.
+still_down() {
+  [[ -n "${STOPPED}${PAUSED_UNITS}" ]] || return 0
+  [[ -z "${STOPPED}" ]] || echo "  sudo docker start ${STOPPED}"
+  [[ -z "${PAUSED_UNITS}" ]] || echo "  sudo systemctl start ${PAUSED_UNITS}"
+}
+
+stop_app() {
+  local unit name running
+  # A deploy in progress must finish first, and none may begin.
+  if [[ -d "$(dirname "${DEPLOY_LOCK}")" ]] && command -v flock >/dev/null 2>&1; then
+    exec 9>>"${DEPLOY_LOCK}" || die "cannot open ${DEPLOY_LOCK}; run this as root"
+    flock -w "${LOCK_WAIT_SEC}" 9 || die "a deploy holds ${DEPLOY_LOCK} (waited ${LOCK_WAIT_SEC}s); nothing was changed"
+  fi
+  if command -v systemctl >/dev/null 2>&1; then
+    for unit in ${GUARD_UNITS}; do
+      systemctl is-active --quiet "${unit}" || continue
+      PAUSED_UNITS="${PAUSED_UNITS:+${PAUSED_UNITS} }${unit}"
+      sudo systemctl stop "${unit}"
+    done
+  fi
+  running="$(sudo docker ps --format '{{.Names}}')"
+  for name in ${API_CONTAINERS} ${WORKER_CONTAINERS}; do
+    if grep -qx "${name}" <<< "${running}"; then STOPPED="${STOPPED:+${STOPPED} }${name}"; fi
+  done
+  if [[ -n "${STOPPED}" ]]; then
+    log "Stopping ${STOPPED}"
+    # shellcheck disable=SC2086
+    sudo docker stop -t 60 ${STOPPED} >/dev/null
+  else
+    log "No application container is running"
+  fi
+}
+
+on_exit() {
+  local code=$?
+  trap - EXIT
+  set +e
+  if [[ "${RESTORED}" != true ]]; then
+    (( code != 0 )) || code=1
+    if [[ "${DATA_TOUCHED}" == true ]]; then
+      rollback_hint
+    else
+      log "Stopped before any data was changed; starting what was running"
+      start_containers "${API_CONTAINERS} ${WORKER_CONTAINERS}"
+      resume_units
+      still_down
+    fi
+  fi
+  exit "${code}"
+}
+trap on_exit EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+stop_app
+
 # ── Safety snapshot: current prod, so a bad restore is itself reversible ─────
 SAFETY_STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 SAFETY_PG="${SAFETY_DIR}/postgres_pre-restore_${SAFETY_STAMP}.sql.gz"
@@ -116,9 +225,14 @@ rollback_hint() {
   else
     echo "No safety snapshot was taken (--skip-safety-dump)."
   fi
+  if [[ -n "${STOPPED}${PAUSED_UNITS}" ]]; then
+    echo "The application stays stopped: on partial data the backend would run its migrations and learners would"
+    echo "write to it. Once the data is good again (a rollback starts nothing by itself), start it with:"
+    still_down
+  fi
   echo "=============================================================="
 }
-trap 'rollback_hint' ERR
+DATA_TOUCHED=true
 
 if [[ -n "${POSTGRES_BACKUP}" ]]; then
   log "Restoring PostgreSQL from ${POSTGRES_BACKUP}"
@@ -135,9 +249,29 @@ if [[ -n "${MONGO_BACKUP}" ]]; then
   log "MongoDB restored"
 fi
 
-trap - ERR
+RESTORED=true
 
 if [[ "${SKIP_SAFETY}" != true ]]; then
   log "Pre-restore snapshot kept at ${SAFETY_DIR} — delete once the restore is confirmed good"
 fi
 log "Restore completed"
+
+app_code=0
+[[ -n "${STOPPED}" ]] || log "The application was not running before this restore, so nothing is started"
+start_containers "${API_CONTAINERS}" || app_code=1
+if [[ -z "${POSTGRES_BACKUP}" ]]; then
+  start_containers "${WORKER_CONTAINERS}" || app_code=1
+fi
+if [[ -z "${STOPPED}" ]]; then
+  resume_units
+else
+  echo
+  if (( app_code == 0 )); then
+    echo "The workers are still stopped. The dump may hold campaigns that already went out as 'scheduled' or 'sending',"
+    echo "and a worker would send them again. Set those rows of notification_campaign_jobs to 'cancelled', then run:"
+  else
+    echo "The data is restored, but a container did not come back healthy. Once it is fixed, run:"
+  fi
+  still_down
+fi
+exit "${app_code}"

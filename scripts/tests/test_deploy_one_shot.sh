@@ -50,6 +50,7 @@ case "$*" in
   *"inspect -f {{.State.Running}}"*) echo true ;;
   *"inspect -f"*) echo healthy ;;
   *"default.conf.template -nt"*) [[ -e "${FAKE_TEMPLATE_CHANGED}" ]] ;;
+  *"up -d --no-build --remove-orphans") echo "docker $*"; [[ ! -e "${FAKE_UP_FAILS}" ]] || exit 17 ;;
   *) echo "docker $*" ;;
 esac
 SH
@@ -59,7 +60,7 @@ chmod +x "${WORK}/bin/"*
 
 deploy() {
   (cd "${WORK}/proj" && PATH="${WORK}/bin:${PATH}" STATE_DIR="${WORK}/state" FAKE_SERVICES="${WORK}/services" \
-    FAKE_TEMPLATE_CHANGED="${WORK}/template-changed" UPSTREAM_SETTLE_SEC=0 \
+    FAKE_TEMPLATE_CHANGED="${WORK}/template-changed" FAKE_UP_FAILS="${WORK}/up-fails" UPSTREAM_SETTLE_SEC=0 \
     bash scripts/deploy-one-shot.sh --skip-git-pull --skip-smoke "$@" 2>&1) || echo "EXIT=$?"
 }
 
@@ -99,6 +100,15 @@ out="$(deploy)"
 expect_contains "changed gateway template: restart" "${out}" "restart gateway"
 expect_lacks "changed gateway template: no reload" "${out}" "nginx -s reload"
 expect_contains "both paths finish" "${out}" "Deployment completed successfully."
+
+if ls "${WORK}/proj/.deploy/"ROLLBACK_REQUIRED* >/dev/null 2>&1; then bad "a good deploy leaves no rollback signal"; else ok "a good deploy leaves no rollback signal"; fi
+
+: > "${WORK}/up-fails"
+out="$(deploy)"
+expect_contains "a failing up keeps its exit code" "${out}" "EXIT=17"
+expect_contains "a failing up names the command" "${out}" "Deployment failed at command"
+expect_contains "a failing up writes the rollback signal" "$(cat "${WORK}/proj/.deploy/ROLLBACK_REQUIRED" 2>&1)" "image-tags.env.pre-"
+rm -f "${WORK}/up-fails"
 
 out="$(deploy --dry-run --bootstrap-local-build)"
 expect_contains "bootstrap refused when tags exist" "${out}" "Refusing --bootstrap-local-build"

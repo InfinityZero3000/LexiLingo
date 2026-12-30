@@ -69,9 +69,16 @@ ssh ovh-vps 'sudo lxc file push /tmp/postgres_<stamp>.sql.gz lexilingo/opt/lexil
 
 Restore is destructive and requires explicit confirmation.
 
-Stop `backend-reminder-worker` and `backend-long-worker` first and keep them stopped until you have looked at
-`notification_campaign_jobs`: a dump taken before a campaign went out holds it as `scheduled` or `sending`, and the
-worker would send it again. Set those rows to `cancelled`, then start the workers.
+`restore-prod.sh` waits for a running deploy, pauses the sentinel and the auto-deploy timer, and stops the backend, the
+workers and ai-service before the safety snapshot. Run it as root. Afterwards:
+
+- **Good restore:** the backend and ai-service start again. After a postgres restore the two workers, the sentinel and
+  the auto-deploy timer stay stopped until you have looked at `notification_campaign_jobs`: a dump taken before a campaign
+  went out holds it as `scheduled` or `sending`, and the worker would send it again. Set those rows to `cancelled`, then
+  run the two commands the script printed. After a MongoDB-only restore everything starts.
+- **Failure before anything was overwritten:** everything that ran is started again.
+- **Failure after that:** the application stays stopped, because the backend would run its migrations on partial data. Roll
+  back with the printed command, then start the application with the ones printed below it.
 
 ```bash
 # PostgreSQL only

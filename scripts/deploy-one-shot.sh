@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+# -E: functions inherit the ERR trap below, and all the work happens in functions.
+set -Eeuo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE_FILE="${PROJECT_ROOT}/docker-compose.yml"
@@ -125,6 +126,8 @@ write_rollback_signal() {
 on_error() {
   local exit_code=$?
   local failed_cmd="${BASH_COMMAND}"
+  # Inside $(...) the caller decides whether a failure matters.
+  if (( BASH_SUBSHELL > 0 )); then return 0; fi
 
   log "Deployment failed at command: ${failed_cmd}"
   write_rollback_signal "command_failed:${failed_cmd} (exit_code=${exit_code})"

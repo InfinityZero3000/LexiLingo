@@ -76,6 +76,8 @@ bash /root/lexilingo-restore/server-setup.sh --rehearsal
 6. Trên Mac: đặt `SSH_HOST` / `LXD_CONTAINER` cho `pull-backups-to-mac.sh` nếu khác, rồi `--install` lại.
 7. Server cũ: tắt hẳn các timer và container (`systemctl disable --now lexilingo-*.timer`). Giữ máy vài ngày để quay lại.
 
+8. Hai bước `server-setup.sh` không tự làm mà chỉ in ra: timer `lexilingo-host-disk` trên máy chủ VPS (lệnh ở `CAPACITY.md`), và fail2ban (`deploy/fail2ban/`). Sentinel và logrotate cho log gateway thì script đã cài.
+
 Hai server không bao giờ được cùng chạy reminder worker, auto-deploy hay backup ghi đè lên nhau.
 
 ## Quay lại

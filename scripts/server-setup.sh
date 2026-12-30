@@ -23,7 +23,8 @@ UNIT_DIR="${BUNDLE}/deploy/systemd"
 STEPS=(packages checkout config data units databases restore start enable)
 UNITS=(lexilingo-auto-deploy.service lexilingo-auto-deploy.timer lexilingo-backup.service lexilingo-backup.timer
   lexilingo-backup-verify.service lexilingo-backup-verify.timer lexilingo-backup-alert@.service
-  lexilingo-capacity-watch.service lexilingo-capacity-watch.timer lexilingo-warp-proxy.service)
+  lexilingo-capacity-watch.service lexilingo-capacity-watch.timer lexilingo-warp-proxy.service
+  lexilingo-sentinel.service)
 WEBHOOK_UNITS=(lexilingo-capacity-watch.service lexilingo-backup-alert@.service lexilingo-auto-deploy.service)
 TIMERS=(lexilingo-backup.timer lexilingo-backup-verify.timer lexilingo-capacity-watch.timer lexilingo-auto-deploy.timer)
 REHEARSAL=false; ONLY=""; SET=""; FORCE_RESTORE=false
@@ -70,7 +71,7 @@ wait_healthy() {
 step_packages() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  apt-get install -y -qq docker.io docker-compose-v2 git rsync curl jq gzip python3 ca-certificates >/dev/null
+  apt-get install -y -qq docker.io docker-compose-v2 git rsync curl jq gzip python3 logrotate ca-certificates >/dev/null
   systemctl enable --now docker
   # Comes with fwupd; a container has no disks to manage, and it logs "Error statting" for the loop device all day.
   systemctl mask --now udisks2.service
@@ -160,6 +161,8 @@ step_units() {
       rm -f "/etc/systemd/system/${u}.d/webhook.conf"
     fi
   done
+  # The gateway's bind-mounted logs; nothing else limits their size.
+  install -m 644 -o root -g root "${ROOT}/deploy/logrotate/lexilingo-gateway" /etc/logrotate.d/lexilingo-gateway
   systemctl daemon-reload
   echo "installed ${#UNITS[@]} units; none enabled yet (step 'enable')"
 }
@@ -223,10 +226,12 @@ step_enable() {
   systemctl enable --now lexilingo-warp-proxy.service \
     || echo "WARP proxy did not start: captions fail until it does (docs/operations/YOUTUBE_CAPTIONS_PROXY.md)"
   if [[ "${REHEARSAL}" == true ]]; then
-    echo "rehearsal: backup, verify, capacity-watch and auto-deploy timers left off"
+    echo "rehearsal: backup, verify, capacity-watch and auto-deploy timers and the sentinel left off"
     return 0
   fi
   systemctl enable --now "${TIMERS[@]}"
+  # Restarts a container that stays unhealthy.
+  systemctl enable --now lexilingo-sentinel.service
   systemctl list-timers --no-pager | grep lexilingo || true
 }
 
@@ -243,6 +248,10 @@ cat <<EOF
 Done$( [[ "${REHEARSAL}" == true ]] && echo " (rehearsal)" ). Still by hand, in docs/operations/SERVER_MOVE.md:
   - edge proxy: vhost and Cloudflare origin certificate are in ${STATE}/host/edge-vhost (needs the host, not this box)
   - DNS: point api.lexilingo.me at the new edge, then run scripts/smoke-prod.sh against it
+  - VPS disk alert: install deploy/systemd/lexilingo-host-disk.{service,timer} on the VPS host, not in the container
+    (commands in docs/operations/CAPACITY.md, "VPS disk reading")
+  - fail2ban: apt-get install fail2ban, copy deploy/fail2ban/filter.d/* and jail.d/* to /etc/fail2ban/, then
+    systemctl restart fail2ban. Where the edge proxy or Cloudflare is the peer, check the bans hit real client addresses
   - on the Mac: SSH_HOST / LXD_CONTAINER for scripts/pull-backups-to-mac.sh, then --install again
   - the old server: stop its timers and app containers so two boxes never run the reminder worker or auto-deploy
 EOF
