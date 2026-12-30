@@ -518,7 +518,7 @@ async def test_disabling_publishes_a_cut_that_outlives_reactivation(monkeypatch)
 
 
 @pytest.mark.parametrize("path", ["login", "request-otp", "verify-otp"])
-async def test_password_and_code_admin_sign_in_are_off_by_default(async_client, super_admin_user, path):
+async def test_password_and_code_admin_sign_in_do_not_exist(async_client, super_admin_user, path):
     r = await async_client.post(
         f"{API}/auth/admin/{path}", json={"email": super_admin_user.email, "password": "x", "otp": "000000"}
     )

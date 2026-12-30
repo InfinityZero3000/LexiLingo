@@ -256,29 +256,6 @@ class UpdateProficiencyRequest(BaseModel):
     results: List[ExerciseResult]
 
 
-class ProficiencyAssessmentResult(BaseModel):
-    """Result of proficiency assessment after exercises."""
-    previous_level: ProficiencyLevel
-    current_level: ProficiencyLevel
-    level_changed: bool = Field(default=False)
-    
-    # Skill breakdown
-    skill_updates: Dict[SkillType, Dict] = Field(default_factory=dict)
-    
-    # Progress toward next level
-    next_level: Optional[ProficiencyLevel] = None
-    progress_to_next_level: float = Field(default=0, ge=0, le=100)
-    requirements_met: Dict[str, bool] = Field(default_factory=dict)
-    
-    # Recommendations
-    weakest_skills: List[SkillType] = Field(default_factory=list)
-    recommended_focus: Optional[str] = None
-    
-    # Gamification (separate from proficiency)
-    xp_earned: int = Field(default=0)
-    total_xp: int = Field(default=0)
-
-
 class LevelAssessmentRequest(BaseModel):
     """Request for a formal level assessment test."""
     user_id: str
@@ -305,5 +282,3 @@ class LevelCheckResponse(BaseModel):
     
     # What's blocking level up
     blockers: List[str] = Field(default_factory=list)
-
-
