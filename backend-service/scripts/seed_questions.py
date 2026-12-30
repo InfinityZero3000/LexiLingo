@@ -45,7 +45,7 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             "prompt": "Which sentence uses the article correctly?",
             "options": [
                 "She is a honest person.",
-                "He went to the school yesterday.",
+                "My brother is teacher.",
                 "I need a pen, please.",
                 "She bought the car last week for a first time.",
             ],
@@ -164,7 +164,12 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
     "There is / There are": [
         {
             "prompt": "Choose correctly: '___ a book on the table.'",
-            "options": ["There are", "There is", "It is", "They are"],
+            "options": [
+                "There are",
+                "There is",
+                "There have",
+                "They are",
+            ],
             "answer": "There is",
             "explanation": "Use 'there is' with singular or uncountable nouns.",
         },
@@ -192,9 +197,14 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
     "Comparative Adjectives": [
         {
             "prompt": "Choose the correct comparative: 'This coffee is ___ than that one.'",
-            "options": ["hot", "hotter", "more hot", "hottest"],
+            "options": [
+                "hot",
+                "hotter",
+                "more hot",
+                "hottest",
+            ],
             "answer": "hotter",
-            "explanation": "Short adjectives (1-2 syllables) add -er/-r for comparatives: hot → hotter.",
+            "explanation": "One-syllable adjectives add -er, and 'hot' doubles the final consonant: hot → hotter.",
         },
         {
             "prompt": "Which is correct for 'interesting'?",
@@ -202,16 +212,21 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
                 "This film is more interestinger.",
                 "This film is interestinger than the book.",
                 "This film is more interesting than the book.",
-                "This film is most interesting.",
+                "This film is most interesting than the book.",
             ],
             "answer": "This film is more interesting than the book.",
             "explanation": "Long adjectives (3+ syllables) use 'more' for comparatives.",
         },
         {
             "prompt": "Fill in: 'She runs ___ than her brother.'",
-            "options": ["more fast", "fastest", "more faster", "faster"],
+            "options": [
+                "more fast",
+                "fastest",
+                "more faster",
+                "faster",
+            ],
             "answer": "faster",
-            "explanation": "'Fast' is a one-syllable adjective: comparative = faster (no 'more').",
+            "explanation": "'Fast' has the same form as an adjective and an adverb. The comparative is 'faster' (no 'more').",
         },
     ],
 
@@ -226,15 +241,15 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             "prompt": "Which sentence is correct?",
             "options": [
                 "She is the most beautifulest girl.",
-                "He is the tallest player on the team.",
+                "He is the tallest player in the team.",
                 "This is more worst than before.",
-                "They are the more experienced.",
+                "They are the most old players.",
             ],
-            "answer": "He is the tallest player on the team.",
+            "answer": "He is the tallest player in the team.",
             "explanation": "'Tallest' is the correct superlative of 'tall' (one-syllable adjective).",
         },
         {
-            "prompt": "What is the comparative and superlative of 'good'?",
+            "prompt": "What are the comparative and superlative of 'good'?",
             "options": [
                 "gooder / goodest",
                 "more good / most good",
@@ -265,12 +280,12 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             "explanation": "'Help' is uncountable. Use 'some' (not 'a' or plural) with uncountable nouns.",
         },
         {
-            "prompt": "How do you make 'water' countable?",
+            "prompt": "Which phrase is correct?",
             "options": [
-                "Two waters, please.",
+                "Two glasses of waters.",
                 "Two glass of water.",
                 "Two glasses of water.",
-                "Two water glasses.",
+                "Two glasses water.",
             ],
             "answer": "Two glasses of water.",
             "explanation": "Use a 'unit of measurement + of' structure: two glasses of water, three cups of coffee.",
@@ -279,8 +294,13 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
 
     "Possessive Adjectives and Possessive Pronouns": [
         {
-            "prompt": "Choose the correct word: 'Is this ___ bag?' (asking a woman)",
-            "options": ["hers", "her", "his", "their"],
+            "prompt": "Choose the correct word: 'Maria is looking for ___ bag.' (The bag belongs to Maria.)",
+            "options": [
+                "hers",
+                "her",
+                "his",
+                "their",
+            ],
             "answer": "her",
             "explanation": "'Her' is a possessive adjective (modifies a noun: her bag). 'Hers' is a possessive pronoun (used alone).",
         },
@@ -334,9 +354,14 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
         },
         {
             "prompt": "Which verb is irregular in the past?",
-            "options": ["walk → walked", "jump → jumped", "go → goed", "buy → bought"],
+            "options": [
+                "walk → walked",
+                "jump → jumped",
+                "play → played",
+                "buy → bought",
+            ],
             "answer": "buy → bought",
-            "explanation": "'Buy' is irregular: buy → bought. The others are regular except 'go → went' (not 'goed').",
+            "explanation": "'Buy' is irregular: buy → bought. The other verbs are regular and add -ed.",
         },
     ],
 
@@ -356,13 +381,20 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
                 "There are no some cookies.",
             ],
             "answer": "There aren't any cookies.",
-            "explanation": "Use 'some' in positives; use 'any' in negatives and questions with countable nouns.",
+            "explanation": "Use 'some' in positives; use 'any' in negatives and questions, with plural and uncountable nouns.",
+            "level": "A1",
         },
         {
             "prompt": "Choose the past form: 'When I was a child, ___ a park near my house.'",
-            "options": ["there is", "there are", "there was", "there were"],
+            "options": [
+                "there is",
+                "there are",
+                "there was",
+                "there were",
+            ],
             "answer": "there was",
             "explanation": "Past tense of 'there is' = 'there was' (singular); 'there are' → 'there were' (plural).",
+            "lesson": "Past Simple",
         },
     ],
 
@@ -370,10 +402,15 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
 
     "Present Perfect Tense": [
         {
-            "prompt": "Choose correctly: 'I ___ to Japan three times.'",
-            "options": ["went", "have been", "go", "was"],
+            "prompt": "Choose correctly: 'I ___ to Japan three times so far.'",
+            "options": [
+                "went",
+                "have been",
+                "go",
+                "was",
+            ],
             "answer": "have been",
-            "explanation": "Use present perfect for experiences without a specific time. 'Have been' = have visited.",
+            "explanation": "Use the present perfect for experiences up to now ('so far'). 'Have been' = have visited.",
         },
         {
             "prompt": "Which sentence uses present perfect correctly?",
@@ -387,8 +424,13 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             "explanation": "Present perfect with 'ever' asks about life experience. Don't use with specific past times (yesterday, last week).",
         },
         {
-            "prompt": "Choose the correct form: 'She ___ in London for five years.'",
-            "options": ["lived", "has lived", "is living", "live"],
+            "prompt": "Choose the correct form: 'She moved to London five years ago and still lives there. She ___ in London for five years.'",
+            "options": [
+                "lived",
+                "has lived",
+                "is living",
+                "live",
+            ],
             "answer": "has lived",
             "explanation": "Use present perfect with 'for' when the action started in the past and continues now.",
         },
@@ -439,9 +481,15 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
     "Modal Verbs — Ability, Permission, Obligation": [
         {
             "prompt": "Choose the correct modal for ability: 'She ___ speak three languages.'",
-            "options": ["must", "should", "can", "shall"],
+            "options": [
+                "must",
+                "should",
+                "can",
+                "shall",
+            ],
             "answer": "can",
             "explanation": "'Can' expresses present ability (skill or capability).",
+            "level": "A1",
         },
         {
             "prompt": "Which modal asks for permission politely?",
@@ -453,12 +501,19 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             ],
             "answer": "May I borrow your pen?",
             "explanation": "'May I...?' is a polite way to ask for permission. 'Can I...?' is more informal.",
+            "lesson": None,
         },
         {
             "prompt": "Past form of 'can' for ability is ___.",
-            "options": ["could", "may", "should", "must"],
+            "options": [
+                "could",
+                "may",
+                "should",
+                "must",
+            ],
             "answer": "could",
             "explanation": "'Could' is the past tense of 'can' and is used for past ability: 'I could swim when I was five.'",
+            "level": "A2",
         },
     ],
 
@@ -471,7 +526,12 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
         },
         {
             "prompt": "Choose correctly: 'She stopped ___ to answer the phone.'",
-            "options": ["to work", "work", "working", "worked"],
+            "options": [
+                "to work",
+                "works",
+                "working",
+                "worked",
+            ],
             "answer": "working",
             "explanation": "'Stop + gerund' = cease an activity. ('Stop + infinitive' = stop in order to do something.)",
         },
@@ -530,6 +590,7 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             ],
             "answer": "rains / will stay",
             "explanation": "1st conditional: If + simple present → will + base verb. For real/possible future situations.",
+            "lesson": "Conditionals Type 1",
         },
         {
             "prompt": "Which is a 2nd conditional sentence?",
@@ -588,15 +649,15 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
 
     "Reported Speech — Statements": [
         {
-            "prompt": "Report: 'I am tired,' he said.",
+            "prompt": "Last Monday Tom said, 'I am tired.' Choose the correct report.",
             "options": [
-                "He said that he is tired.",
+                "He said me that he was tired.",
                 "He said that he was tired.",
                 "He said that I am tired.",
                 "He told he was tired.",
             ],
             "answer": "He said that he was tired.",
-            "explanation": "Tense shifts back in reported speech: am → was. Use 'he' (not 'I') for the subject.",
+            "explanation": "The tense shifts back in reported speech: am → was. Use 'he' (not 'I') for the subject. 'Say' has no person directly after it.",
         },
         {
             "prompt": "Report: 'We will come tomorrow,' they said.",
@@ -618,7 +679,7 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
                 "'Said' is used for past, 'told' for present.",
             ],
             "answer": "'Told' requires a person object; 'said' does not.",
-            "explanation": "'She said (that)...' — no object. 'She told me (that)...' — must have a person object.",
+            "explanation": "'She said (that)...' has no person after it. 'She told me (that)...' needs a person when you report what somebody said.",
         },
     ],
 
@@ -644,7 +705,7 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             "prompt": "Which is NOT correct?",
             "options": [
                 "I used to love chocolate.",
-                "Did you use to play violin?",
+                "Did you use to play the violin?",
                 "She didn't use to study much.",
                 "They used to visited us often.",
             ],
@@ -661,8 +722,8 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             "options": [
                 "will announce",
                 "will be announced",
-                "are announced",
-                "are being announced",
+                "will been announced",
+                "will be announcing",
             ],
             "answer": "will be announced",
             "explanation": "Future passive = will be + past participle.",
@@ -705,9 +766,14 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
         },
         {
             "prompt": "In a defining relative clause, which relative pronoun can be OMITTED?",
-            "options": ["who (subject)", "which (subject)", "that (object)", "whose"],
+            "options": [
+                "who (subject)",
+                "which (subject)",
+                "that (object)",
+                "whose",
+            ],
             "answer": "that (object)",
-            "explanation": "Object relative pronouns (who/that/which referring to objects) can be omitted in defining clauses.",
+            "explanation": "You can leave out who, which or that when it is the object of a defining relative clause.",
         },
         {
             "prompt": "Choose the correct sentence:",
@@ -732,7 +798,7 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
                 "studied / would have passed",
             ],
             "answer": "had studied / would have passed",
-            "explanation": "3rd conditional: If + past perfect, would have + past participle. Expresses past regret.",
+            "explanation": "3rd conditional: If + past perfect, would have + past participle. It describes an unreal past and its result.",
         },
         {
             "prompt": "What does the 3rd conditional express?",
@@ -746,7 +812,7 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             "explanation": "3rd conditional reflects on the past: 'If I had known, I would have acted differently.'",
         },
         {
-            "prompt": "Identify the mixed conditional: 'If I had slept better, I wouldn't be so tired now.'",
+            "prompt": "What type of conditional is this? 'If I had slept better, I wouldn't be so tired now.'",
             "options": [
                 "1st conditional",
                 "2nd conditional",
@@ -777,7 +843,7 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             "explanation": "The 3rd conditional imagines a different past: something that didn't happen and its hypothetical result.",
         },
         {
-            "prompt": "Fill in: 'If the weather ___ better, we ___ to the beach.'",
+            "prompt": "Fill in: 'If the weather ___ better last Sunday, we ___ to the beach that day.'",
             "options": [
                 "was / would go",
                 "had been / would have gone",
@@ -810,12 +876,12 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
         {
             "prompt": "'However' is used to contrast two ___.",
             "options": [
-                "Words in the same sentence.",
-                "Parts of the same clause.",
-                "Separate sentences or independent clauses.",
-                "Noun phrases only.",
+                "words in the same sentence",
+                "parts of the same clause",
+                "separate sentences or independent clauses",
+                "noun phrases only",
             ],
-            "answer": "Separate sentences or independent clauses.",
+            "answer": "separate sentences or independent clauses",
             "explanation": "'However' is an adverb used to contrast two separate ideas/sentences: 'He tried. However, he failed.'",
         },
     ],
@@ -823,9 +889,15 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
     "The Subjunctive Mood": [
         {
             "prompt": "Choose the correct subjunctive form: 'She recommended that he ___ a doctor.'",
-            "options": ["see", "sees", "would see", "saw"],
+            "options": [
+                "see",
+                "sees",
+                "would see",
+                "saw",
+            ],
             "answer": "see",
             "explanation": "The 'mandative subjunctive' (suggest/recommend/insist + that) uses the base verb regardless of subject.",
+            "level": "C1",
         },
         {
             "prompt": "Which sentence uses the subjunctive correctly?",
@@ -837,12 +909,20 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             ],
             "answer": "If I were you, I would apologise.",
             "explanation": "In formal/careful English, the past subjunctive uses 'were' for all persons (not 'was') in unreal conditionals.",
+            "lesson": "Conditionals Type 2/3",
         },
         {
             "prompt": "The phrase 'as it were' is an example of the ___ subjunctive.",
-            "options": ["mandative", "formulaic", "conditional", "nominal"],
+            "options": [
+                "mandative",
+                "formulaic",
+                "conditional",
+                "nominal",
+            ],
             "answer": "formulaic",
             "explanation": "Formulaic subjunctives are fixed phrases: 'as it were', 'be that as it may', 'far be it from me'.",
+            "level": "C1",
+            "is_active": False,
         },
     ],
 
@@ -850,7 +930,7 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
 
     "Advanced Modals: Speculation & Deduction": [
         {
-            "prompt": "Choose the correct modal for a deduction about the past: 'She ___ left already — the lights are off.'",
+            "prompt": "Choose the correct modal for a deduction about the past: 'She ___ already — the lights are off.'",
             "options": [
                 "must leave",
                 "must have left",
@@ -861,15 +941,15 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             "explanation": "'Must have + past participle' = near-certain deduction about a past event.",
         },
         {
-            "prompt": "Which expresses LOW probability about a present situation?",
+            "prompt": "Which sentence says that something is possible now, but not certain?",
             "options": [
                 "He must be home by now.",
-                "She should be sleeping.",
+                "She will be at work now.",
                 "They can't be serious.",
                 "It might be him at the door.",
             ],
             "answer": "It might be him at the door.",
-            "explanation": "'Might/could' express low to medium probability. 'Must' = near certain; 'can't' = near impossible.",
+            "explanation": "'Might' and 'could' say that something is possible. 'Must' and 'will' = near certain; 'can't' = near impossible.",
         },
         {
             "prompt": "'You can't have finished the exam so quickly!' expresses:",
@@ -897,13 +977,18 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             "explanation": "Fronting a negative adverb (never, rarely, seldom) triggers subject-auxiliary inversion.",
         },
         {
-            "prompt": "Which adverbial triggers inversion?",
-            "options": ["Always", "Sometimes", "Hardly ever", "Often"],
+            "prompt": "Which adverbial triggers inversion when it starts the sentence?",
+            "options": [
+                "Always",
+                "Sometimes",
+                "Hardly ever",
+                "Usually",
+            ],
             "answer": "Hardly ever",
             "explanation": "Negative/restrictive adverbs (hardly, never, rarely, seldom, little, not only) trigger inversion when fronted.",
         },
         {
-            "prompt": "Complete: 'Not only ___ late, but he also forgot his report.'",
+            "prompt": "Complete: 'Not only ___ late yesterday, but he also forgot his report.'",
             "options": [
                 "he was",
                 "was he",
@@ -921,8 +1006,8 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             "options": [
                 "It is John who she loves.",
                 "It was John who loved she.",
-                "It's that John she loves.",
-                "John it is who she loves.",
+                "It is John which she loves.",
+                "It is John who she loves him.",
             ],
             "answer": "It is John who she loves.",
             "explanation": "It-cleft structure: It is/was + [focus element] + that/who + rest of sentence.",
@@ -966,19 +1051,24 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
         {
             "prompt": "Select the substitution example:",
             "options": [
-                "She left and I did too [ ].",
+                "She can drive and I can too [ ].",
                 "I asked him to come but he refused to [ ].",
                 "He said he'd help, and he did so.",
                 "Can he swim? Yes, he can.",
             ],
             "answer": "He said he'd help, and he did so.",
-            "explanation": "'Do so' is a lexical substitution replacing the verb phrase 'help'. Substitution avoids repetition.",
+            "explanation": "'Do so' is a verbal substitution: it replaces the verb phrase 'help'. Substitution avoids repetition.",
         },
         {
-            "prompt": "In 'I could have told you — I nearly did,' what device is used?",
-            "options": ["Inversion", "Substitution", "Ellipsis", "Fronting"],
+            "prompt": "In 'I wanted to help you, but I couldn't,' what device is used?",
+            "options": [
+                "Inversion",
+                "Substitution",
+                "Ellipsis",
+                "Fronting",
+            ],
             "answer": "Ellipsis",
-            "explanation": "'I nearly did [tell you]' — 'tell you' is omitted because it can be recovered from the previous clause.",
+            "explanation": "'Help you' is left out after 'couldn't' because we understand it from the first clause.",
         },
     ],
 
@@ -993,6 +1083,8 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             ],
             "answer": "By the time she arrived, everyone had left.",
             "explanation": "Past perfect (had + p.p.) describes an event completed BEFORE another past event.",
+            "lesson": "Past Perfect",
+            "level": "B1",
         },
         {
             "prompt": "Choose the FUTURE PERFECT: 'By 2030, scientists ___ a cure.'",
@@ -1004,6 +1096,7 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             ],
             "answer": "will have found",
             "explanation": "Future perfect = will have + past participle. Describes an action completed before a future time.",
+            "level": "B2",
         },
         {
             "prompt": "What does the PRESENT PERFECT CONTINUOUS emphasise?",
@@ -1015,13 +1108,14 @@ GRAMMAR_QUESTIONS: dict[str, list[dict]] = {
             ],
             "answer": "The duration or ongoing nature of an action up to now.",
             "explanation": "E.g. 'She has been working all morning.' — focuses on the duration of the activity.",
+            "level": "B1",
         },
     ],
 }
 
 # The CEFR level of each question group. A grammar item covers several groups, so
 # its own level cannot grade them: that filed C1 questions under A1, and the level
-# test picks questions by this value.
+# test picks questions by this value. A question's own "level" wins.
 QUESTION_LEVELS: dict[str, str] = {
     "Articles: A, An, The": "A1",
     "The Verb 'To Be': Am / Is / Are": "A1",
@@ -1044,16 +1138,52 @@ QUESTION_LEVELS: dict[str, str] = {
     "Reported Speech — Statements": "B1",
     "Used to / Would — Past Habits": "B1",
     "Passive Voice": "B2",
-    "Relative Clauses: Defining & Non-Defining": "B2",
+    "Relative Clauses: Defining & Non-Defining": "B1",
     "Second and Third Conditional": "B2",
     "Third Conditional": "B2",
     "Expressing Contrast: Although, Despite, However": "B2",
     "The Subjunctive Mood": "B2",
-    "Advanced Modals: Speculation & Deduction": "C1",
+    "Advanced Modals: Speculation & Deduction": "B2",
     "Inversion for Emphasis": "C1",
     "Cleft Sentences for Focus and Emphasis": "C1",
     "Ellipsis and Substitution": "C1",
     "Perfect Aspect — All Forms": "C1",
+}
+
+# The grammar lesson that teaches each group; None when no lesson does. A question's own
+# "lesson" wins. (Guessing from the title filed 49 of them under Present Simple.)
+QUESTION_LESSONS: dict[str, str | None] = {
+    "Articles: A, An, The": "Articles A/An/The",
+    "The Verb 'To Be': Am / Is / Are": "To Be: Am, Is, Are",
+    "Simple Present Tense": "Present Simple",
+    "Subject Pronouns vs Object Pronouns": None,
+    "There is / There are": "There Is and There Are",
+    "Comparative Adjectives": "Comparatives",
+    "Comparative and Superlative Adjectives": "Superlatives",
+    "Countable and Uncountable Nouns": "Countable and Uncountable Nouns",
+    "Possessive Adjectives and Possessive Pronouns": None,
+    "Simple Past Tense": "Past Simple",
+    "There Is / There Are": "There Is and There Are",
+    "Present Perfect Tense": "Present Perfect",
+    "Modal Verbs: Should, Must, Have To": "Modals of Obligation and Advice",
+    "Modal Verbs — Ability, Permission, Obligation": "Can and Can't",
+    "Gerunds and Infinitives": "Gerunds and Infinitives",
+    "Present & Past Passive Voice": "Passive Voice",
+    "Conditional Sentences: 1st & 2nd": "Conditionals Type 2/3",
+    "Conditionals: Zero and First": "Conditionals Type 1",
+    "Reported Speech — Statements": "Reported Speech",
+    "Used to / Would — Past Habits": None,
+    "Passive Voice": "Passive Voice",
+    "Relative Clauses: Defining & Non-Defining": "Relative Clauses",
+    "Second and Third Conditional": "Conditionals Type 2/3",
+    "Third Conditional": "Conditionals Type 2/3",
+    "Expressing Contrast: Although, Despite, However": None,
+    "The Subjunctive Mood": None,
+    "Advanced Modals: Speculation & Deduction": None,
+    "Inversion for Emphasis": None,
+    "Cleft Sentences for Focus and Emphasis": None,
+    "Ellipsis and Substitution": None,
+    "Perfect Aspect — All Forms": None,
 }
 
 # Test exam → levels map (used to assign questions)
@@ -1087,56 +1217,26 @@ async def seed_questions(db: AsyncSession, fix_levels: bool = False):
     result = await db.execute(select(GrammarItem))
     grammar_items = {g.title: g for g in result.scalars().all()}
 
-    def get_mapped_grammar(title: str):
-        t = title.lower()
-        if "articles" in t:
-            target = "Articles A/An/The"
-        elif "present simple" in t or "simple present" in t or "verb 'to be'" in t or "subject pronouns" in t or "possessive adjectives" in t or "there is / there are" in t or "there is/are" in t:
-            target = "Present Simple"
-        elif "present continuous" in t:
-            target = "Present Continuous"
-        elif "past simple" in t or "simple past" in t or "used to" in t:
-            target = "Past Simple"
-        elif "future with will" in t or "will" in t:
-            target = "Future with Will"
-        elif "comparative" in t and "superlative" not in t:
-            target = "Comparatives"
-        elif "superlative" in t:
-            target = "Superlatives"
-        elif "present perfect" in t:
-            target = "Present Perfect"
-        elif "conditionals: zero and first" in t or "conditional sentences: 1st" in t or "conditionals type 1" in t or "zero and first" in t:
-            target = "Conditionals Type 1"
-        elif "relative clause" in t:
-            target = "Relative Clauses"
-        elif "passive voice" in t:
-            target = "Passive Voice"
-        elif "conditionals type 2/3" in t or "second and third conditional" in t or "third conditional" in t or "subjunctive" in t:
-            target = "Conditionals Type 2/3"
-        else:
-            target = "Present Simple" # Default fallback
-        return grammar_items.get(target)
-
     total = 0
     misfiled = 0
     level_map: dict[str, list] = {}  # level → list of QuestionItem
 
     for title, questions in GRAMMAR_QUESTIONS.items():
-        grammar = get_mapped_grammar(title)
-        if not grammar:
-            print(f"    ⚠️  Grammar item not found in DB: '{title}' — skipping")
-            continue
-
         for q in questions:
+            level = q.get("level", QUESTION_LEVELS[title])
+            lesson = q.get("lesson", QUESTION_LESSONS[title])
+            grammar = grammar_items.get(lesson) if lesson else None
+            if lesson and not grammar:
+                print(f"    ⚠️  Grammar lesson not found in DB: '{lesson}' — question left unlinked")
             stored = present.get((q["prompt"], tuple(q["options"])))
             if stored is not None:
-                if stored.difficulty_level != QUESTION_LEVELS[title]:
+                if stored.difficulty_level != level:
                     # An older seed filed some of these too low, but an admin may
                     # also have moved one: change it only when asked.
                     misfiled += 1
-                    print(f"    level {stored.difficulty_level} (seed says {QUESTION_LEVELS[title]}): {stored.prompt}")
+                    print(f"    level {stored.difficulty_level} (seed says {level}): {stored.prompt}")
                     if fix_levels:
-                        stored.difficulty_level = QUESTION_LEVELS[title]
+                        stored.difficulty_level = level
                 if stored.is_active:
                     level_map.setdefault(stored.difficulty_level, []).append(stored)
                 continue
@@ -1146,13 +1246,14 @@ async def seed_questions(db: AsyncSession, fix_levels: bool = False):
                 options=q["options"],
                 answer={"correct": q["answer"]},
                 explanation=q["explanation"],
-                difficulty_level=QUESTION_LEVELS[title],
-                grammar_id=grammar.id,
-                tags=[grammar.topic] if grammar.topic else [],
-                is_active=True,
+                difficulty_level=level,
+                grammar_id=grammar.id if grammar else None,
+                tags=["grammar"],
+                is_active=q.get("is_active", True),
             )
             db.add(item)
-            level_map.setdefault(item.difficulty_level, []).append(item)
+            if item.is_active:
+                level_map.setdefault(item.difficulty_level, []).append(item)
             total += 1
 
     await db.commit()
