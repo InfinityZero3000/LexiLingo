@@ -217,11 +217,23 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
   }
 
   bool _blockedByHearts(LearningProvider provider) {
-    final lastQuestion =
-        provider.currentExerciseIndex >= provider.totalExercises - 1;
-    if (!provider.isOutOfHearts || lastQuestion) return false;
+    if (!provider.isOutOfHearts || provider.isLastExercise) return false;
     _showHeartsSheet();
     return true;
+  }
+
+  Future<void> _close() async {
+    final provider = _provider;
+    final saved =
+        provider != null &&
+        _ownsLesson(provider) &&
+        provider.isCompleted &&
+        !provider.isCompleting &&
+        !provider.completionFailed;
+    // The lesson is over and its result is in: nothing to warn about.
+    if (saved) return Navigator.of(context).pop(true);
+    final shouldExit = await _showExitDialog(context);
+    if (shouldExit == true && mounted) Navigator.of(context).pop();
   }
 
   bool _ownsLesson(LearningProvider provider) =>
@@ -287,7 +299,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     if (!_wasAnswered && nowAnswered) {
       final correct = answer.isCorrect;
       _feedbackId = answer.questionAttemptId;
-      final last = provider.currentExerciseIndex + 1 >= provider.totalExercises;
+      final last = provider.isLastExercise;
       _feedback = correct
           ? switch (last ? 0 : provider.confirmedRun) {
               5 => LearningCue.five,
@@ -316,24 +328,12 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
-        if (didPop) return;
-        final shouldExit = await _showExitDialog(context);
-        if (shouldExit == true && context.mounted) {
-          Navigator.of(context).pop();
-        }
+        if (!didPop) await _close();
       },
       child: Scaffold(
         appBar: AppBar(
           title: Text('lesson.sessionTitle'.tr()),
-          leading: IconButton(
-            icon: const Icon(Icons.close),
-            onPressed: () async {
-              final shouldExit = await _showExitDialog(context);
-              if (shouldExit == true && context.mounted) {
-                Navigator.of(context).pop();
-              }
-            },
-          ),
+          leading: IconButton(icon: const Icon(Icons.close), onPressed: _close),
           actions: [
             // TTS Speed Control Button
             const TtsSpeedButton(),
@@ -537,7 +537,11 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                   ),
 
                   // Action buttons
-                  _buildActionButtons(context, provider),
+                  ValueListenableBuilder(
+                    valueListenable: provider.answersSent,
+                    builder: (context, _, _) =>
+                        _buildActionButtons(context, provider),
+                  ),
                 ],
               );
             },
@@ -973,9 +977,10 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
   }
 
   Widget _buildActionButtons(BuildContext context, LearningProvider provider) {
-    final answered = provider.isCurrentAnswered;
+    final grading = provider.isGradingCurrent;
+    final answered = provider.isCurrentAnswered && !grading;
     final correct = provider.isCurrentCorrect ?? false;
-    final canCheckDraft = provider.hasCurrentDraftAnswer;
+    final canCheckDraft = provider.hasCurrentDraftAnswer && !grading;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final primaryColor = AppColorRoles.primary(isDark);
@@ -1011,9 +1016,14 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
               // Skip — always visible, outlined pill
               Expanded(
                 child: OutlinedButton(
-                  onPressed: () {
-                    if (!_blockedByHearts(provider)) provider.skipExercise();
-                  },
+                  // Moving on now could finish the lesson without this answer.
+                  onPressed: grading
+                      ? null
+                      : () {
+                          if (!_blockedByHearts(provider)) {
+                            provider.skipExercise();
+                          }
+                        },
                   style: OutlinedButton.styleFrom(
                     foregroundColor: primaryColor,
                     side: BorderSide(
@@ -1115,19 +1125,22 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     BuildContext context,
     LearningProvider provider,
   ) {
-    final score = provider.score;
     final reviewItems = provider.reviewItems;
-    final total = provider.totalExercises;
-    final percentage = total == 0 ? 0 : (score / total * 100).toInt();
     final saving = provider.isCompleting;
     final response = provider.lessonResult;
     final result = response?.attemptId == provider.currentAttempt?.attemptId
         ? response
         : null;
+    final score = result?.correctAnswers ?? provider.score;
+    final total = result?.totalQuestions ?? provider.totalExercises;
+    final percentage =
+        result?.finalScore.toInt() ??
+        (total == 0 ? 0 : (score / total * 100).toInt());
     final passMark = result?.passThreshold ?? kDefaultLessonPassMark;
     final passed = result?.passed ?? percentage >= passMark;
     final excellent = passed && percentage >= kDefaultLessonPassMark;
-    final pending = saving && result == null;
+    // A resumed attempt has answers this session never saw: no score of our own.
+    final pending = result == null && (saving || provider.isResumedAttempt);
 
     final attemptId = result?.attemptId;
     final eventId = !pending && passed && attemptId != null
@@ -1211,7 +1224,13 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                           ],
                         ),
                       ),
-                      if (pending)
+                      if (pending && !saving)
+                        Icon(
+                          Icons.cloud_off_rounded,
+                          color: context.status.warning,
+                          size: 72,
+                        )
+                      else if (pending)
                         const SizedBox(
                           width: 56,
                           height: 56,
@@ -1287,21 +1306,24 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                           ],
                         ),
                       const SizedBox(height: 12),
-                      Text(
-                        textAlign: TextAlign.center,
-                        'lesson.scoreSummary'.tr(
-                          namedArgs: {
-                            'score': '$score',
-                            'total': '$total',
-                            'percentage': '$percentage',
-                          },
-                        ),
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: AppColorRoles.textSecondary(
-                            Theme.of(context).brightness == Brightness.dark,
+                      if (!provider.isResumedAttempt || result != null)
+                        Text(
+                          textAlign: TextAlign.center,
+                          'lesson.scoreSummary'.tr(
+                            namedArgs: {
+                              'score': '$score',
+                              'total': '$total',
+                              'percentage': '$percentage',
+                            },
                           ),
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                color: AppColorRoles.textSecondary(
+                                  Theme.of(context).brightness ==
+                                      Brightness.dark,
+                                ),
+                              ),
                         ),
-                      ),
                       if (!passed && !pending) ...[
                         const SizedBox(height: 4),
                         Text(

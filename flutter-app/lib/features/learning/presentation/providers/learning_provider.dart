@@ -139,6 +139,34 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   int _hintsRemaining = 3;
   DateTime? _exerciseStartTime;
   LessonComplete? _lessonResult;
+  int _lessonRequest = 0;
+
+  /// Questions an earlier session already had graded, by position.
+  Set<int> _gradedBefore = {};
+
+  /// This session holds only part of the attempt's answers, so its own count
+  /// is not the score; the server's is.
+  bool get isResumedAttempt => _gradedBefore.isNotEmpty;
+
+  /// The answer on screen is with the server and has no verdict yet.
+  bool get isGradingCurrent => isCurrentAnswered && isCurrentCorrect == null;
+
+  /// Ticks when an answer goes out. On its own, so the exercise is not redrawn
+  /// as answered before it has a verdict.
+  ValueListenable<int> get answersSent => _answersSent;
+  final ValueNotifier<int> _answersSent = ValueNotifier(0);
+
+  /// Nothing left to ask after the question on screen.
+  bool get isLastExercise =>
+      _nextOpenIndex(_currentExerciseIndex + 1) >= totalExercises;
+
+  int _nextOpenIndex(int from) {
+    var index = from;
+    while (index < totalExercises && _gradedBefore.contains(index)) {
+      index++;
+    }
+    return index;
+  }
 
   LessonEntity? get currentLesson => _currentLesson;
   LessonAttempt? get currentAttempt => _currentAttempt;
@@ -267,6 +295,8 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
 
   Future<void> startLesson(String courseId, String lessonId) async {
     final epoch = resetEpoch;
+    final request = ++_lessonRequest;
+    bool stale() => isStale(epoch) || request != _lessonRequest;
     _courseId = courseId;
     _lessonId = lessonId;
     _isLoading = true;
@@ -288,7 +318,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
       final attemptResult = await _startLessonUseCase(
         StartLessonParams(lessonId: lessonId),
       );
-      if (isStale(epoch)) {
+      if (stale()) {
         contentRequest.ignore();
         return;
       }
@@ -311,7 +341,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
         );
 
         final contentResult = await contentRequest;
-        if (isStale(epoch)) return;
+        if (stale()) return;
         contentResult.fold(_applyBlockingFailure, (lesson) {
           if (lesson.exercises.isEmpty) {
             _isContentUnavailable = true;
@@ -324,15 +354,15 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
 
       // A resumed attempt has graded some questions already, and the server
       // answers each question once: asking one again returns the old verdict
-      // whatever is picked now. Carry on after the last graded one.
+      // whatever is picked now. Ask only the ones without a verdict.
       final answered = (attempt?.answeredQuestionIds ?? const <String>[])
           .toSet();
       final lesson = _currentLesson;
-      var resumeAt = 0;
-      if (lesson != null && answered.isNotEmpty) {
-        resumeAt = lesson.exercises.indexWhere((e) => !answered.contains(e.id));
-        if (resumeAt < 0) resumeAt = lesson.exercises.length;
-      }
+      _gradedBefore = {
+        for (final (i, e) in (lesson?.exercises ?? const <Exercise>[]).indexed)
+          if (answered.contains(e.id)) i,
+      };
+      final resumeAt = _nextOpenIndex(0);
       _currentExerciseIndex = resumeAt;
       _userAnswers = {};
       _draftAnswers = {};
@@ -348,7 +378,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
         unawaited(_completeLesson());
       }
     } catch (e) {
-      if (isStale(epoch)) return;
+      if (stale()) return;
       _error = userErrorText(e);
       _isLoading = false;
       notifyListeners();
@@ -375,6 +405,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     final timeSpentMs = _exerciseStartTime != null
         ? DateTime.now().difference(_exerciseStartTime!).inMilliseconds
         : 5000;
+    _answersSent.value++;
 
     final epoch = resetEpoch;
     final result = await _submitAnswerUseCase(
@@ -469,7 +500,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     if (_currentLesson == null || _currentExerciseIndex >= totalExercises) {
       return;
     }
-    _currentExerciseIndex++;
+    _currentExerciseIndex = _nextOpenIndex(_currentExerciseIndex + 1);
     _exerciseStartTime = DateTime.now();
     if (_currentExerciseIndex >= totalExercises) {
       _completeLesson();
@@ -700,6 +731,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   void clearLesson() {
     _currentLesson = null;
     _currentAttempt = null;
+    _gradedBefore = {};
     _currentExerciseIndex = 0;
     _userAnswers = {};
     _draftAnswers = {};

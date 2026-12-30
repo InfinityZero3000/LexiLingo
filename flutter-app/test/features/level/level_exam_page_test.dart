@@ -11,6 +11,7 @@ class _Source extends ProficiencyDataSource {
 
   Map<String, dynamic> eligibility;
   Map<String, String>? submitted;
+  Duration timeAllowed = const Duration(minutes: 10);
   List<Map<String, dynamic>> sections = [
     {'level': 'A2', 'correct': 1, 'total': 2, 'passed': false},
   ];
@@ -22,7 +23,7 @@ class _Source extends ProficiencyDataSource {
   Future<Map<String, dynamic>> startLevelExam() async => {
     'attempt_id': 'a1',
     'expires_at': DateTime.now()
-        .add(const Duration(minutes: 10))
+        .add(timeAllowed)
         .toUtc()
         .toIso8601String(),
     'answers': <String, dynamic>{},
@@ -107,6 +108,71 @@ Future<void> _pump(WidgetTester tester, _Source source) async {
 }
 
 void main() {
+  testWidgets('at time-up the answers given so far are submitted', (
+    tester,
+  ) async {
+    final source = _Source({
+      'available': true,
+      'reason': 'ready',
+      'target_level': 'A2',
+    })..timeAllowed = const Duration(milliseconds: 700);
+    await _pump(tester, source);
+    await tester.tap(find.text('levelExam.start'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('right'));
+    await tester.pump();
+    expect(source.submitted, isNull);
+
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 800)),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(source.submitted, {'q1': 'right'});
+    expect(find.text('levelExam.failedTitle'), findsOneWidget);
+  });
+
+  testWidgets('Back leaves an open sitting once the learner confirms', (
+    tester,
+  ) async {
+    final source = _Source({
+      'available': true,
+      'reason': 'ready',
+      'target_level': 'A2',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ChangeNotifierProvider(
+                  create: (_) => LevelExamProvider(dataSource: source),
+                  child: const LevelExamPage(),
+                ),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('levelExam.start'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('levelExam.leaveBody'), findsOneWidget);
+    await tester.tap(find.text('levelExam.leave'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('open'), findsOneWidget);
+    expect(source.submitted, isNull);
+  });
+
   testWidgets('a cooldown is its own message', (tester) async {
     await _pump(
       tester,

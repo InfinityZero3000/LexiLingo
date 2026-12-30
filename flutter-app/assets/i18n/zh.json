@@ -3372,7 +3372,11 @@
     "gateNoQuestions": "下一等级的考试暂不可用。",
     "gatePoolExhausted": "你最近已做过下一等级的全部题目。新题目将于 {time} 开放。",
     "gateMaxLevel": "你已被认证为最高等级。",
-    "gateError": "无法加载考试，请重试。"
+    "gateError": "无法加载考试，请重试。",
+    "leaveTitle": "要离开考试吗？",
+    "leaveBody": "计时会继续，已选的答案不会保留。在时间结束前您可以回来；时间一到，本次将计为未通过。",
+    "leave": "离开",
+    "submitError": "答案未能提交，请重试。"
   },
   "coreKit": {
     "typeToConfirm": "请输入“{text}”以确认",

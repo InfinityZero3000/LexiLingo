@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -85,6 +86,8 @@ class _Repo implements LearningRepository {
   final LessonComplete outcome;
   int starts = 0;
   bool failSave = false;
+  List<String> answered = const [];
+  Completer<void>? grading;
 
   @override
   Future<Either<Failure, LessonAttempt>> startLesson(String lessonId) async {
@@ -97,6 +100,7 @@ class _Repo implements LearningRepository {
         totalQuestions: 2,
         livesRemaining: 3,
         hintsAvailable: 3,
+        answeredQuestionIds: answered,
       ),
     );
   }
@@ -124,16 +128,19 @@ class _Repo implements LearningRepository {
     required int timeSpentMs,
     bool hintUsed = false,
     double? confidenceScore,
-  }) async => const Right(
-    AnswerResponse(
-      questionAttemptId: 'qa',
-      isCorrect: true,
-      xpEarned: 0,
-      livesRemaining: 3,
-      hintsRemaining: 3,
-      currentScore: 0,
-    ),
-  );
+  }) async {
+    await grading?.future;
+    return const Right(
+      AnswerResponse(
+        questionAttemptId: 'qa',
+        isCorrect: true,
+        xpEarned: 0,
+        livesRemaining: 3,
+        hintsRemaining: 3,
+        currentScore: 0,
+      ),
+    );
+  }
 
   @override
   Future<Either<Failure, LessonComplete>> completeLesson(String id) async =>
@@ -209,6 +216,7 @@ void main() {
     String lang, {
     List<SingleChildWidget> extra = const [],
     _Progress? progress,
+    int questions = 2,
   }) async {
     final provider = LearningProvider(
       startLessonUseCase: StartLessonUseCase(repository: repo),
@@ -254,13 +262,76 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    for (var i = 0; i < 2; i++) {
+    for (var i = 0; i < questions; i++) {
       await tester.tap(find.text('bravo'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(lang == 'en' ? 'Continue' : 'Tiếp tục'));
       await tester.pumpAndSettle();
     }
   }
+
+  testWidgets('a resumed lesson shows the score the server recorded', (
+    tester,
+  ) async {
+    final repo = _Repo(
+      const LessonComplete(
+        attemptId: 'a1',
+        passed: true,
+        finalScore: 100,
+        totalXpEarned: 0,
+        timeSpentSeconds: 30,
+        accuracy: 100,
+        starsEarned: 3,
+        achievementsUnlocked: [],
+        totalQuestions: 2,
+        correctAnswers: 2,
+        wrongAnswers: 0,
+        hintsUsed: 0,
+      ),
+    )..answered = const ['1'];
+    await finish(tester, repo, 'en', questions: 1);
+
+    expect(find.text('You scored 2/2 (100%)'), findsOneWidget);
+  });
+
+  testWidgets('a resumed lesson that could not be saved claims no score', (
+    tester,
+  ) async {
+    final repo = _Repo(_outcome(passed: true, score: 100))
+      ..answered = const ['1']
+      ..failSave = true;
+    await finish(tester, repo, 'en', questions: 1);
+
+    expect(find.textContaining('You scored'), findsNothing);
+    expect(find.text('Not passed yet'), findsNothing);
+  });
+
+  testWidgets('closing a saved lesson does not ask again', (tester) async {
+    await finish(tester, _Repo(_outcome(passed: true, score: 100)), 'en');
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Exit Lesson?'), findsNothing);
+    expect(find.byType(LearningSessionScreen), findsNothing);
+  });
+
+  testWidgets('no moving on while an answer is being graded', (tester) async {
+    final repo = _Repo(_outcome(passed: true, score: 100))
+      ..grading = Completer<void>();
+    await finish(tester, repo, 'en', questions: 0);
+    await tester.tap(find.text('bravo'));
+    await tester.pump();
+
+    final skip = find.widgetWithText(OutlinedButton, 'Skip');
+    expect(tester.widget<OutlinedButton>(skip).onPressed, isNull);
+    expect(find.text('Continue'), findsNothing);
+
+    repo.grading!.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<OutlinedButton>(skip).onPressed, isNotNull);
+    expect(find.text('Continue'), findsOneWidget);
+  });
 
   testWidgets('a perfect lesson offers a collapsed answer review', (
     tester,

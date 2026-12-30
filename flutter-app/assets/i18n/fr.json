@@ -3372,7 +3372,11 @@
     "gateNoQuestions": "L'examen du niveau suivant n'est pas encore disponible.",
     "gatePoolExhausted": "Vous avez vu récemment toutes nos questions pour le niveau suivant. De nouvelles questions seront disponibles à partir de {time}.",
     "gateMaxLevel": "Vous êtes certifié au niveau le plus élevé.",
-    "gateError": "Impossible de charger l'examen. Veuillez réessayer."
+    "gateError": "Impossible de charger l'examen. Veuillez réessayer.",
+    "leaveTitle": "Quitter l’examen ?",
+    "leaveBody": "Le chronomètre continue et les réponses choisies ne sont pas conservées. Vous pouvez revenir tant qu’il reste du temps ; ensuite, cet essai compte comme non réussi.",
+    "leave": "Quitter",
+    "submitError": "Vos réponses n’ont pas pu être envoyées. Veuillez réessayer."
   },
   "coreKit": {
     "typeToConfirm": "Saisissez « {text} » pour confirmer",

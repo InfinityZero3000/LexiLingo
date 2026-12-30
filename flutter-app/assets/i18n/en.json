@@ -3372,7 +3372,11 @@
     "gateNoQuestions": "The exam for your next level is not available yet.",
     "gatePoolExhausted": "You have recently seen every question we have for your next level. New questions open from {time}.",
     "gateMaxLevel": "You are certified at the highest level.",
-    "gateError": "Could not load the exam. Please try again."
+    "gateError": "Could not load the exam. Please try again.",
+    "leaveTitle": "Leave the exam?",
+    "leaveBody": "The clock keeps running and the answers you have picked are not kept. You can come back until time runs out; after that this counts as a try you did not pass.",
+    "leave": "Leave",
+    "submitError": "Your answers could not be sent. Please try again."
   },
   "coreKit": {
     "typeToConfirm": "Type \"{text}\" to confirm",
