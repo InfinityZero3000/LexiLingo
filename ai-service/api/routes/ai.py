@@ -1,27 +1,19 @@
 """
 AI interaction routes
 
-Endpoints for logging AI interactions and analytics
+TraceCAG analysis, monitoring and health endpoints
 """
 
 import logging
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from bson import ObjectId
-from datetime import datetime, timezone
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from typing import List, Dict, Any, Optional
+from typing import Dict, Any, Optional
 from pydantic import BaseModel, Field
 
 from api.core.database import get_database
-from api.core.auth import AuthenticatedUser, enforce_user_scope, get_current_user
-from api.models.schemas import (
-    LogInteractionRequest,
-    LogInteractionResponse
-)
 from api.models.schemas import MAX_CHAT_MESSAGE_CHARS
-from api.models.ai_repository import AIRepository
 from api.services.trace_cag import get_trace_cag
 from api.services.learner_card import backend_profile
 from api.routes.admin import verify_admin_api_key
@@ -364,190 +356,4 @@ async def check_system_health(
         raise HTTPException(
             status_code=500,
             detail=f"Failed to check health: {str(e)}"
-        )
-
-
-# ============================================================
-# LEGACY ENDPOINTS (for logging interactions)
-# ============================================================
-
-@router.post(
-    "/interactions",
-    response_model=LogInteractionResponse,
-    summary="Log AI interaction"
-)
-async def log_interaction(
-    request: LogInteractionRequest,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_database),
-):
-    """
-    Log an AI interaction to database.
-    
-    Called by Flutter app after each AI analysis.
-    """
-    try:
-        auth_user_id = enforce_user_scope(current_user, request.user_id)
-        request = request.model_copy(update={"user_id": auth_user_id})
-        repo = AIRepository(db)
-        interaction_id = await repo.log_interaction(request)
-        
-        return LogInteractionResponse(
-            interaction_id=interaction_id,
-            message="Interaction logged successfully"
-        )
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to log interaction: {str(e)}"
-        )
-
-
-@router.get(
-    "/interactions/user/{user_id}",
-    response_model=List[Dict[str, Any]],
-    summary="Get user interactions"
-)
-async def get_user_interactions(
-    user_id: str,
-    limit: int = 100,
-    skip: int = 0,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_database),
-):
-    """
-    Get user's interaction history.
-    
-    Useful for Flutter app to show user progress.
-    """
-    try:
-        enforce_user_scope(current_user, user_id)
-        repo = AIRepository(db)
-        interactions = await repo.get_user_interactions(user_id, limit, skip)
-        
-        return interactions
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to get interactions: {str(e)}"
-        )
-
-
-@router.get(
-    "/interactions/session/{session_id}",
-    response_model=List[Dict[str, Any]],
-    summary="Get session interactions"
-)
-async def get_session_interactions(
-    session_id: str,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_database),
-):
-    """Get all interactions in a chat session."""
-    try:
-        repo = AIRepository(db)
-        cursor = repo.collection.find(
-            {"session_id": session_id, "user_id": current_user.user_id}
-        ).sort("created_at", 1)
-        docs = await cursor.to_list(length=1000)
-        interactions = [repo._normalize_doc(doc) for doc in docs]
-        
-        return interactions
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to get session interactions: {str(e)}"
-        )
-
-
-@router.post(
-    "/interactions/{interaction_id}/feedback",
-    summary="Update interaction feedback"
-)
-async def update_feedback(
-    interaction_id: str,
-    feedback: Dict[str, Any],
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_database),
-):
-    """
-    Update interaction with user feedback.
-    
-    Called when user rates AI response or provides corrections.
-    """
-    try:
-        repo = AIRepository(db)
-        update_doc = {
-            "$set": {
-                "feedback": feedback,
-                "feedback_updated_at": datetime.now(timezone.utc),
-            }
-        }
-        result = await repo.collection.update_one(
-            {"interaction_id": interaction_id, "user_id": current_user.user_id},
-            update_doc,
-        )
-        success = result.matched_count > 0
-        if not success and ObjectId.is_valid(interaction_id):
-            result = await repo.collection.update_one(
-                {"_id": ObjectId(interaction_id), "user_id": current_user.user_id},
-                update_doc,
-            )
-            success = result.matched_count > 0
-        
-        if not success:
-            raise HTTPException(
-                status_code=404,
-                detail="Interaction not found"
-            )
-        
-        return {"message": "Feedback updated successfully"}
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to update feedback: {str(e)}"
-        )
-
-
-@router.get(
-    "/analytics/user/{user_id}/errors",
-    response_model=List[Dict[str, Any]],
-    summary="Get user error statistics"
-)
-async def get_user_error_stats(
-    user_id: str,
-    days: int = 30,
-    current_user: AuthenticatedUser = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_database),
-):
-    """
-    Get aggregated error statistics for user.
-    
-    Useful for showing learning progress in Flutter app.
-    """
-    try:
-        enforce_user_scope(current_user, user_id)
-        repo = AIRepository(db)
-        stats = await repo.get_user_error_stats(user_id, days)
-        
-        return stats
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to get error stats: {str(e)}"
         )

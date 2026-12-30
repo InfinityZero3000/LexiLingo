@@ -584,11 +584,6 @@ well-known không có tiền tố này.
 | `GET` | `/api/v1/ai/monitoring/metrics/{metric_name}` |
 | `GET` | `/api/v1/ai/monitoring/system` |
 | `GET` | `/api/v1/ai/monitoring/health` |
-| `POST` | `/api/v1/ai/interactions` |
-| `GET` | `/api/v1/ai/interactions/user/{user_id}` |
-| `GET` | `/api/v1/ai/interactions/session/{session_id}` |
-| `POST` | `/api/v1/ai/interactions/{interaction_id}/feedback` |
-| `GET` | `/api/v1/ai/analytics/user/{user_id}/errors` |
 | `GET` | `/api/v1/ai/translate` |
 
 ### AI Admin và Ollama

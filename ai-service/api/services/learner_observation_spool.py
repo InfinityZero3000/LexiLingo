@@ -473,6 +473,8 @@ class SpoolForwarder:
         lease_expired = now - timedelta(seconds=self._lease_seconds)
         marker = await self._audit_collection.find_one_and_update(
             {
+                # The spool writes its markers without a top-level user_id; nothing else is replayed.
+                "user_id": {"$exists": False},
                 "$or": [
                     {"observation_reconcile.status": {"$in": ["pending", "retry"]}},
                     {

@@ -1,2 +1,7 @@
 # API breaks accepted on purpose, one per line exactly as scripts/api_contract.py prints them, then
 # two spaces, "# " and the reason. A line can go once its change has been on dev.
+GET /api/v1/ai/analytics/user/{user_id}/errors: endpoint removed  # no released app calls it
+GET /api/v1/ai/interactions/session/{session_id}: endpoint removed  # no released app calls it
+GET /api/v1/ai/interactions/user/{user_id}: endpoint removed  # no released app calls it
+POST /api/v1/ai/interactions/{interaction_id}/feedback: endpoint removed  # no released app calls it
+POST /api/v1/ai/interactions: endpoint removed  # no released app calls it
