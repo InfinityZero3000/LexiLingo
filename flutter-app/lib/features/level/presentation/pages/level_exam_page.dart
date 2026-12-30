@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/app_loader.dart';
+import 'package:lexilingo_app/core/widgets/confirm_dialog.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/features/level/presentation/level_sync.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/level_exam_provider.dart';
@@ -22,6 +23,9 @@ class LevelExamPage extends StatefulWidget {
 class _LevelExamPageState extends State<LevelExamPage> {
   Timer? _clock;
   bool _promoted = false;
+  bool _autoSubmitted = false;
+  static const _resubmitAfter = Duration(seconds: 15);
+  DateTime? _submitAgainAt;
 
   @override
   void initState() {
@@ -31,7 +35,11 @@ class _LevelExamPageState extends State<LevelExamPage> {
     });
     // Repaints the time left; the deadline itself is the server's.
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && context.read<LevelExamProvider>().sitting) setState(() {});
+      if (!mounted) return;
+      final exam = context.read<LevelExamProvider>();
+      if (!exam.sitting) return;
+      setState(() {});
+      _submitWhenDue(exam);
     });
   }
 
@@ -41,10 +49,36 @@ class _LevelExamPageState extends State<LevelExamPage> {
     super.dispose();
   }
 
-  Future<void> _submit(LevelExamProvider exam) async {
+  /// At time-up what is answered goes in; the server takes it for one more
+  /// minute, so a failed send is tried again.
+  void _submitWhenDue(LevelExamProvider exam) {
+    if (!exam.submitDue || exam.loading) return;
+    final now = DateTime.now();
+    if (_submitAgainAt?.isAfter(now) ?? false) return;
+    _submitAgainAt = now.add(_resubmitAfter);
+    final first = !_autoSubmitted;
+    _autoSubmitted = true;
+    unawaited(_submit(exam, tellFailure: first));
+  }
+
+  Future<void> _leave() async {
+    final leave = await showConfirm(
+      context,
+      title: 'levelExam.leaveTitle'.tr(),
+      message: 'levelExam.leaveBody'.tr(),
+      confirmLabel: 'levelExam.leave'.tr(),
+      danger: true,
+    );
+    if (leave && mounted) Navigator.of(context).pop(_promoted);
+  }
+
+  Future<void> _submit(
+    LevelExamProvider exam, {
+    bool tellFailure = true,
+  }) async {
     final promoted = await exam.submit();
-    if (mounted && exam.result == null && exam.sitting) {
-      AppNotifier.error('levelExam.gateError'.tr());
+    if (tellFailure && mounted && exam.result == null && exam.sitting) {
+      AppNotifier.error('levelExam.submitError'.tr());
     }
     if (promoted && mounted) {
       _promoted = true;
@@ -72,6 +106,9 @@ class _LevelExamPageState extends State<LevelExamPage> {
     }
     return PopScope(
       canPop: !exam.sitting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_leave());
+      },
       child: Scaffold(
         appBar: AppBar(title: Text('levelExam.title'.tr())),
         body: SafeArea(
@@ -262,7 +299,7 @@ class _Sitting extends StatelessWidget {
                 onPressed: exam.loading
                     ? null
                     : last
-                    ? (exam.allAnswered ? onSubmit : null)
+                    ? (exam.canSubmit ? onSubmit : null)
                     : () => exam.goTo(exam.index + 1),
                 child: Text(
                   (last ? 'levelExam.submit' : 'levelExam.next').tr(),

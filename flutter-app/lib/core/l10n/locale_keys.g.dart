@@ -1846,4 +1846,8 @@ abstract class LocaleKeys {
   static const grammarLibrary_emptyDescription =
       'grammarLibrary.emptyDescription';
   static const grammarLibrary_examples = 'grammarLibrary.examples';
+  static const levelExam_leaveTitle = 'levelExam.leaveTitle';
+  static const levelExam_leaveBody = 'levelExam.leaveBody';
+  static const levelExam_leave = 'levelExam.leave';
+  static const levelExam_submitError = 'levelExam.submitError';
 }

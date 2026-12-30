@@ -3372,7 +3372,11 @@
     "gateNoQuestions": "El examen del siguiente nivel aún no está disponible.",
     "gatePoolExhausted": "Has visto hace poco todas nuestras preguntas de tu siguiente nivel. Habrá preguntas nuevas desde {time}.",
     "gateMaxLevel": "Estás certificado en el nivel más alto.",
-    "gateError": "No se pudo cargar el examen. Inténtalo de nuevo."
+    "gateError": "No se pudo cargar el examen. Inténtalo de nuevo.",
+    "leaveTitle": "¿Salir del examen?",
+    "leaveBody": "El reloj sigue corriendo y las respuestas que has elegido no se guardan. Puedes volver mientras quede tiempo; después, contará como un intento no aprobado.",
+    "leave": "Salir",
+    "submitError": "No se pudieron enviar tus respuestas. Inténtalo de nuevo."
   },
   "coreKit": {
     "typeToConfirm": "Escribe «{text}» para confirmar",
