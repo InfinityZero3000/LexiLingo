@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/network/response_models.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'package:lexilingo_app/features/mistakes/data/mistake_notebook_remote_datasource.dart';
 import 'package:lexilingo_app/features/mistakes/data/mistake_notebook_repository.dart';
@@ -254,6 +255,29 @@ void main() {
       expect(remote.deletedIds, ['review-delete']);
     });
 
+    test('a mistake deleted elsewhere does not hold back the queue', () async {
+      final remote = _FakeMistakeRemoteDataSource();
+      final repository = MistakeNotebookRepository(remoteDataSource: remote);
+      await repository.saveMistake(_entry(id: 'gone'));
+      await repository.saveMistake(_entry(id: 'kept'));
+
+      remote.shouldFail = true;
+      await repository.markReviewed('gone');
+      await repository.markReviewed('kept');
+      remote
+        ..shouldFail = false
+        ..missingIds.add('gone');
+      await repository.getEntries();
+
+      expect(remote.reviewedIds, ['kept']);
+      final prefs = await SharedPreferences.getInstance();
+      const key = 'mistake_notebook_pending_ops_v1';
+      expect(jsonDecode(prefs.getString(key)!), isEmpty);
+
+      await repository.reopen('gone');
+      expect(jsonDecode(prefs.getString(key)!), isEmpty);
+    });
+
     test('scopes local entries by active user', () async {
       final repository = MistakeNotebookRepository();
 
@@ -296,6 +320,7 @@ class _FakeMistakeRemoteDataSource implements MistakeNotebookRemoteDataSource {
   final reviewedIds = <String>[];
   final reopenedIds = <String>[];
   final deletedIds = <String>[];
+  final missingIds = <String>{};
   bool shouldFail;
   bool failDeletes = false;
   int saveCalls = 0;
@@ -320,10 +345,21 @@ class _FakeMistakeRemoteDataSource implements MistakeNotebookRemoteDataSource {
     return entry;
   }
 
+  void _requireStored(String id) {
+    if (!missingIds.contains(id)) return;
+    throw ApiErrorException(
+      ErrorResponseEnvelope.fromJson({
+        'error': {'code': 'NOT_FOUND', 'message': 'Mistake not found'},
+        'meta': {'request_id': 'request', 'timestamp': '2026-01-01T00:00:00Z'},
+      }),
+    );
+  }
+
   @override
   Future<MistakeNotebookEntry> markReviewed(String id) async {
     if (shouldFail) throw Exception('offline');
     await onReview?.call();
+    _requireStored(id);
     reviewedIds.add(id);
     return saved.firstWhere((entry) => entry.id == id);
   }
@@ -331,6 +367,7 @@ class _FakeMistakeRemoteDataSource implements MistakeNotebookRemoteDataSource {
   @override
   Future<MistakeNotebookEntry> reopen(String id) async {
     if (shouldFail) throw Exception('offline');
+    _requireStored(id);
     reopenedIds.add(id);
     return saved.firstWhere((entry) => entry.id == id);
   }

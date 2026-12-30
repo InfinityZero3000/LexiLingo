@@ -416,15 +416,21 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
         rescuedIds: pending.rescuedIds,
       );
       if (isStale(epoch)) return null;
-      _lastXPResult = result;
-      _awardStatus = GameAwardStatus.awarded;
-      if (_lastGameResult != null) {
-        _lastGameResult = _lastGameResult!.copyWith(
-          score: result.gameScore,
-          xpEarned: result.xpAwarded,
-        );
+      // Another game may have started meanwhile: its award state is its own,
+      // while the learner's totals still move, never backwards.
+      final current = identical(pending, _pendingCompletion);
+      if (current) {
+        _lastXPResult = result;
+        _awardStatus = GameAwardStatus.awarded;
+        if (_lastGameResult != null) {
+          _lastGameResult = _lastGameResult!.copyWith(
+            score: result.gameScore,
+            xpEarned: result.xpAwarded,
+          );
+        }
       }
-      if (_xpProfile != null) {
+      if (_xpProfile != null &&
+          (current || result.newTotalXp > _xpProfile!.totalXp)) {
         _profileRequest++;
         _xpProfileError = null;
         _xpProfile = _xpProfile!.copyWith(
@@ -440,7 +446,9 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       }
       return result;
     } catch (e) {
-      if (isStale(epoch)) return null;
+      if (isStale(epoch) || !identical(pending, _pendingCompletion)) {
+        return null;
+      }
       _awardStatus = GameAwardStatus.failed;
       _awardError = userErrorText(e);
       debugPrint('XP award error: $e');

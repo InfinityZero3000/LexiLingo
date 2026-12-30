@@ -3216,7 +3216,7 @@
     "correct": "¡Correcto!",
     "incorrect": "Casi",
     "exitTitle": "¿Salir del cuestionario?",
-    "exitMessage": "Tu progreso está guardado. ¿Seguro que quieres salir?",
+    "exitMessage": "Las palabras terminadas se guardan. Una palabra está terminada cuando respondes sus dos preguntas; las demás quedan pendientes.",
     "chooseMode": "Elige un modo de repaso",
     "modeQuizTitle": "Cuestionario de opción múltiple",
     "modeQuizSubtitle": "Pon a prueba significado y término — corrección automática",

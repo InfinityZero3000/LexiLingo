@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
+import 'package:lexilingo_app/core/network/response_models.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'package:lexilingo_app/features/mistakes/data/mistake_notebook_remote_datasource.dart';
 import 'package:lexilingo_app/features/mistakes/domain/mistake_notebook_entry.dart';
@@ -226,6 +227,19 @@ class MistakeNotebookRepository {
   }
 
   Future<void> _applyRemoteOp(
+    MistakeNotebookRemoteDataSource remote,
+    Map<String, dynamic> op,
+  ) async {
+    try {
+      await _sendRemoteOp(remote, op);
+    } on ApiErrorException catch (e) {
+      // Deleted on another device: nothing is left to change, and keeping the
+      // operation would hold back every one queued behind it.
+      if (e.code != ErrorCodes.notFound || op['type'] == 'upsert') rethrow;
+    }
+  }
+
+  Future<void> _sendRemoteOp(
     MistakeNotebookRemoteDataSource remote,
     Map<String, dynamic> op,
   ) async {

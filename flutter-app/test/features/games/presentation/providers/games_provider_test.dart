@@ -45,6 +45,13 @@ class _FakeGamesRepository extends GamesRepository {
     if (outcome is Exception) throw outcome;
     return outcome as XPAwardResult;
   }
+
+  @override
+  Future<WordScrambleGame> getWordScramble({
+    String level = 'A2',
+    int count = 10,
+    String? unitId,
+  }) => throw Exception('no words');
 }
 
 const _award = XPAwardResult(
@@ -204,4 +211,39 @@ void main() {
     expect(provider.awardStatus, GameAwardStatus.alreadyAwarded);
     expect(repository.completionCalls, 1);
   });
+
+  for (final succeeds in [true, false]) {
+    test(
+      'a late ${succeeds ? 'reward' : 'failure'} leaves the next game alone',
+      () async {
+        final slow = Completer<XPAwardResult>();
+        final repository = _FakeGamesRepository(outcomes: [_award])
+          ..pendingCompletion = slow;
+        final provider = GamesProvider(repository: repository);
+        addTearDown(provider.dispose);
+        Future<XPAwardResult?> complete(String session) =>
+            provider.completeGame(
+              gameType: GameType.wordScramble,
+              score: 1,
+              totalQuestions: 1,
+              correctAnswers: 1,
+              answers: _answers,
+              sessionId: session,
+            );
+
+        final first = complete('session-1');
+        await provider.loadWordScramble();
+        succeeds
+            ? slow.complete(_award)
+            : slow.completeError(Exception('offline'));
+        await first;
+        expect(provider.awardStatus, GameAwardStatus.idle);
+        expect(provider.lastXPResult, isNull);
+
+        repository.pendingCompletion = null;
+        expect((await complete('session-2'))?.xpAwarded, 10);
+        expect(repository.completionCalls, 2);
+      },
+    );
+  }
 }

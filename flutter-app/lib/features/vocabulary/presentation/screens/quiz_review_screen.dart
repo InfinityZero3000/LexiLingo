@@ -9,6 +9,7 @@ import 'package:lexilingo_app/features/vocabulary/presentation/providers/quiz_pr
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/session_complete_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/quiz_option_card.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Quizlet-style multiple-choice review over FSRS-due words.
 /// Tests each word in both directions (term ↔ meaning); results feed FSRS.
@@ -57,6 +58,7 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
       return;
     }
     _ready = false;
+    _tellUnsaved(provider);
     final summary = provider.buildSummary();
     final deck = provider.completedDeck;
     Navigator.of(context).pushReplacement(
@@ -66,6 +68,15 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
           completedDeck: deck,
           isQuiz: true,
         ),
+      ),
+    );
+  }
+
+  void _tellUnsaved(QuizProvider provider) {
+    if (provider.unsavedCount == 0) return;
+    AppNotifier.warning(
+      'flashcard.unsavedResults'.tr(
+        namedArgs: {'count': '${provider.unsavedCount}'},
       ),
     );
   }
@@ -151,7 +162,9 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
       confirmLabel: 'lesson.exit'.tr(),
       danger: true,
     );
-    if (leave && mounted) Navigator.of(context).pop();
+    if (!leave || !mounted) return;
+    _tellUnsaved(context.read<QuizProvider>());
+    Navigator.of(context).pop();
   }
 }
 

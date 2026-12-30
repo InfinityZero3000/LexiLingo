@@ -3216,7 +3216,7 @@
     "correct": "Chính xác!",
     "incorrect": "Chưa đúng",
     "exitTitle": "Thoát quiz?",
-    "exitMessage": "Tiến độ của bạn đã được lưu. Bạn có chắc muốn thoát?",
+    "exitMessage": "Các từ bạn đã làm xong được lưu. Một từ chỉ xong khi đã trả lời cả hai câu hỏi; các từ còn lại vẫn chờ ôn.",
     "chooseMode": "Chọn chế độ ôn tập",
     "modeQuizTitle": "Quiz trắc nghiệm",
     "modeQuizSubtitle": "Kiểm tra nghĩa và thuật ngữ — tự chấm điểm",

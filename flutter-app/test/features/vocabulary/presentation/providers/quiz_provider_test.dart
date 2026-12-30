@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/quiz_review_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/quiz_option_card.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/quiz_question_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/review_session_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/user_vocabulary_entity.dart';
@@ -356,6 +357,84 @@ void main() {
       expect(byWord['uv2'], ReviewQuality.good);
       expect(provider.wordsMastered, 1);
       provider.dispose();
+    });
+
+    for (final (count, lastGap) in [(8, 5), (4, 4), (2, 2)]) {
+      test('a word is finished soon after it starts ($count words)', () async {
+        final words = [
+          for (var i = 0; i < count; i++) _item('w$i', 'word$i', 'meaning $i'),
+        ];
+        repo.due
+          ..clear()
+          ..addAll([
+            for (final w in words) _userVocab('u${w.id}', w.id, item: w),
+          ]);
+        final provider = _build(repo);
+        addTearDown(provider.dispose);
+        await provider.startQuizSession();
+
+        final seen = <String, int>{};
+        final gaps = <int>[];
+        var position = 0;
+        while (provider.currentQuestion != null) {
+          final id = provider.currentQuestion!.card.userVocabulary.id;
+          final first = seen[id];
+          if (first == null) {
+            seen[id] = position;
+          } else {
+            gaps.add(position - first);
+          }
+          provider.answer(provider.currentQuestion!.correctIndex!);
+          provider.next();
+          position++;
+        }
+        expect(gaps, hasLength(count));
+        expect(gaps, everyElement(inInclusiveRange(2, lastGap)));
+      });
+    }
+
+    testWidgets('leaving says which answers the server did not take', (
+      tester,
+    ) async {
+      repo.failSubmit = true;
+      final provider = _build(repo);
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: provider,
+          child: MaterialApp(
+            scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const QuizReviewScreen(),
+                    ),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        provider.answer(provider.currentQuestion!.correctIndex!);
+        provider.next();
+      }
+      await tester.pumpAndSettle();
+      expect(provider.unsavedCount, 1);
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('lesson.exit'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('flashcard.unsavedResults'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
     });
 
     test('a late distractor read cannot replace a newer quiz', () async {

@@ -3216,7 +3216,7 @@
     "correct": "正确！",
     "incorrect": "差一点",
     "exitTitle": "退出测验？",
-    "exitMessage": "目前的进度已保存。确定要退出吗？",
+    "exitMessage": "已完成的单词会保存。答完一个单词的两道题才算完成；其余单词仍待复习。",
     "chooseMode": "选择复习模式",
     "modeQuizTitle": "选择题测验",
     "modeQuizSubtitle": "测试释义和术语 — 自动评分",
