@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import logging
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -59,6 +59,7 @@ async def register_device(
     Register a device for push notifications.
     
     If device already exists, updates FCM token and returns existing device.
+    A token belongs to one device row, and never follows the row to another user.
     """
     now = datetime.now(timezone.utc)
 
@@ -79,7 +80,14 @@ async def register_device(
                 user_id=current_user.id,
                 device_type=request.device_type,
                 fcm_token=func.coalesce(
-                    insert_stmt.excluded.fcm_token, UserDevice.fcm_token
+                    insert_stmt.excluded.fcm_token,
+                    case(
+                        (
+                            UserDevice.user_id == insert_stmt.excluded.user_id,
+                            UserDevice.fcm_token,
+                        ),
+                        else_=None,
+                    ),
                 ),
                 device_name=request.device_name,
                 last_active=now,
@@ -89,18 +97,15 @@ async def register_device(
         device = result.scalar_one()
     else:
         result = await db.execute(
-            select(UserDevice).where(
-                and_(
-                    UserDevice.user_id == current_user.id,
-                    UserDevice.device_id == request.device_id
-                )
-            )
+            select(UserDevice).where(UserDevice.device_id == request.device_id)
         )
         device = result.scalar_one_or_none()
 
         if device:
-            if request.fcm_token:
+            if request.fcm_token or device.user_id != current_user.id:
                 device.fcm_token = request.fcm_token
+            device.user_id = current_user.id
+            device.device_type = request.device_type
             device.device_name = request.device_name
             device.last_active = now
         else:
@@ -113,6 +118,16 @@ async def register_device(
                 last_active=now,
             )
             db.add(device)
+
+    if request.fcm_token:
+        await db.execute(
+            update(UserDevice)
+            .where(
+                UserDevice.fcm_token == request.fcm_token,
+                UserDevice.device_id != request.device_id,
+            )
+            .values(fcm_token=None)
+        )
 
     await db.commit()
     if _session_dialect_name(db) != "postgresql":
