@@ -36,13 +36,12 @@ def test_public_links_use_a_host_the_app_declares() -> None:
     host = urlparse(Settings.model_fields["APP_PUBLIC_URL"].default).netloc
     manifest = (FLUTTER_APP / "android" / "app" / "src" / "main" / "AndroidManifest.xml").read_text()
     entitlements = (FLUTTER_APP / "ios" / "Runner" / "Runner.entitlements").read_text()
-    assert host == "www.lexilingo.me", "the apex redirects to www; build links on www"
-    assert f'android:host="{host}"' in manifest
-    assert f"<string>applinks:{host}</string>" in entitlements
-    # iOS checks each domain on its own; Android <= 11 fails every autoVerify host when one
-    # fails, and the apex answers 307 until the Vercel redirect is removed (D-022).
-    assert "<string>applinks:lexilingo.me</string>" in entitlements
-    assert 'android:host="lexilingo.me"' not in manifest
+    assert host == "www.lexilingo.me", "www is the canonical host; build links on it"
+    # Links on the bare domain exist too. Neither host may redirect to the other: Android <= 11
+    # fails every autoVerify host when one fails.
+    for declared in (host, "lexilingo.me"):
+        assert f'android:host="{declared}"' in manifest
+        assert f"<string>applinks:{declared}</string>" in entitlements
 
 
 @pytest.mark.asyncio

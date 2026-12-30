@@ -235,7 +235,7 @@ Why: `docs/xp-progress-sync.md` → *Why these rules exist*.
   `content` quest a day, and quests on one source differ by `source_detail` (`test_challenges_routes.py`).
 - `GET /xp/content-activity` lists every content source even at zero; `tracks_minutes` follows what clients send.
 - Level milestone gems (`services/level_rewards.py`): one `UserRewardGrant` `level_reward:<n>` under the user lock; GET never pays.
-- Referral farm checks compare `canonical_email` (`app/core/email_identity.py`); storage and login match the address as typed. Links use `APP_PUBLIC_URL` (default `https://www.lexilingo.me`: the apex redirects to www, and app links do not verify behind a redirect).
+- Referral farm checks compare `canonical_email` (`app/core/email_identity.py`); storage and login match the address as typed. Links use `APP_PUBLIC_URL` (default `https://www.lexilingo.me`: www is canonical; neither host may redirect to the other, app links do not verify behind a redirect).
 - Admin gifts and wallet adjustments apply once per `X-Idempotency-Key` (`services/admin_receipts.py`): lock item →
   learner → admin (`lock_users`) → `replayed_response`; one commit. New hand-out routes follow the same order.
 - Flutter refreshes built providers after a progress mutation through `ProgressRefreshCoordinator` (`docs/xp-progress-sync.md`).
@@ -475,7 +475,8 @@ Reasons and incident numbers: `docs/TRACE_CAG_PIPELINE.md` §31.
 
 ## Python Environment
 
-`cd backend-service && source venv/bin/activate`; `cd ai-service && source venv/bin/activate` (prod and CI run 3.11).
+`cd backend-service && source venv/bin/activate`; `cd ai-service && source venv/bin/activate` (prod and CI:
+backend 3.13, ai-service 3.11).
 
 ## Seed Run Order
 
@@ -571,7 +572,8 @@ Lessons behind these rules: `docs/ARCHITECTURE.md` → *Testing lessons*.
 - Patch with `autospec=True`; a mock must not be more permissive than the real callee.
 - Money, XP and evidence writes get DB-backed tests, not MagicMock suites.
 - A package change is built before it merges ("Flutter Analyze & Test": `pub get --enforce-lockfile`, web build, APK on
-  `pubspec.*`/`android/` changes). iOS is not built in CI.
+  `pubspec.*`/`android/` changes). The iOS app is built and opened on a simulator
+  when `pubspec.*`, `ios/` or `integration_test/` change ("Flutter iOS Boot Test", not a required check yet).
 - A new partner path goes into `tests/test_integration_partner_routes.py` or `EXTERNAL_ONLY` with a reason.
 
 ## Flutter
