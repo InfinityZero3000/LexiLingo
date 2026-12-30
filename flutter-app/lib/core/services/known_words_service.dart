@@ -14,7 +14,7 @@ import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary
 class KnownWordsService with ResetEpoch {
   final VocabularyRepository vocabularyRepository;
   Set<String>? _cache;
-  // Saved while no list was loaded, or while one was on its way.
+  // Saved in this session; a list requested before the save lacks them.
   final Set<String> _justSaved = {};
   StreamSubscription<QuickSaveVocabularyResult>? _quickSaveSub;
 
@@ -51,7 +51,6 @@ class KnownWordsService with ResetEpoch {
               .where((word) => word.isNotEmpty)
               .toSet()
             ..addAll(_justSaved);
-      _justSaved.clear();
       return _cache!;
     });
   }
