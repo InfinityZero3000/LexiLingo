@@ -18,6 +18,7 @@ from app.core.database import get_db
 from app.core.db_locks import lock_users
 from app.schemas.response import ApiResponse
 from app.core.dependencies import get_current_super_admin, require_permission
+from app.core.learner_time import learner_clock
 from app.core.firebase_auth import revoke_all_refresh_tokens
 from app.core.refusal import refusal
 from app.core.security import get_password_hash_async
@@ -91,6 +92,7 @@ class UserDetailResponse(BaseModel):
     courses_completed: int = 0
     lessons_completed: int = 0
     daily_activities: int = 0
+    streak_days: int = 0
 
 
 class UserUpdateRequest(BaseModel):
@@ -285,6 +287,14 @@ async def list_users(
 # User Detail
 # ============================================================================
 
+async def _streak_days(db: AsyncSession, user: User) -> int:
+    """The streak as the learner sees it today, not the stored counter."""
+    row = (
+        await db.execute(select(Streak.current_streak, Streak.last_activity_date).where(Streak.user_id == user.id))
+    ).one_or_none()
+    return learner_clock(user).streak_days(*row) if row else 0
+
+
 @router.get("/{user_id}", response_model=ApiResponse[UserDetailResponse])
 async def get_user_detail(
     user_id: UUID,
@@ -353,6 +363,7 @@ async def get_user_detail(
             courses_completed=courses_completed,
             lessons_completed=lessons_completed,
             daily_activities=daily_activities,
+            streak_days=await _streak_days(db, user),
         )
     )
 
@@ -475,6 +486,7 @@ async def update_user(
             courses_completed=courses_completed,
             lessons_completed=lessons_completed,
             daily_activities=daily_activities,
+            streak_days=await _streak_days(db, user),
         )
     )
 

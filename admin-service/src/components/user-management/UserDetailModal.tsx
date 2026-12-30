@@ -365,9 +365,9 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
                 className="panel-inner ud-stat"
                 style={{ borderRadius: 16, background: 'var(--panel-soft-2, #f8fafc)' }}
               >
-                <div className="stat-label">Streak</div>
+                <div className="stat-label">{t.userDetail.statStreak}</div>
                 <div className="ud-stat-value ud-stat-value--streak" style={{ color: 'var(--accent-2, #FF7A00)' }}>
-                  —
+                  {user.streak_days ?? '—'}
                 </div>
               </div>
               <div

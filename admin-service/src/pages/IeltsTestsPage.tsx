@@ -1,4 +1,5 @@
 import { describeDeletionError, fillText } from "../lib/deletion";
+import { ApiError } from "../lib/api";
 import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -28,6 +29,7 @@ import {
 import { RowAction } from "../components/RowAction";
 import { Pagination } from "../components/Pagination";
 import { usePagedList } from "../lib/usePagedList";
+import { useLoadedRecord } from "../lib/useLoadedRecord";
 
 const TEST_TYPES: IeltsTestType[] = ["academic", "general_training"];
 const SKILL_SCOPES: IeltsSkillScope[] = ["full", "listening", "reading", "writing", "speaking"];
@@ -128,6 +130,9 @@ const STARTER_CONTENT = {
   ],
 };
 
+/** A paper with what the editor shows beside it. */
+type OpenPaper = { test: IeltsTest; attempts: IeltsAttemptRow[] };
+
 type Draft = {
   title: string;
   description: string;
@@ -149,13 +154,8 @@ const emptyDraft = (): Draft => ({
 export const IeltsTestsPage = () => {
   const confirm = useConfirm();
   const { t, locale } = useI18n();
-  // The paper in the editor, kept when the list moves to a page without it.
-  const [opened, setOpened] = useState<IeltsTest | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft());
-  const [provenance, setProvenance] = useState<IeltsTest["provenance"]>(null);
   const [validation, setValidation] = useState<IeltsValidation | null>(null);
-  const [attempts, setAttempts] = useState<IeltsAttemptRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -195,7 +195,27 @@ export const IeltsTestsPage = () => {
     filterScope !== "all" || filterType !== "all" || filterStatus !== "all" || searchQuery || dateFrom || dateTo,
   );
 
-  const selected = tests.find((t) => t.id === selectedId) ?? (opened?.id === selectedId ? opened : null);
+  const paper = useLoadedRecord<OpenPaper>(
+    async (id) => {
+      const [detail, attemptList] = await Promise.all([getIeltsTest(id), listIeltsAttempts(id)]);
+      if (!detail.data) throw new Error(t.ieltsEditor.openFailed);
+      return { test: detail.data, attempts: attemptList.data ?? [] };
+    },
+    ({ test }) =>
+      setDraft({
+        title: test.title,
+        description: test.description ?? "",
+        test_type: test.test_type,
+        skill_scope: test.skill_scope,
+        target_band: test.target_band ?? "",
+        contentText: JSON.stringify(test.content ?? { sections: [] }, null, 2),
+      }),
+  );
+  const selectedId = paper.id;
+  const selected = paper.record?.test ?? null;
+  const attempts = paper.record?.attempts ?? [];
+  // The draft on screen is a new paper or the loaded one, never a paper still on its way.
+  const editable = paper.status === "idle" || paper.status === "ready";
 
   const refresh = useCallback(() => {
     setError(null);
@@ -215,46 +235,31 @@ export const IeltsTestsPage = () => {
   }, [draft.contentText]);
 
   const openTest = async (id: string) => {
-    setSelectedId(id);
     setValidation(null);
     setNotice(null);
+    setError(null);
     setUploadedAudioUrl(null);
-    try {
-      const [detail, attemptList] = await Promise.all([
-        getIeltsTest(id),
-        listIeltsAttempts(id),
-      ]);
-      const test = detail.data;
-      setProvenance(test?.provenance ?? null);
-      setOpened(test ?? null);
-      if (test) {
-        setDraft({
-          title: test.title,
-          description: test.description ?? "",
-          test_type: test.test_type,
-          skill_scope: test.skill_scope,
-          target_band: test.target_band ?? "",
-          contentText: JSON.stringify(test.content ?? { sections: [] }, null, 2),
-        });
-      }
-      setAttempts(attemptList.data ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t.ieltsEditor.openFailed);
-    }
+    await paper.open(id);
   };
 
   const startNew = () => {
-    setSelectedId(null);
-    setProvenance(null);
+    paper.close();
     setDraft(emptyDraft());
     setValidation(null);
-    setAttempts([]);
     setNotice(null);
     setUploadedAudioUrl(null);
   };
 
+  const describeSaveError = (err: unknown, fallback: string) => {
+    if (err instanceof ApiError && err.payload?.error?.details?.reason === "ielts_test_changed") {
+      return t.ieltsEditor.changedElsewhere;
+    }
+    return err instanceof Error ? err.message : fallback;
+  };
+
   const save = async () => {
-    if (contentError) return;
+    if (contentError || !editable) return;
+    const stillOpen = paper.selection();
     setBusy(true);
     setNotice(null);
     try {
@@ -266,32 +271,34 @@ export const IeltsTestsPage = () => {
         target_band: draft.target_band.trim() || null,
         content: JSON.parse(draft.contentText || "{}"),
       };
-      if (selectedId) {
-        await updateIeltsTest(selectedId, payload);
-        setOpened((prev) => prev && { ...prev, ...payload });
-        setValidation(null);
-        setNotice("Saved");
+      if (selected) {
+        const saved = await updateIeltsTest(selected.id, payload, selected.content_hash);
+        paper.update(selected.id, (prev) => ({ ...prev, test: saved.data ?? { ...prev.test, ...payload } }));
+        if (stillOpen()) {
+          setValidation(null);
+          setNotice("Saved");
+        }
       } else {
         const created = await createIeltsTest(payload);
-        setSelectedId(created.data?.id ?? null);
-        setOpened(created.data ?? null);
-        setProvenance(created.data?.provenance ?? null);
-        setValidation(null);
-        setAttempts([]);
-        setNotice(t.ieltsEditor.draftCreated);
+        if (stillOpen()) {
+          if (created.data) paper.show(created.data.id, { test: created.data, attempts: [] });
+          setValidation(null);
+          setNotice(t.ieltsEditor.draftCreated);
+        }
       }
       refresh();
-      setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.ieltsEditor.saveFailed);
+      setError(describeSaveError(err, t.ieltsEditor.saveFailed));
     } finally {
       setBusy(false);
     }
   };
 
   const fetchValidation = async (id: string, preserveError = false) => {
+    const stillOpen = paper.selection();
     try {
       const response = await validateIeltsTest(id);
+      if (!stillOpen()) return;
       setValidation(response.data ?? null);
       if (!preserveError) setError(null);
     } catch (err) {
@@ -302,17 +309,18 @@ export const IeltsTestsPage = () => {
   };
 
   const runValidation = async () => {
-    if (!selectedId) return;
+    if (!selected) return;
     setBusy(true);
     try {
-      await fetchValidation(selectedId, false);
+      await fetchValidation(selected.id, false);
     } finally {
       setBusy(false);
     }
   };
 
   const togglePublish = async () => {
-    if (!selectedId || !selected) return;
+    if (!selected) return;
+    const stillOpen = paper.selection();
     if (!selected.is_published && (contentError || !draft.title.trim())) return;
     setBusy(true);
     try {
@@ -330,16 +338,20 @@ export const IeltsTestsPage = () => {
         : {
             is_published: false,
           };
-      await updateIeltsTest(selectedId, payload);
-      setOpened((prev) => prev && { ...prev, ...payload });
-      setNotice(nextPublished ? t.ieltsEditor.published : "Unpublished");
+      const saved = await updateIeltsTest(selected.id, payload, nextPublished ? selected.content_hash : null);
+      paper.update(selected.id, (prev) => ({
+        ...prev,
+        // Unpublishing sends no content, so the copy being edited keeps its own hash.
+        test: nextPublished && saved.data ? saved.data : { ...prev.test, ...payload },
+      }));
+      if (stillOpen()) setNotice(nextPublished ? t.ieltsEditor.published : "Unpublished");
       setError(null);
       refresh();
     } catch (err) {
       // The publish gate returns the blocking problems — surface them rather
       // than a bare 400, because the whole point is telling the author what to fix.
-      setError(err instanceof Error ? err.message : t.ieltsEditor.publishFailed);
-      await fetchValidation(selectedId, true);
+      setError(describeSaveError(err, t.ieltsEditor.publishFailed));
+      if (stillOpen()) await fetchValidation(selected.id, true);
     } finally {
       setBusy(false);
     }
@@ -623,6 +635,16 @@ export const IeltsTestsPage = () => {
           }
         />
 
+        {paper.status === "loading" && <div className="loading" role="status">{t.common.loading}</div>}
+        {paper.status === "failed" && (
+          <div className="form-error" role="alert">
+            {paper.error instanceof Error ? paper.error.message : t.ieltsEditor.openFailed}{" "}
+            <button type="button" className="ghost-button small" onClick={() => selectedId && void openTest(selectedId)}>
+              {t.common.retry}
+            </button>
+          </div>
+        )}
+        {editable && (<>
         <div className="form-grid">
           <label>
             {t.ieltsEditor.testTitle}
@@ -718,7 +740,7 @@ export const IeltsTestsPage = () => {
             style={{ borderRadius: 999 }}
             type="button"
             onClick={() => void runValidation()}
-            disabled={busy || !selectedId}
+            disabled={busy || !selected}
           >
             <RefreshCw size={14} /> {t.ieltsEditor.validate}
           </button>
@@ -727,7 +749,7 @@ export const IeltsTestsPage = () => {
             style={{ borderRadius: 999 }}
             type="button"
             onClick={() => void togglePublish()}
-            disabled={busy || !selectedId}
+            disabled={busy || !selected}
           >
             {selected?.is_published ? t.ieltsEditor.unpublish : t.ieltsEditor.publish}
           </button>
@@ -795,8 +817,8 @@ export const IeltsTestsPage = () => {
           </div>
         )}
 
-        {selectedId && !contentError && (
-          <IeltsProvenancePanel content={parsedContent} provenance={provenance} />
+        {selected && !contentError && (
+          <IeltsProvenancePanel content={parsedContent} provenance={selected.provenance ?? null} />
         )}
 
         {validation && (
@@ -859,6 +881,7 @@ export const IeltsTestsPage = () => {
             </table>
           </div>
         )}
+        </>)}
       </div>
     </div>
   );

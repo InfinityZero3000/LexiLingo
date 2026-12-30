@@ -772,7 +772,7 @@ export type LessonDetail = LessonItem & {
   reviewed_at?: string | null;
   reviewed_content_hash?: string | null;
   /** Sent back on save so the server can refuse a stale copy. */
-  content_hash?: string | null;
+  content_hash: string;
 };
 
 export const listLessonsAdmin = async (params: { unit_id?: string; course_id?: string }) => {
@@ -816,8 +816,8 @@ export const updateLessonContent = async (
   id: string,
   exercises: Exercise[],
   estimatedMinutes: number,
-  draftId?: string | null,
-  expectedContentHash?: string | null,
+  draftId: string | null,
+  expectedContentHash: string,
 ) =>
   apiFetch<AdminResponse<LessonDetail>>(`${ENV.backendUrl}/admin/lessons/${id}/content`, {
     method: "PUT",
@@ -826,7 +826,7 @@ export const updateLessonContent = async (
       content: { exercises },
       estimated_minutes: estimatedMinutes,
       ...(draftId ? { draft_id: draftId } : {}),
-      ...(expectedContentHash ? { expected_content_hash: expectedContentHash } : {}),
+      expected_content_hash: expectedContentHash,
     }),
   });
 
@@ -1035,6 +1035,8 @@ export type IeltsTest = {
   slug?: string | null;
   content?: Record<string, unknown> | null;
   provenance?: { passages?: IeltsPassageProvenance[] } | null;
+  /** Sent back on save so the server can refuse a stale copy. */
+  content_hash?: string | null;
   is_published: boolean;
   question_count: number;
   attempt_count: number;
@@ -1070,10 +1072,10 @@ export const createIeltsTest = async (payload: Partial<IeltsTest>) =>
     body: JSON.stringify(payload)
   });
 
-export const updateIeltsTest = async (id: string, payload: Partial<IeltsTest>) =>
+export const updateIeltsTest = async (id: string, payload: Partial<IeltsTest>, expectedContentHash?: string | null) =>
   apiFetch<AdminResponse<IeltsTest>>(`${ENV.backendUrl}/admin/ielts/tests/${id}`, {
     method: "PUT",
-    body: JSON.stringify(payload)
+    body: JSON.stringify({ ...payload, ...(expectedContentHash ? { expected_content_hash: expectedContentHash } : {}) })
   });
 
 export const validateIeltsTest = async (id: string) =>

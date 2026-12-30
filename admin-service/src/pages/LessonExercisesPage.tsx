@@ -17,6 +17,7 @@ import { LessonEvidencePanel, ExerciseEvidenceBadge } from "../components/Lesson
 import { exerciseEvidence } from "../lib/contentEvidence";
 import { ExerciseTypeForm } from "../components/ExerciseTypeForm";
 import { Dialog } from "../components/Dialog";
+import { useLoadedRecord } from "../lib/useLoadedRecord";
 import { useI18n } from "../lib/i18n";
 import {
   ArrowLeft,
@@ -363,10 +364,8 @@ export const LessonExercisesPage = () => {
   }>();
   const navigate = useNavigate();
 
-  const [lesson, setLesson] = useState<LessonDetail | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [estimatedMinutes, setEstimatedMinutes] = useState(10);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -384,22 +383,31 @@ export const LessonExercisesPage = () => {
   const [editingExercise, setEditingExercise] = useState<{ exercise: Exercise; index: number } | null>(null);
 
   // Load lesson detail
+  const loaded = useLoadedRecord<LessonDetail>(
+    async (id) => {
+      const res = await getLessonDetail(id);
+      if (!res.success || !res.data) throw new Error("not loaded");
+      return res.data;
+    },
+    (data) => {
+      setExercises((data.content?.exercises ?? []).map(normalizeExerciseOptions));
+      setEstimatedMinutes(data.estimated_minutes ?? 10);
+      setIsDirty(false);
+      setDraftIds([]);
+      setError(null);
+      setGenError(null);
+      setGenNotice(null);
+      setSaveSuccess(false);
+      setShowTypeSelector(false);
+      setEditingExercise(null);
+    },
+  );
+  const { open: openLesson, close: closeLesson } = loaded;
+  const lesson = loaded.id === lessonId ? loaded.record : null;
   useEffect(() => {
-    if (!lessonId) return;
-    setLoading(true);
-    getLessonDetail(lessonId)
-      .then((res) => {
-        if (res.success && res.data) {
-          setLesson(res.data);
-          setExercises((res.data.content?.exercises ?? []).map(normalizeExerciseOptions));
-          setEstimatedMinutes(res.data.estimated_minutes ?? 10);
-        } else {
-          setError(t.lessonExercises.loadFailed);
-        }
-      })
-      .catch(() => setError(t.lessonExercises.serverError))
-      .finally(() => setLoading(false));
-  }, [lessonId]);
+    if (lessonId) void openLesson(lessonId);
+    return closeLesson;
+  }, [lessonId, openLesson, closeLesson]);
 
   // Warn before closing/reloading the tab with unsaved exercises.
   useEffect(() => {
@@ -454,7 +462,9 @@ export const LessonExercisesPage = () => {
   };
 
   const handleSaveAll = async () => {
-    if (!lessonId || generatingRef.current) return;
+    if (!lesson || generatingRef.current) return;
+    const { id } = lesson;
+    const stillOpen = loaded.selection();
     savingRef.current = true;
     const savedEdits = editsRef.current;
     setSaving(true);
@@ -463,12 +473,13 @@ export const LessonExercisesPage = () => {
       // One unsaved AI draft is named so the server attaches its evidence; with
       // several the server matches the exercises against the lesson's drafts itself.
       const res = await updateLessonContent(
-        lessonId,
+        id,
         exercises,
         estimatedMinutes,
         draftIds.length === 1 ? draftIds[0] : null,
-        lesson?.content_hash,
+        lesson.content_hash,
       );
+      if (!stillOpen()) return;
       if (res.success) {
         // An edit made while the request was running is not saved yet.
         const upToDate = editsRef.current === savedEdits;
@@ -476,13 +487,15 @@ export const LessonExercisesPage = () => {
         setDraftIds([]);
         setSaveSuccess(upToDate);
         if (res.data) {
-          setLesson(res.data);
+          const saved = res.data;
+          loaded.update(id, () => saved);
         }
         setTimeout(() => setSaveSuccess(false), 3000);
       } else {
         setError(res.message ?? t.common.saveFailed);
       }
     } catch (err: any) {
+      if (!stillOpen()) return;
       // Server rejects e.g. emptying exercises of a live lesson — show why.
       const changed = err?.payload?.error?.details?.reason === "lesson_changed";
       setError(changed ? t.lessonExercises.changedElsewhere : err?.message || t.lessonExercises.serverError);
@@ -494,20 +507,24 @@ export const LessonExercisesPage = () => {
 
   // Draft only: the exercises are appended and marked dirty, never saved here.
   const handleGenerate = async () => {
-    if (!lessonId || generatingRef.current || savingRef.current) return;
+    if (!lesson || generatingRef.current || savingRef.current) return;
+    const { id } = lesson;
+    const stillOpen = loaded.selection();
     generatingRef.current = true;
     setGenerating(true);
     setGenError(null);
     setGenNotice(null);
     try {
-      const res = await generateLessonExercises(lessonId);
+      const res = await generateLessonExercises(id);
+      if (!stillOpen()) return;
       const drafts = res.data?.exercises ?? [];
       const draftId = res.data?.draft_id;
       if (draftId) setDraftIds((ids) => [...ids, draftId]);
-      setExercises((prev) => appendWithFreshIds(prev, drafts, lessonId));
+      setExercises((prev) => appendWithFreshIds(prev, drafts, id));
       if (drafts.length > 0) markDirty();
       setGenNotice(t.aiGenerate.added.replace("{count}", String(drafts.length)));
     } catch (err: any) {
+      if (!stillOpen()) return;
       if (err?.status === 503) setGenError({ message: t.aiGenerate.unavailable, retry: false });
       else if (err?.status === 502) setGenError({ message: t.aiGenerate.couldNotProduce, retry: true });
       else setGenError({ message: err?.message || t.aiGenerate.couldNotProduce, retry: false });
@@ -538,10 +555,31 @@ export const LessonExercisesPage = () => {
 
   // ── render ──
 
-  if (loading) {
+  if (!lesson) {
+    if (loaded.status !== "failed") {
+      return (
+        <div className="lesson-exercise-loading">
+          <Loader2 size={28} className="is-spinning" aria-label={t.common.loading} />
+        </div>
+      );
+    }
     return (
-      <div className="lesson-exercise-loading">
-        <Loader2 size={28} className="is-spinning" aria-label={t.common.loading} />
+      <div className="stack lesson-exercises-page">
+        <div>
+          <button type="button" onClick={goBack} className="ghost-button small lesson-back-button">
+            <ArrowLeft size={16} /> {t.lessonExercises.backToLessons}
+          </button>
+        </div>
+        <div className="form-error" role="alert">
+          {t.lessonExercises.loadFailed}{" "}
+          <button
+            type="button"
+            className="ghost-button small"
+            onClick={() => lessonId && void openLesson(lessonId)}
+          >
+            {t.common.retry}
+          </button>
+        </div>
       </div>
     );
   }
@@ -601,7 +639,7 @@ export const LessonExercisesPage = () => {
           exercises={exercises}
           reviewStatus={lesson?.review_status}
           dirty={isDirty}
-          onReviewChange={(status) => setLesson((prev) => (prev ? { ...prev, review_status: status } : prev))}
+          onReviewChange={(status) => loaded.update(lesson.id, (prev) => ({ ...prev, review_status: status }))}
         />
       )}
 

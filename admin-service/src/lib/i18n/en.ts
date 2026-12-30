@@ -66,6 +66,7 @@ const en: Translations = {
     category: "Category",
   },
   contentQa: {
+    previewFailed: "Could not load this preview. Load it before applying.",
     noJobs: "No jobs",
     emptyBucket: "Nothing is waiting in this bucket.",
     contentJob: "Content job",
@@ -118,6 +119,7 @@ const en: Translations = {
     publish: "Publish",
   },
   ieltsEditor: {
+    changedElsewhere: "Someone else changed this paper after you opened it. Your edits are still here: copy what you need, then open the paper again.",
     full: "Full",
     loadFailed: "Could not load tests",
     invalidJson: "Invalid JSON",
@@ -437,6 +439,7 @@ const en: Translations = {
     retry: "Try again",
   },
   common: {
+    retry: "Retry",
     filtersThisPage: "These filters only look at the rows on this page.",
     loading: "Loading...",
     save: "Save",
@@ -1602,6 +1605,7 @@ const en: Translations = {
     tabActivity: "Activity",
     tabGift: "Send gift",
     statCourses: "Courses",
+    statStreak: "Streak (days)",
     statLessons: "Lessons",
     personalInfo: "Personal info",
     edit: "Edit",

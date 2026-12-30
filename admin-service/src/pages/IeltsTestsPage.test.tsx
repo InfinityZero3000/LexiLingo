@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // Deleting a paper cascades to every learner's attempt on it, so one click must not do it.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../lib/i18n";
 import { ConfirmProvider } from "../components/ConfirmDialog";
+import { ApiError } from "../lib/api";
 import * as page from "./IeltsTestsPage";
 
 const api = vi.hoisted(() => ({
@@ -114,5 +115,90 @@ describe("the IELTS list past the first page", () => {
     expect(screen.queryByText("Mock 100")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(api.listIeltsTests).toHaveBeenCalledWith({ limit: 101, offset: 100 }));
+  });
+});
+
+describe("the paper in the editor is the paper that is saved", () => {
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+  const row = (id: string) => ({
+    id, title: `Mock ${id}`, test_type: "academic", skill_scope: "full", question_count: 1, attempt_count: 0, is_published: false,
+  });
+  const detail = (id: string) => ({ data: { ...row(id), content: { sections: [], from: id }, content_hash: `hash-${id}` } });
+  const mount = async () => {
+    api.listIeltsTests.mockResolvedValue({ data: [row("a"), row("b")] });
+    api.listIeltsAttempts.mockResolvedValue({ data: [] });
+    render(<I18nProvider><ConfirmProvider><IeltsTestsPage /></ConfirmProvider></I18nProvider>);
+    await screen.findByText("Mock a");
+  };
+  const title = () => screen.queryByLabelText("Title") as HTMLInputElement | null;
+
+  it("offers no save while a paper is loading or after it failed, and can retry", async () => {
+    api.getIeltsTest.mockResolvedValueOnce(detail("a")).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(detail("b"));
+    await mount();
+    fireEvent.click(screen.getByText("Mock a"));
+    await waitFor(() => expect(title()?.value).toBe("Mock a"));
+
+    fireEvent.click(screen.getByText("Mock b"));
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect((await screen.findByRole("alert")).textContent).toContain("offline");
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(title()?.value).toBe("Mock b"));
+    expect(api.updateIeltsTest).not.toHaveBeenCalled();
+  });
+
+  it("ignores an answer for a paper that is no longer selected", async () => {
+    let answerA: (v: unknown) => void = () => {};
+    api.getIeltsTest.mockImplementation((id: string) =>
+      id === "a" ? new Promise((r) => { answerA = r; }) : Promise.resolve(detail("b")));
+    api.updateIeltsTest.mockResolvedValue({ data: { ...detail("b").data, content_hash: "hash-b2" } });
+    await mount();
+    fireEvent.click(screen.getByText("Mock a"));
+    fireEvent.click(screen.getByText("Mock b"));
+    await waitFor(() => expect(title()?.value).toBe("Mock b"));
+    await act(async () => { answerA(detail("a")); });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.updateIeltsTest).toHaveBeenCalledTimes(1));
+    expect(api.updateIeltsTest).toHaveBeenLastCalledWith(
+      "b", expect.objectContaining({ title: "Mock b", content: { sections: [], from: "b" } }), "hash-b");
+
+    // The next save is compared with what the server stored.
+    await screen.findByText("Saved");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.updateIeltsTest).toHaveBeenCalledTimes(2));
+    expect(api.updateIeltsTest.mock.calls[1][2]).toBe("hash-b2");
+  });
+
+  it("a save that ends after another paper was opened leaves that paper alone", async () => {
+    let finish: (v: unknown) => void = () => {};
+    api.getIeltsTest.mockImplementation(async (id: string) => detail(id));
+    api.updateIeltsTest.mockReturnValueOnce(new Promise((r) => { finish = r; })).mockResolvedValue(detail("b"));
+    await mount();
+    fireEvent.click(screen.getByText("Mock a"));
+    await waitFor(() => expect(title()?.value).toBe("Mock a"));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(screen.getByText("Mock b"));
+    await waitFor(() => expect(title()?.value).toBe("Mock b"));
+    await act(async () => { finish(detail("a")); });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.updateIeltsTest).toHaveBeenCalledTimes(2));
+    expect(api.updateIeltsTest.mock.calls[1].slice(0, 3)).toEqual(["b", expect.objectContaining({ title: "Mock b" }), "hash-b"]);
+  });
+
+  it("explains a refused stale save and keeps the edits", async () => {
+    api.getIeltsTest.mockResolvedValue(detail("a"));
+    api.updateIeltsTest.mockRejectedValue(
+      new ApiError("raw", 409, { error: { details: { reason: "ielts_test_changed" } } }));
+    await mount();
+    fireEvent.click(screen.getByText("Mock a"));
+    await waitFor(() => expect(title()?.value).toBe("Mock a"));
+    fireEvent.change(title()!, { target: { value: "My edit" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/Someone else changed this paper/)).toBeTruthy();
+    expect(title()!.value).toBe("My edit");
   });
 });
