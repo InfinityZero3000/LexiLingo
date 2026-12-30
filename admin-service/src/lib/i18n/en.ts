@@ -2548,6 +2548,7 @@ const en: Translations = {
     importFailed: "Import failed",
     grammarUpdateFailed: "Could not update the grammar point",
     grammarCreateFailed: "Could not create the grammar point",
+    grammarSummaryVi: "Vietnamese summary (shown when the app is in Vietnamese)",
     grammarExamples: "Examples (one per line)",
     grammarStatus: "Status",
     grammarPublic: "Published",

@@ -165,6 +165,7 @@ export type GrammarItem = {
   level: string;
   topic?: string | null;
   summary?: string | null;
+  summary_vi?: string | null;
   content: string;
   examples?: any[] | null;
   tags?: string[] | null;

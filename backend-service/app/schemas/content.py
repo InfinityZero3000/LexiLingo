@@ -68,6 +68,7 @@ class GrammarBase(BaseModel):
     level: str = Field(default="A1")
     topic: str | None = None
     summary: str | None = None
+    summary_vi: str | None = None
     content: str
     examples: list[Any] | None = None
     tags: list[str] | None = None
@@ -97,6 +98,7 @@ class GrammarUpdate(BaseModel):
     level: str | None = None
     topic: str | None = None
     summary: str | None = None
+    summary_vi: str | None = None
     content: str | None = None
     examples: list[Any] | None = None
     tags: list[str] | None = None
@@ -125,6 +127,7 @@ class GrammarLessonCard(BaseModel):
 
 
 class GrammarLesson(GrammarLessonCard):
+    summary_vi: str | None = None
     content: str
     examples: list[str] = Field(default_factory=list)
 

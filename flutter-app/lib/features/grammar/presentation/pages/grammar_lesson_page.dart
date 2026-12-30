@@ -59,6 +59,15 @@ class _GrammarLessonPageState extends State<GrammarLessonPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final body = theme.textTheme.bodyLarge?.copyWith(height: 1.55);
+    final markdown = MarkdownStyleSheet.fromTheme(theme).copyWith(
+      p: body,
+      listBullet: body,
+      em: body?.copyWith(
+        fontStyle: FontStyle.italic,
+        fontWeight: FontWeight.w600,
+      ),
+      blockSpacing: AppSpacing.lg,
+    );
     return Scaffold(
       appBar: AppBar(leading: const AppBackButton()),
       body: SafeArea(
@@ -101,21 +110,28 @@ class _GrammarLessonPageState extends State<GrammarLessonPage> {
                       ),
                     ),
                   ],
+                  if (context.locale.languageCode == 'vi' &&
+                      _lesson!.summaryVi.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    // A selection here is Vietnamese, not a word to save.
+                    SelectionContainer.disabled(
+                      child: AppSurface(
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        child: MarkdownBody(
+                          data: _lesson!.summaryVi,
+                          softLineBreak: true,
+                          styleSheet: markdown,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.xl),
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppSpacing.lg),
                     child: MarkdownBody(
                       data: _lesson!.content,
                       softLineBreak: true,
-                      styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-                        p: body,
-                        listBullet: body,
-                        em: body?.copyWith(
-                          fontStyle: FontStyle.italic,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        blockSpacing: AppSpacing.lg,
-                      ),
+                      styleSheet: markdown,
                     ),
                   ),
                   if (_lesson!.examples.isNotEmpty)

@@ -50,7 +50,7 @@ const tabs = [
 
 type TabKey = (typeof tabs)[number]["key"];
 
-const emptyGrammarForm = { title: "", level: "A1", topic: "", summary: "", content: "", examples: "", tags: [] as string[], is_published: false };
+const emptyGrammarForm = { title: "", level: "A1", topic: "", summary: "", summary_vi: "", content: "", examples: "", tags: [] as string[], is_published: false };
 const emptyQuestionForm = {
   prompt: "",
   question_type: "mcq",
@@ -222,6 +222,7 @@ export const ContentLabPage = () => {
       level: row.level,
       topic: row.topic || "",
       summary: row.summary || "",
+      summary_vi: row.summary_vi || "",
       content: row.content,
       examples: (row.examples || []).map(String).join("\n"),
       tags: row.tags || [],
@@ -243,6 +244,7 @@ export const ContentLabPage = () => {
         level: grammarForm.level,
         topic: grammarForm.topic || null,
         summary: grammarForm.summary || null,
+        summary_vi: grammarForm.summary_vi.trim() || null,
         content: grammarForm.content,
         examples: grammarForm.examples.split("\n").map((line) => line.trim()).filter(Boolean),
         tags: grammarForm.tags,
@@ -615,6 +617,10 @@ export const ContentLabPage = () => {
               <label>
                 Summary
                 <input value={grammarForm.summary} onChange={(e) => setGrammarForm({ ...grammarForm, summary: e.target.value })} />
+              </label>
+              <label>
+                {cl.grammarSummaryVi}
+                <textarea rows={8} value={grammarForm.summary_vi} onChange={(e) => setGrammarForm({ ...grammarForm, summary_vi: e.target.value })} />
               </label>
               <label>
                 Content
