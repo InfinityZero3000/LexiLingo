@@ -56,6 +56,7 @@ class _Api extends Fake implements ApiClient {
     return {
       'data': {
         ..._lesson('b', 'Conditionals', 'B1'),
+        'summary_vi': 'Câu *điều kiện*.',
         'content':
             'First part.\n\nSecond part.\n\nSay *an hour*.\n\n**Form**\n- *I am*\n- *you are*',
         'examples': ['If it rains, we stay in.', 'I would go.'],
@@ -70,14 +71,14 @@ void main() {
     await EasyLocalization.ensureInitialized();
   });
 
-  Future<_Api> pump(WidgetTester tester) async {
+  Future<_Api> pump(WidgetTester tester, {String locale = 'en'}) async {
     final api = _Api();
     await tester.pumpWidget(
       EasyLocalization(
-        supportedLocales: const [Locale('en')],
+        supportedLocales: const [Locale('en'), Locale('vi')],
         path: 'assets/i18n',
         fallbackLocale: const Locale('en'),
-        startLocale: const Locale('en'),
+        startLocale: Locale(locale),
         assetLoader: const _DiskAssetLoader(),
         child: Builder(
           builder: (context) => MaterialApp(
@@ -125,6 +126,17 @@ void main() {
     expect(find.text('I am'), findsOneWidget);
     expect(find.text('you are'), findsOneWidget);
     expect(find.text('If it rains, we stay in.'), findsOneWidget);
+    expect(find.text('Câu điều kiện.'), findsNothing);
+  });
+
+  testWidgets('shows the Vietnamese summary when the app is in Vietnamese', (
+    tester,
+  ) async {
+    await pump(tester, locale: 'vi');
+    await tester.tap(find.text('Conditionals'));
+    await tester.pumpAndSettle();
+    expect(find.text('Câu điều kiện.'), findsOneWidget);
+    expect(find.text('First part.'), findsOneWidget);
   });
 
   testWidgets('a lesson that will not load offers a retry', (tester) async {

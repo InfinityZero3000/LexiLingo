@@ -53,7 +53,9 @@ async def list_lessons(
         where.append(GrammarItem.level == level)
     if text := query.strip():
         where.append(
-            or_(*(c.icontains(text, autoescape=True) for c in (GrammarItem.title, GrammarItem.topic, GrammarItem.summary)))
+            or_(*(c.icontains(text, autoescape=True) for c in (
+                GrammarItem.title, GrammarItem.topic, GrammarItem.summary, GrammarItem.summary_vi,
+            )))
         )
     total = await db.scalar(select(func.count()).select_from(GrammarItem).where(*where))
     rows = await db.scalars(
@@ -98,13 +100,35 @@ async def fill_drafts(db: AsyncSession) -> dict[str, list[str]]:
             db.add(GrammarItem(**draft, is_published=False))
             done["added"].append(name)
         elif row.content.startswith(PLACEHOLDER) and not row.is_published:
-            for field in ("summary", "content", "examples", "tags", "order_index"):
-                setattr(row, field, draft[field])
+            for field in ("summary", "summary_vi", "content", "examples", "tags", "order_index"):
+                setattr(row, field, draft.get(field))
             # Older seeds switched placeholders off, and the admin form has no control for it.
             row.is_active = True
             done["filled"].append(name)
         else:
             done["kept"].append(name)
+    await db.flush()
+    return done
+
+
+async def add_vietnamese(db: AsyncSession, review: str) -> list[str]:
+    """Give lessons their Vietnamese summary, published ones too. Does not commit.
+
+    Skips a lesson that has one already, or whose English is no longer the text it was written from.
+    """
+    known = {(row.level, row.title): row for row in await db.scalars(select(GrammarItem))}
+    done = []
+    for draft in load_drafts():
+        row = known.get((draft["level"], draft["title"]))
+        text = draft.get("summary_vi")
+        if not text or row is None or row.summary_vi or row.content != draft["content"]:
+            continue
+        row.summary_vi = text
+        db.add(build_audit_log(
+            actor_id=None, action="grammar_summary_vi", resource_type="grammar", resource_id=str(row.id),
+            details={"review": review, "summary_sha256": hashlib.sha256(text.encode()).hexdigest()}, request=None,
+        ))
+        done.append(f"{row.level} {row.title}")
     await db.flush()
     return done
 
@@ -118,7 +142,7 @@ async def publish_reviewed(db: AsyncSession, review: str) -> list[str]:
     published = []
     for draft in load_drafts():
         row = known.get((draft["level"], draft["title"]))
-        reviewed = {name: draft[name] for name in ("summary", "content", "examples")}
+        reviewed = {name: draft.get(name) for name in ("summary", "summary_vi", "content", "examples")}
         if row is None or row.is_published or {name: getattr(row, name) for name in reviewed} != reviewed:
             continue
         row.is_published = True

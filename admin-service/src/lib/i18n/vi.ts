@@ -2546,6 +2546,7 @@ const vi = {
     importFailed: "Import thất bại",
     grammarUpdateFailed: "Cập nhật grammar thất bại",
     grammarCreateFailed: "Tạo grammar thất bại",
+    grammarSummaryVi: "Tóm tắt tiếng Việt (hiện khi app dùng tiếng Việt)",
     grammarExamples: "Ví dụ (mỗi dòng một câu)",
     grammarStatus: "Trạng thái",
     grammarPublic: "Đã hiện",

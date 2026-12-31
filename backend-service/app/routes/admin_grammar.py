@@ -66,6 +66,7 @@ async def create_grammar_admin(
         level=payload.level,
         topic=payload.topic,
         summary=payload.summary,
+        summary_vi=payload.summary_vi,
         content=payload.content,
         examples=payload.examples,
         tags=payload.tags,

@@ -27,16 +27,21 @@ class GrammarLesson {
   const GrammarLesson({
     required this.card,
     required this.content,
+    this.summaryVi = '',
     this.examples = const [],
   });
 
   factory GrammarLesson.fromJson(Map<String, dynamic> json) => GrammarLesson(
     card: GrammarLessonSummary.fromJson(json),
     content: json['content'] as String? ?? '',
+    summaryVi: json['summary_vi'] as String? ?? '',
     examples: [for (final e in json['examples'] as List? ?? const []) '$e'],
   );
 
   final GrammarLessonSummary card;
   final String content;
+
+  /// Markdown, for learners who use the app in Vietnamese.
+  final String summaryVi;
   final List<String> examples;
 }

@@ -7,6 +7,7 @@ from app.core.cefr import CEFR_LEVELS
 from app.models.content import GrammarItem
 from app.models.rbac import AuditLog
 from app.services.grammar_library import (
+    add_vietnamese,
     ensure_publishable,
     fill_drafts,
     load_drafts,
@@ -119,3 +120,35 @@ async def test_only_the_reviewed_text_is_published_and_the_review_is_recorded(as
     assert shown == [d["title"] for d in drafts if d["level"] == "A1" and d["title"] != edited.title]
     await _lesson(db_session, "A lesson of my own")
     assert (await _titles(async_client, auth_headers, "?level=A1"))[-1] == "A lesson of my own"
+
+
+def test_every_beginner_lesson_has_a_vietnamese_summary():
+    for draft in load_drafts():
+        text = draft.get("summary_vi") or ""
+        assert bool(text) == (draft["level"] in ("A1", "A2")), draft["title"]
+        assert not text or ("**Lỗi hay gặp:**" in text and text.count("*") % 2 == 0), draft["title"]
+
+
+async def test_vietnamese_reaches_published_lessons_once_and_only_for_unchanged_english(
+    async_client, auth_headers, db_session
+):
+    await fill_drafts(db_session)
+    drafts = [d for d in load_drafts() if d.get("summary_vi")]
+    rows = {row.title: row for row in await db_session.scalars(select(GrammarItem))}
+    for row in rows.values():
+        row.summary_vi, row.is_published = None, True
+    shown, edited, mine = (rows[d["title"]] for d in drafts[:3])
+    edited.content += " Changed since."
+    mine.summary_vi = "Bản của giáo viên."
+    await db_session.commit()
+
+    done = await add_vietnamese(db_session, "two readers")
+    await db_session.commit()
+    assert len(done) == len(drafts) - 2
+    assert edited.summary_vi is None and mine.summary_vi == "Bản của giáo viên."
+    body = (await async_client.get(f"{API}/{shown.id}", headers=auth_headers)).json()["data"]
+    assert body["summary_vi"] == drafts[0]["summary_vi"]
+    logs = list(await db_session.scalars(select(AuditLog).where(AuditLog.action == "grammar_summary_vi")))
+    assert len(logs) == len(done)
+    assert await add_vietnamese(db_session, "two readers") == []
+    assert await _titles(async_client, auth_headers, "?q=hiện tại đơn") != []

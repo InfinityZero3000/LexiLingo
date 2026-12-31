@@ -26,6 +26,8 @@ class GrammarItem(Base):
     level: Mapped[str] = mapped_column(String(20), nullable=False, default="A1")
     topic: Mapped[str | None] = mapped_column(String(100), nullable=True)
     summary: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Markdown, shown above the English text to learners who use the app in Vietnamese.
+    summary_vi: Mapped[str | None] = mapped_column(Text, nullable=True)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     examples: Mapped[dict | None] = mapped_column(PortableJSON, nullable=True)  # list of examples
     tags: Mapped[dict | None] = mapped_column(PortableJSON, nullable=True)  # list of tags
