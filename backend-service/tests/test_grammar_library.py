@@ -122,11 +122,10 @@ async def test_only_the_reviewed_text_is_published_and_the_review_is_recorded(as
     assert (await _titles(async_client, auth_headers, "?level=A1"))[-1] == "A lesson of my own"
 
 
-def test_every_lesson_but_b1_has_a_vietnamese_summary():
+def test_every_lesson_has_a_vietnamese_summary():
     for draft in load_drafts():
-        text = draft.get("summary_vi") or ""
-        assert bool(text) == (draft["level"] != "B1"), draft["title"]
-        assert not text or ("**Lỗi hay gặp:**" in text and text.count("*") % 2 == 0), draft["title"]
+        text = draft["summary_vi"]
+        assert "**Lỗi hay gặp:**" in text and text.count("*") % 2 == 0, draft["title"]
 
 
 async def test_vietnamese_reaches_published_lessons_once_and_only_for_unchanged_english(
